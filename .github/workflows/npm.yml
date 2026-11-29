@@ -1,0 +1,37 @@
+# 推 v* 标签时把 @kadaliao/dsh-bots 发到 npm（Harness 从 npm 查更新）。
+# 用 npm 的 trusted publishing：npmjs.com 上这个包的 Settings › Trusted Publisher 里登记了
+# 这个仓库和 npm.yml，不用 token。已经发过的版本跳过，手动发过再推标签也不会失败。
+name: npm
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  id-token: write # trusted publishing 和来源证明（provenance）
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@^11.5.1 # trusted publishing 要 11.5.1 以上
+      - name: 版本号要和标签一致
+        run: |
+          v="$(node -p 'require("./package.json").version')"
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "package.json 是 $v，标签是 $GITHUB_REF_NAME"; exit 1; }
+          grep -q "BOTS_VERSION = '$v'" client.js || { echo "client.js 的 BOTS_VERSION 不是 $v"; exit 1; }
+      - run: node --test test/*.test.mjs
+      - name: 发布
+        run: |
+          v="$(node -p 'require("./package.json").version')"
+          if npm view "@kadaliao/dsh-bots@$v" version >/dev/null 2>&1; then
+            echo "$v 已经在 npm 上了，跳过"
+          else
+            npm publish --access public --provenance
+          fi
