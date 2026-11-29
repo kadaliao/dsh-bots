@@ -5,6 +5,11 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.21.0 — 2026-11-29
+
+- **Scheduled tasks and batches of tasks can now run with automatic tool approval.** The switch is off by default. Open the profile of the team member doing the work, turn on **Approvals → Approve tools automatically**, and save. This covers that member’s main conversation, threads and assigned tasks, including those already open. Turn it off to be asked again the next time a tool needs approval.
+  Messages from chat apps and GitHub issues can also trigger tool calls. Before turning this on, make sure you trust those sources, since a call could change files outside the workspace or read credentials on this computer. See [When a tool waits for your approval](README.en.md#when-a-tool-waits-for-your-approval).
+
 ## 0.20.2 — 2026-11-27
 
 - **Feishu is set up with an Agent-type app.** Create the app in the developer console with the Agent type (智能体):
