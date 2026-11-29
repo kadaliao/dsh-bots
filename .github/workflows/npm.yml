@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 22 # 和 test.yml 一样：v0.21.0 在 24 上有个时序测试偶发失败
           registry-url: https://registry.npmjs.org
       - run: npm install -g npm@^11.5.1 # trusted publishing 要 11.5.1 以上
       - name: 版本号要和标签一致
