@@ -1292,7 +1292,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         h('span', { style: { flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, label),
         badge > 0 ? h(NeedsBadge, { n: badge, label: badgeLabel, attr: badgeAttr }) : count > 0 ? h('span', { 'data-dsh-bots-nav-count': count, style: { flex: 'none', fontSize: TINY, color: C.muted, fontVariantNumeric: 'tabular-nums' } }, count > 99 ? '99+' : String(count)) : null,
       );
-    function Rail({ t, bots, primaryId, selected, onSelect, onNew, onNewTeam, onEditTeam, onTeams, view, onActivity, messageCount, onUsage, onMemory, onSettings, teamNotes, onTasks, attention = 0, openTasks = 0, onNeeds, needCounts = {} }) {
+    function Rail({ t, bots, primaryId, selected, onSelect, onNew, onNewTeam, onEditTeam, onTeams, view, onActivity, messageCount, onUsage, onMemory, onApps, appCount = 0, onSettings, teamNotes, onTasks, attention = 0, openTasks = 0, onNeeds, needCounts = {} }) {
       const needsWaiting = Number(needCounts?.waiting) || 0;
       const needsWorking = Number(needCounts?.working) || 0;
       const lang = langOf(t);
@@ -1471,6 +1471,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           h(NavTile, { icon: Icon.activity(15), label: t('activity'), hint: t('activityHint', { n: messageCount ?? 0 }), active: view === 'activity', attr: 'data-dsh-bots-activity', onClick: onActivity }),
           onUsage ? h(NavTile, { icon: Icon.chart(15), label: t('usage'), hint: t('usageHint', { tokens: fmtNum(bots.reduce((n, b) => n + (Number(b.usageToday) || 0), 0)) }), active: view === 'usage', attr: 'data-dsh-bots-usage-entry', onClick: onUsage }) : null,
           onMemory ? h(NavTile, { icon: Icon.brain(15), label: t('navMemory'), hint: `${t('teamMemoryTitle')} · ${t('teamMemoryHint', { n: teamNotes ?? 0 })}`, active: view === 'memory', attr: 'data-dsh-bots-memory-entry', onClick: onMemory }) : null,
+          // The team's apps (Bots 0.22): added once, connected per bot.
+          onApps ? h(NavTile, { icon: Icon.puzzle(15), label: t('navApps'), hint: appCount ? t('navAppsHint', { n: appCount }) : t('navAppsNone'), active: view === 'apps', attr: 'data-dsh-bots-apps-entry', onClick: onApps }) : null,
           h(NavTile, { icon: Icon.team(15), label: t('navTemplates'), hint: `${t('teamTemplates')} · ${t('teamTemplatesHint')}`, active: view === 'teams', attr: 'data-dsh-bots-teams-entry', onClick: onTeams }),
         ),
         // Which Bots this is, and its repository (the head above has no room).
@@ -7033,10 +7035,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const config = http ? { url: d.url.trim(), headers: textToKv(d.headers, ':') } : { command: d.command.trim(), args: linesOf(d.args), env: textToKv(d.env, '=') };
       return { id: d.id, template: d.template, name: d.name.trim() || d.serverName.trim(), serverName: d.serverName.trim(), enabled: d.enabled, values: {}, config };
     }
+    /** `name`, or `name-2`, `name-3`… when another of the team's apps has it (as the Host numbers them). */
     function uniqueServer(name, apps, selfId) {
       const base = str(name).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 28) || 'app';
       let n = base;
-      for (let i = 2; apps.some((a) => a.id !== selfId && a.serverName === n); i += 1) n = `${base}${i}`;
+      for (let i = 2; apps.some((a) => a.id !== selfId && a.serverName === n); i += 1) n = `${base}-${i}`;
       return n;
     }
 
@@ -7248,31 +7251,174 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     const missingFields = (entry, values) => (entry?.fields ?? []).filter((f) => f.required && str(values?.[f.key]).trim() === '').map((f) => f.key);
     const needsForm = (entry) => (entry?.fields ?? []).some((f) => f.required);
 
-    function AppsTab({ t, bot, toast, catalog }) {
-      const lang = langOf(t);
-      const apps = Array.isArray(bot.apps) ? bot.apps : [];
-      const issues = bot.appIssues && typeof bot.appIssues === 'object' ? bot.appIssues : {};
-      const entries = Array.isArray(catalog?.templates) ? catalog.templates : [];
-      const categories = Array.isArray(catalog?.categories) ? catalog.categories : [];
-      const [form, setForm] = useState(null); // {entry, app?, values, serverName}
-      const [editing, setEditing] = useState(null); // custom: {draft, isNew, http}
-      const [confirm, setConfirm] = useState(null);
+    /** An app's name as the list shows it: its catalog name, unless it was given one of its own ("GitHub · Forge"). */
+    function appLabel(app, entry, lang) {
+      const own = str(app?.name).trim();
+      if (entry && !entry.custom && (!own || own === pick(entry.name, 'en') || own === pick(entry.name, 'zh'))) return pick(entry.name, lang);
+      return own || str(app?.serverName) || (entry ? pick(entry.name, lang) : '');
+    }
+
+    /** One app in a list: icon, name, its server (or chat app) badge, what it still needs, then `extra` and the actions. */
+    function AppRow({ t, lang, app, entry, issue, extra, actions }) {
+      const custom = !entry || entry.custom;
+      const channel = isChannelEntry(entry);
+      const detail = custom ? (isHttp(app, entry) ? str(app.config?.url) : [app.config?.command, ...(app.config?.args ?? [])].filter(Boolean).join(' ')) : pick(entry.description, lang);
+      return h(
+        'div',
+        { 'data-dsh-bots-app': app.id, style: { display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px' } },
+        h(AppIcon, { entry: entry ?? { icon: '{ }', color: '#475569' }, size: 36 }),
+        h(
+          'div',
+          { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 } },
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' } },
+            h('span', { style: { fontWeight: 600 } }, appLabel(app, entry, lang)),
+            channel ? h(Badge, { color: entry.color || C.label }, Icon.chat(10), t('chatChannel')) : h('span', { className: 'dshb-mono', style: { fontSize: 11.5, color: C.faint } }, `mcp__${app.serverName}__*`),
+            issue ? h(Badge, { color: '#d97706', title: issue, 'data-dsh-bots-app-issue': app.id }, Icon.alert(11), t('needsSetup')) : null,
+          ),
+          issue
+            ? h('div', { style: { fontSize: TINY, color: '#b45309', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: issue }, issue)
+            : h('div', { className: custom ? 'dshb-mono' : undefined, style: { fontSize: TINY, color: C.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: detail }, detail),
+          extra ?? null,
+        ),
+        actions,
+      );
+    }
+
+    /** Rows in one bordered box. */
+    const RowBox = (children) => h('div', { style: { display: 'flex', flexDirection: 'column', border: `1px solid ${C.border1}`, borderRadius: 12, overflow: 'hidden', background: C.layer1 } }, children);
+    const rowWrap = (key, i, ...children) => h('div', { key, style: { borderTop: i ? `1px solid ${C.border1}` : 'none' } }, ...children);
+
+    /** The bots an app of the team is connected to: their faces and how many. */
+    function UsedBy({ t, ids, bots }) {
+      const list = (Array.isArray(ids) ? ids : []).map((id) => bots.find((b) => b.id === id)).filter(Boolean);
+      if (list.length === 0) return h('span', { 'data-dsh-bots-app-used': 0, style: { fontSize: TINY, color: C.faint } }, t('usedByNone'));
+      const who = (b) => b.name || `@${b.handle}`;
+      return h(
+        'span',
+        { 'data-dsh-bots-app-used': list.length, style: { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.muted } },
+        h(
+          'span',
+          { style: { display: 'inline-flex' } },
+          list.slice(0, 6).map((b, i) => h('span', { key: b.id, style: { marginLeft: i ? -5 : 0, display: 'inline-flex', borderRadius: '50%', boxShadow: `0 0 0 1.5px ${C.layer1}` } }, h(Avatar, { avatar: b.avatar, name: who(b), size: 16, title: who(b) }))),
+        ),
+        list.length === 1 ? t('usedByOne', { name: who(list[0]) }) : t('usedBy', { n: list.length }),
+      );
+    }
+
+    /** Which bots an app is connected to, in its form; a chat app is one bot. */
+    function BotChecklist({ t, bots, value, onChange, single }) {
+      return h(
+        Field,
+        { label: single ? t('connectToOneBot') : t('connectToBots'), hint: t('connectToBotsHint') },
+        h(
+          'div',
+          { 'data-dsh-bots-app-bots': true, style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
+          bots.map((b) => {
+            const on = value.includes(b.id);
+            const next = single ? (on ? [] : [b.id]) : on ? value.filter((x) => x !== b.id) : [...value, b.id];
+            return h(
+              'button',
+              { key: b.id, type: 'button', className: 'dshb-chip', 'data-active': on, 'data-dsh-bots-app-bot': b.id, onClick: () => onChange(next), style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+              h(Avatar, { avatar: b.avatar, name: b.name || b.handle, size: 16 }),
+              b.name || `@${b.handle}`,
+            );
+          }),
+        ),
+      );
+    }
+
+    /**
+     * The add and settings forms of the team's apps (Bots 0.22), for the Apps view and a bot's Connections
+     * tab: `add(entry, botIds)` opens a library entry's form, `edit(app)` the form of one the team has. Saving
+     * posts the app and the bots ticked in the form (all of them: the others are disconnected).
+     */
+    function useAppDialogs({ t, toast, lang, entries, apps, bots }) {
+      const [form, setForm] = useState(null); // {entry, app, values, serverName, name, bots}
+      const [editing, setEditing] = useState(null); // a custom server: {draft, isNew, http, bots}
       const [busy, setBusy] = useState(false);
-      const [installing, setInstalling] = useState(false);
-      const [q, setQ] = useState('');
-      const [cat, setCat] = useState('all');
-      const [importing, setImporting] = useState(false);
-      const [imagesInstalling, setImagesInstalling] = useState(false);
-      const external = useLoaded('external', 'apps/external');
-      const extItems = Array.isArray(external?.items) ? external.items : [];
-      const commit = (next, okText) => {
+      const entryOf = (app) => entries.find((e) => e.id === app?.template) ?? null;
+      const post = (app, botIds, okText) => {
         setBusy(true);
-        return saveField(t, toast, bot, { apps: next }, okText).finally(() => setBusy(false));
+        return postJson('apps/save', { app, bots: botIds })
+          .then((r) => {
+            if (!r?.ok) {
+              toast(r?.reason || t('actionFailed'), 'error');
+              return false;
+            }
+            toast(okText);
+            void refreshState();
+            return true;
+          })
+          .finally(() => setBusy(false));
       };
-      // The install state is the Host's: re-read it whenever this tab shows.
-      useEffect(() => {
-        void loadCatalog(true);
-      }, [bot.id]);
+      // A second app of a kind reads apart from the first ("GitHub 2"); it can be renamed in the form.
+      const nameFor = (entry) => {
+        const n = apps.filter((a) => a.template === entry.id).length;
+        return n ? `${pick(entry.name, lang)} ${n + 1}` : pick(entry.name, 'en');
+      };
+      const add = (entry, botIds = []) => {
+        if (entry.custom) {
+          const http = entry.transport === 'streamable-http';
+          const draft = { ...appDraft({ id: '', template: entry.id, name: '', serverName: uniqueServer(entry.serverName || entry.id, apps), config: http ? { url: str(entry.url), headers: {} } : { command: str(entry.command), args: entry.args ?? [], env: {} } }) };
+          setEditing({ draft, isNew: true, http, bots: botIds });
+          return;
+        }
+        const serverName = uniqueServer(entry.serverName || entry.id, apps);
+        // From a bot's Connections, an app with nothing to fill in is added and connected at once.
+        if (botIds.length && (entry.fields ?? []).length === 0 && !isChannelEntry(entry)) {
+          void post({ template: entry.id, name: nameFor(entry), serverName, values: {} }, botIds, t('appAdded', { name: pick(entry.name, lang) }));
+          return;
+        }
+        setForm({ entry, app: null, values: valuesFor(entry, null), serverName, name: nameFor(entry), bots: botIds });
+      };
+      const edit = (app) => {
+        const entry = entryOf(app);
+        const users = Array.isArray(app.usedBy) ? app.usedBy : [];
+        if (!entry || entry.custom) setEditing({ draft: appDraft(app), isNew: false, http: isHttp(app, entry), bots: users, usedBy: users });
+        else setForm({ entry, app, values: valuesFor(entry, app), serverName: str(app.serverName), name: str(app.name), bots: users, usedBy: users });
+      };
+      const saveForm = () => {
+        const { entry, app, values, serverName, name } = form;
+        const server = str(serverName).trim();
+        if (!SERVER_RE.test(server)) return void toast(t('serverNameInvalid'), 'error');
+        if (apps.some((a) => a.id !== app?.id && a.serverName === server)) return void toast(t('serverNameTaken'), 'error');
+        if (missingFields(entry, values).length) return void toast(t('fieldsRequired'), 'error');
+        const clean = {};
+        for (const f of entry.fields ?? []) {
+          const v = f.multi ? linesOf(values[f.key]).join('\n') : str(values[f.key]).trim();
+          if (v !== '') clean[f.key] = v;
+        }
+        const body = { ...(app ? { id: app.id } : { template: entry.id }), name: str(name).trim() || pick(entry.name, 'en'), serverName: server, values: clean };
+        void post(body, form.bots, app ? t('appSaved') : t('appAdded', { name: pick(entry.name, lang) })).then((ok) => ok && setForm(null));
+      };
+      const saveEdit = () => {
+        const { draft, isNew, http } = editing;
+        if (!SERVER_RE.test(draft.serverName.trim())) return void toast(t('serverNameInvalid'), 'error');
+        if (apps.some((a) => a.id !== draft.id && a.serverName === draft.serverName.trim())) return void toast(t('serverNameTaken'), 'error');
+        if (http ? !/^https?:\/\//.test(draft.url.trim()) : !draft.command.trim()) return void toast(http ? t('urlRequired') : t('commandRequired'), 'error');
+        const app = appFromDraft(draft, http);
+        const body = { ...(isNew ? { template: app.template } : { id: app.id }), name: app.name, serverName: app.serverName, config: app.config };
+        void post(body, editing.bots, isNew ? t('appAdded', { name: app.name }) : t('appSaved')).then((ok) => ok && setEditing(null));
+      };
+      const dialogs = [
+        form ? h(AppConfigModal, { key: 'app-form', t, lang, value: form, bots, onChange: setForm, onClose: () => setForm(null), onSave: saveForm, busy }) : null,
+        editing
+          ? h(
+              Modal,
+              { key: 'app-editor', title: editing.isNew ? t('addAppTitle') : t('editAppTitle'), closeLabel: t('close'), width: 600, onClose: () => setEditing(null) },
+              h(AppEditor, { t, value: editing, bots, onChange: setEditing, onCancel: () => setEditing(null), onSave: saveEdit, busy }),
+            )
+          : null,
+      ];
+      return { add, edit, dialogs, busy };
+    }
+
+    /** Installing Open Computer Use and the Images plugin: one install serves every bot. */
+    function useInstalls({ t, toast }) {
+      const [installing, setInstalling] = useState(false);
+      const [imagesInstalling, setImagesInstalling] = useState(false);
       const installOcu = () => {
         setInstalling(true);
         void postJson('ocu/install', {})
@@ -7283,8 +7429,6 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           })
           .finally(() => setInstalling(false));
       };
-      // The Images plugin: installed once for every bot by Harness's plugin manager (or switched back on).
-      const images = catalog?.images && typeof catalog.images === 'object' && str(catalog.images.tool) ? catalog.images : null;
       const installImages = () => {
         setImagesInstalling(true);
         void postJson('images/install', {})
@@ -7295,94 +7439,40 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           })
           .finally(() => setImagesInstalling(false));
       };
-      // For this bot it is an ability, not an app of its own: on unless its tool is denied (a router dispatcher allows it back).
-      const imagesAbility = images ? { id: str(images.ability) || 'images', tools: [images.tool], available: [images.tool] } : null;
-      const imagesRouterDeny = new Set((bot.role === 'primary' || bot.id === store.state?.primaryId) && routerActiveOf() ? routerDenyOf(catalog) : []);
-      const botDeny = Array.isArray(bot.tools?.deny) ? bot.tools.deny.map(String) : [];
-      const botRouterAllow = Array.isArray(bot.tools?.routerAllow) ? bot.tools.routerAllow.map(String) : [];
-      const imagesOn = Boolean(images) && !botDeny.includes(images.tool) && (!imagesRouterDeny.has(images.tool) || botRouterAllow.includes(images.tool));
-      const addImages = () => {
-        const draft = { deny: botDeny, routerAllow: botRouterAllow };
-        const tools = imagesRouterDeny.has(images.tool) ? toggleRouterAbility(draft, imagesAbility, true, imagesRouterDeny) : { deny: toggleAbility(botDeny, imagesAbility, true), routerAllow: botRouterAllow };
-        setBusy(true);
-        void saveField(t, toast, bot, { tools }, t('appAdded', { name: pick(images.name, lang) })).finally(() => setBusy(false));
-      };
-      const entryOf = (app) => entries.find((e) => e.id === app.template) ?? null;
-      const nameOf = (app, entry) => (entry && !entry.custom ? pick(entry.name, lang) : '') || str(app.name) || str(app.serverName);
-      const addedIds = new Set(apps.map((a) => a.template));
-      const add = (entry) => {
-        if (entry.custom) {
-          const app = { id: rid('app'), template: entry.id, name: '', serverName: uniqueServer(entry.serverName || entry.id, apps), enabled: true, config: entry.transport === 'streamable-http' ? { url: str(entry.url), headers: {} } : { command: str(entry.command), args: entry.args ?? [], env: {} } };
-          setEditing({ draft: appDraft(app), isNew: true, http: entry.transport === 'streamable-http' });
-          return;
-        }
-        if (!needsForm(entry)) {
-          const app = { id: rid('app'), template: entry.id, name: pick(entry.name, 'en'), serverName: uniqueServer(entry.serverName || entry.id, apps), enabled: true, values: {}, config: {} };
-          void commit([...apps, app], t('appAdded', { name: pick(entry.name, lang) }));
-          return;
-        }
-        setForm({ entry, app: null, values: valuesFor(entry, null), serverName: uniqueServer(entry.serverName || entry.id, apps) });
-      };
-      const configure = (app) => {
-        const entry = entryOf(app);
-        if (!entry || entry.custom) {
-          setEditing({ draft: appDraft(app), isNew: false, http: isHttp(app, entry) });
-          return;
-        }
-        setForm({ entry, app, values: valuesFor(entry, app), serverName: str(app.serverName) });
-      };
-      const saveForm = () => {
-        const { entry, app, values, serverName } = form;
-        const server = str(serverName).trim();
-        if (!SERVER_RE.test(server)) return void toast(t('serverNameInvalid'), 'error');
-        if (apps.some((a) => a.id !== app?.id && a.serverName === server)) return void toast(t('serverNameTaken'), 'error');
-        if (missingFields(entry, values).length) return void toast(t('fieldsRequired'), 'error');
-        const clean = {};
-        for (const f of entry.fields ?? []) {
-          const v = f.multi ? linesOf(values[f.key]).join('\n') : str(values[f.key]).trim();
-          if (v !== '') clean[f.key] = v;
-        }
-        const next = app
-          ? apps.map((a) => (a.id === app.id ? { ...a, serverName: server, values: clean } : a))
-          : [...apps, { id: rid('app'), template: entry.id, name: pick(entry.name, 'en'), serverName: server, enabled: true, values: clean, config: {} }];
-        void commit(next, app ? t('appSaved') : t('appAdded', { name: pick(entry.name, lang) })).then((ok) => ok && setForm(null));
-      };
-      const saveEdit = () => {
-        const { draft, isNew, http } = editing;
-        if (!SERVER_RE.test(draft.serverName.trim())) return void toast(t('serverNameInvalid'), 'error');
-        if (apps.some((a) => a.id !== draft.id && a.serverName === draft.serverName.trim())) return void toast(t('serverNameTaken'), 'error');
-        if (http ? !/^https?:\/\//.test(draft.url.trim()) : !draft.command.trim()) return void toast(http ? t('urlRequired') : t('commandRequired'), 'error');
-        const app = appFromDraft(draft, http);
-        const next = isNew ? [...apps, app] : apps.map((a) => (a.id === app.id ? { ...a, ...app } : a));
-        void commit(next, isNew ? t('appAdded', { name: app.name }) : t('appSaved')).then((ok) => ok && setEditing(null));
-      };
+      return { installing, installOcu, imagesInstalling, installImages };
+    }
 
-      // The gallery: search, then a category, else Featured on top and every category below.
+    /**
+     * The app library: search, then a category, else Featured on top and every category below. `added`: the
+     * kinds the team has (a card says so; another one of a kind can still be added, with its own key).
+     * `images`: props of the Images card, whose Add is a bot's (its drawing ability), or null.
+     */
+    function AppGallery({ t, lang, catalog, added, busy, onAdd, installs, images: imagesProps, head }) {
+      const entries = Array.isArray(catalog?.templates) ? catalog.templates : [];
+      const categories = Array.isArray(catalog?.categories) ? catalog.categories : [];
+      const [q, setQ] = useState('');
+      const [cat, setCat] = useState('all');
+      const images = catalog?.images && typeof catalog.images === 'object' && str(catalog.images.tool) ? catalog.images : null;
       const needle = q.trim().toLowerCase();
       const catLabel = (id) => pick(categories.find((c) => c.id === id), lang) || id;
-      const matches = (e) =>
-        !needle ||
-        [e.id, e.serverName, pick(e.name, 'en'), pick(e.name, 'zh'), pick(e.description, 'en'), pick(e.description, 'zh'), catLabel(e.category)].some((s) => str(s).toLowerCase().includes(needle));
+      const matches = (e) => !needle || [e.id, e.serverName, pick(e.name, 'en'), pick(e.name, 'zh'), pick(e.description, 'en'), pick(e.description, 'zh'), catLabel(e.category)].some((s) => str(s).toLowerCase().includes(needle));
       const ocuEntry = entries.find((e) => e.id === 'open-computer-use');
-      const card = (e) => h(AppCard, { key: e.id, t, lang, entry: e, added: addedIds.has(e.id) && !e.custom, busy, onAdd: () => add(e), region: e.region === 'cn' ? t('regionCn') : '' });
+      const card = (e) => h(AppCard, { key: e.id, t, lang, entry: e, added: added.has(e.id) && !e.custom, busy, onAdd: () => onAdd(e), region: e.region === 'cn' ? t('regionCn') : '' });
       const grid = (list) => h('div', { 'data-dsh-bots-gallery-grid': true, style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(232px, 1fr))', gap: 10 } }, list.map(card));
-      const subhead = (text, n) =>
-        h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 6, fontSize: SMALL, fontWeight: 700, color: C.primary, margin: '6px 0 0' } }, text, n !== undefined ? h('span', { style: { fontSize: TINY, fontWeight: 500, color: C.faint } }, n) : null);
-      const ocuCard = ocuEntry ? h(OcuCard, { t, lang, entry: ocuEntry, ocu: catalog?.ocu, added: addedIds.has('open-computer-use'), busy, installing, onAdd: () => add(ocuEntry), onInstall: installOcu, onRecheck: () => void loadCatalog(true) }) : null;
-      const imagesCard = images ? h(ImagesCard, { t, lang, images, on: imagesOn, busy, installing: imagesInstalling, onAdd: addImages, onInstall: installImages, onRecheck: () => void loadCatalog(true) }) : null;
+      const subhead = (text, n) => h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 6, fontSize: SMALL, fontWeight: 700, color: C.primary, margin: '6px 0 0' } }, text, n !== undefined ? h('span', { style: { fontSize: TINY, fontWeight: 500, color: C.faint } }, n) : null);
+      const ocuCard = ocuEntry ? h(OcuCard, { t, lang, entry: ocuEntry, ocu: catalog?.ocu, added: added.has('open-computer-use'), busy, installing: installs.installing, onAdd: () => onAdd(ocuEntry), onInstall: installs.installOcu, onRecheck: () => void loadCatalog(true) }) : null;
+      const imagesCard = images ? h(ImagesCard, { t, lang, images, busy, installing: installs.imagesInstalling, onInstall: installs.installImages, onRecheck: () => void loadCatalog(true), ...(imagesProps ?? {}) }) : null;
+      const column = (...children) => h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } }, ...children);
       let gallery;
       if (entries.length === 0) gallery = h('div', { style: { fontSize: SMALL, color: C.faint } }, catalog ? t('noTemplates') : t('loading'));
       else if (needle) {
         const found = entries.filter(matches);
-        const imagesFound = images && matches({ ...images, serverName: images.package });
-        if (imagesFound) gallery = h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } }, imagesCard, found.length ? grid(found) : null);
+        if (images && matches({ ...images, serverName: images.package })) gallery = column(imagesCard, found.length ? grid(found) : null);
         else gallery = found.length ? grid(found) : h('div', { style: { fontSize: SMALL, color: C.faint, padding: '16px 0' } }, t('noAppMatch', { q: q.trim() }));
-      } else if (cat === 'featured') gallery = h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } }, ocuCard, imagesCard, grid(entries.filter((e) => e.featured && e.id !== 'open-computer-use')));
-      else if (cat !== 'all') gallery = h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } }, cat === 'computer' ? ocuCard : null, images && cat === images.category ? imagesCard : null, grid(entries.filter((e) => e.category === cat && e.id !== 'open-computer-use')));
+      } else if (cat === 'featured') gallery = column(ocuCard, imagesCard, grid(entries.filter((e) => e.featured && e.id !== 'open-computer-use')));
+      else if (cat !== 'all') gallery = column(cat === 'computer' ? ocuCard : null, images && cat === images.category ? imagesCard : null, grid(entries.filter((e) => e.category === cat && e.id !== 'open-computer-use')));
       else
-        gallery = h(
-          'div',
-          { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+        gallery = column(
           subhead(t('featured')),
           ocuCard,
           imagesCard,
@@ -7395,10 +7485,280 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             }),
         );
       const chips = [{ id: 'all', label: t('allApps') }, { id: 'featured', label: t('featured') }, ...categories.filter((c) => entries.some((e) => e.category === c.id)).map((c) => ({ id: c.id, label: pick(c, lang) }))];
+      return column(
+        head ?? null,
+        column(
+          h(
+            'div',
+            { style: { position: 'relative', maxWidth: 360 } },
+            h('span', { style: { position: 'absolute', left: 10, top: 9, color: C.faint, pointerEvents: 'none' } }, Icon.search(13)),
+            h(Input, { value: q, placeholder: t('searchApps'), onChange: (e) => setQ(e.target.value), 'data-dsh-bots-app-search': true, style: { paddingLeft: 30, height: 32 } }),
+          ),
+          h(
+            'div',
+            { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+            chips.map((c) => h('button', { key: c.id, type: 'button', className: 'dshb-chip', 'data-active': !needle && cat === c.id, 'data-dsh-bots-cat': c.id, onClick: () => (setCat(c.id), setQ('')) }, c.label)),
+          ),
+        ),
+        gallery,
+      );
+    }
 
+    /** The team's apps (Bots 0.22): each added once, with its keys, and connected to the bots that use it. */
+    function AppsView({ t, toast, catalog, bots, focusApp, onFocused }) {
+      const lang = langOf(t);
+      const s = useStore();
+      const apps = Array.isArray(s.state?.apps) ? s.state.apps : [];
+      const entries = Array.isArray(catalog?.templates) ? catalog.templates : [];
+      const [confirm, setConfirm] = useState(null);
+      const [importing, setImporting] = useState(false);
+      const external = useLoaded('external', 'apps/external');
+      const extItems = Array.isArray(external?.items) ? external.items : [];
+      const installs = useInstalls({ t, toast });
+      const dialogs = useAppDialogs({ t, toast, lang, entries, apps, bots });
+      const entryOf = (app) => entries.find((e) => e.id === app.template) ?? null;
+      // The install states are the Host's: read again whenever this view shows.
+      useEffect(() => {
+        void loadCatalog(true);
+      }, []);
+      // Another view asked for one app: its form opens (a key to fill in after hiring a team).
+      useEffect(() => {
+        if (!focusApp || entries.length === 0) return;
+        const app = apps.find((a) => a.id === focusApp);
+        if (app) dialogs.edit(app);
+        onFocused?.();
+      }, [focusApp, entries.length]);
+      const remove = (app) =>
+        postJson('apps/delete', { id: app.id }).then((r) => {
+          if (r?.ok) {
+            toast(t('appRemoved'));
+            void refreshState();
+          } else toast(r?.reason || t('actionFailed'), 'error');
+        });
+      const list =
+        apps.length === 0
+          ? h('div', { className: 'dshb-card', style: { borderStyle: 'dashed', background: 'transparent', fontSize: SMALL, color: C.faint, textAlign: 'center', padding: '16px 14px' } }, t('noTeamApps'))
+          : RowBox(
+              apps.map((app, i) =>
+                rowWrap(
+                  app.id,
+                  i,
+                  h(AppRow, {
+                    t,
+                    lang,
+                    app,
+                    entry: entryOf(app),
+                    issue: str(app.issue),
+                    extra: h('div', { style: { marginTop: 3 } }, h(UsedBy, { t, ids: app.usedBy, bots })),
+                    actions: [
+                      h(Btn, { key: 'c', size: 'sm', kind: app.issue ? 'primary' : 'default', icon: Icon.edit(12), onClick: () => dialogs.edit(app), 'data-dsh-bots-configure': app.id }, t('configure')),
+                      h(Btn, { key: 'r', size: 'sm', kind: 'ghost', icon: Icon.trash(12), title: t('remove'), className: 'dshb-btn dshb-btn-sm dshb-btn-icon dshb-btn-ghost dshb-btn-danger', onClick: () => setConfirm(app), 'data-dsh-bots-remove-app': app.id }),
+                    ],
+                  }),
+                ),
+              ),
+            );
+      const users = (confirm?.usedBy ?? []).length;
       return h(
         'div',
-        { className: 'dshb-scroll', style: { flex: 1, padding: '20px 24px 28px' } },
+        { 'data-dsh-bots-apps-view': true, style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } },
+        h(
+          'header',
+          { style: { padding: '18px 24px 14px', borderBottom: `1px solid ${C.border1}`, display: 'flex', flexDirection: 'column', gap: 2 } },
+          h('span', { style: { fontWeight: 700, fontSize: 19 } }, t('navApps')),
+          h('span', { style: { fontSize: SMALL, color: C.muted } }, t('appsSub')),
+        ),
+        h(
+          'div',
+          { className: 'dshb-scroll', style: { flex: 1, padding: '20px 24px 28px' } },
+          h(
+            'div',
+            { style: { maxWidth: 940, display: 'flex', flexDirection: 'column', gap: 24 } },
+            catalog && catalog.mcp === false ? h('div', { style: { fontSize: SMALL, color: C.warn } }, t('mcpMissing')) : null,
+            h(Section, { title: t('teamApps', { n: apps.length }) }, list),
+            h(
+              Section,
+              { title: t('appGallery'), hint: t('appGalleryHint', { n: entries.length }) },
+              h(AppGallery, {
+                t,
+                lang,
+                catalog,
+                added: new Set(apps.map((a) => a.template)),
+                busy: dialogs.busy,
+                onAdd: (e) => dialogs.add(e, []),
+                installs,
+                head: extItems.length ? h(ExternalCard, { t, items: extItems, onOpen: () => setImporting(true) }) : null,
+              }),
+            ),
+          ),
+        ),
+        importing ? h(ExternalModal, { t, apps, items: extItems, toast, onClose: () => setImporting(false) }) : null,
+        dialogs.dialogs,
+        confirm
+          ? h(Confirm, {
+              t,
+              title: t('removeAppTitle', { name: appLabel(confirm, entryOf(confirm), lang) }),
+              body: users ? t('removeTeamAppBody', { n: users }) : t('removeUnusedAppBody'),
+              confirmLabel: t('remove'),
+              onClose: () => setConfirm(null),
+              onConfirm: () => remove(confirm),
+            })
+          : null,
+      );
+    }
+
+    /** Pick apps of the team to connect a bot to; a chat app another bot has is shown, not offered. */
+    function ConnectPicker({ t, lang, bot, bots, apps, entries, max, onClose, onConnect, onAddNew }) {
+      const [sel, setSel] = useState([]);
+      const [busy, setBusy] = useState(false);
+      const have = new Set((bot.apps ?? []).map((a) => a.id));
+      const list = apps.filter((a) => !have.has(a.id));
+      const room = Math.max(0, max - have.size);
+      const go = () => {
+        setBusy(true);
+        Promise.resolve(onConnect(sel)).finally(() => {
+          setBusy(false);
+          onClose();
+        });
+      };
+      return h(
+        Modal,
+        {
+          title: t('connectPickTitle', { name: bot.name || `@${bot.handle}` }),
+          closeLabel: t('close'),
+          width: 620,
+          onClose,
+          footer: [
+            h(Btn, { key: 'n', kind: 'ghost', icon: Icon.plus(12), onClick: onAddNew, 'data-dsh-bots-add-new-app': true }, t('addNewApp')),
+            h('span', { key: 's', style: { flex: 1 } }),
+            h(Btn, { key: 'c', onClick: onClose }, t('cancel')),
+            h(Btn, { key: 'i', kind: 'primary', disabled: sel.length === 0 || busy, onClick: go, 'data-dsh-bots-connect-go': true }, t('connectN', { n: sel.length })),
+          ],
+        },
+        list.length === 0
+          ? h('div', { style: { fontSize: SMALL, color: C.faint, padding: '8px 0' } }, t('noAppsToConnect'))
+          : h(
+              'div',
+              { 'data-dsh-bots-connect-list': list.length, style: { display: 'flex', flexDirection: 'column', border: `1px solid ${C.border1}`, borderRadius: 12, overflow: 'hidden' } },
+              list.map((app, i) => {
+                const entry = entries.find((e) => e.id === app.template) ?? null;
+                const ownerId = isChannelEntry(entry) ? (app.usedBy ?? []).find((id) => id !== bot.id) : null;
+                const owner = ownerId ? bots.find((b) => b.id === ownerId) : null;
+                const checked = sel.includes(app.id);
+                const disabled = Boolean(ownerId) || (!checked && sel.length >= room);
+                return h(
+                  'label',
+                  { key: app.id, 'data-dsh-bots-connect-item': app.id, style: { display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderTop: i ? `1px solid ${C.border1}` : 'none', cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.55 : 1, background: checked ? tint(C.label, 7) : 'transparent' } },
+                  h('input', { type: 'checkbox', checked, disabled, onChange: () => setSel((x) => (x.includes(app.id) ? x.filter((k) => k !== app.id) : [...x, app.id])), style: { accentColor: 'var(--dsw-alias-brand-primary)' } }),
+                  h(AppIcon, { entry: entry ?? { icon: '{ }', color: '#475569' }, size: 30 }),
+                  h(
+                    'span',
+                    { style: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, flex: 1 } },
+                    h(
+                      'span',
+                      { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
+                      h('span', { style: { fontWeight: 650, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, appLabel(app, entry, lang)),
+                      isChannelEntry(entry) ? h(Badge, { color: entry.color || C.label }, Icon.chat(10), t('chatChannel')) : null,
+                      app.issue ? h(Badge, { color: '#d97706', title: str(app.issue) }, Icon.alert(11), t('needsSetup')) : null,
+                    ),
+                    owner ? h('span', { style: { fontSize: TINY, color: C.faint } }, t('takenBy', { name: owner.name || `@${owner.handle}` })) : h(UsedBy, { t, ids: app.usedBy, bots }),
+                  ),
+                );
+              }),
+            ),
+      );
+    }
+
+    /** A bot's connections (Bots 0.22): the team's apps it uses. A chat app's pairing is this bot's, so it lives here. */
+    function ConnectionsTab({ t, bot, toast, catalog, bots, onOpenApps }) {
+      const lang = langOf(t);
+      const s = useStore();
+      const teamApps = Array.isArray(s.state?.apps) ? s.state.apps : [];
+      const mine = Array.isArray(bot.apps) ? bot.apps : [];
+      const issues = bot.appIssues && typeof bot.appIssues === 'object' ? bot.appIssues : {};
+      const entries = Array.isArray(catalog?.templates) ? catalog.templates : [];
+      const max = Number(s.state?.limits?.connections) || 20;
+      const [picking, setPicking] = useState(false);
+      const [adding, setAdding] = useState(false);
+      const [confirm, setConfirm] = useState(null);
+      const [busy, setBusy] = useState(false);
+      const installs = useInstalls({ t, toast });
+      const dialogs = useAppDialogs({ t, toast, lang, entries, apps: teamApps, bots });
+      const entryOf = (app) => entries.find((e) => e.id === app.template) ?? null;
+      const teamApp = (app) => teamApps.find((a) => a.id === app.id) ?? app;
+      // The install state is the Host's: re-read it whenever this tab shows.
+      useEffect(() => {
+        void loadCatalog(true);
+      }, [bot.id]);
+      // The Images plugin: for this bot it is an ability, not an app: on unless its tool is denied (a router dispatcher allows it back).
+      const images = catalog?.images && typeof catalog.images === 'object' && str(catalog.images.tool) ? catalog.images : null;
+      const imagesAbility = images ? { id: str(images.ability) || 'images', tools: [images.tool], available: [images.tool] } : null;
+      const imagesRouterDeny = new Set((bot.role === 'primary' || bot.id === store.state?.primaryId) && routerActiveOf() ? routerDenyOf(catalog) : []);
+      const botDeny = Array.isArray(bot.tools?.deny) ? bot.tools.deny.map(String) : [];
+      const botRouterAllow = Array.isArray(bot.tools?.routerAllow) ? bot.tools.routerAllow.map(String) : [];
+      const imagesOn = Boolean(images) && !botDeny.includes(images.tool) && (!imagesRouterDeny.has(images.tool) || botRouterAllow.includes(images.tool));
+      const addImages = () => {
+        const draft = { deny: botDeny, routerAllow: botRouterAllow };
+        const tools = imagesRouterDeny.has(images.tool) ? toggleRouterAbility(draft, imagesAbility, true, imagesRouterDeny) : { deny: toggleAbility(botDeny, imagesAbility, true), routerAllow: botRouterAllow };
+        setBusy(true);
+        void saveField(t, toast, bot, { tools }, t('appAdded', { name: pick(images.name, lang) })).finally(() => setBusy(false));
+      };
+      const disconnect = (app) => {
+        setBusy(true);
+        return postJson('apps/connect', { botId: bot.id, appId: app.id, on: false })
+          .then((r) => {
+            if (r?.ok) {
+              toast(t('disconnected', { name: appLabel(app, entryOf(app), lang) }));
+              void refreshState();
+            } else toast(r?.reason || t('actionFailed'), 'error');
+          })
+          .finally(() => setBusy(false));
+      };
+      const connect = async (ids) => {
+        let done = 0;
+        let failed = '';
+        for (const id of ids) {
+          const r = await postJson('apps/connect', { botId: bot.id, appId: id });
+          if (r?.ok) done += 1;
+          else failed = r?.reason || t('actionFailed');
+        }
+        if (done) toast(t('connectedN', { n: done }));
+        if (failed) toast(failed, 'error');
+        void refreshState();
+      };
+      const list =
+        mine.length === 0
+          ? h(
+              'div',
+              { className: 'dshb-card', 'data-dsh-bots-no-connections': true, style: { borderStyle: 'dashed', background: 'transparent', fontSize: SMALL, color: C.faint, textAlign: 'center', padding: '16px 14px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 } },
+              t('noConnections'),
+              h(Btn, { size: 'sm', kind: 'primary', icon: Icon.plus(12), onClick: () => setPicking(true), 'data-dsh-bots-connect-app': true }, t('connectApp')),
+            )
+          : RowBox(
+              mine.map((app, i) => {
+                const entry = entryOf(app);
+                const channel = isChannelEntry(entry);
+                return rowWrap(
+                  app.id,
+                  i,
+                  h(AppRow, {
+                    t,
+                    lang,
+                    app,
+                    entry,
+                    issue: str(issues[app.id]),
+                    actions: [
+                      h(Btn, { key: 'c', size: 'sm', kind: issues[app.id] ? 'primary' : 'default', icon: Icon.edit(12), onClick: () => dialogs.edit(teamApp(app)), 'data-dsh-bots-configure': app.id }, issues[app.id] ? t('fillKey') : t('configure')),
+                      h(Btn, { key: 'd', size: 'sm', kind: 'ghost', disabled: busy, onClick: () => (channel ? setConfirm(app) : void disconnect(app)), 'data-dsh-bots-disconnect': app.id }, t('disconnectApp')),
+                    ],
+                  }),
+                  channel ? h(ChannelPanel, { t, bot, app, entry, view: bot.channels?.[app.id], toast }) : null,
+                );
+              }),
+            );
+      return h(
+        'div',
+        { className: 'dshb-scroll', 'data-dsh-bots-connections': mine.length, style: { flex: 1, padding: '20px 24px 28px' } },
         h(
           'div',
           { style: { maxWidth: 940, display: 'flex', flexDirection: 'column', gap: 24 } },
@@ -7406,94 +7766,64 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             'div',
             { 'data-dsh-bots-apps-note': true, style: { display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', borderRadius: 10, background: tint(C.label, 9), color: C.muted, fontSize: SMALL } },
             Icon.sparkle(14),
-            h('span', null, t('appsNote')),
+            h('span', { style: { flex: 1 } }, t('connectionsNote')),
+            onOpenApps ? h('button', { type: 'button', className: 'dshb-link', style: { fontSize: SMALL }, onClick: () => onOpenApps(), 'data-dsh-bots-open-apps': true }, t('manageApps')) : null,
           ),
           catalog && catalog.mcp === false ? h('div', { style: { fontSize: SMALL, color: C.warn } }, t('mcpMissing')) : null,
           h(
             Section,
-            { title: t('installedApps', { n: apps.length }) },
-            apps.length === 0
-              ? h('div', { className: 'dshb-card', style: { borderStyle: 'dashed', background: 'transparent', fontSize: SMALL, color: C.faint, textAlign: 'center', padding: '16px 14px' } }, t('noApps'))
-              : h(
-                  'div',
-                  { style: { display: 'flex', flexDirection: 'column', border: `1px solid ${C.border1}`, borderRadius: 12, overflow: 'hidden', background: C.layer1 } },
-                  apps.map((app, i) => {
-                    const entry = entryOf(app);
-                    const issue = str(issues[app.id]);
-                    const custom = !entry || entry.custom;
-                    const channel = isChannelEntry(entry);
-                    const detail = custom ? (isHttp(app, entry) ? str(app.config?.url) : [app.config?.command, ...(app.config?.args ?? [])].filter(Boolean).join(' ')) : pick(entry.description, lang);
-                    const row = h(
-                      'div',
-                      { key: app.id, 'data-dsh-bots-app': app.id, style: { display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', borderTop: i && !channel ? `1px solid ${C.border1}` : 'none', opacity: app.enabled === false ? 0.6 : 1 } },
-                      h(AppIcon, { entry: entry ?? { icon: '{ }', color: '#475569' }, size: 36 }),
-                      h(
-                        'div',
-                        { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 } },
-                        h(
-                          'div',
-                          { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flexWrap: 'wrap' } },
-                          h('span', { style: { fontWeight: 600 } }, nameOf(app, entry)),
-                          channel ? h(Badge, { color: entry.color || C.label }, Icon.chat(10), t('chatChannel')) : h('span', { className: 'dshb-mono', style: { fontSize: 11.5, color: C.faint } }, `mcp__${app.serverName}__*`),
-                          issue ? h(Badge, { color: '#d97706', title: issue, 'data-dsh-bots-app-issue': app.id }, Icon.alert(11), t('needsSetup')) : null,
-                        ),
-                        issue
-                          ? h('div', { style: { fontSize: TINY, color: '#b45309', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: issue }, issue)
-                          : h('div', { className: custom ? 'dshb-mono' : undefined, style: { fontSize: TINY, color: C.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: detail }, detail),
-                      ),
-                      h(Switch, { on: app.enabled !== false, disabled: busy, title: app.enabled !== false ? t('disable') : t('enable'), onChange: (on) => void commit(apps.map((a) => (a.id === app.id ? { ...a, enabled: on } : a))) }),
-                      h(Btn, { size: 'sm', kind: issue ? 'primary' : 'default', icon: Icon.edit(12), onClick: () => configure(app), 'data-dsh-bots-configure': app.id }, t('configure')),
-                      h(Btn, { size: 'sm', kind: 'ghost', icon: Icon.trash(12), title: t('remove'), className: 'dshb-btn dshb-btn-sm dshb-btn-icon dshb-btn-ghost dshb-btn-danger', onClick: () => setConfirm(app) }),
-                    );
-                    if (!channel) return row;
-                    return h(
-                      'div',
-                      { key: app.id, style: { borderTop: i ? `1px solid ${C.border1}` : 'none' } },
-                      row,
-                      h(ChannelPanel, { t, bot, app, entry, view: bot.channels?.[app.id], toast }),
-                    );
-                  }),
-                ),
-          ),
-          h(
-            Section,
-            { title: t('appGallery'), hint: t('appGalleryHint', { n: entries.length }) },
-            extItems.length ? h(ExternalCard, { t, items: extItems, onOpen: () => setImporting(true) }) : null,
-            h(
-              'div',
-              { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
-              h(
-                'div',
-                { style: { position: 'relative', maxWidth: 360 } },
-                h('span', { style: { position: 'absolute', left: 10, top: 9, color: C.faint, pointerEvents: 'none' } }, Icon.search(13)),
-                h(Input, { value: q, placeholder: t('searchApps'), onChange: (e) => setQ(e.target.value), 'data-dsh-bots-app-search': true, style: { paddingLeft: 30, height: 32 } }),
-              ),
-              h(
-                'div',
-                { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                chips.map((c) => h('button', { key: c.id, type: 'button', className: 'dshb-chip', 'data-active': !needle && cat === c.id, 'data-dsh-bots-cat': c.id, onClick: () => (setCat(c.id), setQ('')) }, c.label)),
-              ),
-            ),
-            gallery,
+            {
+              title: t('connectionsTitle', { n: mine.length, max }),
+              right: mine.length ? h(Btn, { size: 'sm', kind: 'primary', icon: Icon.plus(12), onClick: () => setPicking(true), 'data-dsh-bots-connect-app': true }, t('connectApp')) : null,
+            },
+            list,
           ),
         ),
-        importing ? h(ExternalModal, { t, bot, items: extItems, toast, onClose: () => setImporting(false) }) : null,
-        form ? h(AppConfigModal, { t, lang, value: form, onChange: setForm, onClose: () => setForm(null), onSave: saveForm, busy }) : null,
-        editing
+        picking
+          ? h(ConnectPicker, {
+              t,
+              lang,
+              bot,
+              bots,
+              apps: teamApps,
+              entries,
+              max,
+              onClose: () => setPicking(false),
+              onConnect: connect,
+              onAddNew: () => {
+                setPicking(false);
+                setAdding(true);
+              },
+            })
+          : null,
+        adding
           ? h(
               Modal,
-              { title: editing.isNew ? t('addAppTitle') : t('editAppTitle'), closeLabel: t('close'), width: 600, onClose: () => setEditing(null) },
-              h(AppEditor, { t, value: editing, onChange: setEditing, onCancel: () => setEditing(null), onSave: saveEdit, busy }),
+              { title: t('addAppToBotTitle', { name: bot.name || `@${bot.handle}` }), closeLabel: t('close'), width: 900, onClose: () => setAdding(false) },
+              h(AppGallery, {
+                t,
+                lang,
+                catalog,
+                added: new Set(teamApps.map((a) => a.template)),
+                busy: dialogs.busy || busy,
+                onAdd: (e) => {
+                  setAdding(false);
+                  dialogs.add(e, [bot.id]);
+                },
+                installs,
+                images: { on: imagesOn, onAdd: addImages },
+              }),
             )
           : null,
+        dialogs.dialogs,
         confirm
           ? h(Confirm, {
               t,
-              title: t('removeAppTitle', { name: nameOf(confirm, entryOf(confirm)) }),
-              body: t('removeAppBody'),
-              confirmLabel: t('remove'),
+              title: t('disconnectTitle', { name: appLabel(confirm, entryOf(confirm), lang) }),
+              body: t('disconnectChannelBody'),
+              confirmLabel: t('disconnectApp'),
               onClose: () => setConfirm(null),
-              onConfirm: () => commit(apps.filter((a) => a.id !== confirm.id), t('appRemoved')),
+              onConfirm: () => disconnect(confirm),
             })
           : null,
       );
@@ -7520,8 +7850,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
-    function ExternalModal({ t, bot, items, onClose, toast }) {
-      const apps = Array.isArray(bot.apps) ? bot.apps : [];
+    /** MCP servers of other agents, imported as apps of the team (Bots 0.22), connected to `botId` when given. */
+    function ExternalModal({ t, apps: teamApps, botId, items, onClose, toast }) {
+      const apps = Array.isArray(teamApps) ? teamApps : [];
       const [sel, setSel] = useState([]);
       const [busy, setBusy] = useState(false);
       const groups = [];
@@ -7532,7 +7863,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       }
       const go = () => {
         setBusy(true);
-        postJson('apps/import', { botId: bot.id, names: sel })
+        postJson('apps/import', { ...(botId ? { botId } : {}), names: sel })
           .then((r) => {
             if (r?.ok) {
               toast(t('importedApps', { n: (r.added ?? sel).length }));
@@ -7602,6 +7933,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               { style: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 } },
               h('span', { style: { fontWeight: 650, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: pick(entry.name, lang) }, pick(entry.name, lang)),
               region ? h(Badge, { color: '#e11d48' }, region) : null,
+              added ? h(Badge, { color: C.ok, 'data-dsh-bots-template-added': entry.id }, Icon.check(10), t('added')) : null,
             ),
             h('span', { className: 'dshb-mono', style: { fontSize: 11, color: C.faint } }, runtimeLabel(t, entry)),
           ),
@@ -7612,11 +7944,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           { style: { display: 'flex', alignItems: 'center', gap: 10, marginTop: 'auto' } },
           entry.keyUrl ? h(ExtLink, { href: entry.keyUrl }, isChannelEntry(entry) ? t('createChatBot') : t('getKey')) : entry.homepage ? h(ExtLink, { href: entry.homepage, style: { color: C.faint } }, t('docs')) : null,
           h('span', { style: { flex: 1 } }),
-          h(
-            Btn,
-            { size: 'sm', kind: added ? 'ghost' : 'default', icon: added ? Icon.check(12) : Icon.plus(12), disabled: added || busy, onClick: onAdd, 'data-dsh-bots-add-app': entry.id, style: added ? { color: C.ok, opacity: 1 } : undefined },
-            added ? t('added') : t('add'),
-          ),
+          // The team has one already: another one of a kind has keys of its own (a second GitHub account).
+          h(Btn, { size: 'sm', kind: added ? 'ghost' : 'default', icon: Icon.plus(12), disabled: busy, onClick: onAdd, 'data-dsh-bots-add-app': entry.id }, added ? t('addAnother') : t('add')),
         ),
       );
     }
@@ -7709,7 +8038,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             h('div', { style: { fontSize: SMALL, color: C.muted, marginTop: 3, lineHeight: 1.5 } }, `${pick(images.description, lang)} ${t('imagesBlurb')}`),
           ),
           h(ExtLink, { href: images.homepage }, t('docs')),
-          state === 'ready'
+          state === 'ready' && onAdd
             ? h(
                 Btn,
                 { size: 'sm', kind: on ? 'ghost' : 'primary', icon: on ? Icon.check(12) : Icon.plus(12), disabled: on || busy, onClick: onAdd, 'data-dsh-bots-add-app': images.id, style: on ? { color: C.ok, opacity: 1 } : undefined },
@@ -7737,13 +8066,14 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               )
             : state === 'restart'
               ? box(t('imagesRestartTitle'), recheck, t('imagesSetUp'))
-              : h('div', { style: { fontSize: SMALL, color: C.muted } }, t(on ? 'imagesReady' : 'imagesReadyOff')),
+              : h('div', { style: { fontSize: SMALL, color: C.muted } }, t(on || !onAdd ? 'imagesReady' : 'imagesReadyOff')),
       );
     }
 
     /** The settings form of a catalog app, built from its `fields`. */
-    function AppConfigModal({ t, lang, value, onChange, onClose, onSave, busy }) {
+    function AppConfigModal({ t, lang, value, bots, onChange, onClose, onSave, busy }) {
       const { entry, app } = value;
+      const shared = (value.usedBy ?? []).length;
       const [shown, setShown] = useState({});
       const fields = Array.isArray(entry.fields) ? entry.fields : [];
       const setV = (key, v) => onChange({ ...value, values: { ...value.values, [key]: v } });
@@ -7775,6 +8105,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           ),
         ),
         channel ? h('div', { 'data-dsh-bots-channel-how': entry.id, style: { fontSize: SMALL, color: C.muted, lineHeight: 1.6, padding: '9px 11px', borderRadius: 9, background: tint(entry.color || C.label, 8) } }, t(entry.channel === 'github' ? 'channelHowGithub' : 'channelHow', { app: pick(entry.name, lang) })) : null,
+        app && shared > 1 ? h('div', { 'data-dsh-bots-app-shared': shared, style: { fontSize: SMALL, color: C.muted, padding: '8px 11px', borderRadius: 9, background: tint(C.label, 8) } }, t('sharedAppNote', { n: shared })) : null,
         fields.length === 0 ? h('div', { style: { fontSize: SMALL, color: C.faint } }, t('noSettings')) : null,
         fields.map((f) => {
           const v = str(value.values[f.key]);
@@ -7803,6 +8134,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           else control = h(Input, { ...common, mono: f.kind === 'path' });
           return h(Field, { key: f.key, label, hint: pick(f.help, lang) || (f.kind === 'path' && !f.multi ? t('pathHint') : '') }, control);
         }),
+        Array.isArray(value.bots) && Array.isArray(bots) ? h(BotChecklist, { t, bots, value: value.bots, single: channel, onChange: (next) => onChange({ ...value, bots: next }) }) : null,
         channel
           ? null
           : h(
@@ -7811,7 +8143,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           h('summary', { style: { cursor: 'pointer', userSelect: 'none' } }, t('advanced')),
           h(
             'div',
-            { style: { marginTop: 10 } },
+            { style: { marginTop: 10, display: 'flex', flexDirection: 'column', gap: 12 } },
+            h(Field, { label: t('appName'), hint: t('appNameHint') }, h(Input, { value: str(value.name), 'data-dsh-bots-app-name': true, onChange: (e) => onChange({ ...value, name: e.target.value }) })),
             h(Field, { label: t('serverName'), error: sErr, hint: t('serverNameHint', { name: value.serverName || 'name' }) }, h(Input, { mono: true, value: value.serverName, 'data-invalid': Boolean(sErr), onChange: (e) => onChange({ ...value, serverName: e.target.value }) })),
           ),
         ),
@@ -7819,7 +8152,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     }
 
     /** The raw editor of a custom server: command/args/env or url/headers. */
-    function AppEditor({ t, value, onChange, onCancel, onSave, busy }) {
+    function AppEditor({ t, value, bots, onChange, onCancel, onSave, busy }) {
       const d = value.draft;
       const set = (p) => onChange({ ...value, draft: { ...d, ...p } });
       const sErr = d.serverName && !SERVER_RE.test(d.serverName) ? t('serverNameInvalid') : '';
@@ -7846,6 +8179,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 h(Field, { label: t('env'), hint: t('envHint') }, h(TextArea, { mono: true, rows: 4, value: d.env, placeholder: 'API_KEY=…', onChange: (e) => set({ env: e.target.value }) })),
               ),
             ],
+        Array.isArray(value.bots) && Array.isArray(bots) ? h(BotChecklist, { t, bots, value: value.bots, onChange: (next) => onChange({ ...value, bots: next }) }) : null,
+        !value.isNew && (value.usedBy ?? []).length > 1 ? h('div', { style: { fontSize: TINY, color: C.muted } }, t('sharedAppNote', { n: value.usedBy.length })) : null,
         h('div', { style: { fontSize: TINY, color: C.faint } }, t('appsNote')),
         h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: 8 } }, h(Btn, { onClick: onCancel }, t('cancel')), h(Btn, { kind: 'primary', disabled: busy, onClick: onSave }, busy ? t('saving') : value.isNew ? t('add') : t('save'))),
       );
@@ -7853,8 +8188,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
 
     // --- detail: header + tabs ------------------------------------------------------------
 
-    const TABS = ['chat', 'tasks', 'profile', 'memory', 'skills', 'schedules', 'apps'];
-    function BotDetail({ t, bot, primaryId, env, toast, catalog, tab, setTab, onDeleted, onSettings }) {
+    const TABS = ['chat', 'tasks', 'profile', 'memory', 'skills', 'schedules', 'connections'];
+    function BotDetail({ t, bot, bots, primaryId, env, toast, catalog, tab, setTab, onDeleted, onSettings, onOpenApps }) {
       const [menu, setMenu] = useState(false);
       const [confirm, setConfirm] = useState(false);
       const [opening, setOpening] = useState(false);
@@ -7881,13 +8216,13 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             void refreshState();
           } else toast(r?.reason || t('actionFailed'), 'error');
         });
-      const counts = { tasks: openTaskCount(bot), skills: (bot.skills ?? []).length, apps: (bot.apps ?? []).length, memory: Number(bot.memoryNotes) || 0 };
+      const counts = { tasks: openTaskCount(bot), skills: (bot.skills ?? []).length, connections: (bot.apps ?? []).length, memory: Number(bot.memoryNotes) || 0 };
       let body;
       if (tab === 'tasks') body = h(BotTasksTab, { key: bot.id, t, bot });
       else if (tab === 'profile') body = h(ProfileTab, { key: bot.id, t, bot, toast, catalog });
       else if (tab === 'skills') body = h(SkillsTab, { key: bot.id, t, bot, toast, catalog, setTab, env });
       else if (tab === 'schedules') body = h(SchedulesTab, { key: bot.id, t, bot, toast, catalog });
-      else if (tab === 'apps') body = h(AppsTab, { key: bot.id, t, bot, toast, catalog });
+      else if (tab === 'connections' || tab === 'apps') body = h(ConnectionsTab, { key: bot.id, t, bot, toast, catalog, bots: bots ?? [bot], onOpenApps });
       else if (tab === 'memory') body = h(MemoryTab, { key: bot.id, t, bot, env, toast, onSettings });
       else body = h(ChatTab, { key: bot.id, t, bot, env, toast });
       return h(
@@ -9476,12 +9811,13 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                       m.apps.map((a) =>
                         h(
                           'span',
-                          { key: a.id, 'data-dsh-bots-team-app': a.id, title: a.available === false ? t('appNotInCatalog') : t('appKeyLater'), style: { display: 'inline-flex', alignItems: 'center', gap: 4, height: 22, padding: '0 8px', borderRadius: 6, fontSize: TINY, border: `1px solid ${C.border}`, color: a.available === false ? C.faint : C.primary, textDecoration: a.available === false ? 'line-through' : 'none' } },
-                          Icon.puzzle(10),
+                          // The team has this app already (Bots 0.22): hiring connects to it; else its key is filled in later.
+                          { key: a.id, 'data-dsh-bots-team-app': a.id, 'data-added': a.added || undefined, title: a.available === false ? t('appNotInCatalog') : a.added ? t('appAddedAlready') : t('appKeyLater'), style: { display: 'inline-flex', alignItems: 'center', gap: 4, height: 22, padding: '0 8px', borderRadius: 6, fontSize: TINY, border: `1px solid ${C.border}`, color: a.available === false ? C.faint : C.primary, textDecoration: a.available === false ? 'line-through' : 'none' } },
+                          a.added ? h('span', { style: { color: C.ok, display: 'inline-flex' } }, Icon.check(10)) : Icon.puzzle(10),
                           appName(a.id),
                         ),
                       ),
-                      h('span', { key: 'later', style: { fontSize: TINY, color: C.faint } }, t('appKeyLater')),
+                      m.apps.some((a) => a.available !== false && !a.added) ? h('span', { key: 'later', style: { fontSize: TINY, color: C.faint } }, t('appKeyLater')) : null,
                     )
                   : null,
                 (m.tasks ?? []).length ? chipRow(t('teamTasks'), m.tasks.map((task, i) => routineChip(t, lang, task, i))) : null,
@@ -9502,7 +9838,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
      * Hiring a team: confirm (only when a roster exists), then a progress state,
      * then what was created, skipped and still needs keys, with the kickoff.
      */
-    function HireModal({ t, lang, hire, setHire, onDone, onOpenBot, toast, catalog }) {
+    function HireModal({ t, lang, hire, setHire, onDone, onOpenBot, onOpenApps, toast, catalog }) {
       const { team, phase, result } = hire;
       const [sending, setSending] = useState(false);
       const close = () => setHire(null);
@@ -9557,12 +9893,16 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const lead = botById(r.dispatcherId) ?? made.find((b) => b.id === r.dispatcherId) ?? null;
       const skipped = Array.isArray(r.skipped) ? r.skipped : [];
       const entries = Array.isArray(catalog?.templates) ? catalog.templates : [];
+      // Each app of the team the new bots use that still needs a key: once, with who uses it (Bots 0.22).
       const needKeys = [];
       for (const b of made) {
         for (const app of b.apps ?? []) {
           const entry = entries.find((e) => e.id === app.template);
           const issue = str(b.appIssues?.[app.id]);
-          if (issue || (entry && missingFields(entry, valuesFor(entry, app)).length)) needKeys.push({ bot: b, app, name: entry ? pick(entry.name, lang) : app.name });
+          if (!issue && !(entry && missingFields(entry, valuesFor(entry, app)).length)) continue;
+          const seen = needKeys.find((x) => x.app.id === app.id);
+          if (seen) seen.bots.push(b);
+          else needKeys.push({ bots: [b], app, name: appLabel(app, entry, lang) });
         }
       }
       const byKind = ['skill', 'app', 'schedule'].map((k) => [k, skipped.filter((x) => x.kind === k)]).filter(([, list]) => list.length);
@@ -9628,13 +9968,13 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               needKeys.map((x) =>
                 h(
                   'div',
-                  { key: `${x.bot.id}:${x.app.id ?? x.app.serverName}`, style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: SMALL } },
+                  { key: x.app.id ?? x.app.serverName, style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: SMALL } },
                   h('span', { style: { color: '#d97706', display: 'inline-flex' } }, Icon.alert(13)),
                   h('span', { style: { fontWeight: 600 } }, x.name),
                   h('span', { style: { color: C.faint } }, '·'),
-                  h('span', { style: { color: C.muted } }, x.bot.name),
+                  h('span', { style: { color: C.muted } }, x.bots.map((b) => b.name).join(t('listSep'))),
                   h('span', { style: { flex: 1 } }),
-                  h('button', { type: 'button', className: 'dshb-link', style: { fontSize: SMALL }, onClick: () => (close(), onOpenBot(x.bot.id, 'apps')), 'data-dsh-bots-fill-key': x.bot.id }, t('fillKey')),
+                  h('button', { type: 'button', className: 'dshb-link', style: { fontSize: SMALL }, onClick: () => (close(), onOpenApps(x.app.id)), 'data-dsh-bots-fill-key': x.app.id }, t('fillKey')),
                 ),
               ),
             )
@@ -9685,6 +10025,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [ticketId, setTicketId] = useState(null); // the task shown in the Tasks view
       const [needId, setNeedId] = useState(null); // the request shown in the Requests view
       const [tasksBot, setTasksBot] = useState(''); // the Tasks view's bot filter when another view asked for it
+      const [focusApp, setFocusApp] = useState(null); // an app whose form the Apps view opens (Bots 0.22)
       const [noticeGone, setNoticeGone] = useState(false);
       const [leadsGone, setLeadsGone] = useState(false);
       const [offersGone, setOffersGone] = useState([]);
@@ -9722,6 +10063,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         setView('bot');
         setTab(tabId);
       };
+      /** The team's apps, with one app's form open when `appId` is given. */
+      const openApps = (appId) => {
+        setView('apps');
+        setFocusApp(appId ?? null);
+      };
       const env2 = {
         ...env,
         openBot: (bot) =>
@@ -9749,10 +10095,12 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         main = h(UsageView, { t, bots });
       } else if (shownView === 'memory') {
         main = h(TeamMemoryView, { t, toast: showToast, onSettings: () => setSettings(true) });
+      } else if (shownView === 'apps') {
+        main = h(AppsView, { t, toast: showToast, catalog, bots, focusApp, onFocused: () => setFocusApp(null) });
       } else if (shownView === 'hero' || shownView === 'teams' || !current) {
         main = h(TeamsGallery, { t, lang, teams, hero: shownView !== 'teams', onHire: (team) => startHire(team), onDetail: (team) => setDetail(team), onBlank: () => setCreating(true), busy: Boolean(hire), onNewTeam: () => setTeamEdit({}), onEditTeam: (id) => setTeamEdit({ id }) });
       } else {
-        main = h(BotDetail, { t, bot: current, primaryId, env: env2, toast: showToast, catalog, tab, setTab, onDeleted: () => setSelected(null), onSettings: () => setSettings(true) });
+        main = h(BotDetail, { t, bot: current, bots, primaryId, env: env2, toast: showToast, catalog, tab, setTab, onDeleted: () => setSelected(null), onSettings: () => setSettings(true), onOpenApps: () => openApps() });
       }
       return h(
         'div',
@@ -9776,6 +10124,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           onActivity: () => setView('activity'),
           onUsage: () => setView('usage'),
           onMemory: () => setView('memory'),
+          onApps: () => openApps(),
+          appCount: Array.isArray(s.state?.apps) ? s.state.apps.length : 0,
           onSettings: () => setSettings(true),
           teamNotes: s.state?.teamNotes ?? 0,
           onTasks: () => {
@@ -9849,7 +10199,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         detail
           ? h(TeamDetailModal, { t, lang, team: detail, desk: bots.find((b) => b.id === primaryId) ?? null, entries: catalog?.templates, onClose: () => setDetail(null), onHire: (team) => startHire(team, true) })
           : null,
-        hire ? h(HireModal, { t, lang, hire, setHire, toast: showToast, catalog, onDone: openBotTab, onOpenBot: openBotTab }) : null,
+        hire ? h(HireModal, { t, lang, hire, setHire, toast: showToast, catalog, onDone: openBotTab, onOpenBot: openBotTab, onOpenApps: openApps }) : null,
         settings ? h(SettingsModal, { t, catalog, toast: showToast, onClose: () => setSettings(false) }) : null,
         teamEdit ? h(TeamEditModal, { key: teamEdit.id ?? 'new', t, lang, id: teamEdit.id ?? '', toast: showToast, onClose: () => setTeamEdit(null) }) : null,
         h(Toast, { toast }),
@@ -10521,12 +10871,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         inHour: 'in {n} h',
         inDay: 'in {n} d',
         // apps
-        appsNote: 'Changes apply the next time the bot’s conversation starts.',
+        appsNote: 'Changes apply the next time the conversation of a bot that uses it starts.',
         mcpMissing: 'This DSH has no MCP support, so apps cannot run yet.',
-        installedApps: 'Installed apps ({n})',
-        noApps: 'No apps yet. Add one from the gallery below.',
         appGallery: 'App gallery',
-        appGalleryHint: '{n} apps. Most are MCP servers whose tools appear to this bot only; chat apps (Feishu / Lark, Telegram, Slack, Discord) let you message the team from your phone.',
+        appGalleryHint: '{n} apps. Most are MCP servers: a bot connected to one can use its tools. Chat apps (Feishu / Lark, Telegram, Slack, Discord) let you message the team from your phone.',
         noTemplates: 'No templates.',
         featured: 'Featured',
         allApps: 'All',
@@ -10558,9 +10906,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         ocuRecheck: 'Check again',
         ocuInstallDone: 'Open Computer Use {version} installed',
         ocuInstallFailed: 'Install failed',
-        ocuInstallWhat: 'Adding the app only connects it to this bot; the program itself is not on this Mac yet. Install downloads the latest release from GitHub to',
+        ocuInstallWhat: 'Adding the app does not install the program, and it is not on this Mac yet. Install downloads the latest release from GitHub to',
         ocuAddedNotInstalled: 'Added, but the program is not installed yet',
-        ocuReady: 'Installed at {path}. Running bots reconnect it now; make sure DeepSeek Harness has Accessibility permission.',
+        ocuReady: 'Installed at {path}. Running bots that use it pick it up now; make sure DeepSeek Harness has Accessibility permission.',
         imagesOff: 'Turned off',
         imagesRestart: 'Restart needed',
         imagesBlurb: 'Comes from the Harness plugin @kadaliao/dsh-images: one install serves every bot.',
@@ -10582,9 +10930,43 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         appSaved: 'App saved.',
         appRemoved: 'App removed.',
         removeAppTitle: 'Remove {name}?',
-        removeAppBody: 'The bot loses this app’s tools the next time its conversation starts.',
         addAppTitle: 'Add app',
         editAppTitle: 'Edit app',
+        tab_connections: 'Connections',
+        navApps: 'Apps',
+        navAppsHint: '{n} added',
+        navAppsNone: 'Added once, used by the team',
+        appsSub: 'Shared by the whole team: add an app and fill in its key once, then connect it to the bots that use it.',
+        teamApps: 'Added ({n})',
+        noTeamApps: 'No apps yet. Add one from the library below.',
+        usedBy: 'Used by {n} bots',
+        usedByOne: 'Used by {name}',
+        usedByNone: 'Not used by any bot yet',
+        connectToBots: 'Connect to these bots',
+        connectToOneBot: 'Connect to this bot (a chat app is one bot)',
+        connectToBotsHint: 'A bot ticked here can use it from the next time its conversation starts.',
+        sharedAppNote: '{n} bots use this app: a change applies to all of them.',
+        appNameHint: 'Tells two apps of one kind apart, such as two GitHub accounts.',
+        removeTeamAppBody: 'It is disconnected from {n} bots first; they lose its tools the next time their conversation starts. Its keys are deleted too.',
+        removeUnusedAppBody: 'No bot uses it. Its settings and keys are deleted.',
+        addAnother: 'Add another',
+        connectionsTitle: 'Connections ({n}/{max})',
+        connectionsNote: 'The team’s apps this bot uses. Changes apply the next time its conversation starts.',
+        manageApps: 'All apps',
+        noConnections: 'Not connected to any app yet. Connect one and this bot can use its tools.',
+        connectApp: 'Connect an app',
+        disconnectApp: 'Disconnect',
+        disconnectTitle: 'Disconnect {name}?',
+        disconnectChannelBody: 'The app and its token stay under Apps. When it is connected again, people pair again.',
+        disconnected: '{name} disconnected.',
+        connectedN: 'Connected {n} apps.',
+        connectPickTitle: 'Connect apps to {name}',
+        connectN: 'Connect {n}',
+        addNewApp: 'Add a new app',
+        noAppsToConnect: 'This bot uses every app the team has. Add a new one from the library.',
+        takenBy: 'Connected to {name}; a chat app is one bot',
+        addAppToBotTitle: 'Add an app for {name}',
+        appAddedAlready: 'The team has it: hiring connects to it',
         appName: 'Display name',
         serverName: 'Server name',
         serverNameHint: 'Tools appear as mcp__{name}__*.',
@@ -10786,17 +11168,17 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         // chat channels
         chatChannel: 'chat app',
         createChatBot: 'Create a bot',
-        channelHow: 'Add it to your dispatcher. Once it connects, pair yourself with the one-time code shown here; then message the bot in {app} to hand out work, and the replies come back to the chat.',
-        channelSaveNote: 'It connects as soon as you save.',
-        channelConnected: 'Connected as {handle}',
-        channelConnecting: 'Connecting to {app}…',
-        channelError: 'Not connected',
-        channelOff: 'Off. Turn it on to connect.',
-        channelMissing: 'Paste the bot token to connect to {app}.',
+        channelHow: 'Connect it to your dispatcher. Once it is online, pair yourself with the one-time code on the dispatcher’s Connections tab; then message the bot in {app} to hand out work, and the replies come back to the chat.',
+        channelSaveNote: 'It goes online as soon as you save.',
+        channelConnected: 'Online as {handle}',
+        channelConnecting: 'Going online on {app}…',
+        channelError: 'Offline',
+        channelOff: 'Off.',
+        channelMissing: 'It goes online on {app} once its bot token is filled in.',
         channelHint_token: '{app} rejected the bot token. Copy it again and save.',
         channelHint_intent: 'Turn on Message Content Intent: Developer Portal → your app → Bot → Privileged Gateway Intents. Then reconnect.',
         channelHint_conflict: 'Another program is using this bot token. Stop it, or create a separate bot for the team.',
-        channelHint_duplicate: 'This token is already connected on another bot; one token can run in one place.',
+        channelHint_duplicate: 'This token already runs on another bot; one token can run in one place.',
         channelHint_app_token: 'Slack rejected the app-level token (xapp-…). In your Slack app open Basic Information → App-Level Tokens, generate one with the connections:write scope, paste it and save.',
         channelHint_app_scope: 'The app-level token lacks the connections:write scope. Generate a new one with it under Basic Information → App-Level Tokens, paste it and save.',
         channelHint_token_kind: 'The tokens are in the wrong fields: the Bot token starts with xoxb- (OAuth & Permissions), the App-level token with xapp- (Basic Information → App-Level Tokens).',
@@ -10826,7 +11208,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         newCode: 'New code',
         pairSomeone: 'Pair yourself',
         pairAnother: 'Pair another person',
-        pairWhenConnected: 'Pairing starts once it is connected.',
+        pairWhenConnected: 'Pairing starts once it is online.',
         inviteDiscord: 'Invite the bot to a server you are in (needed before you can DM it)',
         channelSchedules: 'Scheduled reports also go to {name} in {app}',
         channelIgnored: 'Ignored {n} messages from people who are not paired (last: {name}).',
@@ -10988,7 +11370,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         githubHow: 'An open issue that gets the label {label} becomes a card on the board, filed under the project with that repository; the dispatcher picks it up, and the answers come back as comments.',
         githubPrivate: 'Only the repository\'s owner, members and collaborators start work: an issue counts when one of them wrote it or put the label on it, a comment when one of them wrote it. Everyone else is ignored, without an answer.',
         githubIgnored: 'Ignored {n} issues or comments from people who are not the repository\'s owner, members or collaborators (last: {name}).',
-        channelHowGithub: 'Add it to your dispatcher with a token and the repositories to watch. Nothing to pair: put the label on an issue to hand it to the team.',
+        channelHowGithub: 'Connect it to your dispatcher, with a token and the repositories to watch. Nothing to pair: put the label on an issue to hand it to the team.',
         projectRepo: 'GitHub repository',
         projectRepoHint: 'Issues from it (GitHub Issues app) are filed under this project. owner/repo, or its address (GitHub Enterprise too); leave it empty for none.',
         projectRepoPlaceholder: 'owner/repo or https://github.example.com/owner/repo',
@@ -11695,12 +12077,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         inMin: '{n} 分钟后',
         inHour: '{n} 小时后',
         inDay: '{n} 天后',
-        appsNote: '修改会在这个 Bot 的会话下次启动时生效。',
+        appsNote: '修改在用它的 Bot 的会话下次启动时生效。',
         mcpMissing: '当前 DSH 不支持 MCP，应用暂时无法运行。',
-        installedApps: '已安装的应用（{n}）',
-        noApps: '还没有应用。从下方的应用库添加一个。',
         appGallery: '应用库',
-        appGalleryHint: '共 {n} 个应用。大多是 MCP 服务器，工具只对这个 Bot 可见；聊天应用（飞书、Telegram、Slack、Discord）让你用手机给团队发消息。',
+        appGalleryHint: '共 {n} 个应用。大多是 MCP 服务器，连到哪个 Bot，哪个 Bot 就能用它的工具；聊天应用（飞书、Telegram、Slack、Discord）让你用手机给团队发消息。',
         noTemplates: '没有模板。',
         featured: '推荐',
         allApps: '全部',
@@ -11732,9 +12112,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         ocuRecheck: '重新检测',
         ocuInstallDone: 'Open Computer Use {version} 已安装',
         ocuInstallFailed: '安装失败',
-        ocuInstallWhat: '「添加」只是把应用接到这个 Bot 上，程序本身还没装到这台 Mac。一键安装会从 GitHub 下载最新版到',
+        ocuInstallWhat: '「添加」不会安装程序，它还没装到这台 Mac。一键安装会从 GitHub 下载最新版到',
         ocuAddedNotInstalled: '已添加，但程序还没安装',
-        ocuReady: '已安装在 {path}。运行中的 Bot 会立即重新连接；请确认 DeepSeek Harness 已有“辅助功能”权限。',
+        ocuReady: '已安装在 {path}。用它的 Bot 会立即用上；请确认 DeepSeek Harness 已有“辅助功能”权限。',
         imagesOff: '已关闭',
         imagesRestart: '需要重启',
         imagesBlurb: '由 Harness 插件 @kadaliao/dsh-images 提供，装一次所有 Bot 都能用。',
@@ -11756,9 +12136,43 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         appSaved: '应用已保存。',
         appRemoved: '应用已移除。',
         removeAppTitle: '移除 {name}？',
-        removeAppBody: 'Bot 的会话下次启动时将不再有这个应用的工具。',
         addAppTitle: '添加应用',
         editAppTitle: '编辑应用',
+        tab_connections: '连接',
+        navApps: '应用',
+        navAppsHint: '已添加 {n} 个',
+        navAppsNone: '添加一次，全队共用',
+        appsSub: '整个团队共用：添加一次、Key 填一次，再连给用得上的 Bot。',
+        teamApps: '已添加（{n}）',
+        noTeamApps: '还没有应用。从下面的应用库添加一个。',
+        usedBy: '连在 {n} 个 Bot 上',
+        usedByOne: '连在 {name} 上',
+        usedByNone: '还没连到 Bot',
+        connectToBots: '连到这些 Bot',
+        connectToOneBot: '连到哪个 Bot（一个聊天应用只连一个 Bot）',
+        connectToBotsHint: '勾上的 Bot 在会话下次启动时就能用它。',
+        sharedAppNote: '{n} 个 Bot 共用这个应用，改了对它们都生效。',
+        appNameHint: '同一种应用加了两个时用来区分，比如两个 GitHub 账号。',
+        removeTeamAppBody: '会先从 {n} 个 Bot 上断开，它们的会话下次启动时就没有这个应用的工具了。Key 一起删掉。',
+        removeUnusedAppBody: '没有 Bot 在用它。它的设置和 Key 会一起删掉。',
+        addAnother: '再加一个',
+        connectionsTitle: '连接（{n}/{max}）',
+        connectionsNote: '这个 Bot 能用的应用，都来自团队的「应用」。修改在它的会话下次启动时生效。',
+        manageApps: '管理应用',
+        noConnections: '还没连接应用。连上以后，这个 Bot 就能用它的工具。',
+        connectApp: '连接应用',
+        disconnectApp: '断开',
+        disconnectTitle: '断开 {name}？',
+        disconnectChannelBody: '应用和 Token 还留在「应用」里。再连上时，要重新配对。',
+        disconnected: '已断开 {name}。',
+        connectedN: '已连接 {n} 个应用。',
+        connectPickTitle: '给 {name} 连接应用',
+        connectN: '连接 {n} 个',
+        addNewApp: '添加新的应用',
+        noAppsToConnect: '团队的应用这个 Bot 都连上了。可以添加新的应用。',
+        takenBy: '已连在 {name} 上，一个聊天应用只连一个 Bot',
+        addAppToBotTitle: '给 {name} 添加应用',
+        appAddedAlready: '团队已经有这个应用，雇用后直接连上',
         appName: '显示名称',
         serverName: '服务器名',
         serverNameHint: '工具名为 mcp__{name}__*。',
@@ -11959,29 +12373,29 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         // chat channels
         chatChannel: '聊天应用',
         createChatBot: '创建 Bot',
-        channelHow: '把它加到调度者身上。连上以后，用这里显示的一次性配对码把你自己配对上；之后在 {app} 里给 Bot 发消息就能派活，回复会回到聊天里。',
-        channelSaveNote: '保存后立即连接。',
-        channelConnected: '已连接：{handle}',
-        channelConnecting: '正在连接 {app}…',
-        channelError: '未连接',
-        channelOff: '已关闭。打开后才会连接。',
-        channelMissing: '粘贴 Bot Token 后即可连接 {app}。',
+        channelHow: '把它连给调度员。上线后，在调度员的「连接」里用一次性配对码把你自己配对上；之后在 {app} 里给 Bot 发消息就能派活，回复会回到聊天里。',
+        channelSaveNote: '保存后立即上线。',
+        channelConnected: '在线：{handle}',
+        channelConnecting: '{app} 正在上线…',
+        channelError: '离线',
+        channelOff: '已关闭。',
+        channelMissing: '填好 Bot Token 后就会在 {app} 上线。',
         channelHint_token: '{app} 拒绝了这个 Bot Token。请重新复制并保存。',
-        channelHint_intent: '请打开 Message Content Intent：开发者后台 → 你的应用 → Bot → Privileged Gateway Intents，然后重新连接。',
+        channelHint_intent: '请打开 Message Content Intent：开发者后台 → 你的应用 → Bot → Privileged Gateway Intents，然后点「重新上线」。',
         channelHint_conflict: '另一个程序正在使用这个 Bot Token。请停掉它，或给团队单独建一个 Bot。',
-        channelHint_duplicate: '这个 Token 已经在另一个 Bot 上连接了；一个 Token 只能在一处运行。',
+        channelHint_duplicate: '这个 Token 已经在另一个 Bot 上运行；一个 Token 只能在一处运行。',
         channelHint_app_token: 'Slack 拒绝了 App 级 Token（xapp-…）。请在 Slack 应用的 Basic Information → App-Level Tokens 里生成一个带 connections:write 权限的 Token，粘贴后保存。',
         channelHint_app_scope: 'App 级 Token 缺少 connections:write 权限。请在 Basic Information → App-Level Tokens 重新生成一个带该权限的 Token，粘贴后保存。',
         channelHint_token_kind: 'Token 填错位置了：Bot Token 以 xoxb- 开头（OAuth & Permissions 页），App 级 Token 以 xapp- 开头（Basic Information → App-Level Tokens）。',
-        channelHint_slack_scopes: 'Slack 应用缺少权限。请在 OAuth & Permissions → Bot Token Scopes 里补上（或用清单重新创建应用），重新安装到工作区，然后点重新连接。',
-        channelHint_socket_mode: '这个 Slack 应用没有开启 Socket Mode。请在应用的 Socket Mode 页打开 Enable Socket Mode，然后点重新连接。',
+        channelHint_slack_scopes: 'Slack 应用缺少权限。请在 OAuth & Permissions → Bot Token Scopes 里补上（或用清单重新创建应用），重新安装到工作区，然后点「重新上线」。',
+        channelHint_socket_mode: '这个 Slack 应用没有开启 Socket Mode。请在应用的 Socket Mode 页打开 Enable Socket Mode，然后点「重新上线」。',
         channelHint_secret: '{app} 拒绝了这个 App Secret。请到开发者后台「凭证与基础信息」重新复制并保存。',
         channelHint_appId: '飞书和 Lark 都找不到这个 App ID。请到开发者后台「凭证与基础信息」复制，它以 cli_ 开头。',
-        channelHint_disabled: '{app} 提示这个应用已停用。请在开发者后台启用（或联系管理员），然后重新连接。',
+        channelHint_disabled: '{app} 提示这个应用已停用。请在开发者后台启用（或联系管理员），然后点「重新上线」。',
         channelHint_bot: '请开启机器人：开发者后台 →「添加应用能力」→「机器人」，然后发布版本。长连接已经在线，现在就可以去配置「事件与回调」；机器人生效后会自动连上。',
         channelHint_feishu_scopes: '应用没有发消息的权限。请在「权限管理」开通 im:message:send_as_bot 并发布版本。',
         channelHint_connlimit: '这个应用的长连接数已达飞书上限（50 个）。请停掉其他使用这个 App ID 的程序。',
-        reconnect: '重新连接',
+        reconnect: '重新上线',
         pairedPeople: '已配对的人（{n}）',
         nobodyPaired: '还没有人。配对之前，Bot 在 {app} 里不回复任何人。',
         pairedFirst: '接收定时汇报',
@@ -11999,7 +12413,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         newCode: '换一个',
         pairSomeone: '配对我自己',
         pairAnother: '再配对一个人',
-        pairWhenConnected: '连接成功后才能配对。',
+        pairWhenConnected: '上线后才能配对。',
         inviteDiscord: '把 Bot 邀请进你所在的服务器（私信它之前必须先这样做）',
         channelSchedules: '定时汇报也发给 {app} 里的 {name}',
         channelIgnored: '忽略了 {n} 条未配对的人发来的消息（最近：{name}）。',
@@ -12161,7 +12575,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         githubHow: '打开的 issue 一打上标签 {label}，就会变成看板上的一张卡，归到填了这个仓库的项目下；调度员接手后，回复以评论的形式回到 issue。',
         githubPrivate: '只有仓库的 owner、成员和协作者能让团队开工：issue 要是他们写的或者是他们打的标签，评论要是他们写的。其他人的一律忽略，不做回复。',
         githubIgnored: '已忽略 {n} 条不是仓库 owner、成员或协作者的 issue 或评论（最近一位：{name}）。',
-        channelHowGithub: '把它加给调度员，填上令牌和要关注的仓库。不用配对：给 issue 打上标签就是交给团队。',
+        channelHowGithub: '把它连给调度员，填上令牌和要关注的仓库。不用配对：给 issue 打上标签就是交给团队。',
         projectRepo: 'GitHub 仓库',
         projectRepoHint: '这个仓库的 issue（GitHub Issues 应用）会归到这个项目下。写 owner/repo 或仓库地址（GitHub Enterprise 也行）；不需要就留空。',
         projectRepoPlaceholder: 'owner/repo 或 https://github.example.com/owner/repo',

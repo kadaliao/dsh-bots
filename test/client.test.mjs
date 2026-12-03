@@ -159,7 +159,12 @@ const BOTS = [
   ], appIssues: { app2: 'Tavily Search needs: API key' }, tools: { deny: [] }, model: { provider: 'p', model: 'm' }, sessionId: 'sess-b', status: 'idle' },
   { id: 'bot-c', name: '研究员', handle: 'yj', role: 'bot', avatar: { kind: 'initials', color: '#10b981' }, bio: '', persona: '', skills: [], apps: [], appIssues: {}, tools: { deny: [] }, model: null, sessionId: null, status: 'offline' },
 ];
-const STATE = { bots: BOTS, primaryId: 'bot-a', sessionMap: { 'sess-a': 'bot-a', 'sess-b': 'bot-b' }, messageCount: 2, version: 1 };
+// The team's apps (Bots 0.22): Bob is connected to both.
+const TEAM_APPS = [
+  { ...BOTS[1].apps[0], enabled: undefined, issue: '', usedBy: ['bot-b'] },
+  { ...BOTS[1].apps[1], enabled: undefined, issue: 'Tavily Search needs: API key', usedBy: ['bot-b'] },
+];
+const STATE = { bots: BOTS, apps: TEAM_APPS, primaryId: 'bot-a', sessionMap: { 'sess-a': 'bot-a', 'sess-b': 'bot-b' }, messageCount: 2, version: 1 };
 const CATALOG = {
   templates: [
     { id: 'open-computer-use', name: { en: 'Open Computer Use', zh: 'Open Computer Use 电脑操控' }, description: { en: 'Control your Mac.', zh: '操作 Mac。' }, category: 'computer', icon: 'OC', color: '#111827', transport: 'stdio', serverName: 'ocu', command: '/x/ocu', args: ['mcp'], runtime: 'binary', homepage: 'https://github.com/kadaliao/open-computer-use', featured: true, fields: [{ key: 'OCU_API_KEY', kind: 'secret', label: { en: 'Planner API key (optional)', zh: '规划模型 API Key（可选）' } }] },
@@ -347,7 +352,8 @@ function mockFetch(posts = []) {
       if (path.endsWith('/skills/local')) return { ok: true, json: async () => LOCAL };
       if (path.endsWith('/skills/import')) return { ok: true, json: async () => ({ ok: true, bot: BOTS[1], added: body.items.map((i) => (i.path ?? i.local).split('/').pop()), updated: [], skipped: [], failed: [] }) };
       if (path.endsWith('/skills/write')) return { ok: true, json: async () => ({ ok: true, sessionId: 'sess-b' }) };
-      if (path.endsWith('/apps/import')) return { ok: true, json: async () => ({ ok: true, bot: BOTS[1], added: body.names }) };
+      if (path.endsWith('/apps/import')) return { ok: true, json: async () => ({ ok: true, added: body.names, apps: body.names.map((_, i) => `imp${i}`) }) };
+      if (path.endsWith('/apps/save')) return { ok: true, json: async () => ({ ok: true, app: { ...body.app, id: body.app.id ?? 'app-new', usedBy: body.bots ?? [] } }) };
       if (path.endsWith('/projects/save')) return { ok: true, json: async () => ({ ok: true, project: { ...PROJECTS[0], ...body.project, id: body.project.id ?? 'pjnew00001' } }) };
       if (path === '/__dsh_bots/save') return { ok: true, json: async () => ({ ok: true, bot: { ...BOTS[0], ...body.bot, id: body.bot.id ?? 'bot-new' } }) };
       if (path.endsWith('/needs/create')) return { ok: true, json: async () => ({ ok: true, ...needView('ntodo0001'), id: 'nnew00001', title: body.title, status: body.start ? 'working' : 'todo' }) };
@@ -846,7 +852,7 @@ test('files: a bot is not tied to its folder: a pasted full path or another fold
   }
 });
 
-test('each tab renders: profile, skills, schedules, apps, and the activity view', async () => {
+test('each tab renders: profile, skills, schedules, connections, and the activity view', async () => {
   const { exports, hooks } = await loadClient();
   const { ctx, seen } = fakeContext();
   exports.apply(ctx);
@@ -894,16 +900,11 @@ test('each tab renders: profile, skills, schedules, apps, and the activity view'
   tree = panel({});
   assert.ok(findAll(tree, (n) => n.props['data-dsh-bots-schedule-editor']).length === 1);
 
-  text = await tabTo('apps');
-  assert.match(text, /Open Computer Use/);
-  assert.match(text, /Not installed/);
-  assert.match(text, /Install now/);
-  assert.match(text, /next time the bot’s conversation starts/);
-  assert.match(text, /App gallery/);
-  assert.match(text, /Featured/);
-  assert.match(text, /Tavily Search/);
-  assert.match(text, /China/); // the region badge on Amap
-  assert.ok(findAll(tree, (n) => n.props['data-dsh-bots-cat'] === 'search').length === 1);
+  text = await tabTo('connections');
+  assert.match(text, /Connections \(0\/20\)/);
+  assert.match(text, /Not connected to any app yet/);
+  assert.match(text, /The team’s apps this bot uses/);
+  assert.doesNotMatch(text, /App gallery/, 'the library is on the Apps view');
 
   // Activity.
   const [act] = findAll(tree, (n) => n.props['data-dsh-bots-activity']);
@@ -1046,13 +1047,44 @@ async function openTab(id, botId = 'bot-b') {
   return { hooks, posts, panel, get tree() { return tree; }, rerender };
 }
 
-test('apps: installed rows show the setup issue; Configure opens a form built from fields', async () => {
-  const v = await openTab('apps');
-  let text = collect(v.tree).join(' ');
-  assert.match(text, /Tavily Search/);
+/** Mount the panel and open the team's Apps view from the rail. */
+async function openApps() {
+  const v = await mountPanel();
+  findAll(v.tree, (n) => n.props['data-dsh-bots-apps-entry'])[0].props.onClick();
+  await v.rerender();
+  return v;
+}
+
+test('0.22: the Apps view lists the team\'s apps once, with who uses each, above the library', async () => {
+  const v = await openApps();
+  const text = collect(v.tree).join(' ');
+  assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-apps-view']).length === 1);
+  assert.match(text, /Shared by the whole team/);
+  assert.match(text, /Added \(2\)/);
   assert.match(text, /mcp__tavily__\*/);
-  assert.match(text, /Needs setup/);
   assert.match(text, /Tavily Search needs: API key/);
+  assert.match(text, /Used by Bob/);
+  assert.deepEqual(findAll(v.tree, (n) => n.props['data-dsh-bots-app-used'] !== undefined).map((n) => n.props['data-dsh-bots-app-used']), [1, 1]);
+  // The library: Open Computer Use first, then the featured apps and the categories.
+  assert.match(text, /Open Computer Use/);
+  assert.match(text, /Not installed/);
+  assert.match(text, /Install now/);
+  assert.match(text, /App gallery/);
+  assert.match(text, /Featured/);
+  assert.match(text, /China/); // the region badge on Amap
+  assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-cat'] === 'search').length === 1);
+  // The team has Tavily: its card says so, and another one (another account) can still be added.
+  assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-template-added'] === 'tavily').length >= 1);
+  const [another] = findAll(v.tree, (n) => n.props['data-dsh-bots-add-app'] === 'tavily');
+  assert.equal(another.props.disabled, false);
+  assert.match(collect(another).join(' '), /Add another/);
+  // The rail tile reads how many there are.
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-apps-entry'])[0].props.title, 'Apps · 2 added');
+  v.hooks.runCleanups();
+});
+
+test('apps: installed rows show the setup issue; Configure opens a form built from fields, with the bots that use it', async () => {
+  const v = await openApps();
   assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-app-issue'] === 'app2').length === 1);
   findAll(v.tree, (n) => n.props['data-dsh-bots-configure'] === 'app2')[0].props.onClick();
   await v.rerender();
@@ -1060,10 +1092,17 @@ test('apps: installed rows show the setup issue; Configure opens a form built fr
   let [key] = findAll(v.tree, (n) => n.props['data-dsh-bots-app-field'] === 'TAVILY_API_KEY');
   assert.equal(key.type, 'input');
   assert.equal(key.props.type, 'password');
-  text = collect(v.tree).join(' ');
+  const text = collect(v.tree).join(' ');
   assert.match(text, /API key/);
+  assert.match(text, /Connect to these bots/);
   assert.ok(findAll(v.tree, (n) => n.type === 'a' && n.props.href === 'https://app.tavily.com').length >= 1);
   assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-app-save'])[0].props.disabled, true);
+  // Bob uses it; Ada is ticked too.
+  const ticks = () => findAll(v.tree, (n) => n.props['data-dsh-bots-app-bot']).map((n) => [n.props['data-dsh-bots-app-bot'], n.props['data-active']]);
+  assert.deepEqual(ticks(), [['bot-a', false], ['bot-b', true], ['bot-c', false]]);
+  findAll(v.tree, (n) => n.props['data-dsh-bots-app-bot'] === 'bot-a')[0].props.onClick();
+  await v.rerender(1);
+  assert.deepEqual(ticks(), [['bot-a', true], ['bot-b', true], ['bot-c', false]]);
   findAll(v.tree, (n) => n.props['data-dsh-bots-eye'] === 'TAVILY_API_KEY')[0].props.onClick();
   await v.rerender(1);
   [key] = findAll(v.tree, (n) => n.props['data-dsh-bots-app-field'] === 'TAVILY_API_KEY');
@@ -1074,22 +1113,23 @@ test('apps: installed rows show the setup issue; Configure opens a form built fr
   assert.equal(save.props.disabled, false);
   save.props.onClick();
   await flush();
-  const post = v.posts.find((p) => p.path.endsWith('/save'));
+  const post = v.posts.find((p) => p.path.endsWith('/apps/save'));
   assert.ok(post, 'saved');
-  assert.equal(post.body.bot.id, 'bot-b');
-  assert.equal(post.body.bot.apps.length, 2);
-  assert.deepEqual(post.body.bot.apps.find((a) => a.id === 'app2').values, { TAVILY_API_KEY: 'tvly-123' });
+  assert.deepEqual(post.body, { app: { id: 'app2', name: 'Tavily Search', serverName: 'tavily', values: { TAVILY_API_KEY: 'tvly-123' } }, bots: ['bot-b', 'bot-a'] });
+  assert.equal(v.posts.filter((p) => p.path === '/__dsh_bots/save').length, 0, 'the bot is not saved for its apps');
   v.hooks.runCleanups();
 });
 
-test('apps: adding saves at once without required fields, else opens the form with defaults', async () => {
-  const v = await openTab('apps');
+test('apps: adding opens the form with defaults and no bot ticked; a taken server name gets a number; search finds one', async () => {
+  const v = await openApps();
   findAll(v.tree, (n) => n.props['data-dsh-bots-add-app'] === 'fetch')[0].props.onClick();
+  await v.rerender(1);
+  assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-app-form'] === 'fetch').length === 1);
+  findAll(v.tree, (n) => n.props['data-dsh-bots-app-bot'] === 'bot-c')[0].props.onClick();
+  await v.rerender(1);
+  findAll(v.tree, (n) => n.props['data-dsh-bots-app-save'])[0].props.onClick();
   await flush();
-  const post = v.posts.find((p) => p.path.endsWith('/save'));
-  assert.deepEqual(post.body.bot.apps.map((a) => a.template), ['mcp-stdio', 'tavily', 'fetch']);
-  assert.equal(post.body.bot.apps[2].serverName, 'fetch');
-  assert.deepEqual(post.body.bot.apps[2].values, {});
+  assert.deepEqual(v.posts.find((p) => p.path.endsWith('/apps/save')).body, { app: { template: 'fetch', name: 'Fetch', serverName: 'fetch', values: {} }, bots: ['bot-c'] });
   await v.rerender(1);
   findAll(v.tree, (n) => n.props['data-dsh-bots-add-app'] === 'filesystem')[0].props.onClick();
   await v.rerender(1);
@@ -1102,10 +1142,11 @@ test('apps: adding saves at once without required fields, else opens the form wi
   v.posts.length = 0;
   findAll(v.tree, (n) => n.props['data-dsh-bots-app-save'])[0].props.onClick();
   await flush();
-  const added = v.posts.find((p) => p.path.endsWith('/save')).body.bot.apps.at(-1);
-  assert.equal(added.template, 'filesystem');
-  assert.equal(added.serverName, 'files2'); // "files" is taken by the custom app
-  assert.deepEqual(added.values, { dirs: '/a\n/b' });
+  const added = v.posts.find((p) => p.path.endsWith('/apps/save')).body;
+  assert.equal(added.app.template, 'filesystem');
+  assert.equal(added.app.serverName, 'files-2'); // "files" is the custom app's
+  assert.deepEqual(added.app.values, { dirs: '/a\n/b' });
+  assert.deepEqual(added.bots, []);
   await v.rerender(1);
   findAll(v.tree, (n) => n.props['data-dsh-bots-app-search'])[0].props.onChange({ target: { value: 'amap' } });
   await v.rerender(1);
@@ -1114,12 +1155,55 @@ test('apps: adding saves at once without required fields, else opens the form wi
   v.hooks.runCleanups();
 });
 
-test('apps: a custom server keeps the raw editor', async () => {
-  const v = await openTab('apps');
+test('0.22: a bot\'s Connections lists the team\'s apps it uses; connecting picks from the rest, or adds a new one', async () => {
+  const v = await openTab('connections', 'bot-b');
+  let text = collect(v.tree).join(' ');
+  assert.match(text, /Connections \(2\/20\)/);
+  assert.match(text, /Tavily Search needs: API key/);
+  assert.deepEqual(findAll(v.tree, (n) => n.props['data-dsh-bots-app']).map((n) => n.props['data-dsh-bots-app']), ['app1', 'app2']);
+  assert.match(collect(findAll(v.tree, (n) => n.props['data-dsh-bots-configure'] === 'app2')[0]).join(' '), /Fill in/);
+  // Disconnecting an MCP app is one click.
+  findAll(v.tree, (n) => n.props['data-dsh-bots-disconnect'] === 'app1')[0].props.onClick();
+  await flush();
+  assert.deepEqual(v.posts.find((p) => p.path.endsWith('/apps/connect')).body, { botId: 'bot-b', appId: 'app1', on: false });
+  // Bob has every app of the team: the picker says so and offers a new one.
+  findAll(v.tree, (n) => n.props['data-dsh-bots-connect-app'])[0].props.onClick();
+  await v.rerender(1);
+  assert.match(collect(v.tree).join(' '), /This bot uses every app the team has/);
+  findAll(v.tree, (n) => n.props['data-dsh-bots-add-new-app'])[0].props.onClick();
+  await v.rerender(1);
+  text = collect(v.tree).join(' ');
+  assert.match(text, /Add an app for Bob/);
+  // Nothing to fill in: added and connected to Bob at once.
+  v.posts.length = 0;
+  findAll(v.tree, (n) => n.props['data-dsh-bots-add-app'] === 'fetch')[0].props.onClick();
+  await flush();
+  assert.deepEqual(v.posts.find((p) => p.path.endsWith('/apps/save')).body, { app: { template: 'fetch', name: 'Fetch', serverName: 'fetch', values: {} }, bots: ['bot-b'] });
+  v.hooks.runCleanups();
+
+  // Ada uses none: the picker lists both, and connecting posts each.
+  const w = await openTab('connections', 'bot-a');
+  assert.ok(findAll(w.tree, (n) => n.props['data-dsh-bots-no-connections']).length === 1);
+  findAll(w.tree, (n) => n.props['data-dsh-bots-connect-app'])[0].props.onClick();
+  await w.rerender(1);
+  assert.deepEqual(findAll(w.tree, (n) => n.props['data-dsh-bots-connect-item']).map((n) => n.props['data-dsh-bots-connect-item']), ['app1', 'app2']);
+  for (const id of ['app1', 'app2']) {
+    findAll(findAll(w.tree, (n) => n.props['data-dsh-bots-connect-item'] === id)[0], (n) => n.type === 'input')[0].props.onChange();
+    await w.rerender(1);
+  }
+  findAll(w.tree, (n) => n.props['data-dsh-bots-connect-go'])[0].props.onClick();
+  for (let i = 0; i < 4; i += 1) await flush();
+  assert.deepEqual(w.posts.filter((p) => p.path.endsWith('/apps/connect')).map((p) => p.body), [{ botId: 'bot-a', appId: 'app1' }, { botId: 'bot-a', appId: 'app2' }]);
+  w.hooks.runCleanups();
+});
+
+test('apps: a custom server keeps the raw editor, with the bots that use it', async () => {
+  const v = await openApps();
   findAll(v.tree, (n) => n.props['data-dsh-bots-configure'] === 'app1')[0].props.onClick();
   await v.rerender(1);
   assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-app-editor']).length === 1);
   assert.match(collect(v.tree).join(' '), /Command/);
+  assert.deepEqual(findAll(v.tree, (n) => n.props['data-dsh-bots-app-bot'] && n.props['data-active']).map((n) => n.props['data-dsh-bots-app-bot']), ['bot-b']);
   v.hooks.runCleanups();
 });
 
@@ -1273,6 +1357,39 @@ test('teams: hiring posts {id, lang}, shows the result, and the kickoff goes to 
     assert.deepEqual(v.posts.find((p) => p.path.endsWith('/send')).body, { to: 'bot-a', text: 'Hi, introduce the team.' });
     assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-detail'] === 'bot-a').length === 1);
     assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-tab'] === 'chat' && n.props['data-active'] === true).length === 1);
+    v.hooks.runCleanups();
+  });
+});
+
+test('0.22: an app the team has already reads as added on the template; after hiring, Fill in opens its form on the Apps view', async () => {
+  const forge = TEAMS[0].bots.find((b) => b.key === 'builder');
+  const savedApps = forge.apps;
+  forge.apps = [{ id: 'tavily', available: true, added: true }];
+  try {
+    await withRoster([{ ...BOTS[0], skills: [] }], async () => {
+      const v = await mountPanel();
+      findAll(v.tree, (n) => n.props['data-dsh-bots-team-detail'] === 'opc')[0].props.onClick();
+      await v.rerender(1);
+      const [chip] = findAll(v.tree, (n) => n.props['data-dsh-bots-team-app'] === 'tavily');
+      assert.equal(chip.props['data-added'], true);
+      assert.match(chip.props.title, /The team has it/);
+      assert.doesNotMatch(collect(v.tree).join(' '), /keys are filled in later/);
+      v.hooks.runCleanups();
+    });
+  } finally {
+    forge.apps = savedApps;
+  }
+  await withRoster([{ ...BOTS[0], skills: [] }], async () => {
+    const v = await mountPanel();
+    findAll(v.tree, (n) => n.props['data-dsh-bots-hire'] === 'opc')[0].props.onClick();
+    await v.rerender(3);
+    // Each app that needs a key is listed once, with the bots it is connected to.
+    const [fill] = findAll(v.tree, (n) => n.props['data-dsh-bots-fill-key'] === 'app2');
+    assert.ok(fill, 'Tavily needs a key');
+    fill.props.onClick();
+    await v.rerender(3);
+    assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-apps-view']).length === 1);
+    assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-app-form'] === 'tavily').length === 1);
     v.hooks.runCleanups();
   });
 });
@@ -1461,7 +1578,7 @@ test('0.16.1: the rail\'s views are one-line tiles, two to a line, with their wo
     const nav = findAll(v.tree, (n) => n.props['data-dsh-bots-nav'])[0];
     assert.equal(nav.props.style.gridTemplateColumns, 'repeat(2, minmax(0, 1fr))');
     const tiles = findAll(nav, (n) => n.type === 'button');
-    assert.deepEqual(tiles.map((n) => collect(n).join(' ').split(' ')[0]), ['Requests', 'Tasks', 'Activity', 'Usage', 'Memory', 'Hire']);
+    assert.deepEqual(tiles.map((n) => collect(n).join(' ').split(' ')[0]), ['Requests', 'Tasks', 'Activity', 'Usage', 'Memory', 'Apps', 'Hire']);
     // Under way, not waiting for you: a plain count, no red badge.
     const requests = tiles[0];
     assert.equal(findAll(requests, (n) => n.props['data-dsh-bots-needs-badge'] !== undefined).length, 0);
@@ -1763,8 +1880,8 @@ test('profile: approving tools automatically is off by default, warns when switc
   v.hooks.runCleanups();
 });
 
-test('apps: MCP servers from other agents import by from/name; taken ones are disabled', async () => {
-  const v = await openTab('apps', 'bot-b');
+test('apps: MCP servers from other agents import into the team by from/name; taken ones are disabled', async () => {
+  const v = await openApps();
   assert.match(collect(v.tree).join(' '), /Found 3 MCP servers \(Codex, Claude Code\)/);
   findAll(v.tree, (n) => n.props['data-dsh-bots-external-open'])[0].props.onClick();
   await v.rerender(1);
@@ -1778,7 +1895,7 @@ test('apps: MCP servers from other agents import by from/name; taken ones are di
   }
   findAll(v.tree, (n) => n.props['data-dsh-bots-external-import'])[0].props.onClick();
   await flush();
-  assert.deepEqual(v.posts.find((p) => p.path.endsWith('/apps/import')).body, { botId: 'bot-b', names: ['Codex/mcp-logseq', 'Claude Code/gh'] });
+  assert.deepEqual(v.posts.find((p) => p.path.endsWith('/apps/import')).body, { names: ['Codex/mcp-logseq', 'Claude Code/gh'] });
   v.hooks.runCleanups();
 });
 
@@ -1920,7 +2037,7 @@ const DC_ENTRY = { ...TG_ENTRY, id: 'discord', channel: 'discord', name: { en: '
 
 /** Run `fn` with the shared fixtures changed, then put them back. */
 async function withFixtures(change, fn) {
-  const saved = { templates: CATALOG.templates.slice(), apps: BOTS.map((b) => b.apps), channels: BOTS.map((b) => b.channels), messages: MESSAGES.slice() };
+  const saved = { templates: CATALOG.templates.slice(), apps: BOTS.map((b) => b.apps), channels: BOTS.map((b) => b.channels), messages: MESSAGES.slice(), team: STATE.apps };
   change();
   try {
     await fn();
@@ -1932,6 +2049,7 @@ async function withFixtures(change, fn) {
       else b.channels = saved.channels[i];
     });
     MESSAGES.splice(0, MESSAGES.length, ...saved.messages);
+    STATE.apps = saved.team;
   }
 }
 
@@ -1941,13 +2059,23 @@ const IMAGES_ENTRY = {
   installed: false, enabled: false, ready: false, version: '', canInstall: true,
 };
 
+/** A bot's Connections, then the library from its picker ("Add a new app"). */
+async function openBotGallery(botId) {
+  const v = await openTab('connections', botId);
+  findAll(v.tree, (n) => n.props['data-dsh-bots-connect-app'])[0].props.onClick();
+  await v.rerender(1);
+  findAll(v.tree, (n) => n.props['data-dsh-bots-add-new-app'])[0].props.onClick();
+  await v.rerender(1);
+  return v;
+}
+
 test('apps: Images is featured beside Open Computer Use, installs in one click, and Add turns drawing on for a bot', async () => {
   const savedTools = BOTS[1].tools;
   const fetchWas = globalThis.fetch;
   try {
     // Not in this Harness yet: the card offers the install, and no Add.
     CATALOG.images = { ...IMAGES_ENTRY };
-    let v = await openTab('apps', 'bot-b');
+    let v = await openApps();
     let [card] = findAll(v.tree, (n) => n.props['data-dsh-bots-images']);
     assert.equal(card.props['data-dsh-bots-images'], 'missing');
     // It stands right after the Open Computer Use card, above the other featured apps.
@@ -1981,10 +2109,8 @@ test('apps: Images is featured beside Open Computer Use, installs in one click, 
     text = collect(card).join(' ');
     assert.match(text, /Installed/);
     assert.match(text, /Every bot can draw now/);
-    // On for a bot that does not deny its tool: nothing to add.
-    let [add] = findAll(card, (n) => n.props['data-dsh-bots-add-app'] === 'dsh-images');
-    assert.equal(add.props.disabled, true);
-    assert.match(collect(add).join(' '), /Added/);
+    // Drawing is each bot's: the team's view has no Add.
+    assert.equal(findAll(card, (n) => n.props['data-dsh-bots-add-app'] === 'dsh-images').length, 0);
     // Searching finds it like any app, by its name or its package.
     for (const [q, found] of [['dsh-images', true], ['图片', true], ['tavily', false]]) {
       findAll(v.tree, (n) => n.props['data-dsh-bots-app-search'])[0].props.onChange({ target: { value: q } });
@@ -1993,9 +2119,17 @@ test('apps: Images is featured beside Open Computer Use, installs in one click, 
     }
     v.hooks.runCleanups();
 
+    // On for a bot that does not deny its tool: nothing to add.
+    v = await openBotGallery('bot-b');
+    [card] = findAll(v.tree, (n) => n.props['data-dsh-bots-images']);
+    let [add] = findAll(card, (n) => n.props['data-dsh-bots-add-app'] === 'dsh-images');
+    assert.equal(add.props.disabled, true);
+    assert.match(collect(add).join(' '), /Added/);
+    v.hooks.runCleanups();
+
     // A bot with drawing turned off: Add takes the tool off its deny list.
     BOTS[1].tools = { deny: ['bash', 'generate_image'] };
-    v = await openTab('apps', 'bot-b');
+    v = await openBotGallery('bot-b');
     [card] = findAll(v.tree, (n) => n.props['data-dsh-bots-images']);
     assert.match(collect(card).join(' '), /drawing is off for this bot/);
     [add] = findAll(card, (n) => n.props['data-dsh-bots-add-app'] === 'dsh-images');
@@ -2009,13 +2143,13 @@ test('apps: Images is featured beside Open Computer Use, installs in one click, 
 
     // Installed but switched off in Harness, or waiting for a restart.
     CATALOG.images = { ...IMAGES_ENTRY, installed: true, enabled: false };
-    v = await openTab('apps', 'bot-b');
+    v = await openApps();
     [card] = findAll(v.tree, (n) => n.props['data-dsh-bots-images']);
     assert.equal(card.props['data-dsh-bots-images'], 'off');
     assert.match(collect(card).join(' '), /Turn on/);
     v.hooks.runCleanups();
     CATALOG.images = { ...IMAGES_ENTRY, installed: true, enabled: true };
-    v = await openTab('apps', 'bot-b');
+    v = await openApps();
     [card] = findAll(v.tree, (n) => n.props['data-dsh-bots-images']);
     assert.equal(card.props['data-dsh-bots-images'], 'restart');
     assert.match(collect(card).join(' '), /Restart DeepSeek Harness to load it/);
@@ -2028,9 +2162,9 @@ test('apps: Images is featured beside Open Computer Use, installs in one click, 
   }
 });
 
-test('channels: the gallery offers Telegram as a chat app; its form has the token and no server name', async () => {
+test('channels: the gallery offers Telegram as a chat app; its form has the token, no server name, and one bot', async () => {
   await withFixtures(() => CATALOG.templates.push(TG_ENTRY), async () => {
-    const v = await openTab('apps', 'bot-b');
+    const v = await openApps();
     const [card] = findAll(v.tree, (n) => n.props['data-dsh-bots-template'] === 'telegram');
     assert.ok(card, 'a Telegram card');
     const cardText = collect(card).join(' ');
@@ -2043,23 +2177,31 @@ test('channels: the gallery offers Telegram as a chat app; its form has the toke
     assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-channel-how'] === 'telegram').length === 1);
     const text = collect(v.tree).join(' ');
     assert.doesNotMatch(text, /Server name/);
-    assert.match(text, /It connects as soon as you save/);
+    assert.match(text, /It goes online as soon as you save/);
     assert.match(text, /BotFather, send \/newbot/);
+    assert.match(text, /Connect to this bot \(a chat app is one bot\)/);
+    // Ticking another bot moves it there: one bot at a time.
+    for (const id of ['bot-a', 'bot-b']) {
+      findAll(v.tree, (n) => n.props['data-dsh-bots-app-bot'] === id)[0].props.onClick();
+      await v.rerender(1);
+    }
+    assert.deepEqual(findAll(v.tree, (n) => n.props['data-dsh-bots-app-bot'] && n.props['data-active']).map((n) => n.props['data-dsh-bots-app-bot']), ['bot-b']);
     const [token] = findAll(v.tree, (n) => n.props['data-dsh-bots-app-field'] === 'token');
     assert.equal(token.props.type, 'password');
     token.props.onChange({ target: { value: ' 123456:AAtoken ' } });
     await v.rerender(1);
     findAll(v.tree, (n) => n.props['data-dsh-bots-app-save'])[0].props.onClick();
     await flush();
-    const added = v.posts.find((p) => p.path.endsWith('/save')).body.bot.apps.at(-1);
-    assert.equal(added.template, 'telegram');
-    assert.equal(added.serverName, 'telegram');
-    assert.deepEqual(added.values, { token: '123456:AAtoken' });
+    const added = v.posts.find((p) => p.path.endsWith('/apps/save')).body;
+    assert.equal(added.app.template, 'telegram');
+    assert.equal(added.app.serverName, 'telegram');
+    assert.deepEqual(added.app.values, { token: '123456:AAtoken' });
+    assert.deepEqual(added.bots, ['bot-b']);
     v.hooks.runCleanups();
   });
 });
 
-test('channels: an installed chat app shows its connection, the pairing code and paired people', async () => {
+test('channels: a connected chat app shows it online, the pairing code and paired people; disconnecting asks first', async () => {
   const view = {
     kind: 'telegram', state: 'connected', account: { username: 'acme_team_bot', name: 'Acme' },
     paired: [{ id: '42', name: 'Kada', at: Date.now() - 86_400_000, direct: true }],
@@ -2070,12 +2212,13 @@ test('channels: an installed chat app shows its connection, the pairing code and
     CATALOG.templates.push(TG_ENTRY, DC_ENTRY);
     BOTS[0].apps = [{ id: 'tg1', template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: { token: '••••••••' }, config: {} }];
     BOTS[0].channels = { tg1: view };
+    STATE.apps = [...TEAM_APPS, { ...BOTS[0].apps[0], enabled: undefined, issue: '', usedBy: ['bot-a'] }];
   }, async () => {
-    const v = await openTab('apps', 'bot-a');
+    const v = await openTab('connections', 'bot-a');
     const [panel] = findAll(v.tree, (n) => n.props['data-dsh-bots-channel'] === 'tg1');
     assert.ok(panel, 'the channel panel');
     const text = collect(panel).join(' ');
-    assert.match(text, /Connected as @acme_team_bot/);
+    assert.match(text, /Online as @acme_team_bot/);
     assert.match(text, /Paired people \(1\)/);
     assert.match(text, /Kada/);
     assert.match(text, /gets scheduled reports/);
@@ -2098,6 +2241,14 @@ test('channels: an installed chat app shows its connection, the pairing code and
     assert.deepEqual(bodies['channels/code'], { botId: 'bot-a', appId: 'tg1' });
     assert.deepEqual(bodies['channels/unpair'], { botId: 'bot-a', appId: 'tg1', userId: '42' });
     assert.deepEqual(bodies['channels/options'], { botId: 'bot-a', appId: 'tg1', scheduleReplies: false });
+    // Disconnecting a chat app ends its pairings: it asks first; the app and its token stay the team's.
+    findAll(v.tree, (n) => n.props['data-dsh-bots-disconnect'] === 'tg1')[0].props.onClick();
+    await v.rerender(1);
+    assert.equal(v.posts.filter((p) => p.path.endsWith('/apps/connect')).length, 0);
+    assert.match(collect(v.tree).join(' '), /When it is connected again, people pair again/);
+    confirmButton(v.tree).props.onClick();
+    for (let i = 0; i < 3; i += 1) await flush();
+    assert.deepEqual(v.posts.find((p) => p.path.endsWith('/apps/connect')).body, { botId: 'bot-a', appId: 'tg1', on: false });
     v.hooks.runCleanups();
   });
 });
@@ -2114,7 +2265,7 @@ test('channels: a Discord error reads as what to do; nobody paired offers to pai
       tg1: { kind: 'telegram', state: 'connected', account: { username: 'acme_team_bot' }, paired: [], code: null, link: null, scheduleReplies: true, ignored: { count: 0 } },
     };
   }, async () => {
-    const v = await openTab('apps', 'bot-a');
+    const v = await openTab('connections', 'bot-a');
     const [dc] = findAll(v.tree, (n) => n.props['data-dsh-bots-channel'] === 'dc1');
     const dcText = collect(dc).join(' ');
     assert.match(dcText, /Turn on Message Content Intent/);
@@ -4286,10 +4437,10 @@ test('channels: GitHub Issues pairs nobody: it shows the repositories it watches
     BOTS[0].apps = [{ id: 'gh1', template: 'github-issues', name: 'GitHub Issues', serverName: 'github-issues', enabled: true, values: { token: '••••••••', repos: 'acme/site' }, config: {} }];
     BOTS[0].channels = { gh1: { kind: 'github', state: 'connected', account: { username: 'acme-bots', name: '' }, paired: [], code: null, link: null, invite: null, scheduleReplies: true, ignored: { count: 3, lastName: 'drive-by' }, vouched: true, watching: { repos: ['acme/site'], label: 'bots' } } };
   }, async () => {
-    const v = await openTab('apps', 'bot-a');
+    const v = await openTab('connections', 'bot-a');
     const [panel] = findAll(v.tree, (n) => n.props['data-dsh-bots-channel'] === 'gh1');
     const text = collect(panel).join(' ');
-    assert.match(text, /Connected as @acme-bots/);
+    assert.match(text, /Online as @acme-bots/);
     assert.match(text, /Watching .*acme\/site/);
     assert.match(text, /gets the label bots becomes a card on the board/);
     assert.match(text, /Ignored 3 issues or comments from people who are not the repository's owner, members or collaborators \(last: drive-by\)/);
