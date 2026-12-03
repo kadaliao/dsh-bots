@@ -5,6 +5,16 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.22.0 — 2026-12-03
+
+- **Files a bot hands you show as cards.** When a bot hands over finished files (the **Hand over files** ability),
+  each shows as a card under its answer, where you asked: the main chat, a topic, a thread or a task's report
+  ([#22](https://github.com/kadaliao/dsh-bots/issues/22)). Click a card to preview it in Harness's right sidebar; its
+  buttons open it in its own app or download it. Nothing is copied, and a file that was moved or deleted says so.
+  When one turn answers several topics, the bot says where each file goes; the rest show in the main chat, marked
+  **Not sent to a topic**. A reply to Feishu, Telegram or another chat app carries only its words. See
+  [The chat](README.en.md#the-chat-reply-to-a-message-to-open-a-thread).
+
 ## 0.21.0 — 2026-11-29
 
 - **Scheduled tasks and batches of tasks can now run with automatic tool approval.** The switch is off by default. Open the profile of the team member doing the work, turn on **Approvals → Approve tools automatically**, and save. This covers that member’s main conversation, threads and assigned tasks, including those already open. Turn it off to be asked again the next time a tool needs approval.
