@@ -61,6 +61,7 @@ import { cleanDay, createMemory, dreamBotPrompt, dreamTeamPrompt, isProjectScope
 import { createTopics, rotationReason } from './lib/topics.mjs';
 import { createImages, IMAGE_TYPES, idList, imageId, imageNoteText, imageView, MAX_MESSAGE_IMAGES, refsInContent } from './lib/images.mjs';
 import { fileNoteText, fileRefs, MAX_MESSAGE_FILES, pickerFiles, resolveFile, resolveFiles } from './lib/files.mjs';
+import { attachmentHeader, deliveredKey, deliveredOf, deliveredRefs, deliveredView, pickDelivered } from './lib/delivered.mjs';
 import { chatMessageRef, createDiscussions, forkPoint, messageRef, seqByTime } from './lib/discussions.mjs';
 import { API_KINDS, CODEX_ROUTE, PI_SCOPE, ROUTE_PREFIX, codexAuthFile, createCodexSync, detectLogins, discoverModels, endpointView, keyRefFor, profileFor, readCodexAuth, codexCredential } from './lib/models.mjs';
 
@@ -1472,7 +1473,7 @@ export function apply(ctx, config, deps = {}) {
     }
     target ??= lookup(rootId);
     if (!target) return null;
-    const text = clip(String(target.text ?? '').replace(/\s+/g, ' ').trim(), QUOTE_CHARS).text;
+    const text = clip(saidText(target).replace(/\s+/g, ' ').trim(), QUOTE_CHARS).text;
     return { id: target.id, from: target.from, text, ...(target.who ? { who: target.who } : {}), ...(target.via ? { via: target.via } : {}) };
   }
   /** The tasks a dispatcher's panel message may continue: open, or ended within a day; the latest change first. */
@@ -1662,9 +1663,12 @@ export function apply(ctx, config, deps = {}) {
   const wordless = (refs) => (refs?.length ? '(images)' : '(files)');
 
   function messageView(m) {
-    const { sid, images: imgs, ...plain } = m;
+    const { sid, images: imgs, delivered: _delivered, ...plain } = m;
     const shown = Array.isArray(imgs) && imgs.length ? imageViews(imgs) : [];
-    const base = shown.length ? { ...plain, images: shown } : plain;
+    const pictured = shown.length ? { ...plain, images: shown } : plain;
+    // The files a bot handed over with it (Bots 0.22): one no longer there says so.
+    const handed = deliveredRefs(m.delivered);
+    const base = handed.length ? { ...pictured, delivered: handed.map((f) => deliveredView(f)) } : pictured;
     // A card started from the board (Bots 0.12): the chat links it, by its reference on the board.
     const n = m.need ? needs.get(m.need) : undefined;
     const rest = n ? { ...base, card: { id: n.id, title: n.title, ...(cardRefOf(n) ? { ref: cardRefOf(n) } : {}) } } : base;
@@ -2153,7 +2157,7 @@ export function apply(ctx, config, deps = {}) {
       ...(t.nudgedAt ? { nudgedAt: t.nudgedAt } : {}),
       ...(t.stalledAt ? { stalledAt: t.stalledAt } : {}),
       ...(t.retries ? { retries: t.retries } : {}),
-      reports: t.reports.map((r) => ({ at: r.at, status: r.status, text: r.text })),
+      reports: t.reports.map((r) => ({ at: r.at, status: r.status, text: r.text, ...(r.files?.length ? { files: r.files.map((f) => deliveredView(f)) } : {}) })),
       threads: t.threads.map(threadView),
       runs: use.runs,
       usage: { tokens: use.tokens, calls: use.calls, cost: use.cost },
@@ -2965,7 +2969,10 @@ export function apply(ctx, config, deps = {}) {
     // A person wrote to the task while it worked, and the worker has not read it yet (Bots 0.14): its
     // `done` is passed on, but the task stays open for that message, so the answer to it reaches them too.
     const waits = status === 'done' && wasOpen && personWaits(t);
-    const next = tickets.addReport(t.id, { status, text: body }, { keepOpen: waits });
+    // The files its worker handed over since its last report go with this one (Bots 0.22); an update only keeps them waiting.
+    const files = status === 'progress' ? [] : ticketFiles.get(t.id) ?? [];
+    if (files.length) ticketFiles.delete(t.id);
+    const next = tickets.addReport(t.id, { status, text: body, files }, { keepOpen: waits });
     const index = next.reports.length - 1;
     const report = next.reports[index];
     let relayed = false;
@@ -2981,7 +2988,7 @@ export function apply(ctx, config, deps = {}) {
         await notifyRequester(next, shownNoticeText(next, report, { ...cardCtx(), where: shown.where }), { mode: 'inject', key: `shown:${next.id}:${index}:${report.at}` });
       }
     } else if (status !== 'progress' && !unread) {
-      store.log({ from: next.botId, to: next.requester?.botId ?? 'user', text: body, kind: 'dm', ticket: next.id, status, ...topicFieldsOf(next) });
+      store.log({ from: next.botId, to: next.requester?.botId ?? 'user', text: body, kind: 'dm', ticket: next.id, status, ...topicFieldsOf(next), ...deliveredField(report.files) });
       // A ticket the user asked for has no Session to tell: the panel shows it (attention).
       if (next.requester?.kind === 'session') {
         // The requester's turn takes this ticket's origin Thread as an input when the relay arrives in it
@@ -3017,7 +3024,7 @@ export function apply(ctx, config, deps = {}) {
     const body = String(report.text ?? '').trim();
     if (isPanelThread(key)) {
       const topic = panelTopicOf(key);
-      store.log({ from: t.botId, to: 'user', chat, text: body, kind: 'reply', thread: key, ...(topic ? { topic } : {}), ticket: t.id, status: report.status });
+      store.log({ from: t.botId, to: 'user', chat, text: body, kind: 'reply', thread: key, ...(topic ? { topic } : {}), ticket: t.id, status: report.status, ...deliveredField(report.files) });
       return { where: threadLabel({ threadKey: key, ...(topic ? { threadTitle: store.message(topic)?.text } : {}) }) };
     }
     const signed = worker && owner && worker.id !== owner.id ? `【${worker.name}】\n${body}` : body;
@@ -3028,7 +3035,7 @@ export function apply(ctx, config, deps = {}) {
       ctx.logger?.warn?.(`bots: the report on task ${t.id} was not posted to its chat: ${error?.message ?? error}`);
     }
     if (!sent) return null;
-    store.log({ from: t.botId, to: 'user', chat, text: body, kind: 'reply', via: sent.kind, thread: key, ticket: t.id, status: report.status });
+    store.log({ from: t.botId, to: 'user', chat, text: body, kind: 'reply', via: sent.kind, thread: key, ticket: t.id, status: report.status, ...deliveredField(report.files) });
     return { where: tickets.thread(key)?.label ?? threadLabel(sent) };
   }
 
@@ -3536,6 +3543,76 @@ export function apply(ctx, config, deps = {}) {
   };
   /** What a turn answers that the person reads: their message, a report passed on to them, a scheduled run. */
   const NOTICE_TRIGGERS = new Set(['user', 'report', 'schedule']);
+
+  // --- files a bot hands over (Bots 0.22, lib/delivered.mjs) ------------------------------------
+  /**
+   * Per home or thread Session, the files its turn handed over so far (Harness's `present`), and
+   * those a report passed on to it brought along (`relayed`: shown only with words that pass the
+   * report on); `shown`, those a reply of the turn carries. Dropped at the turn's end.
+   */
+  const turnFiles = new Map();
+  /** Per task, the files its worker handed over that no report carried yet: its next report does. */
+  const ticketFiles = new Map();
+  /** What a logged message keeps of the files a bot handed over with it. */
+  const deliveredField = (files) => (files?.length ? { delivered: files } : {});
+  /** A message's words, or for one that is files alone, their names. */
+  const saidText = (m) => String(m?.text ?? '').trim() || deliveredRefs(m?.delivered).map((f) => f.name).join(', ');
+  function notePresented(sessionId, files, { relayed = false } = {}) {
+    if (!files?.length) return;
+    const tf = turnFiles.get(sessionId) ?? { files: [], relayed: new Set(), shown: new Set() };
+    for (const f of files) {
+      const key = deliveredKey(f);
+      if (tf.files.some((x) => deliveredKey(x) === key)) continue;
+      tf.files.push(f);
+      if (relayed) tf.relayed.add(key);
+    }
+    turnFiles.set(sessionId, tf);
+  }
+  /** This turn's files that no reply carries yet, ten at most (`own`: only those it handed over itself); shown from now on. */
+  function unshownFiles(sessionId, { own = false } = {}) {
+    const tf = turnFiles.get(sessionId);
+    if (!tf) return [];
+    const out = deliveredRefs(tf.files.filter((f) => !tf.shown.has(deliveredKey(f)) && !(own && tf.relayed.has(deliveredKey(f)))));
+    for (const f of out) tf.shown.add(deliveredKey(f));
+    return out;
+  }
+  /** The files that came with the report a relay passes on (its message `bots:report:<task>:<n>:<at>`), or none. */
+  function relayedFiles(message) {
+    const m = /^bots:report:(t[a-z0-9]{8}):\d+:(\d+)$/.exec(String(message?.id ?? ''));
+    const t = m ? tickets.get(m[1]) : undefined;
+    return t?.reports?.find((r) => String(r.at) === m[2])?.files ?? [];
+  }
+  function addTicketFiles(id, files) {
+    if (!files?.length) return;
+    ticketFiles.set(id, deliveredRefs([...(ticketFiles.get(id) ?? []), ...files]));
+  }
+  /**
+   * A home or thread turn ended with files it handed over that no reply carried: they are shown on
+   * their own where its answer goes, the panel or its one topic. With several topics or chats in the
+   * turn, or a chat app (which gets no files), they are shown in the main chat, marked as sent to no
+   * topic: bot_reply says where each goes. A turn that answers no person (a teammate's message, a
+   * schedule notice) shows none, nor the files a report brought along without words passing it on.
+   */
+  function showLeftoverFiles(bot, sessionId) {
+    const why = trigger.get(sessionId);
+    if (!NOTICE_TRIGGERS.has(why) || (why === 'report' && closingOnly(sessionId))) return;
+    const plan = channels.replyPlan(sessionId);
+    const here = plan.mode === 'panel' ? homeThreadOf(sessionId) : plan.mode === 'thread' && plan.target?.kind === 'panel' ? plan.target.threadKey : '';
+    const thread = here || homeThreadOf(sessionId);
+    const topic = isPanelThread(thread) ? panelTopicOf(thread) : '';
+    for (let files = unshownFiles(sessionId, { own: true }); files.length; files = unshownFiles(sessionId, { own: true })) {
+      store.log({ from: bot.id, to: 'user', chat: bot.id, text: '', kind: 'reply', thread, ...(topic ? { topic } : {}), ...(here ? {} : { notSent: true }), delivered: files });
+    }
+  }
+  /** A file handed over, by where Harness recorded it: on a message of the timeline, or on a task's report. */
+  function findDelivered(sessionId, seq, index) {
+    const key = deliveredKey({ sessionId, seq, index });
+    const match = (list) => (Array.isArray(list) ? list.find((f) => f && deliveredKey(f) === key) : undefined);
+    const m = store.findMessage((x) => Boolean(match(x.delivered)));
+    if (m) return match(m.delivered);
+    for (const r of ticketOf(sessionId)?.reports ?? []) if (match(r.files)) return match(r.files);
+    return undefined;
+  }
   /**
    * A home or thread turn ended in an error once Harness's own retries were spent (the model
    * could not be reached, say). The person hears so where the answer would have gone, the panel
@@ -3592,6 +3669,7 @@ export function apply(ctx, config, deps = {}) {
     trigger.delete(sessionId);
     answered.delete(sessionId);
     turnState.delete(sessionId);
+    turnFiles.delete(sessionId);
     activity.clear(sessionId);
     heldNotes.delete(sessionId);
   }
@@ -3636,6 +3714,11 @@ export function apply(ctx, config, deps = {}) {
           trigger.set(session.id, kind);
           // Its images can be passed on by id (Bots 0.17).
           images.remember(refsInContent(event.data?.content));
+          // A sub-task's report passed on to it brings the files that came with it: its own next report carries them on.
+          addTicketFiles(ticket.id, relayedFiles(event.data));
+        } else if (event.type === 'deliverables/presented') {
+          // Files its worker handed over (Bots 0.22): they go with its next report.
+          addTicketFiles(ticket.id, deliveredOf(session.id, event));
         } else if (event.type === 'turn/end') {
           channels.noteTurnEnd(session.id);
           // A turn that went through ends a run of temporary errors.
@@ -3653,6 +3736,8 @@ export function apply(ctx, config, deps = {}) {
         } else {
           // A report (or notice) on a ticket this conversation asked for: answering it is speaking to the user.
           const about = kind === 'agent-message' ? relayTickets(event.data) : [];
+          // The files that came with a report it passes on go with what it says about it (Bots 0.22).
+          if (about.length) notePresented(session.id, relayedFiles(event.data), { relayed: true });
           // A note that a drawing the bot asked for ended is news for the person too, like a report.
           const isReport = kind === 'agent-message' && (about.length > 0 || /^bots:(?:report|failed|ended|stalled|remind|avatar):/.test(id));
           trigger.set(session.id, isReport ? 'report' : kind);
@@ -3772,15 +3857,27 @@ export function apply(ctx, config, deps = {}) {
           const topic = isPanelThread(thread) ? panelTopicOf(thread) : '';
           // Marked as sent nowhere while a chat of the turn still waits for its answer.
           const choices = plan.mode === 'choose' && unanswered.length ? plan.origins.filter((o) => o.kind !== 'panel').map((o) => o.threadKey) : [];
-          const logged = store.log({ from: bot.id, to: 'user', chat: bot.id, text, kind: 'reply', ...(sent && sent.kind !== 'panel' ? { via: sent.kind } : {}), ...(thread ? { thread } : {}), ...(topic ? { topic } : {}), ...(choices.length ? { notSent: true, choices } : {}) });
+          // The files the turn handed over go with its one answer (Bots 0.22); with several places, bot_reply says where each goes.
+          const files = plan.mode === 'choose' ? [] : unshownFiles(session.id);
+          const logged = store.log({ from: bot.id, to: 'user', chat: bot.id, text, kind: 'reply', ...(sent && sent.kind !== 'panel' ? { via: sent.kind } : {}), ...(thread ? { thread } : {}), ...(topic ? { topic } : {}), ...(choices.length ? { notSent: true, choices } : {}), ...deliveredField(files) });
           if (home) {
             discussions.anchor(messageRef(logged.id), at);
             if (sent && sent.kind !== 'panel') discussions.anchor(sent.threadKey, at);
           }
         }
+      } else if (event.type === 'deliverables/presented') {
+        // Files the bot handed over (Harness's `present`, Bots 0.22): shown with its answer.
+        notePresented(session.id, deliveredOf(session.id, event));
       } else if (event.type === 'turn/end') {
         // Before the turn's chats are forgotten: a turn that failed says so where its answer would have gone.
         failedTurnNotice(bot, session.id, event);
+        // And files it handed over that no answer carried are shown on their own.
+        try {
+          showLeftoverFiles(bot, session.id);
+        } catch (error) {
+          ctx.logger?.warn?.(`bots: the files @${bot.handle} handed over were not shown: ${error?.message ?? error}`);
+        }
+        turnFiles.delete(session.id);
         channels.noteTurnEnd(session.id);
         // What the turn took in counts with the answer it gave: a reply to it forks after that answer.
         if (bot.sessionId === session.id) for (const r of turnState.get(session.id)?.anchored ?? []) discussions.anchor(r, { sessionId: session.id, seq: event.seq });
@@ -4960,11 +5057,12 @@ export function apply(ctx, config, deps = {}) {
     defineTool({
       name: 'bot_reply',
       description:
-        'Answer in a topic or chat: the one a task came from (`ticket`: its id), or a thread (`thread`: as message headers "(thread …)" and task cards show it — a panel topic `p…`, or a chat thread key). Use it when this turn involves more than one topic or chat, so each answer stays in its own; your plain text then reaches none of them. With a single one in the turn, plain text goes there already.',
+        'Answer in a topic or chat: the one a task came from (`ticket`: its id), or a thread (`thread`: as message headers "(thread …)" and task cards show it — a panel topic `p…`, or a chat thread key). Use it when this turn involves more than one topic or chat, so each answer stays in its own; your plain text then reaches none of them. With a single one in the turn, plain text goes there already, with the files you presented. Files you presented with `present` in a turn of several topics or chats go only where a bot_reply names them (`files`); the rest show in the main chat as sent to no topic.',
       parameters: {
         ticket: { type: 'string', description: 'Id of a task (t…): the reply goes to the topic or chat that task came from.' },
         thread: { type: 'string', description: 'A panel topic (p…) or chat thread key of this turn (or of a task you know of).' },
-        text: { type: 'string', required: true, description: 'The reply, as the person should read it.' },
+        text: { type: 'string', description: 'The reply, as the person should read it. May be left out for a panel topic when `files` are given.' },
+        files: { type: 'array', items: { type: 'string' }, description: 'Files you presented with `present` in this turn to show as cards with this reply, by full path or name. A chat app gets only the text; the cards show in the Bots panel.' },
       },
       output: { schema: anyValue, render: (_a, v) => text(v.text), presentationMeta: (_a, v) => lossless({ via: v.via, thread: v.thread }) },
       execute: async (args, exec) => {
@@ -4972,7 +5070,10 @@ export function apply(ctx, config, deps = {}) {
         if (ticketOf(sessionId)) throw new Error('a task conversation talks to no chat: report with bot_send_message (leave out "to"), and whoever asked passes it on');
         if (!bot) throw new Error("bot_reply answers from a bot's own conversation; this conversation has no chats");
         const body = String(args.text ?? '').trim();
-        if (body === '') throw new Error('text must not be empty');
+        // The files it presented in this turn that go with this answer (Bots 0.22).
+        const named = args.files === undefined || args.files === null || args.files === '' ? [] : Array.isArray(args.files) ? args.files : [args.files];
+        const files = named.length ? pickDelivered(turnFiles.get(sessionId)?.files ?? [], named) : [];
+        if (body === '' && !files.length) throw new Error('text must not be empty');
         const thread = typeof args.thread === 'string' && args.thread.trim() !== '' ? threadRef(args.thread, sessionId) : '';
         const ticketId = typeof args.ticket === 'string' && args.ticket.trim() !== '' ? args.ticket.trim().replace(/^(?:ticket|task)\//, '') : '';
         const options = () => {
@@ -4994,20 +5095,24 @@ export function apply(ctx, config, deps = {}) {
         const answeredHere = () => {
           const st = turnState.get(sessionId);
           if (st) (st.replied ??= new Set()).add(target.threadKey);
+          const tf = turnFiles.get(sessionId);
+          if (tf) for (const f of files) tf.shown.add(deliveredKey(f));
         };
+        const withFiles = files.length ? ` with ${files.length === 1 ? 'the file' : `${files.length} files`} (${files.map((f) => f.name).join(', ')})` : '';
         if (target.kind === 'panel') {
           const topic = panelTopicOf(target.threadKey);
           const chat = (topic && store.message(topic)?.chat) || bot.id;
-          store.log({ from: bot.id, to: 'user', chat, text: body, kind: 'reply', thread: topic ? target.threadKey : panelThreadKey(sessionId), ...(topic ? { topic } : {}) });
+          store.log({ from: bot.id, to: 'user', chat, text: body, kind: 'reply', thread: topic ? target.threadKey : panelThreadKey(sessionId), ...(topic ? { topic } : {}), ...deliveredField(files) });
           answeredHere();
-          return { ok: true, text: topic ? `Shown in the panel, in thread ${topic}.` : 'That thread is the panel: the reply is shown there.', thread: target.threadKey };
+          return { ok: true, text: topic ? `Shown in the panel, in thread ${topic}${withFiles}.` : `That thread is the panel: the reply is shown there${withFiles}.`, thread: target.threadKey };
         }
+        if (body === '') throw new Error(`${threadLabel(target)} is a chat: it gets only text, so give \`text\` too (the files show with it in the Bots panel)`);
         // Said from the home: a reply to it in the chat is a thread that forks here (Bots 0.10).
         const at = bot.sessionId === sessionId && lastSeq.has(sessionId) ? { sessionId, seq: lastSeq.get(sessionId) } : undefined;
         channels.replyTo(sessionId, target, body, at);
         answeredHere();
-        store.log({ from: bot.id, to: 'user', chat: bot.id, text: body, kind: 'reply', via: target.kind, thread: target.threadKey });
-        return { ok: true, text: `Sent to ${threadLabel(target)}.`, thread: target.threadKey, via: target.kind };
+        store.log({ from: bot.id, to: 'user', chat: bot.id, text: body, kind: 'reply', via: target.kind, thread: target.threadKey, ...deliveredField(files) });
+        return { ok: true, text: `Sent to ${threadLabel(target)}.${withFiles ? ` The Bots panel shows it there${withFiles}; the chat app gets only the text.` : ''}`, thread: target.threadKey, via: target.kind };
       },
     }),
     defineTool({
@@ -6646,7 +6751,7 @@ export function apply(ctx, config, deps = {}) {
       key,
       count: said.length,
       lastAt: last ? Number(last.at) || 0 : 0,
-      last: last ? { from: last.from, text: clip(String(last.text ?? ''), PREVIEW_CHARS).text } : null,
+      last: last ? { from: last.from, text: clip(saidText(last), PREVIEW_CHARS).text } : null,
       unread,
       running,
       answering,
@@ -6890,6 +6995,7 @@ export function apply(ctx, config, deps = {}) {
     }
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/avatar`, handler: (req, res) => serveAvatar(dir, req, res) }));
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/image`, handler: (req, res) => serveImage(req, res) }));
+    scope.effect(() => web.register({ kind: 'prefix', path: `${R}/delivered`, handler: (req, res) => serveDelivered(req, res) }));
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/logo`, handler: (req, res) => serveLogo(req, res) }));
   };
   if (typeof ctx.inject === 'function') ctx.inject(['webServer'], mountRoutes);
@@ -6922,9 +7028,43 @@ export function apply(ctx, config, deps = {}) {
     res.end(Buffer.from(data.buffer, data.byteOffset, data.byteLength));
   }
 
+  /**
+   * `${R}/delivered/<session>/<seq>/<index>`: a file a bot handed over (Bots 0.22), downloaded from where
+   * it is now. Only a file the timeline or a task's report recorded from Harness's `deliverables/presented`
+   * event, by where Harness recorded it, is served; one that is gone (or no file now) is a 404.
+   */
+  function serveDelivered(req, res) {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    let found;
+    let size = 0;
+    try {
+      const [sid, seq, index, ...rest] = url.pathname.slice(`${R}/delivered/`.length).split('/').map((p) => decodeURIComponent(p));
+      if (rest.length || !/^\d{1,15}$/.test(seq ?? '') || !/^\d{1,6}$/.test(index ?? '')) throw new Error('bad address');
+      found = findDelivered(sid, Number(seq), Number(index));
+      const st = found ? statSync(found.path) : null;
+      if (!st?.isFile()) throw new Error('no such file');
+      size = st.size;
+    } catch {
+      res.statusCode = 404;
+      res.end();
+      return;
+    }
+    res.statusCode = 200;
+    res.setHeader('content-type', 'application/octet-stream');
+    res.setHeader('content-length', String(size));
+    // Always a download: the file is never shown as a page of this origin.
+    res.setHeader('content-disposition', attachmentHeader(found.name));
+    res.setHeader('cache-control', 'no-store');
+    res.setHeader('x-content-type-options', 'nosniff');
+    if (req.method === 'HEAD') return void res.end();
+    const stream = createReadStream(found.path);
+    stream.on('error', () => res.destroy());
+    stream.pipe(res);
+  }
+
   /** For tests: which per-Session records this process still keeps for `sessionId`. */
   const tracked = (sessionId) => ({ trigger: trigger.has(sessionId), answered: answered.has(sessionId), turn: turnState.has(sessionId), delivered: deliveredIds.has(sessionId), history: historyRead.has(sessionId) });
-  return { store, state, deliver, install, reconcile, installed, routes, channels, memory, ledger, topics, settings, newTopic, dream, sweep, userSend: async (...a) => (await userSend(...a)).sessionId, panelSend: userSend, openTasks, codexSync, finishTask, tickets, slots, pump, botOfSession, request, ticketView, ticketUpkeep, watch, startup, recoverTickets, tracked, migrateTeams };
+  return { store, state, deliver, install, reconcile, installed, routes, channels, memory, ledger, topics, settings, newTopic, dream, sweep, serveDelivered, userSend: async (...a) => (await userSend(...a)).sessionId, panelSend: userSend, openTasks, codexSync, finishTask, tickets, slots, pump, botOfSession, request, ticketView, ticketUpkeep, watch, startup, recoverTickets, tracked, migrateTeams };
 }
 
 function serveAvatar(dir, req, res) {

@@ -147,14 +147,15 @@ function fakeHarness({ services: extra = {} } = {}) {
     agentsById.set(sessionId, agent);
     return agent;
   };
-  /** One turn: the step takes its steering (or the next follow-up), the prompt is assembled, its messages reported, tools run. */
-  async function step(sessionId, { answer, calls = [], claim } = {}) {
+  /** One turn: the step takes its steering (or the next follow-up), the prompt is assembled, its messages reported, tools run; `present`, files handed over first (one list per call). */
+  async function step(sessionId, { answer, calls = [], claim, present = [] } = {}) {
     const agent = agentsById.get(sessionId);
     const claimed = claim ?? (agent.inbox.nextStep.length ? agent.inbox.nextStep.splice(0) : agent.inbox.nextTurn.splice(0, 1));
     agent.status = 'running';
     emit('agent/status', { agent, status: 'running' });
     agent.prompts.push([...agent.sections.values()].map((s) => s.text?.()).join('\n'));
     for (const m of claimed) emit('session/event', agent.session, { type: 'user/message', seq: ++seq, time: Date.now(), data: m });
+    for (const [i, files] of present.entries()) emit('session/event', agent.session, { type: 'deliverables/presented', seq: ++seq, time: Date.now(), data: { turn: 1, callId: `present-${i}`, files } });
     const results = [];
     for (const c of calls) {
       emit('session/event', agent.session, { type: 'assistant/message', seq: ++seq, time: Date.now(), data: { message: { content: [{ type: 'tool-call', name: c.name, argsRaw: JSON.stringify(c.args) }], source: { kind: 'model', provider: 'magpie', model: 'm' } }, usage: { inputTokens: 10, outputTokens: 5 } } });
@@ -607,3 +608,19 @@ test('bot_reply into the panel succeeds: what Harness keeps of its result is pla
   env.dispose();
 });
 
+
+test('0.22: a file handed over in a thread shows in that thread, not in the main chat; the thread reads by its name', async () => {
+  const env = await forgeChat();
+  const { api, h, forge, offer } = env;
+  const dir = mkdtempSync(join(tmpdir(), 'bots-thread-file-'));
+  const script = join(dir, 'tokens.py');
+  writeFileSync(script, 'print(395000)\n');
+  const r = await sendPanel(api, forge, '那就写吧', offer.id);
+  await h.step(r.sessionId, { present: [[{ path: script, description: 'counts the tokens' }]], answer: 'NO_REPLY' });
+  const thread = await threadOf(api, forge, offer.id);
+  const card = thread.items.at(-1);
+  assert.deepEqual([card.from, card.text, card.topic, card.notSent ?? false, card.delivered.map((f) => [f.name, f.description, f.sessionId])], [forge.id, '', offer.id, false, [['tokens.py', 'counts the tokens', r.sessionId]]]);
+  const chat = await chatOf(api, forge);
+  assert.deepEqual(chat.threads[offer.id].last, { from: forge.id, text: 'tokens.py' });
+  env.dispose();
+});

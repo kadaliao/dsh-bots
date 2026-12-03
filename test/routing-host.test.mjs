@@ -126,14 +126,18 @@ function fakeHarness({ services: extra = {} } = {}) {
     agentsById.set(sessionId, agent);
     return agent;
   };
-  /** One turn: the step takes its steering (or the next follow-up), the prompt is assembled, its messages reported, tools run. */
-  async function step(sessionId, { answer, calls = [], claim, end = { kind: 'completed' } } = {}) {
+  /**
+   * One turn: the step takes its steering (or the next follow-up), the prompt is assembled, its messages reported, tools run.
+   * `present`: the files Harness's `present` tool handed over first, one list per call (its `deliverables/presented` events).
+   */
+  async function step(sessionId, { answer, calls = [], claim, end = { kind: 'completed' }, present = [] } = {}) {
     const agent = agentsById.get(sessionId);
     const claimed = claim ?? (agent.inbox.nextStep.length ? agent.inbox.nextStep.splice(0) : agent.inbox.nextTurn.splice(0, 1));
     agent.status = 'running';
     emit('agent/status', { agent, status: 'running' });
     agent.prompts.push([...agent.sections.values()].map((s) => s.text?.()).join('\n'));
     for (const m of claimed) emit('session/event', agent.session, { type: 'user/message', seq: ++seq, time: Date.now(), data: m });
+    for (const [i, files] of present.entries()) emit('session/event', agent.session, { type: 'deliverables/presented', seq: ++seq, time: Date.now(), data: { turn: 1, callId: `present-${i}`, files } });
     const results = [];
     for (const c of calls) {
       emit('session/event', agent.session, { type: 'assistant/message', seq: ++seq, time: Date.now(), data: { message: { content: [{ type: 'tool-call', name: c.name, argsRaw: JSON.stringify(c.args) }], source: { kind: 'model', provider: 'magpie', model: 'm' } }, usage: { inputTokens: 10, outputTokens: 5 } } });
@@ -1044,7 +1048,7 @@ test('personas: a worker home in router mode expects reports; hands-on text is u
   assert.equal(personaText(atlas, roster, { dispatcher: 'router', tickets: true }), personaText(atlas, roster, { dispatcher: 'router' }));
   const env = boot();
   for (const name of ['bot_reply', 'bot_recall', 'bot_ticket']) assert.ok(env.h.tools.has(name), name);
-  assert.deepEqual(Object.keys(env.h.tools.get('bot_reply').parameters).sort(), ['text', 'thread', 'ticket']);
+  assert.deepEqual(Object.keys(env.h.tools.get('bot_reply').parameters).sort(), ['files', 'text', 'thread', 'ticket']);
   assert.deepEqual(Object.keys(env.h.tools.get('bot_recall').parameters).sort(), ['offset', 'ref']);
   assert.deepEqual(Object.keys(env.h.tools.get('bot_ticket').parameters).sort(), ['action', 'id']);
   assert.deepEqual(env.h.tools.get('bot_ticket').parameters.action.enum, ['stop', 'close', 'retry', 'status']);
@@ -2965,5 +2969,162 @@ test('github: a labelled issue becomes a card of its repository\'s project; the 
   await settle();
   assert.equal(gh.sent.at(-1).text, '【Forge】\nLanding page is live.');
   assert.equal((await api.request('GET', `/needs/${card.id}`)).status, 'done');
+  env.dispose();
+});
+
+// --- files a bot hands over (Bots 0.22): Harness's `present`, shown as cards where the answer goes ---------
+
+/** A folder with the files a bot makes. */
+function madeFiles() {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'bots-delivered-')));
+  const plan = join(dir, '发布清单.md');
+  const notes = join(dir, 'notes.txt');
+  writeFileSync(plan, '# Release checklist\n');
+  writeFileSync(notes, 'checked');
+  return { dir, plan, notes };
+}
+/** What a raw route of the plugin (a download) answers: status, headers, body. */
+async function fetchRaw(handler, path, method = 'GET') {
+  const { Writable } = await import('node:stream');
+  return new Promise((resolve) => {
+    const chunks = [];
+    const headers = {};
+    const res = new Writable({
+      write(chunk, _enc, cb) {
+        chunks.push(Buffer.from(chunk));
+        cb();
+      },
+    });
+    res.statusCode = 200;
+    res.setHeader = (k, v) => {
+      headers[k.toLowerCase()] = v;
+    };
+    res.on('finish', () => resolve({ status: res.statusCode, headers, body: Buffer.concat(chunks).toString('utf8') }));
+    handler({ url: path, method }, res);
+  });
+}
+const shownFiles = (m) => (m.delivered ?? []).map((f) => f.name);
+
+test('0.22: files a bot hands over show as cards on its answer, on their own when it says nothing, and can be downloaded until they are gone', async () => {
+  const env = boot();
+  const { h, api } = env;
+  const { plan, notes } = madeFiles();
+  const forge = api.store.save({ name: 'Forge' });
+  const sid = await api.userSend(forge, 'Write the release checklist');
+  await h.step(sid, { present: [[{ path: plan, description: 'What to check before release' }]], answer: 'The checklist is ready.' });
+  await settle();
+  let replies = api.store.messages({ bot: forge.id }).filter((m) => m.kind === 'reply');
+  assert.equal(replies.at(-1).text, 'The checklist is ready.');
+  const [card] = replies.at(-1).delivered;
+  assert.deepEqual({ ...card, seq: undefined }, { path: plan, name: '发布清单.md', description: 'What to check before release', sessionId: sid, seq: undefined, index: 0 });
+  assert.ok(Number.isSafeInteger(card.seq));
+  // Handed over with nothing to say: the card shows on its own, where the answer would be.
+  await api.userSend(forge, 'And your notes');
+  await h.step(sid, { present: [[{ path: notes }]], answer: 'NO_REPLY' });
+  await settle();
+  replies = api.store.messages({ bot: forge.id }).filter((m) => m.kind === 'reply');
+  assert.deepEqual(replies.map((m) => [m.text, m.thread, m.notSent ?? false, shownFiles(m)]), [
+    ['The checklist is ready.', `panel:${sid}`, false, ['发布清单.md']],
+    ['', `panel:${sid}`, false, ['notes.txt']],
+  ]);
+  // Downloaded by where Harness recorded it, never by a path the page names.
+  const url = `/__dsh_bots/delivered/${encodeURIComponent(sid)}/${card.seq}/0`;
+  const got = await fetchRaw(api.serveDelivered, url);
+  assert.equal(got.status, 200);
+  assert.equal(got.body, '# Release checklist\n');
+  assert.equal(got.headers['content-disposition'], `attachment; filename="____.md"; filename*=UTF-8''${encodeURIComponent('发布清单.md')}`);
+  assert.equal(got.headers['x-content-type-options'], 'nosniff');
+  assert.equal((await fetchRaw(api.serveDelivered, url, 'HEAD')).body, '');
+  for (const bad of [`/__dsh_bots/delivered/${encodeURIComponent(sid)}/${card.seq}/5`, `/__dsh_bots/delivered/other/${card.seq}/0`, `/__dsh_bots/delivered/${encodeURIComponent(sid)}/x/0`, `/__dsh_bots/delivered/${encodeURIComponent(sid)}/${card.seq}/0/..`]) {
+    assert.equal((await fetchRaw(api.serveDelivered, bad)).status, 404, bad);
+  }
+  // A file that is gone says so on its card, and is no download.
+  rmSync(notes);
+  const view = await api.request('GET', `/__dsh_bots/messages?bot=${forge.id}`);
+  assert.deepEqual(view.items.filter((m) => m.delivered).map((m) => m.delivered.map((f) => [f.name, f.missing ?? false])), [[['发布清单.md', false]], [['notes.txt', true]]]);
+  const gone = view.items.find((m) => m.delivered?.[0]?.name === 'notes.txt').delivered[0];
+  assert.equal((await fetchRaw(api.serveDelivered, `/__dsh_bots/delivered/${encodeURIComponent(sid)}/${gone.seq}/0`)).status, 404);
+  env.dispose();
+});
+
+test('0.22: in a turn of two chats, bot_reply names where each file goes; the rest show in the main chat as sent to no topic', async () => {
+  const env = boot();
+  const { h, api, call } = env;
+  const { plan, notes } = madeFiles();
+  const tg = await withTelegram(env);
+  const atlas = api.store.find('atlas');
+  tg.say('42', 10, 'Send me the release checklist');
+  tg.say('43', 11, 'And the notes?');
+  await settle();
+  const sid = api.store.find('atlas').sessionId;
+  const router = h.agentsById.get(sid);
+  const claim = [...router.inbox.nextStep.splice(0), ...router.inbox.nextTurn.splice(0)];
+  assert.equal(claim.length, 2);
+  for (const m of claim) h.emit('session/event', router.session, { type: 'user/message', data: m });
+  // Nothing handed over yet: there is no file to name.
+  await assert.rejects(call('bot_reply', { thread: tg.key('42'), text: 'Here.', files: ['发布清单.md'] }, sid), /"发布清单\.md" is no file presented in this turn\. No file was presented in this turn: present it with the `present` tool first/);
+  h.emit('session/event', router.session, { type: 'deliverables/presented', seq: 901, data: { turn: 1, callId: 'present-1', files: [{ path: plan }, { path: notes }] } });
+  // A chat app gets words only; a name that is no presented file is refused with what there is.
+  await assert.rejects(call('bot_reply', { thread: tg.key('42'), files: ['发布清单.md'] }, sid), /is a chat: it gets only text, so give `text` too/);
+  await assert.rejects(call('bot_reply', { thread: tg.key('42'), text: 'Here.', files: ['plan.md'] }, sid), (e) => e.message.includes(`"plan.md" is no file presented in this turn. Files presented in this turn: ${plan}, ${notes}.`));
+  const sent = await call('bot_reply', { thread: tg.key('42'), text: 'Here is the checklist.', files: ['发布清单.md'] }, sid);
+  assert.match(sent.text, /^Sent to .*\. The Bots panel shows it there with the file \(发布清单\.md\); the chat app gets only the text\.$/);
+  h.emit('session/event', router.session, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } });
+  await settle();
+  assert.deepEqual(tg.c.sent.map((m) => [m.chatId, m.text]), [['42', 'Here is the checklist.']]);
+  const replies = api.store.messages({ bot: atlas.id }).filter((m) => m.kind === 'reply');
+  assert.deepEqual(replies.map((m) => [m.text, m.via ?? null, m.thread, m.notSent ?? false, shownFiles(m)]), [
+    ['Here is the checklist.', 'telegram', tg.key('42'), false, ['发布清单.md']],
+    ['', null, `panel:${sid}`, true, ['notes.txt']],
+  ]);
+  env.dispose();
+});
+
+test('0.22: a task hands its files over with its report: the person sees them where they asked, and on the task', async () => {
+  const env = boot();
+  const { h, api } = env;
+  const { plan, notes } = madeFiles();
+  api.store.save({ name: 'Forge' });
+  const atlas = api.store.find('atlas');
+  const sid = await api.userSend(atlas, 'Write the release checklist');
+  const [r] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@forge', text: 'Write the release checklist.' } }] });
+  await settle();
+  const t = api.tickets.get(r.ticket.id);
+  // An update keeps them waiting; the report that ends the task carries them.
+  await h.step(t.sessionId, { present: [[{ path: plan }], [{ path: notes, description: 'what I checked' }]], calls: [{ name: 'bot_send_message', args: { status: 'progress', text: 'Half way.' } }, { name: 'bot_send_message', args: { status: 'done', text: 'The checklist is done.' } }] });
+  await settle();
+  const shown = api.store.messages({ bot: atlas.id }).filter((m) => m.ticket === t.id && m.kind === 'reply');
+  assert.deepEqual(shown.map((m) => [m.text, m.thread, shownFiles(m)]), [['The checklist is done.', `panel:${sid}`, ['发布清单.md', 'notes.txt']]]);
+  assert.deepEqual(shown[0].delivered.map((f) => f.sessionId), [t.sessionId, t.sessionId]);
+  const view = api.ticketView(api.tickets.get(t.id));
+  assert.deepEqual(view.reports.map((x) => [x.status, (x.files ?? []).map((f) => [f.name, f.description ?? ''])]), [['progress', []], ['done', [['发布清单.md', ''], ['notes.txt', 'what I checked']]]]);
+  // A download finds it on the task's report too.
+  const f = view.reports[1].files[0];
+  assert.equal((await fetchRaw(api.serveDelivered, `/__dsh_bots/delivered/${encodeURIComponent(f.sessionId)}/${f.seq}/${f.index}`)).status, 200);
+  env.dispose();
+});
+
+test('0.22: files a task hands over with a report it asked to have passed on go with the words that pass it on', async () => {
+  const env = boot();
+  const { h, api } = env;
+  const { plan } = madeFiles();
+  api.store.save({ name: 'Forge' });
+  const atlas = api.store.find('atlas');
+  const sid = await api.userSend(atlas, 'Write the release checklist');
+  const [r] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@forge', text: 'Write the release checklist.', report_to: 'me' } }] });
+  await settle();
+  const t = api.tickets.get(r.ticket.id);
+  await h.step(t.sessionId, { present: [[{ path: plan }]], calls: [{ name: 'bot_send_message', args: { status: 'done', text: 'Done: 发布清单.md.' } }] });
+  await settle();
+  // To the dispatcher, the report shows between bots with its card, and its words name the file.
+  const relayed = api.store.messages({ bot: atlas.id }).find((m) => m.ticket === t.id && m.kind === 'dm' && m.status === 'done');
+  assert.deepEqual(shownFiles(relayed), ['发布清单.md']);
+  const relay = h.agentsById.get(sid).deliveries.map((d) => d.message).find((m) => /^bots:report:/.test(m.id));
+  assert.ok(textOfMsg(relay).includes(`[Files handed over with it: ${plan}. The person sees them as cards with what you say about this report; in a turn of several topics or chats, name them in bot_reply's \`files\`.]`));
+  // Passing it on, its answer carries the file.
+  await h.step(sid, { answer: 'Forge wrote the checklist.' });
+  await settle();
+  const reply = api.store.messages({ bot: atlas.id }).filter((m) => m.kind === 'reply').at(-1);
+  assert.deepEqual([reply.text, shownFiles(reply)], ['Forge wrote the checklist.', ['发布清单.md']]);
   env.dispose();
 });

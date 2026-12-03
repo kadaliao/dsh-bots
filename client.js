@@ -24,6 +24,8 @@ window.__ModuleLoader__.load({
     const BOTS_VERSION = '0.21.0';
     /** The version and GitHub link at the foot of the rail, from the shared update block once apply(ctx) has run. */
     let About = null;
+    /** What the page can ask of Harness for a file card (`canPreview`, `previewFile`), once apply(ctx) has run. */
+    let hostEnv = null;
     /** How close to a new topic Harness closing the panel counts as caused by it (it archived the conversation behind). */
     const ROTATE_WINDOW_MS = 3000;
     const R = '/__dsh_bots/';
@@ -863,6 +865,19 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
 .dshb-fileref{display:inline-flex;align-items:center;align-self:center;gap:5px;max-width:260px;min-width:0;padding:3px 8px;border-radius:8px;border:1px solid ${C.border1};background:${C.layer2};color:${C.primary};font-size:12px;line-height:1.5}
 .dshb-fileref-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dshb-fileref-x{display:inline-flex;align-items:center;padding:0;border:none;background:transparent;color:${C.muted};cursor:pointer;flex:none}
+.dshb-dfiles{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
+.dshb-dfile{position:relative;display:flex;align-items:center;gap:10px;width:min(360px,100%);min-width:0;padding:10px 10px 10px 14px;border-radius:12px;border:1px solid ${C.border};background:${C.base};color:${C.primary};box-sizing:border-box}
+.dshb-dfile:hover{background:${C.layer1}}
+.dshb-dfile-main{all:unset;position:absolute;inset:0;border-radius:12px;cursor:pointer}
+.dshb-dfile-main:focus-visible{outline:2px solid ${C.label};outline-offset:1px}
+.dshb-dfile[data-missing] .dshb-dfile-main{cursor:default}
+.dshb-dfile-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;pointer-events:none}
+.dshb-dfile-name{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dshb-dfile-sub{font-size:11.5px;color:${C.muted};overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dshb-dfile-sub[data-error]{color:${C.error}}
+.dshb-dfile-act{position:relative;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:none;border-radius:7px;background:transparent;color:${C.muted};cursor:pointer;flex:none}
+.dshb-dfile-act:hover:not(:disabled){background:${C.hover};color:${C.primary}}
+.dshb-dfile-act:disabled{opacity:.4;cursor:default}
 .dshb-filepick{display:flex;flex-direction:column;gap:4px;margin:2px 2px 6px;padding:6px;border-radius:9px;border:1px solid ${C.border1};background:${C.layer2}}
 .dshb-filepick-list{display:flex;flex-direction:column;max-height:200px;overflow:auto}
 .dshb-filepick-row{display:flex;align-items:baseline;gap:8px;min-width:0;padding:4px 6px;border:none;border-radius:6px;background:transparent;color:${C.primary};font:inherit;font-size:12px;text-align:left;cursor:pointer;flex:none}
@@ -1730,6 +1745,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             h(Clamp, { t, text: m.text, lines: 6, style: { fontSize: SMALL } }),
             h(MessageImages, { t, images: imagesOf(m), max: 96 }),
             h(MessageFiles, { files: filesOf(m) }),
+            h(DeliveredFiles, { t, files: deliveredOf(m) }),
             h(LinkCards, { t, text: m.text }),
           ),
         );
@@ -1763,6 +1779,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         // The images a bot passed on (Bots 0.17), small, in every level but the one-line one.
         level !== 'line' && imagesOf(m).length ? h('div', { className: 'dshb-tbody' }, h(MessageImages, { t, images: imagesOf(m), max: 56 })) : null,
         level !== 'line' && filesOf(m).length ? h('div', { className: 'dshb-tbody' }, h(MessageFiles, { files: filesOf(m) })) : null,
+        // The files a worker handed over with its report (Bots 0.22).
+        level !== 'line' && deliveredOf(m).length ? h('div', { className: 'dshb-tbody' }, h(DeliveredFiles, { t, files: deliveredOf(m) })) : null,
       );
     }
 
@@ -1885,6 +1903,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const place = m.via ? (isChatThread(m.thread) ? threadName(t, m.thread, names) : channelName(m.via, t)) : '';
       // With several chats in the turn, plain text reached none of them (bot_reply says where each answer goes).
       const choices = m.notSent === true && Array.isArray(m.choices) ? m.choices.filter(isChatThread) : [];
+      // The files it handed over (Bots 0.22); ones no bot_reply sent to a topic of the turn show here, marked so.
+      const handed = deliveredOf(m);
+      const unsent = m.notSent === true && !choices.length && handed.length > 0;
       // A teammate answering you itself, in this chat (the bot that did a task): its own face and name, the task.
       const worker = m.kind === 'reply' && m.from !== botId && from.kind === 'bot' && Boolean(ticketId);
       // A bot speaking to you reads like the main conversation: no box, full-strength text.
@@ -1921,8 +1942,12 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 h('span', { style: { display: 'inline-flex', paddingTop: 3, flex: 'none' } }, Icon.alert(12)),
                 h('span', { style: { minWidth: 0, overflowWrap: 'anywhere' } }, str(m.text)),
               )
-            : h('div', { className: 'dshb-reply', 'data-dsh-bots-reply-text': true }, h(Clamp, { t, text: m.text, lines: 24, variant: 'body' })),
+            : str(m.text).trim() || !handed.length
+              ? h('div', { className: 'dshb-reply', 'data-dsh-bots-reply-text': true }, h(Clamp, { t, text: m.text, lines: 24, variant: 'body' }))
+              : null,
           h(MessageImages, { t, images: imagesOf(m) }),
+          unsent ? h('div', { 'data-dsh-bots-files-not-sent': handed.length, style: { fontSize: TINY, color: C.muted } }, t('deliveredNotSent')) : null,
+          h(DeliveredFiles, { t, files: handed }),
           choices.length
             ? h(
                 'div',
@@ -3287,7 +3312,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                         m.notSent === true ? h(Badge, { color: C.warn, 'data-dsh-bots-not-sent': true, title: (Array.isArray(m.choices) ? m.choices.filter(isChatThread) : []).map((k) => threadName(t, k, names)).join(t('listSep')) }, t('notSent')) : null,
                         h('span', { style: { marginLeft: 'auto', color: C.faint, fontSize: TINY }, title: fmtDate(toMs(m.at)) }, fmtAgo(t, m.at)),
                       ),
-                      h(Clamp, { t, text: m.kind === 'topic' ? t('topicDivider', { reason: t(`topicReason_${m.text}`) }) : m.text, lines: 3, style: { fontSize: SMALL, color: C.muted } }),
+                      h(Clamp, { t, text: m.kind === 'topic' ? t('topicDivider', { reason: t(`topicReason_${m.text}`) }) : str(m.text).trim() || deliveredOf(m).map((f) => str(f.name)).join(t('listSep')), lines: 3, style: { fontSize: SMALL, color: C.muted } }),
                     ),
                   );
                 }),
@@ -4780,6 +4805,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                           { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5, paddingBottom: i < reports.length - 1 ? 14 : 0 } },
                           h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.faint } }, h(ReportChip, { t, status: r.status }), h('span', { title: fmtDate(toMs(r.at)) }, fmtClock(toMs(r.at)))),
                           h('div', { style: { padding: '8px 12px', borderRadius: '4px 14px 14px 14px', background: C.layer2, border: `1px solid ${C.border1}`, fontSize: FONT, minWidth: 0 } }, h(Clamp, { t, text: r.text, lines: 14 })),
+                          // The files the worker handed over with it (Bots 0.22).
+                          h(DeliveredFiles, { t, files: r.files }),
                         ),
                       ),
                     ),
@@ -5037,8 +5064,21 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     const imagesOf = (m) => (Array.isArray(m?.images) ? m.images.filter((i) => i && typeof i.url === 'string' && i.url.startsWith(R)) : []);
     /** The files a message or a task references (`{name, path?}`: its name for show, and its full path once the Host has it). */
     const filesOf = (m) => (Array.isArray(m?.files) ? m.files.filter((f) => f && typeof f.name === 'string' && f.name !== '') : []);
+    /** The files a bot handed over with a message (Bots 0.22). */
+    const deliveredOf = (m) => (Array.isArray(m?.delivered) ? m.delivered.filter((f) => f && typeof f.path === 'string') : []);
     /** The last part of a path: the file's own name. */
     const baseName = (path) => str(path).split('/').pop() || str(path);
+    /**
+     * The address Harness's right sidebar opens a file of a conversation by (as its chat does, see
+     * `fileAddressFor` in dsh-util-workspace-path): a file inside the conversation's folder by its path there.
+     */
+    function fileAddress(sessionId, cwd, path) {
+      const seg = (x) => encodeURIComponent(x).replace(/%3A/gi, ':');
+      const norm = str(path).replace(/\\/g, '/');
+      const root = str(cwd).replace(/\\/g, '/').replace(/\/+$/, '');
+      const rel = root && norm === root ? '' : root && norm.startsWith(`${root}/`) ? norm.slice(root.length + 1) : norm;
+      return `dsh-resource://file/session/${seg(sessionId)}/${rel.replace(/^(?:\.\/)+/, '').split('/').map(seg).join('/')}`;
+    }
 
     /**
      * The images attached to a message being written. Each is stored by the Host as soon as it is attached
@@ -5283,6 +5323,121 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 )
               : h('div', { 'data-dsh-bots-file-picker-empty': true, style: { fontSize: TINY, color: C.faint, padding: '2px 6px' } }, t('filePickerEmpty')),
         found?.ok && found.truncated ? h('div', { style: { fontSize: TINY, color: C.faint, padding: '0 6px' } }, t('filePickerMore')) : null,
+      );
+    }
+
+    // --- files a bot handed over (Bots 0.22) ----------------------------------------------------
+    /** Whether the Host can open a file on its desktop (Harness's `present.host`): asked once, again after a failure. */
+    let deliveredHost = null;
+    const deliveredHostInfo = () =>
+      (deliveredHost ??= fetch('api/present.host', { cache: 'no-store', credentials: 'same-origin' })
+        .then((r) => (r && r.ok ? r.json() : null))
+        .catch(() => null)
+        .then((v) => {
+          if (!v || typeof v !== 'object') deliveredHost = null;
+          return v && typeof v === 'object' ? v : null;
+        }));
+    /**
+     * The files a bot handed over with its words (`present`), a card each: a click previews it in
+     * Harness, beside the conversation it was made in; the buttons open it in its own app on this
+     * computer (when Harness can) and download it. Each is reached by where Harness recorded it.
+     */
+    function DeliveredFiles({ t, files, align }) {
+      const list = (Array.isArray(files) ? files : []).filter((f) => f && typeof f.path === 'string' && f.path !== '' && typeof f.sessionId === 'string' && Number.isSafeInteger(f.seq) && Number.isSafeInteger(f.index));
+      if (!list.length) return null;
+      return h('div', { className: 'dshb-dfiles', 'data-dsh-bots-delivered': list.length, style: align ? { justifyContent: align } : undefined }, list.map((f) => h(DeliveredCard, { key: `${f.sessionId}:${f.seq}:${f.index}`, t, f })));
+    }
+    function DeliveredCard({ t, f }) {
+      const [state, setState] = useState(f.missing ? 'gone' : '');
+      const [host, setHost] = useState(null);
+      useEffect(() => {
+        let live = true;
+        void deliveredHostInfo().then((v) => {
+          if (live) setHost(v);
+        });
+        return () => {
+          live = false;
+        };
+      }, []);
+      useEffect(() => {
+        if (f.missing) setState('gone');
+      }, [f.missing]);
+      const name = str(f.name) || baseName(f.path);
+      const gone = state === 'gone';
+      const canOpen = !gone && host?.available === true;
+      const canPreview = !gone && Boolean(hostEnv?.canPreview?.());
+      const coords = new URLSearchParams({ sessionId: f.sessionId, seq: String(f.seq), index: String(f.index) }).toString();
+      const download = `${R}delivered/${encodeURIComponent(f.sessionId)}/${f.seq}/${f.index}`;
+      // A failure says so on the card for a moment; a file that is gone stays so.
+      const fail = (next) => {
+        setState(next);
+        if (next !== 'gone') setTimeout(() => setState((s) => (s === next ? '' : s)), 4000);
+      };
+      const open = () => {
+        if (state === 'opening') return;
+        setState('opening');
+        fetch(`api/present.open?${coords}`, { method: 'POST', cache: 'no-store', credentials: 'same-origin' })
+          .then((r) => (r && r.ok ? setState((s) => (s === 'opening' ? '' : s)) : fail(r?.status === 404 ? 'gone' : 'openFailed')))
+          .catch(() => fail('openFailed'));
+      };
+      const save = () =>
+        fetch(download, { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' })
+          .then((r) => {
+            if (!r || !r.ok) return fail(r?.status === 404 ? 'gone' : 'saveFailed');
+            const a = document.createElement('a');
+            a.href = download;
+            a.download = name;
+            a.rel = 'noopener';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          })
+          .catch(() => fail('saveFailed'));
+      const main = () => {
+        if (gone) return;
+        if (canPreview && hostEnv.previewFile(f)) return;
+        if (canOpen) open();
+        else void save();
+      };
+      const sub = gone
+        ? t('deliveredGone')
+        : state === 'opening'
+          ? t('deliveredOpening')
+          : state === 'openFailed'
+            ? t('deliveredOpenFailed')
+            : state === 'saveFailed'
+              ? t('deliveredSaveFailed')
+              : str(f.description).trim() || t(canPreview ? 'deliveredPreview' : canOpen ? 'deliveredOpenHint' : 'deliveredSaveHint');
+      const action = (attr, title, icon, onClick, disabled) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            className: 'dshb-dfile-act',
+            [attr]: name,
+            title,
+            'aria-label': `${title}: ${name}`,
+            disabled,
+            onClick: (e) => {
+              e?.stopPropagation?.();
+              onClick();
+            },
+          },
+          icon,
+        );
+      return h(
+        'div',
+        { className: 'dshb-dfile', 'data-dsh-bots-delivered-file': name, 'data-missing': gone || undefined, title: `${f.path}${canPreview ? `\n${t('deliveredPreview')}` : ''}` },
+        h('button', { type: 'button', className: 'dshb-dfile-main', 'data-dsh-bots-delivered-preview': name, 'aria-label': `${t(canPreview ? 'deliveredPreview' : canOpen ? 'deliveredOpen' : 'deliveredSave')}: ${name}`, disabled: gone, onClick: main }),
+        h('span', { style: { display: 'inline-flex', flex: 'none', color: gone ? C.faint : C.muted, pointerEvents: 'none' } }, Icon.file(20)),
+        h(
+          'div',
+          { className: 'dshb-dfile-body' },
+          h('span', { className: 'dshb-dfile-name', style: gone ? { color: C.faint } : undefined }, name),
+          h('span', { className: 'dshb-dfile-sub', 'data-error': gone || state === 'openFailed' || state === 'saveFailed' || undefined, role: state ? 'status' : undefined }, sub),
+        ),
+        canOpen ? action('data-dsh-bots-delivered-open', t('deliveredOpen'), Icon.open(15), open, state === 'opening') : null,
+        action('data-dsh-bots-delivered-save', t('deliveredSave'), Icon.download(15), () => void save(), gone),
       );
     }
 
@@ -10682,6 +10837,16 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         threadTopic: 'topic',
         notSent: 'Not sent',
         notSentChats: 'Not sent to any chat: this turn involved several ({chats}).',
+        deliveredNotSent: 'Not sent to a topic',
+        deliveredPreview: 'Preview in Harness',
+        deliveredOpen: 'Open in its app',
+        deliveredOpenHint: 'Click to open it on this computer',
+        deliveredSave: 'Download',
+        deliveredSaveHint: 'Click to download',
+        deliveredOpening: 'Opening…',
+        deliveredOpenFailed: 'Could not open it',
+        deliveredSaveFailed: 'Could not download it',
+        deliveredGone: 'No longer there: moved or deleted',
         turnFailed: 'Failed',
         // tasks
         tasks: 'Tasks',
@@ -11845,6 +12010,16 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         threadTopic: '话题',
         notSent: '未发出',
         notSentChats: '没有发到任何聊天：这一轮涉及多个聊天（{chats}）。',
+        deliveredNotSent: '未发送到话题',
+        deliveredPreview: '在 Harness 中预览',
+        deliveredOpen: '用默认应用打开',
+        deliveredOpenHint: '点击用默认应用打开',
+        deliveredSave: '下载',
+        deliveredSaveHint: '点击下载',
+        deliveredOpening: '正在打开…',
+        deliveredOpenFailed: '打不开这个文件',
+        deliveredSaveFailed: '下载失败',
+        deliveredGone: '文件已不在原处（被移动或删除）',
         turnFailed: '失败',
         // tasks
         tasks: '任务',
@@ -13198,7 +13373,37 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               return undefined;
             }
           },
+          /** Whether a file a bot handed over can be previewed in Harness (its conversation, and the file beside it). */
+          canPreview: () => typeof service('uiWorkspace')?.openSession === 'function' && typeof service('sidebarRight')?.openResource === 'function',
+          /**
+           * Preview a file a bot handed over (Bots 0.22): its conversation opens, and the file opens in the
+           * right sidebar beside it once that conversation is on screen. False when it cannot.
+           */
+          previewFile: (f) => {
+            const sidebar = service('sidebarRight');
+            if (!f?.sessionId || !f.path || typeof sidebar?.openResource !== 'function' || !openSession(f.sessionId)) return false;
+            let cwd;
+            try {
+              cwd = service('sessions')?.list?.getSnapshot?.()?.byId?.[f.sessionId]?.cwd;
+            } catch {
+              cwd = undefined;
+            }
+            const address = fileAddress(f.sessionId, typeof cwd === 'string' ? cwd : '', f.path);
+            const until = Date.now() + 5000;
+            const place = () => {
+              try {
+                const shown = sidebar.mounted?.getSnapshot?.();
+                if (shown === f.sessionId) return void sidebar.openResource(address);
+              } catch {
+                // Its conversation is not ready for it yet.
+              }
+              if (Date.now() < until) setTimeout(place, 120);
+            };
+            place();
+            return true;
+          },
         };
+        hostEnv = env;
         const withT = (Component, extra) => (props) => h(Component, { ...props, ...extra, env, t: typeof props.t === 'function' ? props.t : tr });
 
         // The model tools' cards in the conversation.
