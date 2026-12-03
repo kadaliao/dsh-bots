@@ -5,6 +5,13 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.22.1 — 2026-12-03
+
+- **The sidebar says when a new version is out.** Bots' row in the left sidebar shows **Update** at its right end
+  (a dot on its icon while the sidebar is folded), so you see it without opening the panel; it also says when an
+  update is running or has failed. For this Bots checks once when Harness starts or the window reloads; nothing
+  checks in the background. See [Updates](README.en.md#updates).
+
 ## 0.22.0 — 2026-12-03
 
 - **Files a bot hands you show as cards.** When a bot hands over finished files (the **Hand over files** ability),
