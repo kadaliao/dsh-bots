@@ -62,7 +62,7 @@ State = {
     status?: 'idle' | 'running' | 'offline',   // live, from the agent registry
     activity?: Activity,                        // its home Session runs now
     avatarPending?: true,                       // a picture is being drawn for it
-    appIssues: { [appId]: string },             // why an app cannot start (a required key is empty, say)
+    appIssues: { [appId]: string },             // why an app it is connected to cannot start (a required key is empty, say)
     channels: { [appId]: ChannelView },         // see Chat channels
     topic: { startedAt, lastActiveAt, tasks, context /* prompt tokens of the last call */ } | null,
     usageToday: number,                         // tokens today
@@ -77,7 +77,8 @@ State = {
   version: number,                              // the store's revision
   botsVersion: string,                          // the Bots version this Harness process loaded
   rotatedAt: number,                            // ms of the latest time Bots archived a conversation (a new topic, an idle thread); 0 since start
-  limits: { skills: 200, skillsOn: 50 },
+  apps: TeamApp[],                              // the team's apps (see Apps), keys masked
+  limits: { skills: 200, skillsOn: 50, connections: 20 },
   teamNotes: number,
   dispatcher: 'router',
   routerActive: boolean,                        // router mode in effect now (the dispatcher has a teammate)
@@ -140,7 +141,8 @@ Bot = {
   bio: string,                  // ≤ 300; one line shown on cards and to other bots
   persona: string,              // ≤ 20 000; system-prompt persona prose
   skills: Skill[],
-  apps: App[],
+  connections: { app: string }[],   // ≤ 20: ids of the team's apps it uses (Bots 0.22)
+  apps: App[],                      // read-only: the apps it is connected to, in that order, keys masked
   tools: { deny: string[], routerAllow?: string[] },   // see Abilities and tool limits
   model: { provider, model, reasoningEffort? } | null, // null = Harness's default
   sessionId: string | null,     // the bot's home Session
@@ -153,7 +155,7 @@ Bot = {
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
-| POST | `save` | `{ bot: Partial<Bot> }` (no id = create; only the fields given change) | `{ ok, bot }` |
+| POST | `save` | `{ bot: Partial<Bot> }` (no id = create; only the fields given change; `apps` is ignored since 0.22: see Apps) | `{ ok, bot }` |
 | POST | `delete` | `{ id }` | `{ ok }`; the dispatcher cannot be deleted |
 | POST | `primary` | `{ id }` | `{ ok }`: make this bot the dispatcher (it stops leading a team) |
 | POST | `open` | `{ id }` | `{ ok, sessionId }`: make sure the bot's home exists |
@@ -353,9 +355,15 @@ the dispatcher only); the other bots keep them.
 
 ## Apps
 
+Since 0.22 apps belong to the team: each is added once, with its keys, in `apps.json`, and a bot uses the ones in its
+`connections`. Several bots can share an app; a team can have more than one app of a kind (two GitHub accounts),
+each with a server name of its own (`github`, `github-2`). A chat channel app is connected to one bot at most.
+
 ```ts
-App = { id, template, name, serverName /* [A-Za-z0-9_-]{1,32}; tools appear as mcp__<serverName>__* */, enabled,
+App = { id, template, name, serverName /* [A-Za-z0-9_-]{1,32}, unique in the team; tools appear as mcp__<serverName>__* */,
+        enabled /* on a bot's `apps`: always true */,
         values: { [fieldKey]: string }, config: { command?, args?, env?, url?, headers? } }
+TeamApp = App (without `enabled`) & { issue: string /* why it cannot start, '' when it can */, usedBy: string[] /* bot ids */ }
 AppEntry = { id, name: {en, zh}, description: {en, zh}, category, icon /* 1–3 letters or a CJK character */, color,
   transport: 'stdio' | 'streamable-http', serverName, command?, args?, url?, runtime?: 'node' | 'uv' | 'binary',
   homepage, keyUrl?, region?: 'cn', featured?: boolean, custom?: boolean, fields?: AppField[],
@@ -366,12 +374,24 @@ Catalog apps keep their settings in `values` (keys from the entry's `fields`); c
 keep theirs in `config`. Categories, by business use: `business` 销售与收款, `work` 团队与办公, `dev` 研发与交付,
 `research` 调研与内容, `computer`, `data`, `life`, `custom`. What Harness already does itself (files, fetch, time, …)
 is not in the catalog. A `channel` entry is a [chat channel](#chat-channels), not an MCP server. `state.bots[].appIssues`
-says why an app cannot start.
+says why an app cannot start for that bot (a `{bot}` in a field's default is filled with its handle: the Memory app keeps
+one file per bot). Every secret field of a catalog app, and every `env` and `headers` value of a custom one, reads as
+`'••••••••'`; saving the mask back keeps the stored value.
+
+Upgrading from 0.21, where each bot kept its own copy of every app, moves them at the first start: apps of one kind with
+the same settings become one app connected to every bot that had it on; different settings stay apps of their own, named
+after their bot when two would read the same (`GitHub · Forge`); an app that was off is added and connected to no one; a
+chat app goes to the first bot that had it on. Apps keep their ids (chat pairings are keyed by them). The roster from
+before is kept as `bots.json.bak-0.21`, and each bot's `apps` as it was moved stays in `bots.json` for going back to 0.21
+(dropped in 0.23).
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
 | GET | `apps/external` | – | `{ items: { from, name, serverName, template, config /* values masked */ }[] }`: MCP servers found in the configs of Codex, Claude Code, Claude Desktop, Cursor, Windsurf, Gemini and opencode |
-| POST | `apps/import` | `{ botId, names: ['<from>/<name>'] }` | `{ ok, bot, added }` |
+| POST | `apps/import` | `{ botId?, names: ['<from>/<name>'] }` | `{ ok, added: string[] /* names */, apps: string[] /* ids */, bot? }`: added to the team's apps, connected to `botId` when given |
+| POST | `apps/save` | `{ app: Partial<App> & ({ id } \| { template }), bots?: string[] }` | `{ ok, app: TeamApp }`. No `id` adds an app (a taken server name gets a number); a masked value keeps the stored one. `bots`, when given, are all the bots to connect it to: the others are disconnected (a chat app: at most one) |
+| POST | `apps/delete` | `{ id }` | `{ ok }`; every bot connected to it is disconnected first |
+| POST | `apps/connect` | `{ botId, appId, on?: false }` | `{ ok, bot }`; `on: false` disconnects. Refused with `code: 'taken'` (and the `botId` that has it) for a chat app connected to another bot, `code: 'full'` past 20 connections |
 | POST | `ocu/install` | `{}` | installs Open Computer Use (at most 5 minutes; `an install is already running` while one runs); bots already using the app start it again. `catalog.ocu` says whether it is installed and where |
 | POST | `images/install` | `{}` | installs the Images plugin (`@kadaliao/dsh-images`) through Harness's plugin manager, or switches it on when it is installed and off (at most 5 minutes; `an install is already running` while one runs) → `{ ok, application: 'applied' \| 'restart-required', version, images }` (`images` as in `catalog.images`; `restart-required`: it loads when Harness starts again), or `{ ok: false, reason }` |
 
@@ -1374,8 +1394,8 @@ Delivered = { path /* full */, name /* its file name */, description?, sessionId
 
 ## Chat channels
 
-People message the team from a chat app; replies go back to the chat. A channel is an ordinary app on a bot whose
-catalog entry has `kind: 'channel'`; it is **not** an MCP server (`mcpConfigFor` returns `null`, no MCP client starts
+People message the team from a chat app; replies go back to the chat. A channel is an app of the team, connected to one
+bot, whose catalog entry has `kind: 'channel'`; it is **not** an MCP server (`mcpConfigFor` returns `null`, no MCP client starts
 for it, and editing it never restarts the bot's MCP clients).
 
 ```ts
@@ -1386,11 +1406,11 @@ for it, and editing it never restarts the bot's MCP clients).
 //   slack-chat     #4a154b  channel 'slack', fields: token (bot, xoxb-), appToken (app-level, xapp-; both secret)
 //   github-issues           channel 'github', fields: token (secret), repos, label (default 'bots')
 App.values[secret field]   // in `state` and every route that returns a bot, a stored secret reads as '••••••••';
-                           // POST save with the mask keeps the stored value, any other value replaces it.
+                           // POST apps/save with the mask keeps the stored value, any other value replaces it.
 
 ChannelView = {
   kind: 'telegram' | 'discord' | 'feishu' | 'slack' | 'github',
-  state: 'connecting' | 'connected' | 'error' | 'off' /* app disabled */ | 'missing' /* a required field is empty */,
+  state: 'connecting' | 'connected' | 'error' | 'off' /* until 0.21: app switched off */ | 'missing' /* a required field is empty */,
   detail?: string,              // connector's words (never the token); with error/connecting
   hint?: string,                // the panel words these itself: token, intent, conflict, duplicate;
                                 // Slack: app_token, app_scope, token_kind, scopes, socket_mode;

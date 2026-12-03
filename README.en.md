@@ -3,7 +3,7 @@
 [简体中文](README.md) | English · [Changelog](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.en.md)
 
 Grok-style bots inside DeepSeek Harness: a team of bots that work together. Each bot has its own **avatar,
-persona, model, skills, abilities, apps, scheduled tasks and memory**, and its own conversation. Bots **message each
+persona, model, skills, abilities, scheduled tasks and memory**, is connected to the team's shared **apps**, and has its own conversation. Bots **message each
 other**, and one of them, the **dispatcher**, splits the work, hands it out, follows up and reports back. Each piece
 of work handed out is a **task** that the bot works on in a conversation of its own, so one bot can work on several
 at once. The chat with a bot reads like a chat app: the bot on the left, you on the right. To go on about one
@@ -69,7 +69,7 @@ Hiring:
   last30days, xlsx, high-signal-review, …), skipping and reporting any you don't have;
 - imports role skills from [anthropics/skills](https://github.com/anthropics/skills) (webapp-testing,
   frontend-design, brand-guidelines, …) with their scripts;
-- adds the apps the role needs (GitHub, Stripe, HubSpot, …), whose keys you fill in later;
+- connects the apps the role needs (GitHub, Stripe, HubSpot, …): ones the team has already are connected as they are, the others are added to **Apps** and their keys filled in later;
 - gives the lead the team's own routines (the one-person company's inbox sweep, numbers and market pulse), and your
   dispatcher the ones that reach across teams (the morning brief, the weekly review, the studio's topic planning; one
   it already has by that name is not added twice), and makes a dispatcher, Atlas, when you have none;
@@ -413,10 +413,14 @@ A bot works in ordinary Harness conversations, so everything Harness can do, a b
   - **Let the bot write it**: describe what you need in a sentence; the bot writes it with skill-creator
     and saves it to itself;
   - writing one by hand is still possible, as the last resort.
-- **Apps** add only the outside systems Harness doesn't reach on its own:
+- **Apps** add only the outside systems Harness doesn't reach on its own. Apps belong to the whole team: add one
+  under **Apps** in the sidebar and fill in its key once, then connect it to the bots that use it. A bot's
+  **Connections** tab lists the apps it can use (up to 20); connect, disconnect or add a new one there. When
+  several bots share an app, changing its key once changes it for all of them. You can also add more than one
+  of a kind, each with its own key (two GitHub accounts, say), and name them apart under Advanced;
   - **Import from your other agents**: MCP servers you already configured in Codex, Claude Code,
-    Claude Desktop, Cursor, Windsurf, Gemini CLI or opencode are found automatically; tick them,
-    keys included;
+    Claude Desktop, Cursor, Windsurf, Gemini CLI or opencode are found automatically; tick them to add
+    them to the team's apps, keys included;
   - **the gallery**:
 
 | Category | Apps (🔑 = needs a key) |
@@ -432,6 +436,10 @@ A bot works in ordinary Harness conversations, so everything Harness can do, a b
 
   Two are featured at the top, each with a one-click install: [Open Computer Use](#open-computer-use) and
   [Images](#images).
+
+  ![Apps](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/en-apps.png)
+
+  ![Connections](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/en-connections.png)
 
 - **Schedules** are ordinary Harness scheduled tasks, also on the Automation page. A scheduled task missed while
   Harness was closed runs when it starts again, once (its latest occurrence): that is Harness's rule, and Bots adds
@@ -540,7 +548,7 @@ tokens only.
 
 ## Message your team from Feishu, Telegram, Slack or Discord
 
-Add **Feishu / Lark**, **Telegram**, **Slack** or **Discord** to a bot (normally the dispatcher) in its **Apps** tab, and you can hand out
+Add **Feishu / Lark**, **Telegram**, **Slack** or **Discord** under **Apps** and connect it to a bot (normally the dispatcher), and you can hand out
 work from your phone: what you send the chat bot goes to the team as if you typed it in the panel, and
 the replies come back to the chat, including the dispatcher's report once its teammates have answered.
 
@@ -554,9 +562,9 @@ the replies come back to the chat, including the dispatcher's report once its te
 
 1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, pick a name and a username
    ending in `bot`. Make a new bot just for this team.
-2. In Bots, open the dispatcher → **Apps** → **Telegram** → paste the token BotFather gave you → **Add**.
-   It connects at once and shows **Connected as @yourbot**.
-3. Pair yourself: the panel shows a one-time code (it works once, for 10 minutes). Click **Open in
+2. In the Bots sidebar open **Apps** → **Telegram** → paste the token BotFather gave you, connect it to the
+   dispatcher → **Save**. It goes online at once, and the dispatcher's **Connections** tab shows **Online as @yourbot**.
+3. Pair yourself: the dispatcher's **Connections** tab shows a one-time code (it works once, for 10 minutes). Click **Open in
    Telegram** and press **Start**, or send the code to your bot. The bot answers "Paired".
 4. Message the bot. Start a message with `@handle` to reach another bot directly (`@forge fix the login bug`).
    In a group, add the bot and @mention it (or reply to it); it ignores the rest of the conversation.
@@ -566,7 +574,7 @@ the replies come back to the chat, including the dispatcher's report once its te
 1. In the [Developer Portal](https://discord.com/developers/applications): **New Application** → **Bot** →
    **Reset Token** and copy it. On the same page turn on **Message Content Intent** (without it the bot
    cannot read messages, and the panel says so).
-2. Add **Discord** to the dispatcher with that token. Once connected, use **Invite the bot to a server**
+2. Add **Discord** under **Apps** with that token and connect it to the dispatcher. Once online, use **Invite the bot to a server**
    (any server you are in, a private one is fine): Discord only lets you DM a bot you share a server with.
 3. DM the bot the pairing code, then DM it your requests, or @mention it in a channel.
 
@@ -578,8 +586,8 @@ address. The same steps work for Lark; the panel finds out which one your app be
 1. Open the developer console at https://open.feishu.cn/app (Lark: https://open.larksuite.com/app) and
    create an app of the **Agent** type (智能体). The bot, the scopes it needs and the long connection for
    messages come set up, so there are no scopes to add, events to subscribe or versions to publish.
-2. Copy the **App ID** and **App Secret** from **Credentials & Basic Info** into the bot's **Apps** →
-   **Feishu / Lark**, and save. The long connection comes up.
+2. Copy the **App ID** and **App Secret** from **Credentials & Basic Info**, add **Feishu / Lark** under
+   **Apps** with them, connect it to the dispatcher and save. The long connection comes up.
 3. In Feishu, open a chat with the bot (search for the app, or use **Open in Feishu** in the panel) and
    send the pairing code. For a group, add the bot to the group and @ it.
 
@@ -595,7 +603,7 @@ A custom app still works; you set it up yourself:
      `im:message.reactions:write_only` (a "Typing" reaction while the team works), `im:chat:readonly` (group names),
      `im:message:readonly` (the images you send, and the chat context below: the message you reply to, chat history you forward),
      `im:message.group_msg` (the earlier messages of a topic; a sensitive scope an admin approves)
-3. Put the App ID and App Secret into **Apps** → **Feishu / Lark** and save. If the panel asks you to turn on
+3. Add **Feishu / Lark** under **Apps** with the App ID and App Secret, connect it to a bot and save. If the panel asks you to turn on
    the bot, that only means no version is published yet; the connection is already online.
 4. With the Harness running, go to **Events & Callbacks** → **Event Configuration**, set the subscription
    mode to **Receive events through persistent connection** and save. The console only accepts this while
@@ -642,14 +650,14 @@ Slack uses Socket Mode: the Harness connects out to Slack, so your computer need
 2. **Install App** → **Install to Workspace** → **Allow**. Copy the **Bot User OAuth Token** (`xoxb-…`).
 3. **Basic Information** → **App-Level Tokens** → **Generate Token and Scopes**: any name, **Add Scope** →
    `connections:write`, **Generate**, and copy the token (`xapp-…`).
-4. In Bots, open the bot → **Apps** → add **Slack**, paste both tokens and save. Once it shows
-   *Connected*, a pairing code appears.
+4. Add **Slack** under **Apps**, paste both tokens, connect it to a bot and save. Once that bot's
+   **Connections** tab shows it *Online*, a pairing code appears.
 5. In Slack, open the app (**Open in Slack** next to the code, or Apps → your app → Messages) and send it
    the code.
 6. To use it in a channel, invite the app (`/invite @Bot Team`) and @mention it; it answers in the thread.
 
 Use one Slack app per bot, and don't run the same app in another program: Slack hands each message to only
-one connection. If you change scopes later, reinstall the app to the workspace and press **Reconnect**.
+one connection. If you change scopes later, reinstall the app to the workspace and press **Go online again**.
 
 ```json
 {
@@ -682,22 +690,23 @@ one connection. If you change scopes later, reinstall the app to the workspace a
   needs a new code) and remove anyone from the panel; the panel also counts ignored messages.
 - **Treat a pairing like your own login**: a paired person can ask the bots for anything you could,
   including whatever their abilities and apps allow on this Mac. Pair only yourself or people you trust,
-  and turn off risky abilities on the bot that owns the channel if others are paired.
+  and turn off risky abilities on the bot the chat app is connected to if others are paired.
 - **Where replies go**: to the chat the request came from, and a task's result to the chat that task was
   asked from (see [Chats and threads](#chats-and-threads)). Write in the panel and the answer stays in the
   panel. Telegram gets plain text (Markdown markers removed); Discord, Slack and Feishu show the Markdown.
   In a Slack channel the answer goes into the thread of your message.
-- **Scheduled reports**: a scheduled task of the bot that owns the channel reports to the first paired
+- **Scheduled reports**: a scheduled task of the bot a chat app is connected to reports to the first paired
   person (switch it off in the panel), so "every weekday at nine Atlas briefs you" lands on your phone.
-- **One token, one place**: a chat bot token can be connected on one bot of one Harness at a time. If
-  another program uses the same Telegram token, the panel says so.
-- The token is stored with the bot like other app keys, never shown back in the panel, and kept out of
+- **One chat app, one bot**: its token is that bot's identity in the chat. Connect it to another bot and
+  paired people pair again. A token also runs in one Harness only; if another program uses the same
+  Telegram token, the panel says so.
+- The token is stored with the team's apps (`apps.json`) like other app keys, never shown back in the panel, and kept out of
   logs and error messages. Harness must be running for the bot to answer; Telegram holds messages for up
   to 24 hours, and a message is never run twice after a restart.
 
 ## Hand work out from GitHub issues
 
-Add **GitHub Issues** to your dispatcher (Apps → Team & office) with a fine-grained token limited to the
+Add **GitHub Issues** under **Apps** (Team & office), connect it to your dispatcher, and give it a fine-grained token limited to the
 repositories you name, with Issues: read and write. Put the label (`bots`, unless you set another) on an open issue,
 and the team takes it:
 
@@ -730,9 +739,9 @@ and the team takes it:
   from the bot's conversation at the message replied to and titled "<bot> · <the start of that message>"; it is
   archived after a quiet day and taken out of the archive on the next reply.
 - When it runs, the bot's persona and the team roster join its system prompt; its own skills, ability
-  limits and apps apply to its conversations only. In a task's conversation the prompt also says which
+  limits and the apps it is connected to apply to its conversations only. In a task's conversation the prompt also says which
   task it is, who asked, and how to report, and for a task of a project, the project's brief and folder. The
-  dispatcher's prompt lists the projects. Edits apply at once; a new or changed app connects the next
+  dispatcher's prompt lists the projects. Edits apply at once; a change to an app or a connection applies the next
   time the conversation starts.
 - `bot_send_message` from a bot's own conversation opens a task and returns at once; from a task's
   conversation it reports to whoever asked (with a status) or opens a sub-task. A message to the dispatcher
@@ -759,7 +768,7 @@ and the team takes it:
   from the `assistant/message` and `compaction/summary` events of the bots' conversations, plus the
   plugin's own memory calls.
 - A chat app is not an MCP server: the Host keeps one connection per chat app (long polling for Telegram,
-  the gateway for Discord, Socket Mode for Slack, the long connection for Feishu), starts and stops it as you add, change, switch off or remove the
+  the gateway for Discord, Socket Mode for Slack, the long connection for Feishu), starts and stops it as you add, change, connect, disconnect or remove the
   app, and hands paired people's messages to the bot as user prompts headed
   `[Telegram · Name] (thread <key>)`, or to the tasks or the own conversation of that thread (see
   [Chats and threads](#chats-and-threads)). The thread key is what `bot_reply` names. The chat context a
@@ -770,7 +779,7 @@ and the team takes it:
 ## Open Computer Use
 
 [open-computer-use](https://github.com/kadaliao/open-computer-use) lets a bot operate macOS apps through
-the accessibility tree. Click **Install now** on its card, then grant **DeepSeek Harness** Accessibility
+the accessibility tree. Click **Install now** on its card under **Apps**, then grant **DeepSeek Harness** Accessibility
 permission and restart it.
 
 ## Images
@@ -784,12 +793,13 @@ model under **Settings**. Harness may pick a release a little older than the new
 hours old; Images then offers the update itself.
 
 Every bot can draw once it is installed, except a dispatcher that only hands out work. **Abilities** on a bot's
-Profile page turns **Image generation** off for that bot, and **Add** on the card turns it back on.
+Profile page turns **Image generation** off for that bot; **Add** on the card under **Add a new app** on its
+Connections tab turns it back on.
 
 ## What it stores and sends
 
-- `~/.dsh/cache/bots/` (`bots.json`, `channels.json` and `tickets.json` are readable by your user only):
-  `bots.json` (bots, including keys and chat bot tokens entered for apps),
+- `~/.dsh/cache/bots/` (`bots.json`, `apps.json`, `channels.json` and `tickets.json` are readable by your user only):
+  `bots.json` (bots and their connections), `apps.json` (the team's apps, including the keys and chat bot tokens entered for them),
   `messages.jsonl` (timeline), `channels.json` (paired people per chat app, and the last message handled
   per chat), `tickets.json` (tasks, with what was asked and their reports, the chat threads they came
   from, and the chat message that started each, with the chat context read with it; the newest 500 archived tasks are kept), `avatars/`, `skills/` (skills imported from GitHub),
@@ -839,7 +849,7 @@ Without Discover, paste the package name into the plugin manager:
 For the latest unreleased code, use the Git spec `git+https://github.com/kadaliao/dsh-bots.git#main` instead.
 
 Refresh the page once after installing. For pictures and AI avatars, install [Images](#images) too: one click
-on its card in any bot's **Apps** page.
+on its card under **Apps**.
 
 ## Updates
 

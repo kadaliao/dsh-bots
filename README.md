@@ -2,8 +2,8 @@
 
 简体中文 | [English](README.en.md) · [更新日志](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.md)
 
-把 Grok bot 搬进 DeepSeek Harness：一支能互相协作的 bot 团队。每个 bot 有自己的**头像、人设、模型、技能、能力、应用、定时任务和记忆**，
-也有自己的会话；bot 之间**私信协作**，其中一个是**调度员**，负责拆解需求、分派、跟进、汇报。
+把 Grok bot 搬进 DeepSeek Harness：一支能互相协作的 bot 团队。每个 bot 有自己的**头像、人设、模型、技能、能力、定时任务和记忆**，
+连着团队共用的**应用**，也有自己的会话；bot 之间**私信协作**，其中一个是**调度员**，负责拆解需求、分派、跟进、汇报。
 分派出去的每件工作都是一个**任务**，bot 在专门的会话里做，所以一个 bot 可以同时做好几件事。
 和 bot 聊天就像在聊天软件里：bot 在左，你在右。想针对哪条消息接着聊，就回复它：你的回复引用那条消息，
 bot 在它的**讨论串**里回答，只看得到这条消息和它之前的内容，不会把后来聊的别的事混进来。
@@ -55,7 +55,7 @@ bot 调到别的团队或退出团队后就不再是负责人；调度员不属�
 - 按界面语言创建双语人设的 bot（中文界面就是中文团队）；
 - 给每个成员挂上**你这台 Harness 里已有的技能**（如 deep-research、last30days、xlsx、high-signal-review），没装的跳过并告诉你；
 - 从 [anthropics/skills](https://github.com/anthropics/skills) 导入岗位需要的技能（如 webapp-testing、frontend-design、brand-guidelines），连同脚本一起下载；
-- 加上岗位需要的应用（GitHub、Stripe、HubSpot 等），Key 之后在「应用」页补；
+- 连上岗位需要的应用（GitHub、Stripe、HubSpot 等）：团队已经有的直接连上，没有的先加到「应用」里，Key 之后补；
 - 团队自己的例行任务交给负责人（一人公司的收件箱巡检、每周数据、市场脉搏），跨团队的交给你的调度员（早间简报、周复盘、内容工作室的本周选题；
   它已有同名任务的不重复添加），还没有调度员时新建一个 Atlas；
 - 最后可以一键把「开场任务」发给调度员，团队就开始干活了。
@@ -309,8 +309,10 @@ Bot 在普通的 Harness 会话里工作，所以 Harness 能做的它都能做�
   - 最多同时开 50 个技能（开着的每轮都在 bot 的提示里），总共最多放 200 个；超过 50 个时，新加的先关着；
   - **让 Bot 自己写**：一句话描述需求，bot 用 skill-creator 写好并保存到自己身上；
   - 手写仍然可以，但它是最后的选项；
-- **应用**：只补 Harness 本身没有的外部系统；
-  - **从其他 Agent 导入**：自动发现你在 Codex、Claude Code、Claude Desktop、Cursor、Windsurf、Gemini CLI、opencode 里配好的 MCP 服务，勾选即用，Key 一并带上；
+- **应用**：只补 Harness 本身没有的外部系统。应用是整个团队的：在侧栏的「应用」里添加一次、Key 填一次，再连给用得上的 bot；
+  每个 bot 的「连接」页列着它能用的应用（最多 20 个），在那里连接、断开，或者当场添加一个新的。几个 bot 共用一个应用时，改一次 Key 对它们都生效；
+  同一种应用也可以加好几个，各用各的 Key（比如两个 GitHub 账号），在高级设置里给它们起名区分；
+  - **从其他 Agent 导入**：自动发现你在 Codex、Claude Code、Claude Desktop、Cursor、Windsurf、Gemini CLI、opencode 里配好的 MCP 服务，勾选后加进团队的应用，Key 一并带上；
   - **应用库**：
 
 | 分类 | 应用（🔑 = 需要 Key） |
@@ -325,6 +327,10 @@ Bot 在普通的 Harness 会话里工作，所以 Harness 能做的它都能做�
 | 自定义 | 任意本地（stdio）或远程（Streamable HTTP）MCP 服务 |
 
   排在最前面的两个是默认推荐，都能一键安装：[Open Computer Use](#open-computer-use) 和[图片](#图片)。
+
+  ![应用](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/apps.png)
+
+  ![连接](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/connections.png)
 
 - **定时任务**：就是 Harness 的定时任务，也出现在「自动化」页面。Harness 没开着时错过的定时任务，下次启动时由 Harness 补跑，
   每个只补最近的那一次（这是 Harness 的规则，Bots 不另外补）；团队的定时任务多时，启动后会一下子开出好几个任务、用掉不少 token。
@@ -410,7 +416,7 @@ bot 知道的事靠记忆延续。下面几种情况会开新话题：
 
 ## 在飞书、Telegram、Slack 或 Discord 里给团队发消息
 
-在某个 bot（一般是调度员）的**应用**页加上**飞书**、**Telegram**、**Slack** 或 **Discord**，就能用手机派活：你发给聊天 Bot 的话，
+在「应用」里添加**飞书**、**Telegram**、**Slack** 或 **Discord**，连给一个 bot（一般是调度员），就能用手机派活：你发给聊天 Bot 的话，
 会像在面板里输入一样交给团队；回复会回到聊天里，包括队友回复之后调度员的汇总汇报。
 
 > **你（在 Telegram 里）**：把下周的发布安排一下。
@@ -423,9 +429,9 @@ bot 知道的事靠记忆延续。下面几种情况会开新话题：
 
 1. 在 Telegram 里打开 [@BotFather](https://t.me/BotFather)，发送 `/newbot`，起一个名字和以 `bot` 结尾的用户名。
    请专门给这个团队新建一个 Bot。
-2. 在 Bots 里打开调度员 → **应用** → **Telegram** → 粘贴 BotFather 给你的 Token → **添加**。
-   它会立刻连接，显示**已连接：@你的bot**。
-3. 配对你自己：面板上会显示一个一次性配对码（10 分钟内有效，只能用一次）。点**在 Telegram 中打开**再点
+2. 在 Bots 侧栏打开**应用** → **Telegram** → 粘贴 BotFather 给你的 Token，连到调度员 → **保存**。
+   它会立刻上线，调度员的「连接」页显示**在线：@你的bot**。
+3. 配对你自己：调度员的「连接」页会显示一个一次性配对码（10 分钟内有效，只能用一次）。点**在 Telegram 中打开**再点
    **Start**，或者直接把配对码发给你的 Bot。Bot 回复「配对成功」。
 4. 给 Bot 发消息即可。消息以 `@handle` 开头可以直接找其他 bot（例如 `@forge 修一下登录 bug`）。
    在群里，把 Bot 拉进群并 @ 它（或回复它）；群里的其他对话它一概不理。
@@ -434,7 +440,7 @@ bot 知道的事靠记忆延续。下面几种情况会开新话题：
 
 1. 在 [开发者后台](https://discord.com/developers/applications)：**New Application** → **Bot** → **Reset Token**，复制 Token。
    在同一页打开 **Message Content Intent**（不开就读不到消息，面板也会提示）。
-2. 用这个 Token 给调度员添加 **Discord**。连上后点**把 Bot 邀请进你所在的服务器**（任何你在的服务器都行，私人服务器也可以）：
+2. 在「应用」里添加 **Discord**，填上这个 Token，连到调度员。上线后点**把 Bot 邀请进你所在的服务器**（任何你在的服务器都行，私人服务器也可以）：
    Discord 只允许你私信和你同在一个服务器的 Bot。
 3. 私信 Bot 发送配对码，之后直接私信它派活，或在频道里 @ 它。
 
@@ -444,7 +450,7 @@ bot 知道的事靠记忆延续。下面几种情况会开新话题：
 
 1. 打开开发者后台 https://open.feishu.cn/app （Lark：https://open.larksuite.com/app），创建应用，类型选「智能体」。
    机器人能力、所需权限、长连接收消息都已配好，不用再手动开权限、订阅事件或发布版本。
-2. 在「凭证与基础信息」复制 App ID 和 App Secret，填到 Bot 的「应用 → 飞书」并保存，长连接会上线。
+2. 在「凭证与基础信息」复制 App ID 和 App Secret，在「应用」里添加飞书，填上它们、连到调度员并保存，长连接会上线。
 3. 在飞书里打开和机器人的单聊（搜索应用名，或点面板里的「在飞书中打开」），发送配对码。群聊里先把机器人拉进群，再 @ 它。
 
 <details>
@@ -459,7 +465,7 @@ bot 知道的事靠记忆延续。下面几种情况会开新话题：
      `im:message.reactions:write_only`（处理中显示表情），`im:chat:readonly`（显示群名），
      `im:message:readonly`（读取你发的图片，以及下文说的聊天上下文：你回复的那条消息、转发给 Bot 的聊天记录），
      `im:message.group_msg`（读取话题里前面的消息；敏感权限，需管理员审核）
-3. 把 App ID 和 App Secret 填到 Bot 的「应用 → 飞书」并保存。如果提示开启机器人，说明还没发布版本，长连接此时已在线，不影响下一步。
+3. 在「应用」里添加飞书，填上 App ID 和 App Secret，连到一个 Bot 并保存。如果提示开启机器人，说明还没发布版本，长连接此时已在线，不影响下一步。
 4. 保持 Harness 运行，到「事件与回调」→「事件配置」把订阅方式改为「使用长连接接收事件」并保存（必须有长连接在线才能保存）。
 5. 「添加事件」→ 添加 `im.message.receive_v1`（接收消息）。
 6. 「版本管理与发布」→ 创建版本，可用范围包含要使用的人 → 发布（可能需要管理员审核）。
@@ -485,12 +491,12 @@ Slack 走 Socket Mode：由 Harness 主动连到 Slack，电脑不需要公网�
 2. **Install App** → **Install to Workspace** → **Allow**，复制 **Bot User OAuth Token**（`xoxb-…`）。
 3. **Basic Information** → **App-Level Tokens** → **Generate Token and Scopes**：名字随意，**Add Scope** 选
    `connections:write`，点 **Generate**，复制 Token（`xapp-…`）。
-4. 在 Bots 里打开这个 Bot → **应用** → 添加 **Slack**，填入两个 Token 并保存。显示「已连接」后会出现配对码。
+4. 在「应用」里添加 **Slack**，填入两个 Token，连到一个 Bot 并保存。这个 Bot 的「连接」页显示「在线」后会出现配对码。
 5. 在 Slack 里打开这个应用（点配对码旁的「在 Slack 中打开」，或 Apps → 你的应用 → Messages），把配对码发给它。
 6. 想在频道里用：先把应用邀请进频道（`/invite @Bot Team`），再 @ 它；它会在那条消息的讨论串里回复。
 
 每个 Bot 用一个单独的 Slack 应用，不要让别的程序同时使用同一个应用（Slack 每条消息只交给其中一个连接）。
-以后改了权限，要重新安装到工作区，再点「重新连接」。
+以后改了权限，要重新安装到工作区，再点「重新上线」。
 
 ```json
 {
@@ -521,19 +527,19 @@ Slack 走 Socket Mode：由 Harness 主动连到 Slack，电脑不需要公网�
   配对只能在私聊里用当前配对码完成，猜错几次就会被锁定，直到生成新码。可以配对多个人（每人需要一个新码），
   也可以在面板里移除任何人；面板还会统计被忽略的消息数。
 - **配对等同于你自己的登录**：配对的人能让 bot 做你能做的任何事，包括它们的能力和应用在这台 Mac 上允许的操作。
-  只配对你自己或你信任的人；如果配对了别人，请在拥有该聊天应用的 bot 上关掉有风险的能力。
+  只配对你自己或你信任的人；如果配对了别人，请在连着这个聊天应用的 bot 上关掉有风险的能力。
 - **回复发到哪里**：发到请求来自的那个聊天；任务的结果发到这个任务来自的聊天（见[聊天与讨论串](#聊天与讨论串)）。
   在面板里发的消息，回复留在面板。Telegram 收到纯文本（去掉 Markdown 标记）；Discord、Slack 和飞书会显示 Markdown 格式。在 Slack 频道里，回复发在你那条消息的讨论串里。
-- **定时汇报**：拥有聊天应用的 bot 的定时任务会把结果发给第一个配对的人（可在面板里关闭），
+- **定时汇报**：连着聊天应用的 bot 的定时任务会把结果发给第一个配对的人（可在面板里关闭），
   于是「工作日早上九点 Atlas 给你做简报」会直接出现在你手机上。
-- **一个 Token 只能在一处使用**：同一个聊天 Bot Token 同时只能连在一个 Harness 的一个 bot 上。
-  如果有别的程序在用同一个 Telegram Token，面板会提示。
-- Token 和其他应用的 Key 一样保存在 bot 里，面板里不会再显示出来，也不会出现在日志和错误信息里。
+- **一个聊天应用只连一个 bot**：它的 Token 就是这个 bot 在聊天里的身份。改连到另一个 bot 时，配对的人要重新配对。
+  同一个 Token 也只能在一个 Harness 里用；如果有别的程序在用同一个 Telegram Token，面板会提示。
+- Token 和其他应用的 Key 一样保存在团队的应用里（`apps.json`），面板里不会再显示出来，也不会出现在日志和错误信息里。
   Harness 运行时 Bot 才会回复；Telegram 最多替你保存 24 小时内的消息，重启后同一条消息不会被执行两次。
 
 ## 从 GitHub issue 派活
 
-在调度员的应用里添加 **GitHub Issues**（应用 → 团队与办公），填一个细粒度令牌（只授权你填的那些仓库，权限 Issues：读写）
+在「应用」里添加 **GitHub Issues**（团队与办公），连到调度员，填一个细粒度令牌（只授权你填的那些仓库，权限 Issues：读写）
 和要关注的仓库。给打开的 issue 打上标签（默认 `bots`），团队就会接手：
 
 - **issue 变成看板上的一张卡**：标题、正文（作为描述）、指向 issue 的链接；有项目填了这个仓库（项目里的 **GitHub 仓库**）时，
@@ -556,8 +562,8 @@ Slack 走 Socket Mode：由 Harness 主动连到 Slack，电脑不需要公网�
   有项目的任务使用项目目录，项目未设置目录时使用共享工作区。任务结束超过设置里的小时数后，它的会话在 Harness 里归档。
   每个讨论串也是一个会话：用 Harness 的会话分叉，从 bot 的会话在被回复的那条消息处分出来，标题是「bot 名 · 那条消息的开头」；
   一天没有动静就归档，再回复时取消归档接着用。
-- 会话运行时，bot 的人设和团队名单加入系统提示词；它自己的技能、能力限制和应用只作用于它自己的会话。
-  任务的会话里，提示词还会说明这是哪个任务、谁发起的、怎么汇报；项目的任务还有项目简介和目录。调度员的提示词里有项目列表。修改即时生效；新增或修改应用在下次会话启动时连接。
+- 会话运行时，bot 的人设和团队名单加入系统提示词；它自己的技能、能力限制和它连接的应用只作用于它自己的会话。
+  任务的会话里，提示词还会说明这是哪个任务、谁发起的、怎么汇报；项目的任务还有项目简介和目录。调度员的提示词里有项目列表。修改即时生效；应用和连接的改动在下次会话启动时生效。
 - `bot_send_message` 在 bot 自己的会话里调用就开一个任务并立刻返回；在任务的会话里调用，
   要么带状态向发起方汇报，要么开一个子任务。发给调度员的不开任务，放进它自己的会话（从任务里发的会注明是哪个任务，
   调度员回话时追加到那个任务）。调度员开任务时用 `need` 说明它属于你的哪件事（见[看板](#看板每件事一张卡按项目归档)）。
@@ -574,14 +580,14 @@ Slack 走 Socket Mode：由 Harness 主动连到 Slack，电脑不需要公网�
   任务则读它各个回合的过程。用量来自 bot 会话的 `assistant/message` 和 `compaction/summary` 事件，
   再加上插件自己的记忆调用。
 - 聊天应用不是 MCP 服务：Host 为每个聊天应用保持一个连接（Telegram 用长轮询，Discord 用 Gateway，Slack 用 Socket Mode，飞书用长连接），
-  随你添加、修改、关闭或删除应用而启动和停止，并把配对者的消息作为用户提示交给 bot，开头标着 `[Telegram · 名字] (thread <key>)`；
+  随你添加、修改、连接、断开或删除应用而启动和停止，并把配对者的消息作为用户提示交给 bot，开头标着 `[Telegram · 名字] (thread <key>)`；
   讨论串里的跟进则交给那个讨论串的任务或它自己的会话（见[聊天与讨论串](#聊天与讨论串)）。`bot_reply` 用的就是这个 key。
   连接器和消息一起读到的聊天上下文（飞书会读）跟在消息后面，单独一段，开头是 `[Chat context, read from Feishu with this message]`。
   GitHub Issues 改用轮询：每个仓库是一个聊天，每个 issue 是一个讨论串，查到哪里的游标存在 `channels.json` 里。
 
 ## Open Computer Use
 
-[open-computer-use](https://github.com/kadaliao/open-computer-use) 让 bot 通过无障碍树操作 macOS 应用。在应用页点「一键安装」，
+[open-computer-use](https://github.com/kadaliao/open-computer-use) 让 bot 通过无障碍树操作 macOS 应用。在「应用」里它的卡片上点「一键安装」，
 然后给 **DeepSeek Harness** 授予辅助功能权限并重启。
 
 ## 图片
@@ -592,11 +598,11 @@ Slack 走 Socket Mode：由 Harness 主动连到 Slack，电脑不需要公网�
 装好后打开左侧栏的「图片」面板，在「设置」里选好生图模型。最新版发布才几个小时的话，Harness 可能先装上稍早的一版，
 之后图片插件自己会提醒更新。
 
-装好后每个 bot 都能画图，只派活的调度员除外。在 bot 资料页的「能力」里可以给某个 bot 关掉「AI 作图」，在卡片上点「添加」再打开。
+装好后每个 bot 都能画图，只派活的调度员除外。在 bot 资料页的「能力」里可以给某个 bot 关掉「AI 作图」；在它「连接」页的「添加新的应用」里，图片卡片上点「添加」再打开。
 
 ## 存储与外发
 
-- `~/.dsh/cache/bots/`（`bots.json`、`channels.json` 和 `tickets.json` 只有你自己的账户能读）：`bots.json`（bot，含应用里填的 Key 和聊天 Bot Token）、`messages.jsonl`（时间线）、
+- `~/.dsh/cache/bots/`（`bots.json`、`apps.json`、`channels.json` 和 `tickets.json` 只有你自己的账户能读）：`bots.json`（bot 和它们的连接）、`apps.json`（团队的应用，含填的 Key 和聊天 Bot Token）、`messages.jsonl`（时间线）、
   `channels.json`（每个聊天应用的配对者，以及每个聊天处理过的最后一条消息）、`tickets.json`（任务：交代的内容、汇报、
   它们来自的聊天讨论串，以及开出任务的那条聊天消息和一起读到的聊天上下文；已归档的任务保留最新的 500 个）、`avatars/`、`skills/`（从 GitHub 导入的技能）、
   `memory/`（笔记——每个 bot 的、共享的和每个项目的——、工作日志、每日摘要）、`usage.jsonl` 和 `tasks.jsonl`（每次调用和每个回合的 tokens，保留 400 天）、
@@ -633,7 +639,7 @@ https://raw.githubusercontent.com/kadaliao/dsh-plugins/main/marketplace.json
 
 想用还没发布的最新代码，改用 Git spec `git+https://github.com/kadaliao/dsh-bots.git#main`。
 
-安装后刷新一次页面。想要画图和 AI 头像，再装上[图片插件](#图片)：在任意 bot 的「应用」页里它的卡片上一键安装。
+安装后刷新一次页面。想要画图和 AI 头像，再装上[图片插件](#图片)：在「应用」里它的卡片上一键安装。
 
 ## 更新
 

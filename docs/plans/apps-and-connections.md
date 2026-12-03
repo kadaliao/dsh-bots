@@ -143,3 +143,20 @@ Bot 上去掉 `apps`，换成 `connections: [{ app: "app-…" }]`。只有连和
 - Bot 自己连接、断开应用（给 `bot_update` 加参数）。现在 Bot 也不能自己加应用，保持一致。
 - 聊天入口换 Bot 时把配对带过去。换的情况少，面板提示重新配对。
 - OAuth 登录。现在的应用都是填 Key，不变。
+
+## 做的时候和计划不一样的地方
+
+- 连接页的「配置 / 去填写」直接打开同一个应用设置框，不跳到「应用」页；框里写着有几个 Bot 共用、改了对它们都生效。
+- 在连接页「添加新的应用」时，不用填任何东西的应用（比如网页抓取）点一下就加好并连上这个 Bot；要填的才打开设置框。
+- 面板给新应用预填的服务名也用 `github-2` 这种写法，和宿主、迁移一致（以前是 `files2`）。
+- 聊天入口缺 Key 时的标记沿用原来的「需要配置」，没改成「缺 Key」：缺的也可能是路径。
+- 英文界面「Reconnect」改成「Go online again」，和中文「重新上线」一样避开「连接」。
+
+真机（2026-12-03，临时 `DSH_HOME`，Harness CLI `dsh web`）：
+
+- 本机真实 `bots.json`（只有 Atlas）：迁移后 Open Computer Use 连着 Atlas，原来关着的 Playwright 只加进「应用」。
+- 编造的三 Bot 名单：相同 Key 的 GitHub 合成一个连到两个 Bot，另一个 Key 单独成「GitHub · Scout」；两个 Bot 都有的长期记忆合成一个，
+  每个 Bot 的记忆文件还是分开的；Scout 身上和 Atlas 同一个 Token 的 Telegram 没再连；关着的只加不连；`bots.json.bak-0.21` 写出来了；
+  重启后不再迁移。
+- 真会话：Forge 回答它有 `github, memory`（Tavily 缺 Key 没装），Scout 回答 `github, github2`。
+- 用打码的值保存，存的 Key 指纹不变；把 Atlas 的 Telegram 连给 Scout 被拒（`taken`）。
