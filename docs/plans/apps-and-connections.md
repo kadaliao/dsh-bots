@@ -1,6 +1,6 @@
 # 应用共用，每个 Bot 管自己的连接
 
-> 状态：计划，等确认。目标版本 0.22.0。
+> 状态：已做完，随 0.23.0 发布。
 
 ## 要做什么
 
@@ -97,16 +97,16 @@ Bot 上去掉 `apps`，换成 `connections: [{ app: "app-…" }]`。只有连和
 - 没有：添加一份空的（缺 Key），再连上。用户之后在应用页填一次，团队里用它的 Bot 都能用。
 - 再雇一次同一个团队：已经连着的不重复连。
 
-## 迁移（第一次启动 0.22 时自动做）
+## 迁移（第一次启动 0.23 时自动做）
 
-1. 先把 `bots.json` 备份成 `bots.json.bak-0.21`。
+1. 先把 `bots.json` 备份成 `bots.json.bak-0.22`。
 2. 把每个 Bot 的 `bot.apps` 收进 `apps.json`：
    - 同一个应用、填的字段和自定义配置都一样的，合成一份（比如三个 Bot 填了同一个 GitHub Token）。
    - 字段不一样的分成多份，名字后面加 Bot 名区分（"GitHub · Forge"），之后用户可以自己改名或合并。
    - 每份沿用第一次出现时的 id 和 `serverName`；`serverName` 撞了的加 `-2`。撞名的那个 Bot 的工具名会变（`mcp__github-2__…`），只在字段不一样的情况下发生。
 3. 原来开着的应用变成连接；原来关掉的（`enabled: false`）只收进应用页，不连。
 4. 聊天入口一份一份收，各自连回原来的 Bot，配对不用重做。
-5. `bot.apps` 在 `bots.json` 里原样留一个版本，退回 0.21 时应用还在（退回后在 0.22 里做的改动看不到）。0.23 删掉。
+5. `bot.apps` 在 `bots.json` 里原样留一个版本，退回 0.22 时应用还在（退回后在 0.23 里做的改动看不到）。0.24 删掉。
 6. 迁移写在单独的 `lib/apps-migration.mjs`，纯函数，跑两次结果一样。老的团队迁移（0.16 里领队当了调度员时，把不适合调度员的应用关掉）改成"断开"，顺序用测试钉住。
 
 ## 要改的文件
@@ -123,7 +123,7 @@ Bot 上去掉 `apps`，换成 `connections: [{ app: "app-…" }]`。只有连和
 | `client.js` | 侧栏「应用」页；`AppsTab` 改成连接分页；"去填写"跳转；中英文案 |
 | `locale/*.json`、`package.json` | 描述里的"应用"改成"连接的应用" |
 | `README.md`、`README.en.md` | 「充分利用 Harness 已有的能力」里的应用一节、聊天入口各节（"Bot → 应用 → Telegram"改成先在应用页加、再连给调度员）、「存储与外发」加 `apps.json` |
-| `CHANGELOG.md`、`CHANGELOG.en.md` | 0.22.0 |
+| `CHANGELOG.md`、`CHANGELOG.en.md` | 0.23.0 |
 | `docs/*.png` | 重拍 `apps.png`（变成应用页），加一张连接分页；`profile.png` 里拍到应用分页的话也重拍 |
 
 ## 测试和验收
@@ -156,7 +156,7 @@ Bot 上去掉 `apps`，换成 `connections: [{ app: "app-…" }]`。只有连和
 
 - 本机真实 `bots.json`（只有 Atlas）：迁移后 Open Computer Use 连着 Atlas，原来关着的 Playwright 只加进「应用」。
 - 编造的三 Bot 名单：相同 Key 的 GitHub 合成一个连到两个 Bot，另一个 Key 单独成「GitHub · Scout」；两个 Bot 都有的长期记忆合成一个，
-  每个 Bot 的记忆文件还是分开的；Scout 身上和 Atlas 同一个 Token 的 Telegram 没再连；关着的只加不连；`bots.json.bak-0.21` 写出来了；
+  每个 Bot 的记忆文件还是分开的；Scout 身上和 Atlas 同一个 Token 的 Telegram 没再连；关着的只加不连；`bots.json.bak-0.22` 写出来了；
   重启后不再迁移。
 - 真会话：Forge 回答它有 `github, memory`（Tavily 缺 Key 没装），Scout 回答 `github, github2`。
 - 用打码的值保存，存的 Key 指纹不变；把 Atlas 的 Telegram 连给 Scout 被拒（`taken`）。

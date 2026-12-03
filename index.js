@@ -242,32 +242,32 @@ export function apply(ctx, config, deps = {}) {
   const setTimer = deps.setTimeout ?? setTimeout;
   const clearTimer = deps.clearTimeout ?? clearTimeout;
   const store = createStore(dir);
-  // The team's apps (Bots 0.22): added once, used by the bots connected to them.
+  // The team's apps (Bots 0.23): added once, used by the bots connected to them.
   const library = createAppStore(dir);
   if (!library.exists()) {
     try {
       moveAppsToTeam();
     } catch (error) {
-      (ctx.logger?.error ?? ctx.logger?.warn)?.call(ctx.logger, `bots: not starting: the apps of 0.21 could not be moved (${error?.message ?? error})`);
+      (ctx.logger?.error ?? ctx.logger?.warn)?.call(ctx.logger, `bots: not starting: the apps of 0.22 could not be moved (${error?.message ?? error})`);
       throw error;
     }
   }
   /**
-   * The first start of 0.22: every bot's own apps (0.21) become the team's, and each bot is connected
+   * The first start of 0.23: every bot's own apps (0.22) become the team's, and each bot is connected
    * to the ones it had on (lib/apps-migration.mjs). The roster is backed up first; the bots are
    * connected before `apps.json` is written, so a start that stops halfway does it all again.
    */
   function moveAppsToTeam() {
     const bots = store.list();
     const roster = join(dir, 'bots.json');
-    const backup = join(dir, 'bots.json.bak-0.21');
+    const backup = join(dir, 'bots.json.bak-0.22');
     if (bots.some((b) => b.apps.length) && existsSync(roster) && !existsSync(backup)) copyFileSync(roster, backup);
     const plan = planAppsMigration(bots, templates());
     for (const b of bots) if (plan.connections[b.id]) store.patch(b.id, { connections: plan.connections[b.id] });
-    library.init(plan.apps, { movedFrom: '0.21' });
+    library.init(plan.apps, { movedFrom: '0.22' });
     if (plan.apps.length) ctx.logger?.info?.(`bots: ${plan.apps.length} app(s) of the bots are the team's now (backup: ${backup})`);
   }
-  /** The apps `bot` is connected to, as its own apps were until 0.21 (`{id, template, name, serverName, enabled, values, config}`). */
+  /** The apps `bot` is connected to, as its own apps were until 0.22 (`{id, template, name, serverName, enabled, values, config}`). */
   const appsOf = (bot) => connectedApps(bot, library.list());
   const settings = createSettings(dir);
   const ledger = createLedger(dir);
@@ -5801,7 +5801,7 @@ export function apply(ctx, config, deps = {}) {
   }
 
   /** A bot as the page sees it: channel tokens masked. */
-  /** A bot as the page sees it: `apps` are the apps it is connected to, every key masked (the 0.21 list stays on the Host). */
+  /** A bot as the page sees it: `apps` are the apps it is connected to, every key masked (the 0.22 list stays on the Host). */
   const publicBot = (bot) => {
     if (!bot) return bot;
     const tpl = templates();
@@ -5831,7 +5831,7 @@ export function apply(ctx, config, deps = {}) {
       return error?.message ?? String(error);
     }
   }
-  /** The team's apps as the page sees them (Bots 0.22): keys masked, what each still needs, and the bots connected to it. */
+  /** The team's apps as the page sees them (Bots 0.23): keys masked, what each still needs, and the bots connected to it. */
   function teamAppsView() {
     const tpl = templates();
     const bots = store.list();
@@ -5904,7 +5904,7 @@ export function apply(ctx, config, deps = {}) {
       // The Host's clock, so the page can time what runs.
       at: nowMs(),
       bots,
-      // The team's apps (Bots 0.22); each bot's `apps` are the ones it is connected to.
+      // The team's apps (Bots 0.23); each bot's `apps` are the ones it is connected to.
       apps: teamAppsView(),
       primaryId: store.primary()?.id ?? null,
       sessionMap,
@@ -6028,7 +6028,7 @@ export function apply(ctx, config, deps = {}) {
     } catch {
       scheduled = false; // No schedule service: the bots still change, their tasks wait for a start that has one.
     }
-    // The plans read a bot's apps as 0.21 kept them; an app they switch off is disconnected (Bots 0.22).
+    // The plans read a bot's apps as 0.22 kept them; an app they switch off is disconnected (Bots 0.23).
     const withApps = (b) => ({ ...b, apps: appsOf(b) });
     const asConnections = ({ apps, ...patch }) => (apps ? { ...patch, connections: apps.filter((a) => a.enabled !== false).map((a) => ({ app: a.id })) } : patch);
     const plan = planTeamMigration({ bots: store.list().map(withApps), entries, deskId: desk?.id ?? null, deskText: (lang) => deskBot(lang === 'zh') });
@@ -6248,7 +6248,7 @@ export function apply(ctx, config, deps = {}) {
           skipped.push({ bot: b.handle, kind: 'skill', name: spec.path.split('/').pop(), reason: error?.message ?? String(error) });
         }
       }
-      // Its apps (Bots 0.22): the team's app of that kind, or a new one for the user to fill in once.
+      // Its apps (Bots 0.23): the team's app of that kind, or a new one for the user to fill in once.
       const appIds = [];
       for (const id of b.apps ?? []) {
         const t = tpl.find((x) => x.id === id);
@@ -6502,7 +6502,7 @@ export function apply(ctx, config, deps = {}) {
       },
     },
     'apps/external': { get: () => ({ items: scanExternalMcp().map(maskedApp) }) },
-    // MCP servers of other agents on this machine become the team's apps (Bots 0.22), connected to `botId` when given.
+    // MCP servers of other agents on this machine become the team's apps (Bots 0.23), connected to `botId` when given.
     'apps/import': {
       post: (body) => {
         const bot = body.botId ? store.get(String(body.botId)) : undefined;
@@ -6520,7 +6520,7 @@ export function apply(ctx, config, deps = {}) {
       },
     },
     /**
-     * Add or change one of the team's apps (Bots 0.22): `app` as the page holds it (a masked key keeps the
+     * Add or change one of the team's apps (Bots 0.23): `app` as the page holds it (a masked key keeps the
      * stored one). `bots`, when given, are all the bots to connect it to: the others are disconnected.
      */
     'apps/save': {
@@ -6603,7 +6603,7 @@ export function apply(ctx, config, deps = {}) {
         delete input.sessionId;
         delete input.status;
         if (prev?.avatar?.kind === 'image' && input.avatar?.kind === 'image') input.avatar = { ...input.avatar, url: prev.avatar.url };
-        // Its apps are connected and disconnected on their own (`apps/connect`, Bots 0.22).
+        // Its apps are connected and disconnected on their own (`apps/connect`, Bots 0.23).
         delete input.apps;
         delete input.connections;
         // Its team (0.16): one hired here, or '' for none; a bot that keeps its team is not asked again.

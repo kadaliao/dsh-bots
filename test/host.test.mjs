@@ -492,7 +492,7 @@ test('hiring a team creates its bots, Harness skills, apps and schedules', async
     assert.equal(h.tasks.filter((t) => t.title === '早间简报').length, 1);
     // Nor Compass a second inbox sweep (0.16: the lead has routines of its own).
     assert.equal(h.tasks.filter((t) => t.title === '收件箱巡检').length, 1);
-    // The team's apps (0.22): the GitHub app added on the first hire is connected again, not added twice.
+    // The team's apps (0.23): the GitHub app added on the first hire is connected again, not added twice.
     const github = api.library.list().filter((a) => a.template === 'github');
     assert.equal(github.length, 1);
     assert.equal(api.store.get(forge.id).connections.filter((c) => c.app === github[0].id).length, 1);
@@ -1250,7 +1250,7 @@ test('skills: at most 50 are on at once, the rest kept switched off; at most 200
   await call('bot_delete', { bot: `@${bot.handle}` });
 });
 
-// --- the team's apps and each bot's connections (0.22) --------------------------------------
+// --- the team's apps and each bot's connections (0.23) --------------------------------------
 
 test('apps are added once for the team and connected per bot; keys never reach the page; a new key re-applies every bot connected', async () => {
   const fake = fakeChannelModule();
@@ -1316,7 +1316,7 @@ test('a chat app is connected to one bot; a bot to at most 20 apps', async () =>
   assert.match(capi.routes['apps/save'].post({ app: { id: extra.app.id }, bots: [atlas.id] }).reason, /20 apps/);
 });
 
-test('the first start of 0.22 moves every bot\'s own apps to the team, backs the roster up, and does it once', async () => {
+test('the first start of 0.23 moves every bot\'s own apps to the team, backs the roster up, and does it once', async () => {
   const home = mkdtempSync(join(tmpdir(), 'bots-move-home-'));
   const dir = join(home, 'cache', 'bots');
   mkdirSync(dir, { recursive: true });
@@ -1343,8 +1343,8 @@ test('the first start of 0.22 moves every bot\'s own apps to the team, backs the
   assert.deepEqual(first.library.list().map((a) => [a.id, a.serverName]), [['gh-a', 'github'], ['tg-a', 'telegram'], ['tv-f', 'tavily']]);
   assert.deepEqual(first.store.get('bot-a').connections, [{ app: 'gh-a' }, { app: 'tg-a' }]);
   assert.deepEqual(first.store.get('bot-f').connections, [{ app: 'gh-a' }], 'one GitHub app for both; the app that was off is only added');
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'bots.json.bak-0.21'), 'utf8')), roster, 'the roster of 0.21 is backed up');
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'bots.json'), 'utf8')).bots[1].apps.map((a) => a.id), ['gh-f', 'tv-f'], '0.21 can still read its apps');
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'bots.json.bak-0.22'), 'utf8')), roster, 'the roster of 0.22 is backed up');
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'bots.json'), 'utf8')).bots[1].apps.map((a) => a.id), ['gh-f', 'tv-f'], '0.22 can still read its apps');
   const state = first.state();
   for (const secret of ['ghp_shared_token_value', TG_TOKEN, 'tvly-off']) assert.equal(JSON.stringify(state).includes(secret), false, secret);
   // The Telegram channel keeps its id, so its pairings and threads are where they were.

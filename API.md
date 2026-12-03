@@ -141,7 +141,7 @@ Bot = {
   bio: string,                  // ≤ 300; one line shown on cards and to other bots
   persona: string,              // ≤ 20 000; system-prompt persona prose
   skills: Skill[],
-  connections: { app: string }[],   // ≤ 20: ids of the team's apps it uses (Bots 0.22)
+  connections: { app: string }[],   // ≤ 20: ids of the team's apps it uses (Bots 0.23)
   apps: App[],                      // read-only: the apps it is connected to, in that order, keys masked
   tools: { deny: string[], routerAllow?: string[] },   // see Abilities and tool limits
   model: { provider, model, reasoningEffort? } | null, // null = Harness's default
@@ -155,7 +155,7 @@ Bot = {
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
-| POST | `save` | `{ bot: Partial<Bot> }` (no id = create; only the fields given change; `apps` is ignored since 0.22: see Apps) | `{ ok, bot }` |
+| POST | `save` | `{ bot: Partial<Bot> }` (no id = create; only the fields given change; `apps` is ignored since 0.23: see Apps) | `{ ok, bot }` |
 | POST | `delete` | `{ id }` | `{ ok }`; the dispatcher cannot be deleted |
 | POST | `primary` | `{ id }` | `{ ok }`: make this bot the dispatcher (it stops leading a team) |
 | POST | `open` | `{ id }` | `{ ok, sessionId }`: make sure the bot's home exists |
@@ -355,7 +355,7 @@ the dispatcher only); the other bots keep them.
 
 ## Apps
 
-Since 0.22 apps belong to the team: each is added once, with its keys, in `apps.json`, and a bot uses the ones in its
+Since 0.23 apps belong to the team: each is added once, with its keys, in `apps.json`, and a bot uses the ones in its
 `connections`. Several bots can share an app; a team can have more than one app of a kind (two GitHub accounts),
 each with a server name of its own (`github`, `github-2`). A chat channel app is connected to one bot at most.
 
@@ -378,12 +378,12 @@ says why an app cannot start for that bot (a `{bot}` in a field's default is fil
 one file per bot). Every secret field of a catalog app, and every `env` and `headers` value of a custom one, reads as
 `'••••••••'`; saving the mask back keeps the stored value.
 
-Upgrading from 0.21, where each bot kept its own copy of every app, moves them at the first start: apps of one kind with
+Upgrading from 0.22, where each bot kept its own copy of every app, moves them at the first start: apps of one kind with
 the same settings become one app connected to every bot that had it on; different settings stay apps of their own, named
 after their bot when two would read the same (`GitHub · Forge`); an app that was off is added and connected to no one; a
 chat app goes to the first bot that had it on. Apps keep their ids (chat pairings are keyed by them). The roster from
-before is kept as `bots.json.bak-0.21`, and each bot's `apps` as it was moved stays in `bots.json` for going back to 0.21
-(dropped in 0.23).
+before is kept as `bots.json.bak-0.22`, and each bot's `apps` as it was moved stays in `bots.json` for going back to 0.22
+(dropped in 0.24).
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
@@ -1410,7 +1410,7 @@ App.values[secret field]   // in `state` and every route that returns a bot, a s
 
 ChannelView = {
   kind: 'telegram' | 'discord' | 'feishu' | 'slack' | 'github',
-  state: 'connecting' | 'connected' | 'error' | 'off' /* until 0.21: app switched off */ | 'missing' /* a required field is empty */,
+  state: 'connecting' | 'connected' | 'error' | 'off' /* until 0.22: app switched off */ | 'missing' /* a required field is empty */,
   detail?: string,              // connector's words (never the token); with error/connecting
   hint?: string,                // the panel words these itself: token, intent, conflict, duplicate;
                                 // Slack: app_token, app_scope, token_kind, scopes, socket_mode;

@@ -1471,7 +1471,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           h(NavTile, { icon: Icon.activity(15), label: t('activity'), hint: t('activityHint', { n: messageCount ?? 0 }), active: view === 'activity', attr: 'data-dsh-bots-activity', onClick: onActivity }),
           onUsage ? h(NavTile, { icon: Icon.chart(15), label: t('usage'), hint: t('usageHint', { tokens: fmtNum(bots.reduce((n, b) => n + (Number(b.usageToday) || 0), 0)) }), active: view === 'usage', attr: 'data-dsh-bots-usage-entry', onClick: onUsage }) : null,
           onMemory ? h(NavTile, { icon: Icon.brain(15), label: t('navMemory'), hint: `${t('teamMemoryTitle')} · ${t('teamMemoryHint', { n: teamNotes ?? 0 })}`, active: view === 'memory', attr: 'data-dsh-bots-memory-entry', onClick: onMemory }) : null,
-          // The team's apps (Bots 0.22): added once, connected per bot.
+          // The team's apps (Bots 0.23): added once, connected per bot.
           onApps ? h(NavTile, { icon: Icon.puzzle(15), label: t('navApps'), hint: appCount ? t('navAppsHint', { n: appCount }) : t('navAppsNone'), active: view === 'apps', attr: 'data-dsh-bots-apps-entry', onClick: onApps }) : null,
           h(NavTile, { icon: Icon.team(15), label: t('navTemplates'), hint: `${t('teamTemplates')} · ${t('teamTemplatesHint')}`, active: view === 'teams', attr: 'data-dsh-bots-teams-entry', onClick: onTeams }),
         ),
@@ -7330,7 +7330,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     }
 
     /**
-     * The add and settings forms of the team's apps (Bots 0.22), for the Apps view and a bot's Connections
+     * The add and settings forms of the team's apps (Bots 0.23), for the Apps view and a bot's Connections
      * tab: `add(entry, botIds)` opens a library entry's form, `edit(app)` the form of one the team has. Saving
      * posts the app and the bots ticked in the form (all of them: the others are disconnected).
      */
@@ -7504,7 +7504,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
-    /** The team's apps (Bots 0.22): each added once, with its keys, and connected to the bots that use it. */
+    /** The team's apps (Bots 0.23): each added once, with its keys, and connected to the bots that use it. */
     function AppsView({ t, toast, catalog, bots, focusApp, onFocused }) {
       const lang = langOf(t);
       const s = useStore();
@@ -7669,7 +7669,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
-    /** A bot's connections (Bots 0.22): the team's apps it uses. A chat app's pairing is this bot's, so it lives here. */
+    /** A bot's connections (Bots 0.23): the team's apps it uses. A chat app's pairing is this bot's, so it lives here. */
     function ConnectionsTab({ t, bot, toast, catalog, bots, onOpenApps }) {
       const lang = langOf(t);
       const s = useStore();
@@ -7850,7 +7850,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
-    /** MCP servers of other agents, imported as apps of the team (Bots 0.22), connected to `botId` when given. */
+    /** MCP servers of other agents, imported as apps of the team (Bots 0.23), connected to `botId` when given. */
     function ExternalModal({ t, apps: teamApps, botId, items, onClose, toast }) {
       const apps = Array.isArray(teamApps) ? teamApps : [];
       const [sel, setSel] = useState([]);
@@ -9811,7 +9811,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                       m.apps.map((a) =>
                         h(
                           'span',
-                          // The team has this app already (Bots 0.22): hiring connects to it; else its key is filled in later.
+                          // The team has this app already (Bots 0.23): hiring connects to it; else its key is filled in later.
                           { key: a.id, 'data-dsh-bots-team-app': a.id, 'data-added': a.added || undefined, title: a.available === false ? t('appNotInCatalog') : a.added ? t('appAddedAlready') : t('appKeyLater'), style: { display: 'inline-flex', alignItems: 'center', gap: 4, height: 22, padding: '0 8px', borderRadius: 6, fontSize: TINY, border: `1px solid ${C.border}`, color: a.available === false ? C.faint : C.primary, textDecoration: a.available === false ? 'line-through' : 'none' } },
                           a.added ? h('span', { style: { color: C.ok, display: 'inline-flex' } }, Icon.check(10)) : Icon.puzzle(10),
                           appName(a.id),
@@ -9893,7 +9893,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const lead = botById(r.dispatcherId) ?? made.find((b) => b.id === r.dispatcherId) ?? null;
       const skipped = Array.isArray(r.skipped) ? r.skipped : [];
       const entries = Array.isArray(catalog?.templates) ? catalog.templates : [];
-      // Each app of the team the new bots use that still needs a key: once, with who uses it (Bots 0.22).
+      // Each app of the team the new bots use that still needs a key: once, with who uses it (Bots 0.23).
       const needKeys = [];
       for (const b of made) {
         for (const app of b.apps ?? []) {
@@ -10025,7 +10025,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [ticketId, setTicketId] = useState(null); // the task shown in the Tasks view
       const [needId, setNeedId] = useState(null); // the request shown in the Requests view
       const [tasksBot, setTasksBot] = useState(''); // the Tasks view's bot filter when another view asked for it
-      const [focusApp, setFocusApp] = useState(null); // an app whose form the Apps view opens (Bots 0.22)
+      const [focusApp, setFocusApp] = useState(null); // an app whose form the Apps view opens (Bots 0.23)
       const [noticeGone, setNoticeGone] = useState(false);
       const [leadsGone, setLeadsGone] = useState(false);
       const [offersGone, setOffersGone] = useState([]);

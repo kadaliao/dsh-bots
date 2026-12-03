@@ -86,11 +86,11 @@ test('every key is masked for the page, and a mask sent back keeps the stored ke
   assert.equal(unmaskApp(masked[4], http).config.headers.Authorization, 'Bearer h-secret');
 });
 
-// --- moving the apps of 0.21 ------------------------------------------------------------
+// --- moving the apps of 0.22 ------------------------------------------------------------
 
 const app = (id, template, values = {}, extra = {}) => ({ id, template, name: entries.find((e) => e.id === template)?.name.en ?? template, serverName: template, enabled: true, values, ...extra });
 
-test('moving 0.21 apps: the same app on three bots is one app connected to all three', () => {
+test('moving 0.22 apps: the same app on three bots is one app connected to all three', () => {
   const bots = [
     { id: 'b1', name: 'Atlas', apps: [app('x1', 'github', { GITHUB_TOKEN: 'same' })] },
     { id: 'b2', name: 'Forge', apps: [app('x2', 'github', { GITHUB_TOKEN: ' same ' })] },
@@ -103,7 +103,7 @@ test('moving 0.21 apps: the same app on three bots is one app connected to all t
   assert.equal(plan.apps[0].enabled, undefined);
 });
 
-test('moving 0.21 apps: different keys are apps of their own, named after their bot, with numbered server names', () => {
+test('moving 0.22 apps: different keys are apps of their own, named after their bot, with numbered server names', () => {
   const bots = [
     { id: 'b1', name: 'Atlas', apps: [app('x1', 'github', { GITHUB_TOKEN: 'one' })] },
     { id: 'b2', name: 'Forge', apps: [app('x2', 'github', { GITHUB_TOKEN: 'two' }), app('x3', 'exa', { exaApiKey: 'e' })] },
@@ -123,7 +123,7 @@ test('moving 0.21 apps: different keys are apps of their own, named after their 
   assert.deepEqual(planAppsMigration(bots, entries), plan);
 });
 
-test('moving 0.21 apps: an app that was off is only added; a chat app goes to the first bot that had it on', () => {
+test('moving 0.22 apps: an app that was off is only added; a chat app goes to the first bot that had it on', () => {
   const bots = [
     { id: 'b1', name: 'Atlas', apps: [app('t1', 'telegram', { token: TG }), app('o1', 'tavily', { TAVILY_API_KEY: 'k' }, { enabled: false })] },
     { id: 'b2', name: 'Forge', apps: [app('t2', 'telegram', { token: TG }), app('t3', 'telegram', { token: '987654321:BBother' })] },
@@ -134,7 +134,7 @@ test('moving 0.21 apps: an app that was off is only added; a chat app goes to th
   assert.deepEqual(plan.apps.map((a) => a.serverName), ['telegram', 'tavily', 'telegram-2']);
 });
 
-test('moving 0.21 apps: custom servers keep their command; ids already taken are made new', () => {
+test('moving 0.22 apps: custom servers keep their command; ids already taken are made new', () => {
   const custom = { id: 'dup', template: 'mcp-stdio', name: 'Mine', serverName: 'mine', enabled: true, config: { command: 'npx', args: ['-y', 'mine'], env: { K: 'v' } } };
   const bots = [
     { id: 'b1', name: 'Atlas', apps: [custom] },
@@ -148,13 +148,13 @@ test('moving 0.21 apps: custom servers keep their command; ids already taken are
   assert.deepEqual(plan.connections.b2, [{ app: plan.apps[1].id }]);
 });
 
-test('the roster keeps a bot\'s 0.21 apps as they were moved, and its connections', () => {
+test('the roster keeps a bot\'s 0.22 apps as they were moved, and its connections', () => {
   const dir = mkdtempSync(join(tmpdir(), 'bots-roster-'));
   const store = createStore(dir);
   const bot = store.save({ name: 'Atlas', connections: [{ app: 'a1' }, 'a1', { app: 'a2' }] });
   assert.deepEqual(bot.connections, [{ app: 'a1' }, { app: 'a2' }]);
   assert.deepEqual(bot.apps, [], 'a new bot has no apps of its own');
-  // A save that sends apps does not change the old list (it only stays for going back to 0.21).
+  // A save that sends apps does not change the old list (it only stays for going back to 0.22).
   const again = store.save({ id: bot.id, apps: [app('x', 'github')] });
   assert.deepEqual(again.apps, []);
   assert.deepEqual(again.connections, bot.connections);

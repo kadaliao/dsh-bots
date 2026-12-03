@@ -159,7 +159,7 @@ const BOTS = [
   ], appIssues: { app2: 'Tavily Search needs: API key' }, tools: { deny: [] }, model: { provider: 'p', model: 'm' }, sessionId: 'sess-b', status: 'idle' },
   { id: 'bot-c', name: '研究员', handle: 'yj', role: 'bot', avatar: { kind: 'initials', color: '#10b981' }, bio: '', persona: '', skills: [], apps: [], appIssues: {}, tools: { deny: [] }, model: null, sessionId: null, status: 'offline' },
 ];
-// The team's apps (Bots 0.22): Bob is connected to both.
+// The team's apps (Bots 0.23): Bob is connected to both.
 const TEAM_APPS = [
   { ...BOTS[1].apps[0], enabled: undefined, issue: '', usedBy: ['bot-b'] },
   { ...BOTS[1].apps[1], enabled: undefined, issue: 'Tavily Search needs: API key', usedBy: ['bot-b'] },
@@ -1055,7 +1055,7 @@ async function openApps() {
   return v;
 }
 
-test('0.22: the Apps view lists the team\'s apps once, with who uses each, above the library', async () => {
+test('0.23: the Apps view lists the team\'s apps once, with who uses each, above the library', async () => {
   const v = await openApps();
   const text = collect(v.tree).join(' ');
   assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-apps-view']).length === 1);
@@ -1155,7 +1155,7 @@ test('apps: adding opens the form with defaults and no bot ticked; a taken serve
   v.hooks.runCleanups();
 });
 
-test('0.22: a bot\'s Connections lists the team\'s apps it uses; connecting picks from the rest, or adds a new one', async () => {
+test('0.23: a bot\'s Connections lists the team\'s apps it uses; connecting picks from the rest, or adds a new one', async () => {
   const v = await openTab('connections', 'bot-b');
   let text = collect(v.tree).join(' ');
   assert.match(text, /Connections \(2\/20\)/);
@@ -1361,7 +1361,7 @@ test('teams: hiring posts {id, lang}, shows the result, and the kickoff goes to 
   });
 });
 
-test('0.22: an app the team has already reads as added on the template; after hiring, Fill in opens its form on the Apps view', async () => {
+test('0.23: an app the team has already reads as added on the template; after hiring, Fill in opens its form on the Apps view', async () => {
   const forge = TEAMS[0].bots.find((b) => b.key === 'builder');
   const savedApps = forge.apps;
   forge.apps = [{ id: 'tavily', available: true, added: true }];
