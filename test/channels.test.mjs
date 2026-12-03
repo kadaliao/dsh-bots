@@ -7,14 +7,12 @@ import { join } from 'node:path';
 import {
   CODE_TTL_MS,
   PRIVATE_TEXT,
-  SECRET_MASK,
   askNoticeText,
   channelEntry,
   channelIssue,
   contextText,
   createChannels,
   hintOf,
-  maskBot,
   newPairingCode,
   pairingCandidate,
   redact,
@@ -22,7 +20,6 @@ import {
   sourceHeader,
   splitText,
   toPlainText,
-  unmaskApps,
 } from '../lib/channels.mjs';
 import { catalog } from '../lib/apps.mjs';
 
@@ -54,22 +51,6 @@ test('the gallery has Telegram and Discord as chat channels, not MCP servers', (
   assert.equal(channelEntry({ template: 'slack' }, entries), null);
   assert.equal(channelIssue({ template: 'telegram', values: {} }, entries.find((x) => x.id === 'telegram')), 'Telegram needs: Bot token');
   assert.equal(channelIssue({ template: 'telegram', values: { token: 'x' } }, entries.find((x) => x.id === 'telegram')), '');
-});
-
-test('tokens are masked for the page, and a mask sent back keeps the stored token', () => {
-  const entries = catalog();
-  const bot = { id: 'b', apps: [{ id: 'a1', template: 'telegram', values: { token: TOKEN } }, { id: 'a2', template: 'tavily', values: { TAVILY_API_KEY: 'k' } }] };
-  const masked = maskBot(bot, entries);
-  assert.equal(masked.apps[0].values.token, SECRET_MASK);
-  assert.equal(masked.apps[1].values.TAVILY_API_KEY, 'k', 'other apps are left alone');
-  assert.equal(bot.apps[0].values.token, TOKEN, 'the stored bot is not changed');
-  assert.equal(JSON.stringify(masked).includes(TOKEN), false);
-  const back = unmaskApps(masked.apps, bot.apps, entries);
-  assert.equal(back[0].values.token, TOKEN);
-  const changed = unmaskApps([{ ...masked.apps[0], values: { token: 'new:token' } }], bot.apps, entries);
-  assert.equal(changed[0].values.token, 'new:token');
-  const fresh = unmaskApps([{ id: 'other', template: 'telegram', values: { token: SECRET_MASK } }], bot.apps, entries);
-  assert.equal(fresh[0].values.token, undefined, 'a mask without a stored token is no token');
 });
 
 test('redact removes the token, Telegram URL tokens and Discord-shaped tokens', () => {

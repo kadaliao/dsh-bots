@@ -212,10 +212,10 @@ function boot({ home, pre, config = {}, ...deps } = {}) {
 async function withTelegram(env) {
   const { api, fake } = env;
   const atlas = api.store.find('atlas');
-  api.routes.save.post({ bot: { id: atlas.id, apps: [{ template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: { token: TG_TOKEN } }] } });
+  api.routes['apps/save'].post({ app: { template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: { token: TG_TOKEN } }, bots: [atlas.id] });
   await settle();
   const c = fake.live()[0];
-  const appId = api.store.get(atlas.id).apps[0].id;
+  const appId = api.store.get(atlas.id).connections[0].app;
   for (const [chat, name] of [['42', 'Kada'], ['43', 'Lin']]) {
     const { code } = await api.routes['channels/code'].post({ botId: atlas.id, appId });
     c.emit({ chatId: chat, messageId: '1', userId: chat, userName: name, text: `/start ${code}`, isDirect: true, mentioned: true });
@@ -602,10 +602,10 @@ test('a group message on Slack or Discord is its own Thread: the task it starts 
   const { h, api, fake } = env;
   api.store.save({ name: 'Forge' });
   const atlas = api.store.find('atlas');
-  api.routes.save.post({ bot: { id: atlas.id, apps: [{ template: 'discord', name: 'Discord', serverName: 'discord', enabled: true, values: { token: 'discord-token-value-1234567890' } }] } });
+  api.routes['apps/save'].post({ app: { template: 'discord', name: 'Discord', serverName: 'discord', enabled: true, values: { token: 'discord-token-value-1234567890' } }, bots: [atlas.id] });
   await settle();
   const c = fake.live()[0];
-  const appId = api.store.get(atlas.id).apps[0].id;
+  const appId = api.store.get(atlas.id).connections[0].app;
   const { code } = await api.routes['channels/code'].post({ botId: atlas.id, appId });
   c.emit({ chatId: 'dm-1', messageId: '100', userId: '77', userName: 'Kada', text: code, isDirect: true, mentioned: true });
   await settle();
@@ -2925,10 +2925,10 @@ test('github: a labelled issue becomes a card of its repository\'s project; the 
   const { project } = await api.request('POST', '/projects/save', { project: { name: 'Website', key: 'WEB', repo: 'https://github.com/acme/site' } });
   assert.equal(project.repo, 'acme/site');
   await assert.rejects(api.request('POST', '/projects/save', { project: { name: 'Other', repo: 'acme/site' } }), /acme\/site belongs to project WEB already/);
-  api.routes.save.post({ bot: { id: atlas.id, apps: [{ template: 'github-issues', name: 'GitHub Issues', serverName: 'github-issues', enabled: true, values: { token: 'github_pat_x', repos: 'acme/site', label: 'bots' } }] } });
+  api.routes['apps/save'].post({ app: { template: 'github-issues', name: 'GitHub Issues', serverName: 'github-issues', enabled: true, values: { token: 'github_pat_x', repos: 'acme/site', label: 'bots' } }, bots: [atlas.id] });
   await settle();
   const gh = fake.live().find((c) => c.kind === 'github');
-  const appId = api.store.get(atlas.id).apps[0].id;
+  const appId = api.store.get(atlas.id).connections[0].app;
   // Nobody to pair: no code, and what it watches.
   const view = api.channels.view(api.store.get(atlas.id))[appId];
   assert.deepEqual([view.code, view.vouched, view.watching], [null, true, { repos: ['acme/site'], label: 'bots' }]);

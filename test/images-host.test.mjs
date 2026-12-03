@@ -303,8 +303,8 @@ test('a chat message\'s images reach the bot like the panel\'s: stored, after it
     for (let i = 0; i < 400 && !ok(); i += 1) await sleep(5);
     assert.ok(ok());
   };
-  api.routes.save.post({ bot: { id: atlas().id, apps: [{ template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: { token: '123456789:AAHimages-test-token-value' } }] } });
-  const appId = api.store.get(atlas().id).apps.find((a) => a.template === 'telegram').id;
+  api.routes['apps/save'].post({ app: { template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: { token: '123456789:AAHimages-test-token-value' } }, bots: [atlas().id] });
+  const appId = api.state().apps.find((a) => a.template === 'telegram').id;
   await until(() => api.channels.view(api.store.get(atlas().id))[appId]?.state === 'connected');
   const c = chats.find((x) => !x.stopped);
   const { code } = await api.routes['channels/code'].post({ botId: atlas().id, appId });

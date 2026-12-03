@@ -262,10 +262,10 @@ async function forgeChat(opts = {}) {
 async function withTelegram(env) {
   const { api, fake } = env;
   const atlas = api.store.find('atlas');
-  api.routes.save.post({ bot: { id: atlas.id, apps: [{ template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: { token: TG_TOKEN } }] } });
+  api.routes['apps/save'].post({ app: { template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: { token: TG_TOKEN } }, bots: [atlas.id] });
   await settle();
   const c = fake.live()[0];
-  const appId = api.store.get(atlas.id).apps[0].id;
+  const appId = api.store.get(atlas.id).connections[0].app;
   const { code } = await api.routes['channels/code'].post({ botId: atlas.id, appId });
   c.emit({ chatId: '42', messageId: '1', userId: '42', userName: 'Kada', text: `/start ${code}`, isDirect: true, mentioned: true });
   await settle();

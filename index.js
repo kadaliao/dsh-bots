@@ -30,7 +30,7 @@
  * @module @kadaliao/dsh-bots
  */
 
-import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,6 +38,8 @@ import { randomUUID } from 'node:crypto';
 
 import { createStore, initialsOf, slugify, SKILL_RE, PALETTE, MAX_SKILLS, MAX_SKILLS_ON } from './lib/store.mjs';
 import { catalog as appCatalog, CATEGORIES, IMAGES_PLUGIN, mcpConfigFor } from './lib/apps.mjs';
+import { botsUsing, connectedApps, createAppStore, isChannelApp, MAX_CONNECTIONS, maskApp, unmaskApp } from './lib/app-store.mjs';
+import { planAppsMigration } from './lib/apps-migration.mjs';
 import { ABILITIES } from './lib/abilities.mjs';
 import { SKILL_SOURCES, importGithubSkill, importUrlSkill, inMagpieLibrary, linkLocalSkill, listGithubSkills, listLocalSkills, listMagpieSkills, magpieLibraryDir, mergeImported, parseGithub, readLinkedSkill, resolveLocalPath } from './lib/skills.mjs';
 import { ADDED_LEADS, OLD_LEADS, TEAMS, namesBot, ownTeamView, teamIdFor, teamTiming, teamView } from './lib/teams.mjs';
@@ -45,7 +47,7 @@ import { deskTasksOfLead, planLeadMigration, planTeamMigration } from './lib/tea
 import { maskedApp, scanExternalMcp } from './lib/mcp-import.mjs';
 import { createUnfurler } from './lib/unfurl.mjs';
 import { isLogoName, withLogo } from './lib/logos.mjs';
-import { askNoticeText, CHANNEL_LABELS, channelEntry, channelIssue, createChannels, credentialsOf, maskBot, threadNote, turnFailedText, unmaskApps } from './lib/channels.mjs';
+import { askNoticeText, CHANNEL_LABELS, channelEntry, channelIssue, createChannels, credentialsOf, threadNote, turnFailedText } from './lib/channels.mjs';
 import { clipLine, createActivity, scrub } from './lib/activity.mjs';
 import { describeTiming, dmBody, dmHeader, isNoReply, NO_REPLY, noWaitReason, personaText, reportsGoDirect, ROUTER_DENY, textOf, timingFrom, timingOfEntry } from './lib/prompt.mjs';
 import { MAX_TEAMS, createSettings, normalizeTeamMeta } from './lib/settings.mjs';
@@ -240,6 +242,33 @@ export function apply(ctx, config, deps = {}) {
   const setTimer = deps.setTimeout ?? setTimeout;
   const clearTimer = deps.clearTimeout ?? clearTimeout;
   const store = createStore(dir);
+  // The team's apps (Bots 0.22): added once, used by the bots connected to them.
+  const library = createAppStore(dir);
+  if (!library.exists()) {
+    try {
+      moveAppsToTeam();
+    } catch (error) {
+      (ctx.logger?.error ?? ctx.logger?.warn)?.call(ctx.logger, `bots: not starting: the apps of 0.21 could not be moved (${error?.message ?? error})`);
+      throw error;
+    }
+  }
+  /**
+   * The first start of 0.22: every bot's own apps (0.21) become the team's, and each bot is connected
+   * to the ones it had on (lib/apps-migration.mjs). The roster is backed up first; the bots are
+   * connected before `apps.json` is written, so a start that stops halfway does it all again.
+   */
+  function moveAppsToTeam() {
+    const bots = store.list();
+    const roster = join(dir, 'bots.json');
+    const backup = join(dir, 'bots.json.bak-0.21');
+    if (bots.some((b) => b.apps.length) && existsSync(roster) && !existsSync(backup)) copyFileSync(roster, backup);
+    const plan = planAppsMigration(bots, templates());
+    for (const b of bots) if (plan.connections[b.id]) store.patch(b.id, { connections: plan.connections[b.id] });
+    library.init(plan.apps, { movedFrom: '0.21' });
+    if (plan.apps.length) ctx.logger?.info?.(`bots: ${plan.apps.length} app(s) of the bots are the team's now (backup: ${backup})`);
+  }
+  /** The apps `bot` is connected to, as its own apps were until 0.21 (`{id, template, name, serverName, enabled, values, config}`). */
+  const appsOf = (bot) => connectedApps(bot, library.list());
   const settings = createSettings(dir);
   const ledger = createLedger(dir);
   const memory = createMemory(join(dir, 'memory'));
@@ -322,11 +351,9 @@ export function apply(ctx, config, deps = {}) {
   function channelSecrets() {
     const tpl = templates();
     const out = [];
-    for (const b of store.list()) {
-      for (const app of b.apps) {
-        const entry = channelEntry(app, tpl);
-        if (entry) out.push(...credentialsOf(app, entry).secrets);
-      }
+    for (const app of library.list()) {
+      const entry = channelEntry(app, tpl);
+      if (entry) out.push(...credentialsOf(app, entry).secrets);
     }
     return out;
   }
@@ -428,11 +455,11 @@ export function apply(ctx, config, deps = {}) {
   const noSubagents = (bot) => bot?.role === 'primary' && inTeam();
   const SUBAGENT_TOOLS = ABILITIES.find((a) => a.id === 'delegate')?.tools ?? [];
   const signatureOf = (bot, sessionId) =>
-    JSON.stringify({ s: bot.skills, l: bot.skills.filter((s) => s.linked && s.enabled).map((s) => readLinkedSkill(s.dir)?.stamp ?? ''), a: bot.apps.filter((a) => !isChannel(a)), t: bot.tools, h: bot.handle, r: isRouterHome(bot, sessionId) ? 1 : 0, m: noSubagents(bot) ? 1 : 0 });
+    JSON.stringify({ s: bot.skills, l: bot.skills.filter((s) => s.linked && s.enabled).map((s) => readLinkedSkill(s.dir)?.stamp ?? ''), a: appsOf(bot).filter((a) => !isChannel(a)), t: bot.tools, h: bot.handle, r: isRouterHome(bot, sessionId) ? 1 : 0, m: noSubagents(bot) ? 1 : 0 });
   /** The chat apps the team can be reached from ('Telegram'), for the persona. */
   const channelNames = (bots) => {
     const tpl = templates();
-    return [...new Set(bots.flatMap((b) => b.apps.filter((a) => a.enabled && channelEntry(a, tpl)).map((a) => CHANNEL_LABELS[channelEntry(a, tpl).channel] ?? channelEntry(a, tpl).name.en)))];
+    return [...new Set(bots.flatMap((b) => appsOf(b).filter((a) => channelEntry(a, tpl)).map((a) => CHANNEL_LABELS[channelEntry(a, tpl).channel] ?? channelEntry(a, tpl).name.en)))];
   };
 
   function uninstall(sessionId) {
@@ -493,7 +520,7 @@ export function apply(ctx, config, deps = {}) {
         }
       } else skillsInline = true;
     }
-    const apps = bot.apps.filter((a) => a.enabled && !isChannel(a));
+    const apps = appsOf(bot).filter((a) => !isChannel(a));
     const appNames = [];
     if (apps.length > 0 && mcpClient && typeof actx.plugin === 'function') {
       for (const app of apps) {
@@ -599,6 +626,8 @@ export function apply(ctx, config, deps = {}) {
       store.onChange(() => reapply()),
     'bots: re-apply changed bots',
   );
+  // A changed app (a new key) changes every bot connected to it.
+  ctx.effect(() => library.onChange(() => reapply()), 'bots: re-apply bots of changed apps');
   ctx.effect(() => () => {
     for (const id of [...installed.keys()]) uninstall(id);
     discussions.flush();
@@ -3432,6 +3461,7 @@ export function apply(ctx, config, deps = {}) {
     file: join(dir, 'channels.json'),
     bots: () => store.list(),
     entries: () => templates(),
+    appsOf: (bot) => appsOf(bot),
     // A chat message is a user prompt like one typed in the panel, after a line naming where it came from
     // and its Thread (so the bot can name it in bot_reply). Its id comes from the chat message's, so a
     // message handed out again after a restart is not run twice.
@@ -3515,8 +3545,10 @@ export function apply(ctx, config, deps = {}) {
   ctx.effect(() => {
     channels.sync();
     const off = store.onChange(() => channels.sync());
+    const offApps = library.onChange(() => channels.sync());
     return () => {
       off();
+      offApps();
       void channels.stopAll();
     };
   }, 'bots: chat channels');
@@ -4760,7 +4792,7 @@ export function apply(ctx, config, deps = {}) {
         }
         const lines = bots.map((b) => {
           const sk = b.skills.filter((s) => s.enabled).map((s) => s.name);
-          const ap = b.apps.filter((a) => a.enabled).map((a) => a.name);
+          const ap = appsOf(b).map((a) => a.name);
           const ts = tasks.filter((t) => t.botId === b.id).map((t) => `${t.title} (${t.describe}${t.status !== 'active' ? `, ${t.status}` : ''})`);
           const open = tickets.list({ botId: b.id, open: true }).length;
           // Its team (0.16), by id and name, as bot_create and bot_update take it.
@@ -5769,7 +5801,42 @@ export function apply(ctx, config, deps = {}) {
   }
 
   /** A bot as the page sees it: channel tokens masked. */
-  const publicBot = (bot) => (bot ? maskBot(bot, templates()) : bot);
+  /** A bot as the page sees it: `apps` are the apps it is connected to, every key masked (the 0.21 list stays on the Host). */
+  const publicBot = (bot) => {
+    if (!bot) return bot;
+    const tpl = templates();
+    return { ...bot, apps: appsOf(bot).map((a) => maskApp(a, tpl)) };
+  };
+  /** Connect `bot` to the team's apps `ids` (those it is not connected to yet, as many as fit); the stored bot. */
+  function connect(bot, ids) {
+    const have = store.get(bot.id)?.connections ?? [];
+    const add = ids.filter((id) => !have.some((c) => c.app === id)).map((app) => ({ app }));
+    if (!add.length) return store.get(bot.id);
+    return store.save({ id: bot.id, connections: [...have, ...add].slice(0, MAX_CONNECTIONS) });
+  }
+  /** Disconnect `bot` from the team's app `id`; the stored bot. */
+  function disconnect(bot, id) {
+    const have = store.get(bot.id)?.connections ?? [];
+    if (!have.some((c) => c.app === id)) return store.get(bot.id);
+    return store.save({ id: bot.id, connections: have.filter((c) => c.app !== id) });
+  }
+  /** Why an app cannot run yet (a key it needs is empty), or ''. */
+  function appIssue(app, tpl, bot) {
+    const entry = channelEntry(app, tpl);
+    if (entry) return channelIssue(app, entry);
+    try {
+      mcpConfigFor(app, tpl, { bot: bot?.handle ?? 'bot' });
+      return '';
+    } catch (error) {
+      return error?.message ?? String(error);
+    }
+  }
+  /** The team's apps as the page sees them (Bots 0.22): keys masked, what each still needs, and the bots connected to it. */
+  function teamAppsView() {
+    const tpl = templates();
+    const bots = store.list();
+    return library.list().map((a) => ({ ...maskApp(a, tpl), issue: appIssue(a, tpl), usedBy: botsUsing(a.id, bots).map((b) => b.id) }));
+  }
 
   /**
    * Tickets that need a person (not archived): an unanswered question, a failure, a stall; and a
@@ -5796,18 +5863,9 @@ export function apply(ctx, config, deps = {}) {
     }
     const bots = store.list().map((b) => {
       const appIssues = {};
-      for (const app of b.apps) {
-        const entry = channelEntry(app, tpl);
-        if (entry) {
-          const issue = channelIssue(app, entry);
-          if (issue) appIssues[app.id] = issue;
-          continue;
-        }
-        try {
-          mcpConfigOf(app, b);
-        } catch (error) {
-          appIssues[app.id] = error?.message ?? String(error);
-        }
+      for (const app of appsOf(b)) {
+        const issue = appIssue(app, tpl, b);
+        if (issue) appIssues[app.id] = issue;
       }
       const skills = b.skills.map((s) => {
         if (s.source === 'dsh' && !s.description && dshSkillInfo.get(s.name)) return { ...s, description: dshSkillInfo.get(s.name) };
@@ -5846,6 +5904,8 @@ export function apply(ctx, config, deps = {}) {
       // The Host's clock, so the page can time what runs.
       at: nowMs(),
       bots,
+      // The team's apps (Bots 0.22); each bot's `apps` are the ones it is connected to.
+      apps: teamAppsView(),
       primaryId: store.primary()?.id ?? null,
       sessionMap,
       ticketMap,
@@ -5854,7 +5914,7 @@ export function apply(ctx, config, deps = {}) {
       // The Bots this process loaded (the panel asks for a restart when it is newer), and the last new topic.
       botsVersion: VERSION,
       rotatedAt,
-      limits: { skills: MAX_SKILLS, skillsOn: MAX_SKILLS_ON },
+      limits: { skills: MAX_SKILLS, skillsOn: MAX_SKILLS_ON, connections: MAX_CONNECTIONS },
       teamNotes: memory.notes('team').length,
       dispatcher: s.dispatcher,
       // The dispatcher has a teammate to hand work to: it routes now.
@@ -5968,8 +6028,11 @@ export function apply(ctx, config, deps = {}) {
     } catch {
       scheduled = false; // No schedule service: the bots still change, their tasks wait for a start that has one.
     }
-    const plan = planTeamMigration({ bots: store.list(), entries, deskId: desk?.id ?? null, deskText: (lang) => deskBot(lang === 'zh') });
-    for (const { id, patch } of plan.bots) store.save({ id, ...patch });
+    // The plans read a bot's apps as 0.21 kept them; an app they switch off is disconnected (Bots 0.22).
+    const withApps = (b) => ({ ...b, apps: appsOf(b) });
+    const asConnections = ({ apps, ...patch }) => (apps ? { ...patch, connections: apps.filter((a) => a.enabled !== false).map((a) => ({ app: a.id })) } : patch);
+    const plan = planTeamMigration({ bots: store.list().map(withApps), entries, deskId: desk?.id ?? null, deskText: (lang) => deskBot(lang === 'zh') });
+    for (const { id, patch } of plan.bots) store.save({ id, ...asConnections(patch) });
     if (scheduled) {
       for (const { id, prompt } of plan.edits) await scheduleSave(null, { id, prompt });
       for (const m of plan.moves) {
@@ -5990,8 +6053,8 @@ export function apply(ctx, config, deps = {}) {
       }
     }
     const giveLeads = settings.get().teamLeads !== 'given';
-    const leads = planLeadMigration({ bots: store.list(), entries, deskId: desk?.id ?? null, giveLeads });
-    for (const { id, patch } of leads.bots) store.save({ id, ...patch });
+    const leads = planLeadMigration({ bots: store.list().map(withApps), entries, deskId: desk?.id ?? null, giveLeads });
+    for (const { id, patch } of leads.bots) store.save({ id, ...asConnections(patch) });
     if (scheduled) for (const { id, prompt } of leads.edits) await scheduleSave(null, { id, prompt });
     if (giveLeads) settings.save({ teamLeads: 'given' });
     if (leads.bots.length || leads.edits.length) ctx.logger?.info?.(`bots: brought ${leads.bots.length} team bot(s) and ${scheduled ? leads.edits.length : 0} scheduled task(s) to the 0.15 templates`);
@@ -6144,7 +6207,8 @@ export function apply(ctx, config, deps = {}) {
   async function teamsView() {
     const names = new Set((await dshSkills()).map((x) => x.name));
     const appIds = new Set(templates().map((t) => t.id));
-    return TEAMS.map((t) => teamView(t, { dshSkillNames: names, appIds }));
+    const added = new Set(library.list().map((a) => a.template));
+    return TEAMS.map((t) => teamView(t, { dshSkillNames: names, appIds, added }));
   }
 
   /**
@@ -6184,15 +6248,19 @@ export function apply(ctx, config, deps = {}) {
           skipped.push({ bot: b.handle, kind: 'skill', name: spec.path.split('/').pop(), reason: error?.message ?? String(error) });
         }
       }
-      const apps = [];
+      // Its apps (Bots 0.22): the team's app of that kind, or a new one for the user to fill in once.
+      const appIds = [];
       for (const id of b.apps ?? []) {
         const t = tpl.find((x) => x.id === id);
         if (!t) {
           skipped.push({ bot: b.handle, kind: 'app', name: id });
           continue;
         }
-        apps.push({ template: t.id, name: pick(t.name), serverName: t.serverName, enabled: true, values: {} });
+        // A chat channel is one bot's identity in the chat: never shared, always a new one.
+        const have = t.kind === 'channel' ? undefined : library.list().find((a) => a.template === t.id);
+        appIds.push((have ?? library.save({ template: t.id, name: pick(t.name), serverName: t.serverName, values: {} })).id);
       }
+      const connectAlso = (list) => [...(list ?? []), ...appIds.filter((id) => !(list ?? []).some((c) => c.app === id)).map((app) => ({ app }))];
       const deny = [];
       // Team bots never need to reconfigure Harness itself; plugin management starts off.
       for (const off of [...new Set([...(b.off ?? []), 'plugins'])]) for (const t of ABILITIES.find((a) => a.id === off)?.tools ?? []) deny.push(t);
@@ -6200,7 +6268,7 @@ export function apply(ctx, config, deps = {}) {
       const existing = store.list().find((x) => x.handle === b.handle && x.team === team.id);
       const bot = store.save(
         {
-          ...(existing ? { id: existing.id, skills: [...existing.skills.filter((x) => !skills.some((y) => y.name === x.name)), ...skills], apps: [...existing.apps.filter((x) => !apps.some((y) => y.serverName === x.serverName)), ...apps] } : {}),
+          ...(existing ? { id: existing.id, skills: [...existing.skills.filter((x) => !skills.some((y) => y.name === x.name)), ...skills], connections: connectAlso(existing.connections) } : {}),
           name: pick(b.name),
           handle: existing ? b.handle : store.find(b.handle) ? '' : b.handle,
           bio: pick(b.bio),
@@ -6208,7 +6276,7 @@ export function apply(ctx, config, deps = {}) {
           // Same letters in both languages: from the English name ("Atlas" → AT), not "Atlas 幕僚长".
           avatar: { kind: 'initials', text: initialsOf(b.name.en), color: b.color },
           role: existing?.role === 'primary' ? 'primary' : 'bot',
-          ...(existing ? {} : { skills, apps }),
+          ...(existing ? {} : { skills, connections: connectAlso([]) }),
           tools: { deny },
           team: team.id,
           // The bot its template names leads it (Bots 0.15; every template names one since 0.16).
@@ -6434,21 +6502,83 @@ export function apply(ctx, config, deps = {}) {
       },
     },
     'apps/external': { get: () => ({ items: scanExternalMcp().map(maskedApp) }) },
+    // MCP servers of other agents on this machine become the team's apps (Bots 0.22), connected to `botId` when given.
     'apps/import': {
       post: (body) => {
-        const bot = store.get(String(body.botId ?? ''));
-        if (!bot) return { ok: false, reason: 'no such bot' };
+        const bot = body.botId ? store.get(String(body.botId)) : undefined;
+        if (body.botId && !bot) return { ok: false, reason: 'no such bot' };
         const wanted = new Set((Array.isArray(body.names) ? body.names : []).map(String));
         const found = scanExternalMcp().filter((a) => wanted.has(`${a.from}/${a.name}`));
-        const taken = new Set(bot.apps.map((a) => a.serverName));
-        const apps = found.map((a) => {
-          let serverName = a.serverName;
-          for (let n = 2; taken.has(serverName); n += 1) serverName = `${a.serverName.slice(0, 29)}-${n}`;
-          taken.add(serverName);
-          return { template: a.template, name: a.name, serverName, enabled: true, config: a.config, values: {} };
-        });
-        const saved = store.save({ id: bot.id, apps: [...bot.apps, ...apps] });
-        return { ok: true, bot: publicBot(saved), added: apps.map((a) => a.name) };
+        const added = [];
+        try {
+          for (const a of found) added.push(library.save({ template: a.template, name: a.name, serverName: a.serverName, config: a.config, values: {} }));
+        } catch (error) {
+          if (!added.length) return { ok: false, reason: error?.message ?? String(error) };
+        }
+        if (bot) connect(bot, added.map((a) => a.id));
+        return { ok: true, added: added.map((a) => a.name), apps: added.map((a) => a.id), ...(bot ? { bot: publicBot(store.get(bot.id)) } : {}) };
+      },
+    },
+    /**
+     * Add or change one of the team's apps (Bots 0.22): `app` as the page holds it (a masked key keeps the
+     * stored one). `bots`, when given, are all the bots to connect it to: the others are disconnected.
+     */
+    'apps/save': {
+      post: (body) => {
+        const tpl = templates();
+        const input = body?.app && typeof body.app === 'object' ? { ...body.app } : null;
+        if (!input) return { ok: false, reason: 'no app' };
+        const prev = input.id ? library.get(String(input.id)) : undefined;
+        if (input.id && !prev) return { ok: false, reason: 'no such app' };
+        const template = prev?.template ?? String(input.template ?? '');
+        const entry = tpl.find((e) => e.id === template);
+        if (!entry) return { ok: false, reason: `no app "${template}" in the library` };
+        let users = null;
+        if (Array.isArray(body.bots)) {
+          users = [...new Set(body.bots.map(String))];
+          const missing = users.find((id) => !store.get(id));
+          if (missing) return { ok: false, reason: `no bot with id ${missing}` };
+          if (entry.kind === 'channel' && users.length > 1) return { ok: false, reason: 'a chat app is connected to one bot' };
+          const full = users.map((id) => store.get(id)).find((b) => !b.connections.some((c) => c.app === prev?.id) && b.connections.length >= MAX_CONNECTIONS);
+          if (full) return { ok: false, reason: `@${full.handle} is connected to ${MAX_CONNECTIONS} apps already` };
+        }
+        delete input.enabled;
+        let app;
+        try {
+          app = library.save({ ...unmaskApp(input, prev), template, ...(prev ? { id: prev.id } : {}) });
+        } catch (error) {
+          return { ok: false, reason: error?.message ?? String(error) };
+        }
+        if (users) {
+          for (const b of botsUsing(app.id, store.list())) if (!users.includes(b.id)) disconnect(b, app.id);
+          for (const id of users) connect(store.get(id), [app.id]);
+        }
+        return { ok: true, app: teamAppsView().find((a) => a.id === app.id) };
+      },
+    },
+    /** Remove one of the team's apps: every bot connected to it is disconnected first. */
+    'apps/delete': {
+      post: (body) => {
+        const app = library.get(String(body?.id ?? ''));
+        if (!app) return { ok: false, reason: 'no such app' };
+        for (const b of botsUsing(app.id, store.list())) disconnect(b, app.id);
+        library.remove(app.id);
+        return { ok: true };
+      },
+    },
+    /** Connect a bot to one of the team's apps (`on`), or disconnect it. A chat app is connected to one bot at most. */
+    'apps/connect': {
+      post: (body) => {
+        const bot = store.get(String(body?.botId ?? ''));
+        if (!bot) return { ok: false, reason: 'no such bot' };
+        const app = library.get(String(body?.appId ?? ''));
+        if (!app) return { ok: false, reason: 'no such app' };
+        if (body.on === false) return { ok: true, bot: publicBot(disconnect(bot, app.id)) };
+        if (bot.connections.some((c) => c.app === app.id)) return { ok: true, bot: publicBot(bot) };
+        const other = isChannelApp(app, templates()) ? botsUsing(app.id, store.list()).find((b) => b.id !== bot.id) : undefined;
+        if (other) return { ok: false, reason: `${app.name} is connected to @${other.handle} already; a chat app is connected to one bot`, code: 'taken', botId: other.id };
+        if (bot.connections.length >= MAX_CONNECTIONS) return { ok: false, reason: `@${bot.handle} is connected to ${MAX_CONNECTIONS} apps already`, code: 'full' };
+        return { ok: true, bot: publicBot(connect(bot, [app.id])) };
       },
     },
     // The first read fills Harness skill descriptions for skills stored without one.
@@ -6473,8 +6603,9 @@ export function apply(ctx, config, deps = {}) {
         delete input.sessionId;
         delete input.status;
         if (prev?.avatar?.kind === 'image' && input.avatar?.kind === 'image') input.avatar = { ...input.avatar, url: prev.avatar.url };
-        // The page holds channel tokens masked; a mask sent back keeps the stored token.
-        if (Array.isArray(input.apps)) input.apps = unmaskApps(input.apps, prev?.apps ?? [], templates());
+        // Its apps are connected and disconnected on their own (`apps/connect`, Bots 0.22).
+        delete input.apps;
+        delete input.connections;
         // Its team (0.16): one hired here, or '' for none; a bot that keeps its team is not asked again.
         if ('team' in input && String(input.team ?? '') !== String(prev?.team ?? '')) {
           try {
@@ -6569,7 +6700,7 @@ export function apply(ctx, config, deps = {}) {
           // Bots already running with the app retry it now instead of at their next start.
           const live = agents();
           for (const bot of store.list()) {
-            if (!bot.sessionId || !bot.apps.some((a) => a.enabled && a.template === 'open-computer-use')) continue;
+            if (!bot.sessionId || !appsOf(bot).some((a) => a.template === 'open-computer-use')) continue;
             const agent = live?.get?.(bot.sessionId);
             if (!agent) continue;
             uninstall(bot.sessionId);
@@ -7064,7 +7195,7 @@ export function apply(ctx, config, deps = {}) {
 
   /** For tests: which per-Session records this process still keeps for `sessionId`. */
   const tracked = (sessionId) => ({ trigger: trigger.has(sessionId), answered: answered.has(sessionId), turn: turnState.has(sessionId), delivered: deliveredIds.has(sessionId), history: historyRead.has(sessionId) });
-  return { store, state, deliver, install, reconcile, installed, routes, channels, memory, ledger, topics, settings, newTopic, dream, sweep, serveDelivered, userSend: async (...a) => (await userSend(...a)).sessionId, panelSend: userSend, openTasks, codexSync, finishTask, tickets, slots, pump, botOfSession, request, ticketView, ticketUpkeep, watch, startup, recoverTickets, tracked, migrateTeams };
+  return { store, library, state, deliver, install, reconcile, installed, routes, channels, memory, ledger, topics, settings, newTopic, dream, sweep, serveDelivered, userSend: async (...a) => (await userSend(...a)).sessionId, panelSend: userSend, openTasks, codexSync, finishTask, tickets, slots, pump, botOfSession, request, ticketView, ticketUpkeep, watch, startup, recoverTickets, tracked, migrateTeams };
 }
 
 function serveAvatar(dir, req, res) {

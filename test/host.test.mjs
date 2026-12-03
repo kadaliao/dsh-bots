@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -492,6 +492,10 @@ test('hiring a team creates its bots, Harness skills, apps and schedules', async
     assert.equal(h.tasks.filter((t) => t.title === '早间简报').length, 1);
     // Nor Compass a second inbox sweep (0.16: the lead has routines of its own).
     assert.equal(h.tasks.filter((t) => t.title === '收件箱巡检').length, 1);
+    // The team's apps (0.22): the GitHub app added on the first hire is connected again, not added twice.
+    const github = api.library.list().filter((a) => a.template === 'github');
+    assert.equal(github.length, 1);
+    assert.equal(api.store.get(forge.id).connections.filter((c) => c.app === github[0].id).length, 1);
     // A second team joins the same dispatcher, and the bots read the roster by team.
     const research = await api.routes['teams/hire'].post({ id: 'research', lang: 'en' });
     assert.equal(research.dispatcherId, atlas.id);
@@ -754,7 +758,7 @@ test('chat channels: a Telegram app connects, pairs, routes messages and sends r
   const atlas = capi.store.find('atlas');
   // Not an MCP server: no mcp-client row, no MCP issue; a missing token is the issue.
   assert.equal(mcpConfigOf({ template: 'telegram', serverName: 'telegram', values: { token: 'x' } }), null);
-  let r = capi.routes.save.post({ bot: { id: atlas.id, apps: [{ template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: {} }] } });
+  let r = capi.routes['apps/save'].post({ app: { template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: {} }, bots: [atlas.id] });
   assert.equal(r.ok, true);
   let view = capi.state().bots.find((b) => b.id === atlas.id);
   const appId = view.apps[0].id;
@@ -762,8 +766,9 @@ test('chat channels: a Telegram app connects, pairs, routes messages and sends r
   assert.equal(view.channels[appId].state, 'missing');
   assert.equal(fake.made.length, 0);
 
-  r = capi.routes.save.post({ bot: { id: atlas.id, apps: [{ ...view.apps[0], values: { token: TG_TOKEN } }] } });
-  assert.equal(r.bot.apps[0].values.token, '••••••••', 'the save answer masks the token');
+  r = capi.routes['apps/save'].post({ app: { ...view.apps[0], values: { token: TG_TOKEN } } });
+  assert.equal(r.app.values.token, '••••••••', 'the save answer masks the token');
+  assert.deepEqual(r.app.usedBy, [atlas.id]);
   await settle();
   assert.equal(fake.made.length, 1);
   assert.equal(fake.made[0].opts.token, TG_TOKEN);
@@ -776,10 +781,12 @@ test('chat channels: a Telegram app connects, pairs, routes messages and sends r
   assert.equal(ch.account.username, 'acme_team_bot');
   assert.match(ch.link, /^https:\/\/t\.me\/acme_team_bot\?start=[A-Z2-9]{6}$/);
 
-  // Saving the masked bot back (as the panel does) keeps the token and the running connector.
-  capi.routes.save.post({ bot: { id: atlas.id, name: 'Atlas', apps: view.apps } });
+  // Saving the masked app back (as the panel does) keeps the token and the running connector; so does saving the bot.
+  capi.routes['apps/save'].post({ app: view.apps[0] });
+  capi.routes.save.post({ bot: { id: atlas.id, name: 'Atlas', apps: [] } });
   await settle();
-  assert.equal(capi.store.get(atlas.id).apps[0].values.token, TG_TOKEN);
+  assert.equal(capi.library.get(appId).values.token, TG_TOKEN);
+  assert.deepEqual(capi.store.get(atlas.id).connections, [{ app: appId }], 'a bot saved with apps keeps its connections');
   assert.equal(fake.live().length, 1);
   assert.equal(fake.made.length, 1);
 
@@ -848,14 +855,15 @@ test('chat channels: a Telegram app connects, pairs, routes messages and sends r
   assert.equal((await capi.routes['channels/unpair'].post({ botId: atlas.id, appId, userId: '42' })).ok, true);
   assert.equal((await capi.routes['channels/unpair'].post({ botId: atlas.id, appId, userId: '42' })).ok, false);
   const apps = capi.state().bots.find((b) => b.id === atlas.id).apps;
-  capi.routes.save.post({ bot: { id: atlas.id, apps: [{ ...apps[0], values: { token: '987654321:BBanother-token-for-this-team' } }] } });
+  capi.routes['apps/save'].post({ app: { ...apps[0], values: { token: '987654321:BBanother-token-for-this-team' } } });
   await settle();
   assert.equal(c.stopped, true);
   assert.equal(fake.live().length, 1);
-  capi.routes.save.post({ bot: { id: atlas.id, apps: [{ ...apps[0], enabled: false }] } });
+  assert.equal(capi.routes['apps/connect'].post({ botId: atlas.id, appId, on: false }).ok, true);
   await settle();
   assert.equal(fake.live().length, 0);
-  capi.routes.save.post({ bot: { id: atlas.id, apps: [{ ...apps[0], enabled: true }] } });
+  assert.equal(capi.library.get(appId).values.token, '987654321:BBanother-token-for-this-team', 'disconnecting keeps the app and its token');
+  assert.equal(capi.routes['apps/connect'].post({ botId: atlas.id, appId }).ok, true);
   await settle();
   assert.equal(fake.live().length, 1);
   for (const dispose of hh.effects) if (typeof dispose === 'function') dispose();
@@ -868,10 +876,10 @@ test('router mode: a delegation from a Telegram turn takes that chat as its orig
   const { hh, api: capi } = channelHarness(fake.load);
   const atlas = capi.store.find('atlas');
   const forge = capi.store.save({ name: 'Forge' });
-  capi.routes.save.post({ bot: { id: atlas.id, apps: [{ template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: { token: TG_TOKEN } }] } });
+  capi.routes['apps/save'].post({ app: { template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: { token: TG_TOKEN } }, bots: [atlas.id] });
   await settle();
   const c = fake.made[0];
-  const appId = capi.store.get(atlas.id).apps[0].id;
+  const appId = capi.store.get(atlas.id).connections[0].app;
   const code = (await capi.routes['channels/code'].post({ botId: atlas.id, appId })).code;
   c.emit({ chatId: '42', messageId: '1', userId: '42', userName: 'Kada', text: `/start ${code}`, isDirect: true, mentioned: true });
   await settle();
@@ -924,10 +932,10 @@ test('router mode: a chat message read with its chat context — the dispatcher 
   const atlas = capi.store.find('atlas');
   const forge = capi.store.save({ name: 'Forge' });
   const scout = capi.store.save({ name: 'Scout' });
-  capi.routes.save.post({ bot: { id: atlas.id, apps: [{ template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: { token: TG_TOKEN } }] } });
+  capi.routes['apps/save'].post({ app: { template: 'telegram', name: 'Telegram', serverName: 'telegram', enabled: true, values: { token: TG_TOKEN } }, bots: [atlas.id] });
   await settle();
   const c = fake.made[0];
-  const appId = capi.store.get(atlas.id).apps[0].id;
+  const appId = capi.store.get(atlas.id).connections[0].app;
   const code = (await capi.routes['channels/code'].post({ botId: atlas.id, appId })).code;
   c.emit({ chatId: '42', messageId: '1', userId: '42', userName: 'Kada', text: `/start ${code}`, isDirect: true, mentioned: true });
   await settle();
@@ -964,7 +972,8 @@ test('router mode: a chat message read with its chat context — the dispatcher 
 test('chat channels: deleting a bot stops its connector; the persona tells bots about the chat app', async () => {
   const fake = fakeChannelModule();
   const { api: capi } = channelHarness(fake.load);
-  const scout = capi.store.save({ name: 'Scout', apps: [{ template: 'discord', name: 'Discord', serverName: 'discord', enabled: true, values: { token: 'discord-token-value-1234567890' } }] });
+  const scout = capi.store.save({ name: 'Scout' });
+  const { app } = capi.routes['apps/save'].post({ app: { template: 'discord', name: 'Discord', serverName: 'discord', values: { token: 'discord-token-value-1234567890' } }, bots: [scout.id] });
   await settle();
   assert.equal(fake.live().length, 1);
   assert.equal(fake.live()[0].kind, 'discord');
@@ -975,6 +984,9 @@ test('chat channels: deleting a bot stops its connector; the persona tells bots 
   assert.equal((await capi.routes.delete.post({ id: scout.id })).ok, true);
   await settle();
   assert.equal(fake.live().length, 0);
+  // The app and its token stay with the team, connected to no bot.
+  assert.equal(capi.library.get(app.id).values.token, 'discord-token-value-1234567890');
+  assert.deepEqual(capi.state().apps.find((a) => a.id === app.id).usedBy, []);
 });
 
 test('chat channels: the real Discord module connects through the host and a reply goes back over REST', async () => {
@@ -1019,9 +1031,9 @@ test('chat channels: the real Discord module connects through the host and a rep
   };
   const { hh, api: capi } = channelHarness(load);
   const atlas = capi.store.find('atlas');
-  capi.routes.save.post({ bot: { id: atlas.id, apps: [{ template: 'discord', name: 'Discord', serverName: 'discord', enabled: true, values: { token: TOKEN } }] } });
+  capi.routes['apps/save'].post({ app: { template: 'discord', name: 'Discord', serverName: 'discord', enabled: true, values: { token: TOKEN } }, bots: [atlas.id] });
   await settle();
-  const appId = capi.store.get(atlas.id).apps[0].id;
+  const appId = capi.store.get(atlas.id).connections[0].app;
   assert.equal(capi.state().bots[0].channels[appId].state, 'connecting');
   const ws = sockets.at(-1);
   ws.push({ op: 10, d: { heartbeat_interval: 40_000 } });
@@ -1199,7 +1211,7 @@ test('skills: at most 50 are on at once, the rest kept switched off; at most 200
   const { mergeImported } = await import('../lib/skills.mjs');
   const { MAX_SKILLS, MAX_SKILLS_ON } = await import('../lib/store.mjs');
   assert.deepEqual([MAX_SKILLS, MAX_SKILLS_ON], [200, 50]);
-  assert.deepEqual(api.state().limits, { skills: 200, skillsOn: 50 });
+  assert.deepEqual(api.state().limits, { skills: 200, skillsOn: 50, connections: 20 });
   const names = (n, p) => Array.from({ length: n }, (_, i) => ({ name: `${p}${i}`, content: 'x' }));
   const onOf = (b) => b.skills.filter((s) => s.enabled).map((s) => s.name);
 
@@ -1236,4 +1248,115 @@ test('skills: at most 50 are on at once, the rest kept switched off; at most 200
   assert.deepEqual([full.added, full.skipped], [[], [{ name: 'z', reason: 'full' }]]);
 
   await call('bot_delete', { bot: `@${bot.handle}` });
+});
+
+// --- the team's apps and each bot's connections (0.22) --------------------------------------
+
+test('apps are added once for the team and connected per bot; keys never reach the page; a new key re-applies every bot connected', async () => {
+  const fake = fakeChannelModule();
+  const { hh, api: capi } = channelHarness(fake.load);
+  const atlas = capi.store.find('atlas');
+  const forge = capi.store.save({ name: 'Forge' });
+  let r = capi.routes['apps/save'].post({ app: { template: 'tavily', name: 'Tavily', serverName: 'tavily', values: { TAVILY_API_KEY: 'tvly-first-key' } }, bots: [atlas.id, forge.id] });
+  assert.equal(r.ok, true);
+  const appId = r.app.id;
+  assert.deepEqual([r.app.usedBy, r.app.issue, r.app.values.TAVILY_API_KEY], [[atlas.id, forge.id], '', '••••••••']);
+  let state = capi.state();
+  assert.equal(JSON.stringify(state).includes('tvly-first-key'), false, 'no key in what the page sees');
+  assert.deepEqual(state.bots.find((b) => b.id === atlas.id).apps.map((a) => a.id), [appId]);
+  assert.deepEqual(state.bots.find((b) => b.id === forge.id).apps.map((a) => a.id), [appId]);
+
+  // Its conversations run with the app; a new key in the one app reaches every bot connected to it.
+  await capi.routes.open.post({ id: atlas.id });
+  await capi.routes.open.post({ id: forge.id });
+  const sig = (bot) => capi.installed.get(capi.store.get(bot.id).sessionId)?.signature ?? '';
+  assert.ok(sig(atlas).includes('tvly-first-key') && sig(forge).includes('tvly-first-key'));
+  r = capi.routes['apps/save'].post({ app: { ...r.app, values: { TAVILY_API_KEY: 'tvly-second-key' } } });
+  assert.equal(r.ok, true);
+  assert.ok(sig(atlas).includes('tvly-second-key') && sig(forge).includes('tvly-second-key'));
+  assert.match((await capi.routes['apps/save'].post({ app: { id: appId, serverName: 'bad name!' } })).reason, /server name/);
+
+  // bot_list says which apps each bot uses; disconnecting one bot leaves the other.
+  assert.equal(capi.routes['apps/connect'].post({ botId: forge.id, appId, on: false }).ok, true);
+  assert.deepEqual(capi.store.get(forge.id).connections, []);
+  const list = (await hh.tools.get('bot_list').execute({}, {})).text;
+  assert.match(list, /@atlas[^\n]*\n(?: {2}[^\n]*\n)* {2}apps: Tavily/);
+  assert.doesNotMatch(list.split('@forge')[1] ?? '', /apps:/);
+  assert.ok(!sig(forge).includes('tvly'), 'a disconnected bot runs without it');
+
+  // Saving `bots` sets them all: Forge on, Atlas off.
+  r = capi.routes['apps/save'].post({ app: { id: appId }, bots: [forge.id] });
+  assert.deepEqual([r.app.usedBy, capi.store.get(atlas.id).connections], [[forge.id], []]);
+
+  // Removing the app disconnects every bot first.
+  assert.equal(capi.routes['apps/delete'].post({ id: appId }).ok, true);
+  assert.deepEqual([capi.library.list(), capi.store.get(forge.id).connections], [[], []]);
+  assert.equal(capi.routes['apps/delete'].post({ id: appId }).ok, false);
+  assert.match(capi.routes['apps/save'].post({ app: { template: 'not-in-the-library' } }).reason, /no app/);
+});
+
+test('a chat app is connected to one bot; a bot to at most 20 apps', async () => {
+  const fake = fakeChannelModule();
+  const { api: capi } = channelHarness(fake.load);
+  const atlas = capi.store.find('atlas');
+  const forge = capi.store.save({ name: 'Forge' });
+  assert.match(capi.routes['apps/save'].post({ app: { template: 'telegram', values: { token: TG_TOKEN } }, bots: [atlas.id, forge.id] }).reason, /one bot/);
+  assert.equal(capi.library.list().length, 0, 'nothing is added when the bots are refused');
+  const { app } = capi.routes['apps/save'].post({ app: { template: 'telegram', values: { token: TG_TOKEN } }, bots: [atlas.id] });
+  const taken = capi.routes['apps/connect'].post({ botId: forge.id, appId: app.id });
+  assert.deepEqual([taken.ok, taken.code, taken.botId], [false, 'taken', atlas.id]);
+  assert.match(taken.reason, /@atlas/);
+  // Moved by saving its one bot.
+  assert.deepEqual(capi.routes['apps/save'].post({ app: { id: app.id }, bots: [forge.id] }).app.usedBy, [forge.id]);
+
+  for (let i = 0; i < 20; i += 1) assert.equal(capi.routes['apps/save'].post({ app: { template: 'mcp-http', name: `S${i}`, serverName: `s${i}`, config: { url: `https://s${i}.example/mcp` } }, bots: [atlas.id] }).ok, true);
+  const extra = capi.routes['apps/save'].post({ app: { template: 'mcp-http', name: 'S20', serverName: 's20', config: { url: 'https://s20.example/mcp' } } });
+  const full = capi.routes['apps/connect'].post({ botId: atlas.id, appId: extra.app.id });
+  assert.deepEqual([full.ok, full.code], [false, 'full']);
+  assert.match(capi.routes['apps/save'].post({ app: { id: extra.app.id }, bots: [atlas.id] }).reason, /20 apps/);
+});
+
+test('the first start of 0.22 moves every bot\'s own apps to the team, backs the roster up, and does it once', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'bots-move-home-'));
+  const dir = join(home, 'cache', 'bots');
+  mkdirSync(dir, { recursive: true });
+  const old = (id, template, values, extra = {}) => ({ id, template, name: template === 'github' ? 'GitHub' : template === 'telegram' ? 'Telegram' : 'Tavily', serverName: template, enabled: true, values, ...extra });
+  const roster = {
+    version: 7,
+    bots: [
+      { id: 'bot-a', name: 'Atlas', handle: 'atlas', role: 'primary', skills: [], apps: [old('gh-a', 'github', { GITHUB_TOKEN: 'ghp_shared_token_value' }), old('tg-a', 'telegram', { token: TG_TOKEN })], tools: { deny: [] } },
+      { id: 'bot-f', name: 'Forge', handle: 'forge', role: 'bot', skills: [], apps: [old('gh-f', 'github', { GITHUB_TOKEN: 'ghp_shared_token_value' }), old('tv-f', 'tavily', { TAVILY_API_KEY: 'tvly-off' }, { enabled: false })], tools: { deny: [] } },
+    ],
+  };
+  writeFileSync(join(dir, 'bots.json'), JSON.stringify(roster));
+  const start = () => {
+    const before = process.env.DSH_HOME;
+    process.env.DSH_HOME = home;
+    try {
+      const hh = fakeHarness();
+      return { hh, api: apply(hh.ctx, {}, { loadConnector: fakeChannelModule().load, typingEveryMs: 5 }) };
+    } finally {
+      process.env.DSH_HOME = before;
+    }
+  };
+  const { api: first, hh } = start();
+  assert.deepEqual(first.library.list().map((a) => [a.id, a.serverName]), [['gh-a', 'github'], ['tg-a', 'telegram'], ['tv-f', 'tavily']]);
+  assert.deepEqual(first.store.get('bot-a').connections, [{ app: 'gh-a' }, { app: 'tg-a' }]);
+  assert.deepEqual(first.store.get('bot-f').connections, [{ app: 'gh-a' }], 'one GitHub app for both; the app that was off is only added');
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'bots.json.bak-0.21'), 'utf8')), roster, 'the roster of 0.21 is backed up');
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'bots.json'), 'utf8')).bots[1].apps.map((a) => a.id), ['gh-f', 'tv-f'], '0.21 can still read its apps');
+  const state = first.state();
+  for (const secret of ['ghp_shared_token_value', TG_TOKEN, 'tvly-off']) assert.equal(JSON.stringify(state).includes(secret), false, secret);
+  // The Telegram channel keeps its id, so its pairings and threads are where they were.
+  await settle();
+  assert.ok(first.channels.view(first.store.get('bot-a'))['tg-a']);
+  for (const dispose of hh.effects) if (typeof dispose === 'function') dispose();
+  await settle();
+
+  // Started again: nothing moves twice, so a removed app stays removed.
+  first.routes['apps/delete'].post({ id: 'tv-f' });
+  const { api: second, hh: hh2 } = start();
+  assert.deepEqual(second.library.list().map((a) => a.id), ['gh-a', 'tg-a']);
+  for (const dispose of hh2.effects) if (typeof dispose === 'function') dispose();
+  await settle();
 });
