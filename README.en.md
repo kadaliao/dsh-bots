@@ -126,6 +126,15 @@ bot answers in that message's **thread**.
   deleted before you send is refused, saying so. Files can be dropped on the box too: images are attached as ever,
   and another file is referenced by its full path when Harness tells the panel where it is; otherwise (a browser does
   not tell a page where a dropped file is) the picker opens searching its name, and one click references it.
+- **Files a bot hands you show as cards.** When a bot hands finished files over with Harness's `present` (the **Hand
+  over files** ability), each shows as a card under its answer, or on its own when it says nothing. Click a card to
+  preview the file in Harness: the conversation that made it opens, with the file in Harness's right sidebar. The
+  card's buttons open it in its own app on this computer (when Harness can) or download it. Nothing is copied, so you
+  open the file as it is now; one that was moved or deleted says so. Files a task's bot hands over go with its report,
+  where you asked, and show on the task's reports too; a report that goes to the dispatcher first brings them along
+  in its answer. When one turn involves several topics or chats, the bot says with `bot_reply` where each file goes;
+  the rest show in the main chat, marked **Not sent to a topic**. A reply to a chat app carries only its words: the
+  cards show in the Bots panel.
 - **Reply to any message.** Hover over a message and click **Reply**: it is quoted above the box (**×** or Esc drops
   it), and what you send answers it. The bot answers in a conversation of its own, **forked from its conversation at
   that message**: it sees that message and everything before it, and nothing the main chat said after it. So when
@@ -795,6 +804,8 @@ Profile page turns **Image generation** off for that bot, and **Add** on the car
   Harness chat are, and go to the bot's model with the message; Harness keeps them, Bots only their ids.
 - A file you reference is not copied: the message and the tasks it leads to keep its full path (in the timeline and
   `tickets.json`), and the bot's model sees what the bot reads of it.
+- Nor is a file a bot hands you: messages and task reports keep its full path and where Harness recorded the hand-over
+  (Session, event, index); preview, open and download find it by that, and only a file Harness recorded is served.
 - Custom endpoints and a borrowed Codex login are written to Harness's own model settings (`llm-pi-ai`) and
   credential store. With the Codex login in use, tokens Harness refreshes are written back to
   `~/.codex/auth.json`.

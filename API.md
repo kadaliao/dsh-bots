@@ -27,6 +27,7 @@ tools do, and what the plugin stores. It describes the current version; what cha
 - [Settings](#settings)
 - [Images](#images)
 - [File references](#file-references)
+- [Handed-over files](#handed-over-files)
 - [Chat channels](#chat-channels)
 - [GitHub Issues](#github-issues)
 - [Storage](#storage)
@@ -532,6 +533,7 @@ Message = {
   need?: string,                    // the request (card) it started or belongs to
   images?: string[],                // image ids (Image[] in `GET messages`)
   files?: FileRef[],                // the files it references
+  delivered?: Delivered[],          // the files a bot handed over with it (`present`); `missing: true` in `GET messages` once one is gone
   sid?: string,                     // the Session it was said in
   movedTo?: string, failed?: true, hidden?: true,
   // in `GET messages` only:
@@ -550,6 +552,7 @@ Message = {
 | `reply` | `chat`, `thread`, `topic?`, `via?` | a bot's answer; `via` when it went to a chat (with `bot_reply` too). Main chat: `{ from: bot, to: 'user', chat: bot, thread: 'panel:<sid>' }`; answers in a discussion carry the thread's `thread` and `topic` |
 | `reply` | `chat` (the bot that asked), `ticket`, `status`, `thread`, `topic?`, `via?` | a task's `done` / `question` / `blocked` report shown to the person where the task came from (`from`: the task's bot) |
 | `reply` | `notSent: true`, `choices` | plain text of a turn with several places that a chat of it still waits on: sent to none; `choices` are the turn's chat Thread keys |
+| `reply` | `delivered`, `text: ''`, `notSent?: true` | files a home or thread turn handed over that no answer carried: where its answer goes, or (`notSent`, no `choices`) in the main chat when the turn had several places or a chat app ([Handed-over files](#handed-over-files)) |
 | `reply` | `error`, `thread`, `via?` | a home or thread turn that answered a person's message, a report or a scheduled run and ended in an error once Harness's retries were spent (not an empty answer, not a stop): a notice in the bot's language, sent where its answer would have gone (the turn's one Thread, or each of its chats). `error` is the error's message, secrets scrubbed. It does not count as telling the person (reminders still come) |
 | `dm` | `ticket`, `chat?`, `thread?`, `topic?` | a bot opened the task for `to` |
 | `dm` | `ticket`, `added: true` | a message added to a task opened earlier (`from: 'user'`: the person, from the panel). The chat shows its own words marked as added; older entries have no `added`, so the chat also reads each later `dm` of a task as added |
@@ -760,7 +763,7 @@ TicketRow = { id, title, botId, stage, requester: { kind: 'bot', botId } | { kin
 TicketView = TicketRow & {
   text, parentId?, children: string[], requesterSessionId: string | null, origin,
   startedAt?, ended?, error?, archivedAt?, nudgedAt?, stalledAt?, retries? /* when not 0 */,
-  reports: { at, status, text }[],
+  reports: { at, status, text, files?: Delivered[] }[],   // `files`: what the worker handed over with it
   threads: { key, kind, label }[],
   runs: { id, trigger, title, start, end, status, tokens, calls, cost }[],   // oldest first
   usage: { tokens, calls, cost },      // all calls made for the task, its memory summary included
@@ -1074,13 +1077,18 @@ handle, avatar, role }`).
   the dispatcher (it takes none: its teammates' messages go into its conversation), a team member past its lead
   ([Leads](#leads)), a pair over its limit.
 
-### `bot_reply { text, ticket?, thread? }`
+### `bot_reply { text?, ticket?, thread?, files? }`
 
 Answers in a topic or chat: `ticket` (the chat that task came from) or `thread` (a key, `thread/<key>`, or a panel
 thread's `p…` id). It resolves this turn's Threads first, then a stored Thread whose chat app is connected and has
 someone paired (or vouches for its people), then a panel thread of the bot's own chat. Only from a bot's home: refused
 in a task Session and in conversations of no bot. Result `{ ok, text, thread, via? }`; a panel thread only logs the
 reply.
+
+`files` (Bots 0.22): files the bot presented with `present` in this turn, by full path, name or the end of their path,
+logged with the reply as `delivered` ([Handed-over files](#handed-over-files)). A name that matches no presented file,
+or several, is refused with the turn's list. With `files`, `text` may be left out for a panel thread; a chat app gets
+only the text, so a reply to a chat still needs it.
 
 ### `bot_recall { ref, offset? }`
 
@@ -1326,6 +1334,43 @@ FileRef = { path: string /* the real, absolute path */, name: string /* for show
   image dropped on a composer (images dropped with it are attached) is referenced by its full path when the desktop
   shell gives the dropped `File` an absolute `path`; otherwise (a page is not told where a dropped file is) the picker
   opens anew searching the first such file's name, and the panel says to click it there. The ten-file limit holds.
+
+## Handed-over files
+
+A bot hands files over with Harness's `present` tool (the **Hand over files** ability). Harness records them in the
+bot's Session as a `deliverables/presented` event (`{ turn, callId, files: { path, description? }[] }`, full paths);
+Bots keeps each file by where Harness recorded it and shows it as a card on the message it came with. Nothing of a
+file is copied: it is opened where it is now (`lib/delivered.mjs`).
+
+```ts
+Delivered = { path /* full */, name /* its file name */, description?, sessionId, seq /* the event's */, index /* in its files */, missing?: true /* GET only: no file there now */ }
+```
+
+- **Home and thread turns.** A turn's files go with its one answer: the panel, its one topic or thread, or its one
+  chat (logged on the reply; the chat app gets only the text). In a turn of several places (two chats, a chat and a
+  panel thread, …) plain text carries none: `bot_reply { files }` says where each goes. Files no answer carried are
+  logged when the turn ends as a `reply` of their own with `text: ''`: where the answer would go, or, when the turn
+  had several places or its place is a chat app, in the main chat with `notSent: true` (shown as **Not sent to a
+  topic**). A turn that answers no person (a teammate's message, a schedule notice, a report it only acknowledged)
+  logs none.
+- **Tasks.** The files a task's worker handed over go with its next `done`, `question` or `blocked` report (a
+  `progress` report leaves them for the next one), kept on the report (`files`) and on the messages that show it: the
+  reply where the task came from, or the `dm` to its requester. A requester passing a report on carries its files with
+  its words (they are not shown on their own); a parent task carries a sub-task's on with its own next report.
+- **Opening.** A click on a card previews the file in Harness: the panel opens the conversation it was made in and
+  the file in Harness's right sidebar (`dsh-resource://file/session/<sessionId>/<path>`, as its chat does). **Open**
+  (when Harness's `GET api/present.host` says its desktop is `available`) asks Harness to open it in its default app,
+  `POST api/present.open?sessionId=&seq=&index=`: Harness checks the event itself. **Download** reads it from Bots:
+
+| Method | Path | Answer |
+|---|---|---|
+| GET, HEAD | `delivered/<sessionId>/<seq>/<index>` | the file, `content-disposition: attachment` (never shown as a page), `x-content-type-options: nosniff`, `cache-control: no-store`; 404 unless a timeline message or a task's report recorded that delivery and the file is there now |
+
+- Panel: cards `data-dsh-bots-delivered-file` (`data-missing` when gone) in `data-dsh-bots-delivered`, the preview
+  `data-dsh-bots-delivered-preview`, **Open** `data-dsh-bots-delivered-open`, **Download**
+  `data-dsh-bots-delivered-save`; files sent to no topic are marked `data-dsh-bots-files-not-sent`. A card shows the
+  file's description, else what a click does; a failed open or download says so for a moment, and a file that is gone
+  says so for good.
 
 ## Chat channels
 

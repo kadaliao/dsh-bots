@@ -4299,3 +4299,84 @@ test('channels: GitHub Issues pairs nobody: it shows the repositories it watches
     v.hooks.runCleanups();
   });
 });
+
+test('chat: files a bot handed over show as cards; a click previews one in Harness beside its conversation, a button opens it, one gone says so (0.22)', async () => {
+  const now = Date.now();
+  const plan = { path: '/work/发布清单.md', name: '发布清单.md', sessionId: 'sess-a', seq: 12, index: 0 };
+  const notes = { path: '/tmp/notes.txt', name: 'notes.txt', description: 'what I checked', sessionId: 'sess-a', seq: 12, index: 1, missing: true };
+  await withFixtures(() => {
+    MESSAGES.push(
+      { id: 'd1', from: 'user', to: 'bot-a', text: 'Write the release checklist', at: now - 9_000, kind: 'user', thread: 'panel:sess-a' },
+      { id: 'd2', from: 'bot-a', to: 'user', chat: 'bot-a', text: 'The checklist is ready.', at: now - 8_000, kind: 'reply', thread: 'panel:sess-a', delivered: [plan] },
+      { id: 'd3', from: 'bot-a', to: 'user', chat: 'bot-a', text: '', at: now - 7_000, kind: 'reply', thread: 'panel:sess-a', notSent: true, delivered: [notes] },
+    );
+  }, async () => {
+    const opened = [];
+    const resources = [];
+    const asked = [];
+    let mounted;
+    const services = {
+      uiWorkspace: {
+        openSession: (id) => {
+          opened.push(id);
+          mounted = id;
+        },
+      },
+      sidebarRight: { mounted: { getSnapshot: () => mounted }, openResource: (address) => resources.push(address) },
+      sessions: { list: { getSnapshot: () => ({ byId: { 'sess-a': { cwd: '/work' } } }) } },
+    };
+    const { exports, hooks } = await loadClient();
+    const { ctx, seen } = fakeContext({ services });
+    exports.apply(ctx);
+    mockFetch();
+    const base = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      const path = String(url);
+      if (path === 'api/present.host') return { ok: true, json: async () => ({ name: 'Mac', available: true, fileManager: 'finder' }) };
+      if (path.startsWith('api/present.open?')) {
+        asked.push([init?.method, path]);
+        return { ok: true, status: 204, json: async () => null };
+      }
+      return base(url, init);
+    };
+    const panel = seen.slots.find((s) => s.options.name === 'main').component;
+    let tree = await renderSettled(panel, {}, hooks);
+    const rerender = async (n = 3) => {
+      for (let i = 0; i < n; i += 1) {
+        hooks.rewind();
+        tree = panel({});
+        await flush();
+      }
+      hooks.rewind();
+      tree = panel({});
+    };
+    findAll(tree, (n) => n.props['data-dsh-bots-row'] === 'bot-a')[0].props.onClick();
+    await rerender();
+    findAll(tree, (n) => n.props['data-dsh-bots-tab'] === 'chat')[0].props.onClick();
+    await rerender();
+    const row = (id) => findAll(tree, (n) => n.props['data-dsh-bots-msg-id'] === id)[0];
+    const card = (name) => findAll(tree, (n) => n.props['data-dsh-bots-delivered-file'] === name)[0];
+    assert.deepEqual(findAll(tree, (n) => n.props['data-dsh-bots-delivered-file']).map((n) => n.props['data-dsh-bots-delivered-file']), ['发布清单.md', 'notes.txt']);
+    // Words and the card under them; files alone in the main chat say they reached no topic, and have no empty words.
+    assert.equal(findAll(row('d2'), (n) => n.props['data-dsh-bots-reply-text']).length, 1);
+    assert.equal(findAll(row('d2'), (n) => n.props['data-dsh-bots-files-not-sent']).length, 0);
+    assert.equal(findAll(row('d3'), (n) => n.props['data-dsh-bots-reply-text']).length, 0);
+    assert.equal(collect(findAll(row('d3'), (n) => n.props['data-dsh-bots-files-not-sent'])[0]).join(''), 'Not sent to a topic');
+    assert.match(collect(card('发布清单.md')).join(' '), /发布清单\.md Preview in Harness/);
+    // One that is gone says so, and does nothing.
+    assert.match(collect(card('notes.txt')).join(' '), /notes\.txt No longer there: moved or deleted/);
+    assert.equal(card('notes.txt').props['data-missing'], true);
+    assert.equal(findAll(card('notes.txt'), (n) => n.props['data-dsh-bots-delivered-preview'])[0].props.disabled, true);
+    assert.equal(findAll(card('notes.txt'), (n) => n.props['data-dsh-bots-delivered-open']).length, 0);
+    assert.equal(findAll(card('notes.txt'), (n) => n.props['data-dsh-bots-delivered-save'])[0].props.disabled, true);
+    // A click previews it in Harness: its conversation, and the file beside it by its path in that conversation's folder.
+    findAll(card('发布清单.md'), (n) => n.props['data-dsh-bots-delivered-preview'])[0].props.onClick();
+    assert.deepEqual(opened, ['sess-a']);
+    assert.deepEqual(resources, [`dsh-resource://file/session/sess-a/${encodeURIComponent('发布清单.md')}`]);
+    // Harness can open it on this computer: by where it recorded the file, never by its path.
+    findAll(card('发布清单.md'), (n) => n.props['data-dsh-bots-delivered-open'])[0].props.onClick({ stopPropagation() {} });
+    await flush();
+    assert.deepEqual(asked, [['POST', 'api/present.open?sessionId=sess-a&seq=12&index=0']]);
+    hooks.runCleanups();
+  });
+});
