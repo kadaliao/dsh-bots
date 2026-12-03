@@ -5,6 +5,27 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.23.0 — 2026-12-03
+
+- **Apps belong to the whole team: add one and fill in its key once, then connect it to the bots that use it.** The
+  sidebar has an **Apps** view listing the team's apps, the bots each is connected to and what each still needs, above
+  the app gallery. A bot's **Apps** tab is now **Connections**: the apps it can use (up to 20), where you connect,
+  disconnect or add a new one. When several bots share an app, changing its key once changes it for all of them; you can
+  also add more than one of a kind, each with its own key (two GitHub accounts, say), and name them apart under Advanced.
+  See [Built on what Harness already does](README.en.md#built-on-what-harness-already-does).
+- **Upgrading moves your apps for you.** At the first start each bot's apps move to **Apps**: ones with the same settings
+  become one app connected to every bot that had it on; different settings stay apps of their own, named after their bot
+  when two would read the same ("GitHub · Forge"); one that was off is added and connected to no one. A chat app (Feishu /
+  Lark, Telegram, Slack, Discord, GitHub Issues) is connected to one bot: a token that was on for several bots stays with
+  the first, and its pairings carry on. The roster from before is kept as `bots.json.bak-0.22`. Going back to 0.22, each
+  bot has the apps it had before the upgrade; apps added or changed in 0.23 do not come along.
+- **Hiring a team connects the apps the team already has.** A team template marks the apps you have added with a tick;
+  after hiring, each app that still needs a key is listed once, and **Fill in** opens its settings.
+- **A chat app's state reads Online / Going online / Offline.** "Connect" now only means a bot using an app; the button
+  after an error is **Go online again**.
+- **No app key is shown in the panel any more.** Only chat tokens were hidden before; now MCP app keys and a custom
+  server's environment variables and headers show as dots too, and saving keeps the stored values.
+
 ## 0.22.1 — 2026-12-03
 
 - **The sidebar says when a new version is out.** Bots' row in the left sidebar shows **Update** at its right end
