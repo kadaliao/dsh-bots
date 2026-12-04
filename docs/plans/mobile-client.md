@@ -93,20 +93,20 @@ App 在添加电脑时直接给出这一行，以及一条可以粘贴到终端�
 
 第一版和面板一样靠轮询：App 在前台时每 1.5 秒拉一次 `activity`，`state.version` 变了再拉 `state`，打开的聊天按需拉 `messages`。走 SSH 会慢一点，但够用。
 
-以后加一个事件流 `GET events`（SSE），推送 activity、新消息、新提问，面板也可以改用它。这件事放到第四阶段，和推送一起做。
+事件流 `GET events`（SSE，只在手机端口上）已经做了（2026-12-05）：activity 变化、state 变化（带指纹，App 收到后再拉 state）、每条新消息，App 用它代替轮询。
 
 ## 通知
 
 提问和审批要在锁屏时也能看到。苹果和 Google 的推送密钥只能放在发布者手里，用户的电脑没法直接推，所以我们自己跑一个**推送中转**。
 
-- 地址先用 `https://dshbots.cclsp.top`（2026-12-04 加的 DNS 记录，指向 rn），等 dsh-bots 有了自己的域名再换。中转的地址由插件告诉 App，不写死在 App 里，换域名时只需要发一版插件。
-- 做法照搬 open-super-agent 的中转（`server/crates/osa/src/relay.rs`）：中转对外是一个 Web Push 端点。App 在中转上登记设备，拿到一个端点地址和加密公钥，交给插件；
-  插件按 Web Push 标准（RFC 8291 加密 + VAPID 签名）往这个地址发，中转只把密文转给 APNs，看不到内容。iOS 用 Notification Service Extension 解密后显示。
-  插件这边用 `node:crypto` 就能实现 Web Push 加密，不用加依赖。
-- iOS：那个中转的 APNs topic、团队、对外地址都靠环境变量配置，在 rn 上用同一个程序、换一套配置（`APNS_TOPIC=com.kadaliao.dshbots`、自己的数据库）再起一个实例就行。
-  APNs key 用团队里已有的那把（Team Scoped，所有 App 都能用）。
-- Android：中转要加 FCM 转发（data message，App 收到后自己解密再弹通知）。国内安卓手机大多没有 Google 服务，收不到 FCM，要接各厂商的推送，这一版先不管。
-- 中转做好之前，先靠已经接好的聊天应用（Telegram、飞书等）：bot 提问时已经会在来源聊天里发一句提示。
+- 地址先用 `https://dshbots.cclsp.top`（指向 rn），等 dsh-bots 有了自己的域名再换。中转的地址由插件告诉 App（`GET mobile/push` 的 `relay`），不写死在 App 里，换域名时只需要发一版插件；自己跑中转的人用 `DSH_BOTS_PUSH_RELAY` 指过去。
+- 协议照搬 open-super-agent 的中转：中转对外是一个 Web Push 端点。App 拿插件的签名公钥（VAPID）去中转登记设备，拿到端点地址，再把端点和手机自己的加密公钥交给插件（`mobile/push/subscribe`）。
+  插件按 Web Push 标准（RFC 8291 加密 + VAPID 签名）往这个地址发，中转只把密文转给 APNs 或 FCM，看不到内容。iOS 用 Notification Service Extension 解密后显示，Android 收到 data message 后自己解密再弹通知。
+- **做好了**（2026-12-05）：
+  - 插件：`lib/push.mjs`，加密结果和 RFC 8291 的示例逐字节一致。推什么：新的提问和审批、任务失败或卡住、bot 在面板聊天里的回复（发到聊天应用的不推）。人在电脑前时不推：面板 20 秒内请求过，而且 Mac 两分钟内有键鼠操作。面板「设置 → 手机」里能看到哪些手机收通知，可以发测试或移除。
+  - 中转：本仓库 `relay/`，用 Node 写、不依赖第三方包，除了 APNs 还支持 FCM。跑在 rn 的 docker（compose 项目 `dshbots-relay`，`/opt/dshbots-relay`），Caddy 站点 `dshbots.cclsp.top`。APNs key 复制的是 open-super-agent 中转那把（Team Scoped）。FCM 要等有了 Firebase 服务账号再放进 `/opt/dshbots-relay/firebase.json`。
+  - 隐私政策和介绍页由中转提供：`https://dshbots.cclsp.top/privacy`、`/`。
+- 还要做：App 这边（登记设备、iOS 的通知扩展、Android 的 FCM），要先在苹果网站登记 App ID、建 Firebase 项目。国内安卓手机大多没有 Google 服务，收不到 FCM，要接各厂商的推送，这一版先不管。
 
 ## 页面
 
