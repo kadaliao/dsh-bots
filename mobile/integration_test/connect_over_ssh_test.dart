@@ -50,8 +50,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(4), utf8.decode(base64.decode(keyB64)));
     await tester.pumpAndSettle();
+    // The form is a lazy list: the button is built only once scrolled to.
     final connect = find.text(l.connectAndSave);
-    await tester.ensureVisible(connect);
+    await tester.scrollUntilVisible(connect, 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(connect);
 
     await pumpUntil(tester, find.text(expectBot));

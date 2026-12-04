@@ -47,3 +47,12 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Notifications (PushService.kt): FCM delivers what the relay passes on; the app decrypts and shows it.
+    // Firebase starts only when res/values/firebase.xml names a project.
+    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("androidx.core:core-ktx:1.18.0")
+    testImplementation("junit:junit:4.13.2")
+}

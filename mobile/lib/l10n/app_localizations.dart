@@ -859,6 +859,120 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Edit computer'**
   String get editComputer;
+
+  /// No description provided for @notifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notifications;
+
+  /// No description provided for @pushReceive.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications from this computer'**
+  String get pushReceive;
+
+  /// No description provided for @pushKindAsks.
+  ///
+  /// In en, this message translates to:
+  /// **'Questions and approvals'**
+  String get pushKindAsks;
+
+  /// No description provided for @pushKindTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks that failed or stalled'**
+  String get pushKindTasks;
+
+  /// No description provided for @pushKindMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Bots\' replies to you'**
+  String get pushKindMessages;
+
+  /// No description provided for @pushKindsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is sent while you are at the computer. What a notification says is encrypted on the computer; only this phone can read it.'**
+  String get pushKindsHint;
+
+  /// No description provided for @pushOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get pushOn;
+
+  /// No description provided for @pushOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get pushOff;
+
+  /// No description provided for @pushLater.
+  ///
+  /// In en, this message translates to:
+  /// **'On from the next connection to this computer'**
+  String get pushLater;
+
+  /// No description provided for @pushPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications for DSH Bots are off in Settings'**
+  String get pushPermission;
+
+  /// No description provided for @pushOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get pushOpenSettings;
+
+  /// No description provided for @pushToken.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone got no push token. On Android, this build of the app cannot receive notifications.'**
+  String get pushToken;
+
+  /// No description provided for @pushRelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the push relay; trying again at the next connection'**
+  String get pushRelay;
+
+  /// No description provided for @pushComputer.
+  ///
+  /// In en, this message translates to:
+  /// **'The computer did not accept this phone; trying again at the next connection'**
+  String get pushComputer;
+
+  /// No description provided for @pushUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'The Bots plugin on this computer has no notifications yet: update it to 0.24 or later'**
+  String get pushUnsupported;
+
+  /// No description provided for @pushError.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong; trying again at the next connection'**
+  String get pushError;
+
+  /// No description provided for @pushTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a test notification'**
+  String get pushTest;
+
+  /// No description provided for @pushTestSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent. It should arrive in a few seconds.'**
+  String get pushTestSent;
+
+  /// No description provided for @pushTestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The computer could not send it'**
+  String get pushTestFailed;
 }
 
 class _AppLocalizationsDelegate

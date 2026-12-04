@@ -23,6 +23,12 @@ for d in mdpi:1 hdpi:1.5 xhdpi:2 xxhdpi:3 xxxhdpi:4; do
   r background.svg "$layer" "$res/mipmap-$name/ic_launcher_background.png"
   r monochrome.svg "$layer" "$res/mipmap-$name/ic_launcher_monochrome.png"
 done
+# The status bar icon of notifications: white, 24dp.
+for d in mdpi:1 hdpi:1.5 xhdpi:2 xxhdpi:3 xxxhdpi:4; do
+  name=${d%:*}; k=${d#*:}
+  mkdir -p "$res/drawable-$name"
+  r notify.svg "$(python3 -c "print(round(24*$k))")" "$res/drawable-$name/ic_stat_notify.png"
+done
 mkdir -p "$res/mipmap-anydpi-v26"
 cat > "$res/mipmap-anydpi-v26/ic_launcher.xml" <<'XML'
 <?xml version="1.0" encoding="utf-8"?>

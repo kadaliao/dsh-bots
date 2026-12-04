@@ -41,6 +41,9 @@ jobs:
           channel: stable
           cache: true
       - run: flutter build apk --debug
+      # Notifications: decryption (WebPush.kt) against RFC 8291's example.
+      - run: ./gradlew :app:testDebugUnitTest
+        working-directory: mobile/android
       - uses: actions/upload-artifact@v4
         with:
           name: dsh-bots-debug.apk
@@ -58,3 +61,8 @@ jobs:
           channel: stable
           cache: true
       - run: flutter build ios --simulator --debug
+      # Notifications: decryption, the shared Keychain group, and the Notification Service Extension (RunnerTests).
+      - run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k in sorted(d, reverse=True) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')))")
+          xcodebuild test -project Runner.xcodeproj -scheme Runner -destination "platform=iOS Simulator,id=$udid" -only-testing:RunnerTests
+        working-directory: mobile/ios

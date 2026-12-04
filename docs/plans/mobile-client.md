@@ -106,7 +106,16 @@ App 在添加电脑时直接给出这一行，以及一条可以粘贴到终端�
   - 插件：`lib/push.mjs`，加密结果和 RFC 8291 的示例逐字节一致。推什么：新的提问和审批、任务失败或卡住、bot 在面板聊天里的回复（发到聊天应用的不推）。人在电脑前时不推：面板 20 秒内请求过，而且 Mac 两分钟内有键鼠操作。面板「设置 → 手机」里能看到哪些手机收通知，可以发测试或移除。
   - 中转：本仓库 `relay/`，用 Node 写、不依赖第三方包，除了 APNs 还支持 FCM。跑在 rn 的 docker（compose 项目 `dshbots-relay`，`/opt/dshbots-relay`），Caddy 站点 `dshbots.cclsp.top`。APNs key 复制的是 open-super-agent 中转那把（Team Scoped）。FCM 要等有了 Firebase 服务账号再放进 `/opt/dshbots-relay/firebase.json`。
   - 隐私政策和介绍页由中转提供：`https://dshbots.cclsp.top/privacy`、`/`。
-- 还要做：App 这边（登记设备、iOS 的通知扩展、Android 的 FCM），要先在苹果网站登记 App ID、建 Firebase 项目。国内安卓手机大多没有 Google 服务，收不到 FCM，要接各厂商的推送，这一版先不管。
+  - App（`mobile/lib/push/`、`ios/NotificationService/`、`ios/Shared/WebPush.swift`、`android/.../PushService.kt`，见 `mobile/README.md` 的「通知」）：
+    每次连上电脑先到中转登记、再在电脑上订阅；每台电脑可以单独关、选种类、发测试；删电脑时注销。iOS 由通知服务扩展解密，Android 由 FCM 服务解密后自己弹通知。
+    验证过：模拟器上的 App 经 SSH 连上真 Harness，在真中转登记（模拟器拿到了真的 APNs 令牌）、在电脑上订阅；
+    Dart、Swift、Kotlin 三份解密都对得上 RFC 8291 的示例，iOS 扩展把插件加密的通知还原成标题、正文、角标和跳转（RunnerTests）。
+- 还要做：
+  - 在苹果网站登记 App ID `com.kadaliao.dshbots`（推送、App Group `group.com.kadaliao.dshbots`）和 `com.kadaliao.dshbots.NotificationService`（App Group）。
+    登记前 APNs 对这个 topic 回 `TopicDisallowed`，登记后就能在模拟器上走一遍真推送。
+  - 建 Firebase 项目，加 Android App，`android/firebase_values.py` 生成 `firebase.xml`；服务账号放进 rn 的 `/opt/dshbots-relay/firebase.json`。
+  - 点通知跳到对应页面、App 里的角标，等第一阶段的聊天和待处理页面合进来再接。
+  - 国内安卓手机大多没有 Google 服务，收不到 FCM，要接各厂商的推送，这一版先不管。
 
 ## 页面
 

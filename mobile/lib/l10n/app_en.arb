@@ -333,5 +333,24 @@
         "type": "String"
       }
     }
-  }
+  },
+  "notifications": "Notifications",
+  "pushReceive": "Notifications from this computer",
+  "pushKindAsks": "Questions and approvals",
+  "pushKindTasks": "Tasks that failed or stalled",
+  "pushKindMessages": "Bots' replies to you",
+  "pushKindsHint": "Nothing is sent while you are at the computer. What a notification says is encrypted on the computer; only this phone can read it.",
+  "pushOn": "On",
+  "pushOff": "Off",
+  "pushLater": "On from the next connection to this computer",
+  "pushPermission": "Notifications for DSH Bots are off in Settings",
+  "pushOpenSettings": "Open Settings",
+  "pushToken": "This phone got no push token. On Android, this build of the app cannot receive notifications.",
+  "pushRelay": "Could not reach the push relay; trying again at the next connection",
+  "pushComputer": "The computer did not accept this phone; trying again at the next connection",
+  "pushUnsupported": "The Bots plugin on this computer has no notifications yet: update it to 0.24 or later",
+  "pushError": "Something went wrong; trying again at the next connection",
+  "pushTest": "Send a test notification",
+  "pushTestSent": "Sent. It should arrive in a few seconds.",
+  "pushTestFailed": "The computer could not send it"
 }

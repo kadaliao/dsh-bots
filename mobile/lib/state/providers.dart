@@ -10,6 +10,7 @@ import '../core/stores.dart';
 import '../transport/link.dart';
 import '../transport/ssh_link.dart';
 import '../transport/tailscale_link.dart';
+import '../push/push_state.dart';
 
 final prefsProvider = Provider<Prefs>((ref) => PlatformPrefs());
 final secretsProvider = Provider<Secrets>((ref) => PlatformSecrets());
@@ -45,6 +46,7 @@ class ComputersNotifier extends AsyncNotifier<Computers> {
 
   Future<void> remove(String id) async {
     final now = await _current();
+    await ref.read(pushProvider.notifier).forget(id);
     await _store.forgetSecrets(id);
     final rest = now.list.where((x) => x.id != id).toList();
     await _set(Computers(rest, now.activeId == id ? (rest.firstOrNull?.id ?? '') : now.activeId));
@@ -134,6 +136,8 @@ class ConnectionNotifier extends AsyncNotifier<Link?> {
       return null;
     }
     _link = link;
+    // Notifications from this computer (lib/push): registered and subscribed after each connection.
+    unawaited(ref.read(pushProvider.notifier).sync(c.id, link.api));
     // Trust on first use: remember the host key seen the first time.
     if (link is SshLink && c.fingerprint.isEmpty && link.fingerprint.isNotEmpty) {
       unawaited(ref.read(computersProvider.notifier).replace(c.copyWith(fingerprint: link.fingerprint)));
