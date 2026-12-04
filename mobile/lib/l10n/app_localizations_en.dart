@@ -956,4 +956,67 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get more => 'More';
+
+  @override
+  String get notifications => 'Notifications';
+
+  @override
+  String get pushReceive => 'Notifications from this computer';
+
+  @override
+  String get pushKindAsks => 'Questions and approvals';
+
+  @override
+  String get pushKindTasks => 'Tasks that failed or stalled';
+
+  @override
+  String get pushKindMessages => 'Bots\' replies to you';
+
+  @override
+  String get pushKindsHint =>
+      'Nothing is sent while you are at the computer. What a notification says is encrypted on the computer; only this phone can read it.';
+
+  @override
+  String get pushOn => 'On';
+
+  @override
+  String get pushOff => 'Off';
+
+  @override
+  String get pushLater => 'On from the next connection to this computer';
+
+  @override
+  String get pushPermission => 'Notifications for DSH Bots are off in Settings';
+
+  @override
+  String get pushOpenSettings => 'Open Settings';
+
+  @override
+  String get pushToken =>
+      'This phone got no push token. On Android, this build of the app cannot receive notifications.';
+
+  @override
+  String get pushRelay =>
+      'Could not reach the push relay; trying again at the next connection';
+
+  @override
+  String get pushComputer =>
+      'The computer did not accept this phone; trying again at the next connection';
+
+  @override
+  String get pushUnsupported =>
+      'The Bots plugin on this computer has no notifications yet: update it to 0.24 or later';
+
+  @override
+  String get pushError =>
+      'Something went wrong; trying again at the next connection';
+
+  @override
+  String get pushTest => 'Send a test notification';
+
+  @override
+  String get pushTestSent => 'Sent. It should arrive in a few seconds.';
+
+  @override
+  String get pushTestFailed => 'The computer could not send it';
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/computer.dart';
 import '../l10n/app_localizations.dart';
+import '../push/push_sheet.dart';
 import '../state/providers.dart';
 import 'add_ssh_page.dart';
 import 'pair_page.dart';
@@ -58,7 +59,9 @@ class ComputersPage extends ConsumerWidget {
               },
               trailing: PopupMenuButton<String>(
                 onSelected: (v) async {
-                  if (v == 'edit') {
+                  if (v == 'notifications') {
+                    await showPushSheet(context, c);
+                  } else if (v == 'edit') {
                     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AddSshPage(existing: c)));
                   } else if (v == 'remove') {
                     final ok = await showDialog<bool>(
@@ -75,6 +78,7 @@ class ComputersPage extends ConsumerWidget {
                   }
                 },
                 itemBuilder: (_) => [
+                  PopupMenuItem(value: 'notifications', child: Text(l.notifications)),
                   if (c.kind == ComputerKind.ssh) PopupMenuItem(value: 'edit', child: Text(l.edit)),
                   PopupMenuItem(value: 'remove', child: Text(l.remove)),
                 ],

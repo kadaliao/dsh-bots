@@ -930,4 +930,61 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get more => '更多';
+
+  @override
+  String get notifications => '通知';
+
+  @override
+  String get pushReceive => '接收这台电脑的通知';
+
+  @override
+  String get pushKindAsks => '提问与审批';
+
+  @override
+  String get pushKindTasks => '失败或卡住的任务';
+
+  @override
+  String get pushKindMessages => 'bot 给你的回复';
+
+  @override
+  String get pushKindsHint => '你在电脑前时不会推送。通知内容在电脑上加密，只有这台手机能解开。';
+
+  @override
+  String get pushOn => '已开启';
+
+  @override
+  String get pushOff => '已关闭';
+
+  @override
+  String get pushLater => '下次连上这台电脑时开启';
+
+  @override
+  String get pushPermission => '系统设置里关掉了 DSH Bots 的通知';
+
+  @override
+  String get pushOpenSettings => '打开设置';
+
+  @override
+  String get pushToken => '这台手机没拿到推送令牌。Android 上，这个版本的 App 还收不了通知。';
+
+  @override
+  String get pushRelay => '连不上推送中转，下次连接时再试';
+
+  @override
+  String get pushComputer => '电脑没有接受这台手机的订阅，下次连接时再试';
+
+  @override
+  String get pushUnsupported => '这台电脑上的 Bots 插件还没有通知功能，请升级到 0.24 或更新的版本';
+
+  @override
+  String get pushError => '出了点问题，下次连接时再试';
+
+  @override
+  String get pushTest => '发一条测试通知';
+
+  @override
+  String get pushTestSent => '已发出，几秒内应该能收到。';
+
+  @override
+  String get pushTestFailed => '电脑没能发出去';
 }

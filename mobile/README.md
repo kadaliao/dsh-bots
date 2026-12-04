@@ -21,6 +21,22 @@ Bots 插件的手机客户端，Flutter 写的，iOS 和 Android 一套代码。
 
 主机指纹第一次连接时记下，之后变了会拦住。私钥、密码和 token 只存在 Keychain / Keystore 里。
 
+## 通知
+
+电脑上的 Bots 在有人要你回答、审批，任务失败或卡住，或者 bot 回复你的时候推送通知（你正在电脑前时不推）。
+内容在电脑上用这台手机给的密钥加密（Web Push，RFC 8291），经推送中转（`relay/`，现在部署在 `dshbots.cclsp.top`）交给 APNs / FCM。
+中转和苹果、Google 只看到密文，由手机自己解密后显示：
+
+- iOS：通知服务扩展（`ios/NotificationService/`）解密。密钥放在 App 和扩展共用的钥匙串组 `group.com.kadaliao.dshbots` 里，
+  解密代码两边共用（`ios/Shared/WebPush.swift`）。App 这一侧是 `ios/Runner/PushPlugin.swift`（权限、设备令牌、点开后跳到哪）。
+- Android：`PushService.kt` 收 FCM 的 data 消息，用 App 私有存储里的密钥解密后自己显示，分「提问与审批」「任务」「Bot 的回复」三个通知渠道。
+  Firebase 不用 google-services 插件：`python3 android/firebase_values.py google-services.json` 把项目参数写进 `android/app/src/main/res/values/firebase.xml`
+  （`google_app_id`、`google_api_key`、`gcm_defaultSenderId`、`project_id`）就会启用。没有这个文件时，Android 上不注册推送，其他功能照常。
+- Dart 一侧：`lib/push/`。每次连上电脑，先到中转登记一次（之后只在令牌变了时更新），再在电脑上订阅（`mobile/push/subscribe`）。
+  每台电脑可以单独关通知、选通知种类，在「电脑」页每台电脑的菜单里。删除电脑时注销登记。
+
+Xcode 工程里的扩展 target 是 `ios/add_push_target.rb` 加的（只需运行一次，留着备查）。
+
 ## 开发
 
 ```sh
