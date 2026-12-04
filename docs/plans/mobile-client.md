@@ -1,0 +1,131 @@
+# Bots 手机客户端
+
+> 状态：计划中（2026-12-04）。
+
+## 要做什么
+
+一个 Flutter 写的 iOS / Android App，给所有 Bots 用户用：在手机上和 bot 聊天、回答提问、批准工具、看看板和任务、管理 bot 和团队、看用量。
+它连的是用户自己电脑上跑着的 Harness，不经过我们的服务器（推送可能例外，见[通知](#通知)）。
+
+面板能做的事手机上基本都能做。做不了的只有必须在电脑上完成的：在 Harness 里打开 bot 的原始会话、用电脑上的程序打开文件、一键安装插件。
+
+## 手机怎么连上 Harness
+
+现在连不上，原因有两个：
+
+- 桌面版 Harness 只监听 `127.0.0.1`，端口每次启动随机分配。
+- Harness 的登录是给浏览器设计的：一次性启动 token 换签名 cookie，cookie 绑定 host:port，不认 `Authorization` 头。插件拿不到启动 token，也不该去伪造 cookie。
+
+所以 Bots 自己开一个给手机用的端口（下称**手机端口**），只提供 `/__dsh_bots/` 下的接口，用自己的 token 鉴权。手机有两种方式连到这个端口：
+
+| 方式 | 手机怎么连 | 凭据 | 适合 |
+|---|---|---|---|
+| **SSH** | SSH 登录电脑，转发到 `127.0.0.1:<手机端口>` | SSH 密钥或密码；连上后用 SFTP 读 `~/.dsh/cache/bots/mobile.json` 里的端口和 token | 能 SSH 到这台电脑的情况：Tailscale、局域网、公网跳板，以及云服务器上用 `dsh web` 跑的 Harness |
+| **Tailscale 直连** | 直接连电脑 Tailscale IP（100.x）上的手机端口 | 在面板上扫码配对，每台手机一个 token | 手机装了 Tailscale，电脑却没开远程登录 |
+
+SSH 是主要方式：不用在面板上配对，Harness 重启、端口变了都不用重新设置。Tailscale 直连给不想开远程登录的人用。
+局域网直连不做：明文 HTTP 在 Wi‑Fi 上会暴露 token，要做就得上 TLS 和证书固定，第一版不值得。
+
+### 插件这边（Host）
+
+- 启动时在 `127.0.0.1` 上开一个端口（`listen(0)`，由系统挑空闲端口），把 `{ v: 1, port, token, botsVersion, pid, startedAt }`
+  写进 `~/.dsh/cache/bots/mobile.json`（权限 0600），退出时删掉。`token` 每次启动重新生成，只给 SSH 方式用：能读到这个文件的人，本来就能读 `bots.json`。
+- 打开 Tailscale 直连后，另在本机的 Tailscale 地址（`os.networkInterfaces()` 里属于 `100.64.0.0/10` 和 `fd7a:115c:a1e0::/48` 的地址）上开一个固定端口
+  （默认 7878，可以改）。这个端口只认配对过的设备 token。设备记在 `devices.json`（0600），只存 token 的 SHA-256，面板上列出来，可以逐个撤销。
+- 两个端口用同一套路由。`mountRoutes()` 现在把处理函数注册到 Harness 的 `webServer`；再给它一个我们自己的注册表，手机端口按同样的
+  exact / prefix 规则分发，`avatar`、`image`、`delivered`、`logo` 一并带上。处理函数本来就是 Node 的 `(req, res)`，不用改。
+- 每个请求先查：`Authorization: Bearer <token>`，用常量时间比较；`Host` 必须是正在监听的地址；带 `Origin` 或 `Sec-Fetch-Site` 的一律拒绝
+  （那是浏览器发来的，这样可以挡住 DNS rebinding 和网页偷偷连过来）。不回任何 CORS 头。
+- 新路由：
+  - `GET mobile/hello`：`{ ok, apiVersion, botsVersion, host: { name, os } }`，App 握手用。`apiVersion` 太旧时，App 提示用户更新 Bots。
+  - `GET mobile`（只给面板）：手机端口的状态、Tailscale 直连开没开、监听的地址、已配对的设备。
+  - `POST mobile/settings { tailscale, port? }`；`POST mobile/pair` 生成二维码内容（地址、端口、5 分钟内有效的一次性配对码）；
+    `POST mobile/claim { code, name }` 由手机调用，用配对码换设备 token，这是唯一不要 token 的路由，有次数限制；`POST mobile/revoke { id }`。
+- 同一台电脑同时跑桌面版和 `dsh web`（两份 Bots）时，`mobile.json` 记的是后启动的那份；Tailscale 的固定端口被先启动的占了，后启动的那份会在面板上说明。
+  两份 Bots 同时跑本来就会互相干扰，这里不专门处理。
+
+### 面板
+
+**设置** 里加一节 **手机**：
+
+- App 的下载链接（上架后）。
+- SSH 方式的说明：macOS 上打开「系统设置 → 通用 → 共享 → 远程登录」；在 App 里填地址和用户名，再把 App 生成的公钥加进 `~/.ssh/authorized_keys`。
+- Tailscale 直连的开关，打开后显示配对二维码和已配对的设备。
+
+### App 这边
+
+- SSH 用 [dartssh2](https://pub.dev/packages/dartssh2)：支持密码和 Ed25519 / RSA / ECDSA 密钥、SFTP、`forwardLocal`。主机指纹第一次连接时记下，变了就拦住并提示。
+  跳板机（ProxyJump）的做法是在第一跳的转发通道上再开一个 SSH 客户端，第一版只支持一跳。
+- App 在手机上开一个只监听 `127.0.0.1` 的本地端口，每个连进来的连接都接到一条 `forwardLocal` 通道上。这样 HTTP 请求、图片、文件下载都用普通的
+  HTTP 客户端和 `Image.network`，不用为 SSH 另写一套。Tailscale 直连不经过这一层，直接请求 100.x。
+- 可以在 App 里生成 Ed25519 密钥（私钥不离开手机），也可以导入已有的私钥。私钥、密码和设备 token 存在 Keychain / Keystore（`flutter_secure_storage`）。
+- 一个 App 可以加好几台电脑（家里的 Mac mini、笔记本、云服务器），切换电脑时整套数据跟着切换。
+- 连不上时说清楚卡在哪一步：SSH 连不上、认证失败、主机指纹变了、电脑上没有 `mobile.json`（Harness 没开，或者 Bots 版本太旧）、手机端口不通。
+
+## 实时更新
+
+第一版和面板一样靠轮询：App 在前台时每 1.5 秒拉一次 `activity`，`state.version` 变了再拉 `state`，打开的聊天按需拉 `messages`。走 SSH 会慢一点，但够用。
+
+以后加一个事件流 `GET events`（SSE），推送 activity、新消息、新提问，面板也可以改用它。这件事放到第四阶段，和推送一起做。
+
+## 通知
+
+提问和审批要在锁屏时也能看到。这块要你来定，见[要你定的事](#要你定的事)。可选的做法：
+
+1. **我们跑一个推送中转。** 苹果和 Google 的推送密钥只能放在发布者手里，用户的电脑没法直接推。电脑把加密过的通知发给中转，中转转给 APNs / FCM，
+   手机收到后再解密显示（iOS 用 Notification Service Extension），中转看不到内容。代价是要维护一个服务（可以放在 lsp 上，走 Caddy），还要有 Apple 开发者账号和
+   Firebase 项目。国内安卓手机大多没有 Google 服务，收不到 FCM，要接各厂商的推送，第一版先不管。
+2. **ntfy。** Bots 往用户自己选的 ntfy 主题发通知，用户装 ntfy App 订阅。我们不用跑服务，但用户要多装一个 App，点通知也跳不进我们的 App。
+3. **先只用已经接好的聊天应用**（Telegram、飞书等）。现在 bot 提问时已经会在来源聊天里发一句提示，App 不再另外推送。
+
+我推荐第 1 种，内容端到端加密；在它做好之前先用第 3 种。
+
+## 页面
+
+底部四个标签：
+
+- **聊天**：bot 列表按团队分组（和面板一样可以收起），显示谁在忙、在做什么、有几个问题在等你。点进去就是聊天，bot 在左、你在右；
+  长按一条消息选「回复」开讨论串。可以发文字、图片（相册或拍照），引用电脑上的文件（走 `files` 路由，在电脑的文件里搜）。
+  bot 交给你的文件显示成卡片，点开下载预览。可以开新话题。
+- **待处理**：`state.asks`（提问和审批）和 `state.attention`（失败、卡住、在等你的任务），逐条处理。审批就是「允许一次」和「拒绝」两个大按钮。
+- **看板**：按项目看卡片（待办、进行中、等你、完成）。卡片详情里有你的原话、描述、相关任务和汇报；可以新建卡片、改标题、合并、取消、标记完成、归到项目。
+  在任务详情里可以停止或重试。
+- **更多**：团队（雇用、改名、负责人）、bot 资料（名字、头像、人设、模型、技能、能力、连接、自动批准）、定时任务、记忆（bot 的、团队的、项目的）、
+  用量（按 bot、任务、天）、应用（Key 和面板上一样打码显示，只能填写，看不到原值）、设置、已添加的电脑。
+
+界面中英双语，跟随系统语言。用词和面板一致，对照 `locale/*.json` 的词条。
+
+手机上做不了的操作，点了会说明原因：在 Harness 里打开原始会话、在电脑上用默认程序打开文件、一键安装插件和 Open Computer Use、从本机目录导入技能。
+
+## 代码放哪
+
+放在本仓库的 `mobile/` 目录里：接口改动和 App 一起提交、一起审，`API.md` 也只需要一份。npm 包的 `files` 是白名单，`mobile/` 不会被打进包里。
+App 单独打版本号，tag 用 `mobile-v*`，和插件的 `v*` 分开；CI 另加一个 Flutter workflow（`flutter analyze`、`flutter test`）。
+
+插件这边手机端口的代码放 `lib/mobile.mjs`，测试放 `test/mobile.test.mjs`。
+
+## 分阶段
+
+| 阶段 | 内容 | 做完的标志 |
+|---|---|---|
+| 0 连接 | 插件：手机端口、`mobile.json`、`mobile/hello`、Tailscale 直连和配对、面板「手机」一节。App：骨架、电脑列表、SSH（含生成密钥、指纹校验）、扫码配对、bot 列表和实时状态 | 一台 iPhone 和一台 Android，分别经 SSH 和 Tailscale 直连看到 bot 列表，状态会跟着变；Tailscale 断开时提示清楚 |
+| 1 聊天与待处理 | 聊天、讨论串、图片、引用文件、交付的文件；提问和审批；在等你的任务 | 在手机上让 bot 做一件需要审批的事，全程不碰电脑 |
+| 2 看板与任务 | 看板、项目、卡片详情、任务详情和汇报、停止 / 重试 | 面板看板上能做的操作，手机上都能做 |
+| 3 管理与用量 | 团队、bot 资料、定时任务、记忆、用量、应用、设置 | 从雇用团队到修改定时任务，都能在手机上完成 |
+| 4 通知与上架 | 事件流、推送（按你定的方案）、图标、上架 App Store 和 Google Play | 锁屏时收到提问，点通知直接打开那条提问 |
+
+每个阶段插件和 App 一起发布：插件发新版时 `apiVersion` 加一，App 遇到旧版插件会提示更新。
+
+## 要你定的事
+
+1. **推送方案**：上面三种选哪个（推荐第 1 种，先用第 3 种顶着）。
+2. **App 的名字和包名**，比如「Bots」、`com.kadaliao.dshbots`。包名在第一次建工程时定下，之后改起来麻烦。
+3. **开发者账号**：Apple（个人 99 美元一年）、Google Play（一次性 25 美元）用谁的名义。国内安卓应用商店要软著和备案，第一版先不上，只在发布页放 APK。
+4. **最低系统版本**：默认 iOS 16、Android 8（API 26）。
+
+## 这版不做
+
+- 局域网明文直连，以及自签证书的 HTTPS 直连。
+- 在手机上看 Harness 的原始会话（完整的工具调用记录）。以后可以加一个读会话事件的路由。
+- 平板专用布局（平板上能用，就是放大的手机界面）。
+- 离线缓存：连不上就是连不上，手机上不存聊天记录。
