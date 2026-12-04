@@ -37,6 +37,10 @@ restrict,port-forwarding,permitopen="127.0.0.1:7878",command="cat .dsh/cache/bot
 `restrict` 关掉终端、代理转发等一切，`port-forwarding` 和 `permitopen` 只放开到手机端口的转发，`command` 让这把密钥不管要执行什么，都只输出连接信息（端口和 token）。
 这要求手机端口固定，所以手机端口默认是 7878，不再随机；被占用时才退回随机端口，这时受限密钥连不上，App 和面板都会说明原因。
 
+2026-12-04 用本机的 OpenSSH 10.5（另起一个测试用的 sshd）验证过：执行任何命令都只输出连接信息；只能转发到 `127.0.0.1:7878`，转发到别的端口或写成 `localhost:7878`
+都被拒（administratively prohibited）；不能开终端；SFTP 用不了。这把密钥还能做反向转发（`-R`，在电脑的回环地址上开一个通回手机的端口），这不给手机任何访问电脑的能力，
+不另外限制（`permitlisten="none"` 在 `authorized_keys` 里不是合法写法，会让整把密钥失效）。
+
 App 在添加电脑时直接给出这一行，以及一条可以粘贴到终端的 `echo '…' >> ~/.ssh/authorized_keys`。密码登录和导入自己的密钥照样支持（和 Termius 这类 SSH App 一样），
 但那样手机拿到的是整个账户的权限，表单上会写明，并推荐用 App 生成的受限密钥。
 
