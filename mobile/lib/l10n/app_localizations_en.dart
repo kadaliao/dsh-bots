@@ -459,4 +459,501 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get editComputer => 'Edit computer';
+
+  @override
+  String get you => 'You';
+
+  @override
+  String get scheduler => 'Schedule';
+
+  @override
+  String get today => 'Today';
+
+  @override
+  String toName(String name) {
+    return 'to $name';
+  }
+
+  @override
+  String get showMore => 'Show more';
+
+  @override
+  String get showLess => 'Show less';
+
+  @override
+  String get loading => 'Loading…';
+
+  @override
+  String get chatFailed => 'The chat could not be read.';
+
+  @override
+  String chatEmptyTitle(String name) {
+    return 'Say hi to $name';
+  }
+
+  @override
+  String get chatEmptyBody =>
+      'Messages you send land in this bot’s own conversation, where it works on them with its persona, skills and apps.';
+
+  @override
+  String get suggestP1 =>
+      'Here is what I am working on this week. Help me plan it and hand out the work.';
+
+  @override
+  String get suggestP2 =>
+      'Ask everyone for a status update and give me a short summary.';
+
+  @override
+  String get suggestP3 =>
+      'What do you need to know about my business to be useful?';
+
+  @override
+  String get suggestB1 =>
+      'Introduce yourself: what can you do for me, and what do you need from me?';
+
+  @override
+  String get suggestB2 =>
+      'Look at what is on your plate and suggest the first thing to do today.';
+
+  @override
+  String get suggestB3 =>
+      'Show me which of your skills and apps are ready, and which still need setup.';
+
+  @override
+  String get workingPlain => 'Working…';
+
+  @override
+  String liveTotal(int n, String time) {
+    return 'step $n · $time so far';
+  }
+
+  @override
+  String elapsedS(int s) {
+    return '${s}s';
+  }
+
+  @override
+  String elapsedM(int m, String s) {
+    return '${m}m ${s}s';
+  }
+
+  @override
+  String elapsedH(int h, String m) {
+    return '${h}h ${m}m';
+  }
+
+  @override
+  String get justNow => 'just now';
+
+  @override
+  String agoMin(int n) {
+    return '$n min ago';
+  }
+
+  @override
+  String agoHour(int n) {
+    return '$n h ago';
+  }
+
+  @override
+  String agoDay(int n) {
+    return '$n d ago';
+  }
+
+  @override
+  String composer(String handle) {
+    return 'Message @$handle';
+  }
+
+  @override
+  String get replyAction => 'Reply';
+
+  @override
+  String replyingTo(String name) {
+    return 'Replying to $name';
+  }
+
+  @override
+  String get cancelReply => 'Cancel the reply';
+
+  @override
+  String get threadWord => 'Thread';
+
+  @override
+  String get threadReplyOne => '1 reply';
+
+  @override
+  String threadReplies(int n) {
+    return '$n replies';
+  }
+
+  @override
+  String threadUnread(int n) {
+    return '$n new';
+  }
+
+  @override
+  String get threadEmpty => 'No replies yet. Replying here quotes this message';
+
+  @override
+  String quoteWho(String name) {
+    return '$name: ';
+  }
+
+  @override
+  String get threadComposer => 'Reply in this thread';
+
+  @override
+  String get threadRunning => 'Replying…';
+
+  @override
+  String get openThread => 'Open the thread';
+
+  @override
+  String get movedIn => 'Moved into this thread';
+
+  @override
+  String get msgPending => 'Queued';
+
+  @override
+  String get msgFailed => 'Not sent';
+
+  @override
+  String get resend => 'Send again';
+
+  @override
+  String get sendFailed => 'Could not send the message.';
+
+  @override
+  String get actionFailed => 'That did not work.';
+
+  @override
+  String get listSep => ', ';
+
+  @override
+  String viaChannel(String app, String who) {
+    return '$app · $who';
+  }
+
+  @override
+  String notSentChats(String chats) {
+    return 'Not sent to any chat: this turn involved several ($chats).';
+  }
+
+  @override
+  String get deliveredNotSent => 'Not sent to a topic';
+
+  @override
+  String get openTask => 'Open task';
+
+  @override
+  String get addedToTask => 'Added';
+
+  @override
+  String get scheduled => 'Scheduled';
+
+  @override
+  String get newTopic => 'New topic';
+
+  @override
+  String newTopicDone(String name) {
+    return '$name starts a new topic';
+  }
+
+  @override
+  String topicDivider(String reason) {
+    return 'New topic · $reason';
+  }
+
+  @override
+  String get topicReasonManual => 'started by you';
+
+  @override
+  String get topicReasonIdle => 'after a quiet spell';
+
+  @override
+  String get topicReasonContext => 'the conversation grew large';
+
+  @override
+  String get feishu => 'Feishu';
+
+  @override
+  String get deliveredSave => 'Download';
+
+  @override
+  String get deliveredShareHint => 'Tap to download and share';
+
+  @override
+  String get deliveredGone => 'No longer there: moved or deleted';
+
+  @override
+  String get deliveredSaveFailed => 'Could not download it';
+
+  @override
+  String get downloading => 'Downloading…';
+
+  @override
+  String get copyText => 'Copy text';
+
+  @override
+  String imageOf(int n, int count) {
+    return 'Image $n of $count';
+  }
+
+  @override
+  String get attachPhotos => 'Photos';
+
+  @override
+  String get attachCamera => 'Camera';
+
+  @override
+  String get attachFile => 'Reference a file';
+
+  @override
+  String get attachFileHint => 'A file on the computer, by its path';
+
+  @override
+  String get imageFailed => 'The image could not be stored';
+
+  @override
+  String get imageUnsupported =>
+      'Only PNG, JPEG, WebP and GIF images can be sent';
+
+  @override
+  String get uploading => 'Uploading…';
+
+  @override
+  String get tooManyImages => 'At most 10 images a message';
+
+  @override
+  String get tooManyFiles => 'At most 10 files a message';
+
+  @override
+  String get photosDenied =>
+      'DSH Bots may not read your photos. Allow it in Settings.';
+
+  @override
+  String get cameraDenied =>
+      'DSH Bots may not use the camera. Allow it in Settings.';
+
+  @override
+  String get filePickerSearch => 'Search by file name, or paste a full path';
+
+  @override
+  String filePickerIn(String dir) {
+    return 'Files in $dir';
+  }
+
+  @override
+  String get filePickerEmpty => 'No file matches';
+
+  @override
+  String get filePickerMore => 'More files match: type more of the name';
+
+  @override
+  String get filePickerFailed => 'The files could not be listed';
+
+  @override
+  String get send => 'Send';
+
+  @override
+  String get removeAttachment => 'Remove';
+
+  @override
+  String askTitle(String name) {
+    return '$name is asking you';
+  }
+
+  @override
+  String askNativeTitle(String name) {
+    return '$name is waiting for you in the conversation';
+  }
+
+  @override
+  String get askNativeHint => 'Answer this one in the conversation.';
+
+  @override
+  String askApprovalTitle(String name) {
+    return '$name is waiting for your approval';
+  }
+
+  @override
+  String askApprovalTool(String tool) {
+    return 'Tool: $tool';
+  }
+
+  @override
+  String get askApprovalHint =>
+      'Allowing it lets this one call go ahead. You can also decide in the conversation.';
+
+  @override
+  String get approvalAllowOnce => 'Allow once';
+
+  @override
+  String get approvalReject => 'Reject';
+
+  @override
+  String askContinued(String name) {
+    return '$name went on with other work; your answer still reaches it.';
+  }
+
+  @override
+  String get askMulti => 'Choose all that apply';
+
+  @override
+  String get askOtherPlaceholder => 'Or type your own answer';
+
+  @override
+  String get askFreePlaceholder => 'Type your answer';
+
+  @override
+  String get askSubmit => 'Submit';
+
+  @override
+  String get askFailed => 'The answer could not be sent.';
+
+  @override
+  String askForTask(String title) {
+    return 'Task: $title';
+  }
+
+  @override
+  String get needsYouEmpty => 'Nothing waits for you.';
+
+  @override
+  String get asksSection => 'Questions and approvals';
+
+  @override
+  String get tasksNeeds => 'Tasks that need you';
+
+  @override
+  String get stageQuestion => 'Needs your answer';
+
+  @override
+  String get stageFailed => 'Failed';
+
+  @override
+  String get stageStalled => 'Stuck';
+
+  @override
+  String get stageQueued => 'Queued';
+
+  @override
+  String get stageWorking => 'Working';
+
+  @override
+  String get stageDone => 'Done';
+
+  @override
+  String get stageStopped => 'Stopped';
+
+  @override
+  String get reportProgress => 'Progress';
+
+  @override
+  String get reportDone => 'Done';
+
+  @override
+  String get reportBlocked => 'Blocked';
+
+  @override
+  String get reportQuestion => 'Question';
+
+  @override
+  String get askingChip => 'Asks you';
+
+  @override
+  String get approvalChip => 'Needs your approval';
+
+  @override
+  String get askedByYou => 'asked by you';
+
+  @override
+  String askedBy(String name) {
+    return 'asked by $name';
+  }
+
+  @override
+  String get untitledTask => 'Untitled task';
+
+  @override
+  String get taskRetry => 'Retry';
+
+  @override
+  String get taskClose => 'Mark done';
+
+  @override
+  String get taskStop => 'Stop';
+
+  @override
+  String get taskDidStop => 'Task stopped.';
+
+  @override
+  String get taskDidRetry => 'Task started again.';
+
+  @override
+  String get taskDidClose => 'Task marked done.';
+
+  @override
+  String taskStopTitle(String title) {
+    return 'Stop “$title”?';
+  }
+
+  @override
+  String taskStopBody(String name) {
+    return '$name stops working on it now. You can retry it later.';
+  }
+
+  @override
+  String taskCloseTitle(String title) {
+    return 'Mark “$title” done?';
+  }
+
+  @override
+  String taskCloseBody(String name) {
+    return '$name stops working on it, and the task counts as done.';
+  }
+
+  @override
+  String taskStarted(String when) {
+    return 'started $when';
+  }
+
+  @override
+  String get taskReports => 'Reports';
+
+  @override
+  String taskNoReports(String name) {
+    return 'No report yet. $name reports when it is done, stuck, or has a question.';
+  }
+
+  @override
+  String get taskAsked => 'What was asked';
+
+  @override
+  String get taskMissing =>
+      'This task is not available. It may have been archived.';
+
+  @override
+  String get taskArchived =>
+      'This task is archived. A new message in its chat goes to the dispatcher.';
+
+  @override
+  String get taskMessagePlaceholder => 'Add to this task…';
+
+  @override
+  String taskAnswerPlaceholder(String name) {
+    return 'Answer $name…';
+  }
+
+  @override
+  String taskMessageSent(String name) {
+    return 'Sent to $name.';
+  }
+
+  @override
+  String get taskTitle => 'Task';
+
+  @override
+  String get more => 'More';
 }

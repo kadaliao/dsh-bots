@@ -25,10 +25,13 @@ enum ApiFailure {
 }
 
 class ApiException implements Exception {
-  const ApiException(this.failure, [this.detail = '']);
+  const ApiException(this.failure, [this.detail = '', this.status = 0]);
 
   final ApiFailure failure;
   final String detail;
+
+  /// The HTTP status of a [ApiFailure.badResponse], 0 otherwise.
+  final int status;
 
   @override
   String toString() => 'ApiException(${failure.name}${detail.isEmpty ? '' : ': $detail'})';
@@ -45,8 +48,13 @@ abstract class BotsApi {
   /// GET `/__dsh_bots/<path>` (query included), decoded JSON.
   Future<Object?> get(String path);
 
-  /// POST JSON to `/__dsh_bots/<path>`; the answer, `{ ok, … }` or `{ ok: false, reason }`.
-  Future<Map<String, Object?>> post(String path, Map<String, Object?> body);
+  /// POST JSON to `/__dsh_bots/<path>`; the answer, `{ ok, … }` or `{ ok: false, reason }`. [timeout] for a large
+  /// body (an image).
+  Future<Map<String, Object?>> post(String path, Map<String, Object?> body, {Duration? timeout});
+
+  /// GET `/__dsh_bots/<path>` as it comes (an event stream, a file): its status and headers once they arrive, then the
+  /// body. Completing [abort] ends it. 401 and 403 throw as [get] does; any other status is the caller's to read.
+  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*'});
 
   /// An absolute URL for a path from the root, such as an avatar's.
   Uri resolve(String rootPath) => baseUrl.resolve(rootPath);
@@ -68,7 +76,8 @@ class HttpBotsApi extends BotsApi {
   static http.Client _defaultClient() {
     final io = HttpClient()
       ..connectionTimeout = const Duration(seconds: 10)
-      ..idleTimeout = const Duration(seconds: 15)
+      // Under the plugin's keep-alive (Node's 5 s): a connection it is about to close is not reused.
+      ..idleTimeout = const Duration(seconds: 3)
       // Never through a system proxy: the target is the SSH forward on this phone or a Tailscale address.
       ..findProxy = (_) => 'DIRECT';
     return IOClient(io);
@@ -80,23 +89,58 @@ class HttpBotsApi extends BotsApi {
   Uri _url(String path) => baseUrl.resolve('$kRoutePrefix$path');
 
   @override
-  Future<Object?> get(String path) => _send(() => _client.get(_url(path), headers: {...headers, 'accept': 'application/json'}));
+  Future<Object?> get(String path) async {
+    Future<http.Response> once() => _client.get(_url(path), headers: {...headers, 'accept': 'application/json'});
+    try {
+      return await _send(once);
+    } on ApiException catch (e) {
+      // A connection closed under the request (a kept-alive one the computer had just let go): a GET asks again once,
+      // on a new one. A timeout is not asked again.
+      if (e.failure != ApiFailure.unreachable || e.detail == 'timed out') rethrow;
+      return _send(once);
+    }
+  }
 
   @override
-  Future<Map<String, Object?>> post(String path, Map<String, Object?> body) async {
-    final answer = await _send(() => _client.post(
-          _url(path),
-          headers: {...headers, 'accept': 'application/json', 'content-type': 'application/json'},
-          body: jsonEncode(body),
-        ));
+  Future<Map<String, Object?>> post(String path, Map<String, Object?> body, {Duration? timeout}) async {
+    final answer = await _send(
+      () => _client.post(
+        _url(path),
+        headers: {...headers, 'accept': 'application/json', 'content-type': 'application/json'},
+        body: jsonEncode(body),
+      ),
+      timeout: timeout,
+    );
     if (answer is Map) return answer.cast<String, Object?>();
     throw const ApiException(ApiFailure.badResponse, 'not an object');
   }
 
-  Future<Object?> _send(Future<http.Response> Function() request) async {
+  @override
+  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*'}) async {
+    final req = http.AbortableRequest('GET', _url(path), abortTrigger: abort)..headers.addAll({...headers, 'accept': accept});
+    http.StreamedResponse res;
+    try {
+      res = await _client.send(req).timeout(timeout);
+    } on TimeoutException {
+      throw const ApiException(ApiFailure.unreachable, 'timed out');
+    } on SocketException catch (e) {
+      throw ApiException(ApiFailure.unreachable, e.message);
+    } on http.ClientException catch (e) {
+      throw ApiException(ApiFailure.unreachable, e.message);
+    } on HttpException catch (e) {
+      throw ApiException(ApiFailure.unreachable, e.message);
+    }
+    if (res.statusCode == 401 || res.statusCode == 403) {
+      unawaited(res.stream.drain<void>().then((_) {}, onError: (Object _) {}));
+      throw ApiException(res.statusCode == 401 ? ApiFailure.unauthorized : ApiFailure.forbidden);
+    }
+    return StreamedAnswer(status: res.statusCode, headers: res.headers, body: res.stream);
+  }
+
+  Future<Object?> _send(Future<http.Response> Function() request, {Duration? timeout}) async {
     http.Response res;
     try {
-      res = await request().timeout(timeout);
+      res = await request().timeout(timeout ?? this.timeout);
     } on TimeoutException {
       throw const ApiException(ApiFailure.unreachable, 'timed out');
     } on SocketException catch (e) {
@@ -112,14 +156,23 @@ class HttpBotsApi extends BotsApi {
     try {
       json = jsonDecode(utf8.decode(res.bodyBytes));
     } on FormatException {
-      throw ApiException(ApiFailure.badResponse, 'HTTP ${res.statusCode}, not JSON');
+      throw ApiException(ApiFailure.badResponse, 'HTTP ${res.statusCode}, not JSON', res.statusCode);
     }
-    if (res.statusCode >= 400 && !(json is Map && json['ok'] == false)) throw ApiException(ApiFailure.badResponse, 'HTTP ${res.statusCode}');
+    if (res.statusCode >= 400 && !(json is Map && json['ok'] == false)) throw ApiException(ApiFailure.badResponse, 'HTTP ${res.statusCode}', res.statusCode);
     return json;
   }
 
   @override
   void close() => _client.close();
+}
+
+/// The status and headers of a GET read as it comes, and its body.
+class StreamedAnswer {
+  const StreamedAnswer({required this.status, required this.headers, required this.body});
+
+  final int status;
+  final Map<String, String> headers;
+  final Stream<List<int>> body;
 }
 
 /// Phone-API calls on top of [BotsApi].

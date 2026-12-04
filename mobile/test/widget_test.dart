@@ -18,22 +18,52 @@ class FakeApi extends BotsApi {
   Map<String, Object?> state;
   final calls = <String>[];
 
+  /// Answers to other GETs, by path (query included) or by path without its query.
+  final Map<String, Object? Function()> gets = {};
+
+  /// POSTs made, in order, and how to answer them by path (else `{ok: true}`).
+  final posts = <(String, Map<String, Object?>)>[];
+  final Map<String, Map<String, Object?> Function(Map<String, Object?> body)> answers = {};
+
+  /// The event stream: null answers 404 (a Bots without it), so the app polls.
+  StreamController<List<int>>? events;
+
   @override
   Uri get baseUrl => Uri.parse('http://127.0.0.1:1');
 
   @override
   Map<String, String> get headers => const {'authorization': 'Bearer t'};
 
+  /// GETs to fail as unreachable, by path, and how many times.
+  final Map<String, int> failNext = {};
+
   @override
   Future<Object?> get(String path) async {
     calls.add(path);
+    if ((failNext[path] ?? 0) > 0) {
+      failNext[path] = failNext[path]! - 1;
+      throw const ApiException(ApiFailure.unreachable, 'connection closed');
+    }
     if (path == 'state') return state;
     if (path == 'activity') return {'ok': true, 'bots': {}, 'taskActivity': {}};
-    throw const ApiException(ApiFailure.badResponse, 'no such route');
+    final answer = gets[path] ?? gets[path.split('?').first];
+    if (answer != null) return answer();
+    throw const ApiException(ApiFailure.badResponse, 'no such route', 404);
   }
 
   @override
-  Future<Map<String, Object?>> post(String path, Map<String, Object?> body) async => {'ok': true};
+  Future<Map<String, Object?>> post(String path, Map<String, Object?> body, {Duration? timeout}) async {
+    posts.add((path, body));
+    return answers[path]?.call(body) ?? {'ok': true};
+  }
+
+  @override
+  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*'}) async {
+    calls.add(path);
+    final e = events;
+    if (path != 'events' || e == null) return StreamedAnswer(status: 404, headers: const {}, body: Stream<List<int>>.empty());
+    return StreamedAnswer(status: 200, headers: const {'content-type': 'text/event-stream'}, body: e.stream);
+  }
 
   @override
   void close() {}
@@ -65,9 +95,63 @@ Map<String, Object?> sampleState() => {
       'teams': [
         {'id': 'opc', 'name': {'en': 'One-person company', 'zh': '一人公司'}, 'color': '#aa5500'},
       ],
-      'asks': [{}, {}],
-      'attention': [{}],
+      'asks': [
+        {'id': 'ask-1', 'botId': 'b2', 'sessionId': 's-forge', 'at': 1, 'questions': [
+          {'id': 'q1', 'question': 'Which branch?', 'options': [{'label': 'main'}, {'label': 'dev'}]},
+        ]},
+        {'id': 'ask-2', 'botId': 'b2', 'sessionId': 's-forge', 'at': 2, 'native': true, 'approval': {'tool': 'bash', 'display': {'en': 'Run rm -rf build', 'zh': '运行 rm -rf build'}}, 'questions': [
+          {'id': 'call-1', 'question': 'Run rm -rf build'},
+        ]},
+      ],
+      'attention': [
+        {'id': 'tfail0001', 'title': 'Ship the release', 'botId': 'b3', 'stage': 'failed', 'requester': {'kind': 'user'}, 'createdAt': 1, 'updatedAt': 2, 'lastReport': {'status': 'blocked', 'preview': 'npm publish failed'}},
+      ],
     };
+
+/// Atlas's chat: a question and its answer, then a thread under the first message that went on later.
+Map<String, Object?> sampleChat() {
+  final t = DateTime(2026, 12, 5, 9).millisecondsSinceEpoch;
+  const m = 60 * 1000;
+  return {
+    'items': [
+      {'id': 'u1', 'from': 'user', 'to': 'b1', 'kind': 'user', 'text': 'How do I run the tests?', 'at': t},
+      {'id': 'a1', 'from': 'b1', 'to': 'user', 'kind': 'dm', 'text': 'Run this:\n\n```sh\nnpm test\n```', 'at': t + m},
+      {'id': 'u2', 'from': 'user', 'to': 'b1', 'kind': 'user', 'text': 'Thanks!', 'at': t + 2 * m},
+      {'id': 'a2', 'from': 'b1', 'to': 'user', 'kind': 'dm', 'text': 'Also: they pass now.', 'topic': 'u1', 'at': t + 3 * m},
+    ],
+    'threads': {
+      'u1': {'count': 1, 'lastAt': t + 3 * m, 'last': {'from': 'b1', 'text': 'Also: they pass now.'}},
+    },
+  };
+}
+
+Future<FakeApi> openApp(WidgetTester tester) async {
+  const c = Computer(id: 'c1', name: 'Mac mini', kind: ComputerKind.tailscale, host: '100.1.2.3', port: 7878);
+  final m = await storeWith([c]);
+  final api = FakeApi(sampleState());
+  // A phone's screen.
+  tester.view.physicalSize = const Size(1179, 2556);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(ProviderScope(
+    retry: (_, _) => null,
+    overrides: [
+      prefsProvider.overrideWithValue(m),
+      secretsProvider.overrideWithValue(m),
+      connectorProvider.overrideWithValue((computer, store) async => FakeLink(api)),
+    ],
+    child: const DshBotsApp(),
+  ));
+  await tester.pumpAndSettle();
+  return api;
+}
+
+/// Lets pages load without waiting for animations that never end (a spinner, the working clock).
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
 
 Future<MemoryStore> storeWith(List<Computer> list) async {
   final m = MemoryStore();
@@ -111,7 +195,7 @@ void main() {
     expect(find.text('Running npm test'), findsOneWidget);
     // Lead first within its team.
     expect(tester.getTopLeft(find.text('Compass')).dy, lessThan(tester.getTopLeft(find.text('Forge')).dy));
-    // Waiting: 2 asks + 1 task, on the tab.
+    // Waiting: 2 questions + 1 task, on the tab.
     expect(find.text('3'), findsOneWidget);
     expect(api.calls, contains('state'));
     // Gone from the tree: the polling stops with it.
@@ -140,6 +224,149 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(tries, 2);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a chat: who said what, a code block, a thread\'s bar; sending; reply opens the thread', (tester) async {
+    final api = await openApp(tester);
+    api.gets['messages'] = sampleChat;
+    api.answers['send'] = (body) => {
+          'ok': true,
+          'message': {'id': 'p9', 'from': 'user', 'to': 'b1', 'kind': 'user', 'text': body['text'], 'at': DateTime.now().millisecondsSinceEpoch, 'pending': true},
+        };
+    await tester.tap(find.text('Atlas'));
+    await settle(tester);
+    expect(api.calls, contains('messages?limit=200&bot=b1'));
+    expect(find.text('How do I run the tests?'), findsOneWidget);
+    expect(find.text('npm test'), findsOneWidget, reason: 'the code block, as code');
+    expect(find.text('1 reply'), findsOneWidget, reason: 'the thread went on after other messages: its bar shows');
+    // The person on the right, the bot on the left.
+    expect(tester.getTopRight(find.text('Thanks!')).dx, greaterThan(tester.getTopRight(find.text('Also: they pass now.')).dx));
+
+    await tester.enterText(find.byType(TextField), 'Ship it');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'));
+    await settle(tester);
+    expect(api.posts.where((p) => p.$1 == 'send').single.$2, {'to': 'b1', 'text': 'Ship it'});
+    expect(find.text('Ship it'), findsOneWidget);
+
+    // Long-press a message, Reply: its thread opens.
+    await tester.longPress(find.text('Thanks!'));
+    await settle(tester);
+    await tester.tap(find.text('Reply'));
+    await settle(tester);
+    expect(find.text('Reply in this thread'), findsOneWidget);
+    expect(find.text('No replies yet. Replying here quotes this message'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    // The thread's bar opens it too, with its reply.
+    await tester.tap(find.text('1 reply'));
+    await settle(tester);
+    expect(find.text('Also: they pass now.'), findsOneWidget);
+    expect(find.text('How do I run the tests?'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('with the event stream: no polling; a new message of the bot reloads its chat; activity shows at once', (tester) async {
+    const c = Computer(id: 'c1', name: 'Mac mini', kind: ComputerKind.tailscale, host: '100.1.2.3', port: 7878);
+    final m = await storeWith([c]);
+    final api = FakeApi(sampleState())..events = StreamController<List<int>>();
+    api.gets['messages'] = sampleChat;
+    tester.view.physicalSize = const Size(1179, 2556);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        prefsProvider.overrideWithValue(m),
+        secretsProvider.overrideWithValue(m),
+        connectorProvider.overrideWithValue((computer, store) async => FakeLink(api)),
+      ],
+      child: const DshBotsApp(),
+    ));
+    await settle(tester);
+    api.events!.add(utf8.encode('event: hello\ndata: {"at":1,"botsVersion":"0.24.0"}\n\n'));
+    await settle(tester);
+    await tester.tap(find.text('Atlas'));
+    await settle(tester);
+    int count(String p) => api.calls.where((c) => c == p).length;
+    final states = count('state');
+    final activities = count('activity');
+    final chats = count('messages?limit=200&bot=b1');
+    // Twelve seconds: polling would have asked for state twice and for activity eight times.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(count('state'), states);
+    expect(count('activity'), activities);
+    expect(count('messages?limit=200&bot=b1'), chats, reason: 'nothing runs: no watch either');
+    // A message for Atlas: its chat reloads.
+    api.events!.add(utf8.encode('event: message\ndata: {"id":"n1","bots":["b1"]}\n\n'));
+    await settle(tester);
+    expect(count('messages?limit=200&bot=b1'), chats + 1);
+    // One for another bot does not.
+    api.events!.add(utf8.encode('event: message\ndata: {"id":"n2","bots":["b3"]}\n\n'));
+    await settle(tester);
+    expect(count('messages?limit=200&bot=b1'), chats + 1);
+    // Activity comes in the stream: Atlas works, and the chat shows it (a bot that starts brings the state again,
+    // which says so too).
+    final bots = [...(api.state['bots'] as List)];
+    bots[0] = {...(bots[0] as Map<String, Object?>), 'status': 'running', 'activity': {'kind': 'tool', 'tool': 'bash', 'detail': 'ls'}};
+    api.state = {...api.state, 'bots': bots};
+    api.events!.add(utf8.encode('event: activity\ndata: {"ok":true,"at":2,"bots":{"b1":{"status":"running","activity":{"kind":"tool","tool":"bash","detail":"ls"}}},"taskActivity":{}}\n\n'));
+    await settle(tester);
+    expect(find.text('Running ls'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+    expect(api.events!.hasListener, isFalse, reason: 'gone from the tree: the stream is closed');
+    unawaited(api.events!.close());
+  });
+
+  testWidgets('one failed request is forgiven; two in a row end the link', (tester) async {
+    final api = await openApp(tester);
+    api.failNext['state'] = 1;
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.text('Atlas'), findsOneWidget, reason: 'still connected');
+    expect(find.text('Try again'), findsNothing);
+    api.failNext['state'] = 2;
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(find.text('Try again'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('waiting: a question answered with a tap, an approval allowed, a failed task retried', (tester) async {
+    final api = await openApp(tester);
+    await tester.tap(find.text('Waiting for you'));
+    await settle(tester);
+    expect(find.text('Questions and approvals'), findsOneWidget);
+    expect(find.text('Which branch?'), findsOneWidget);
+    expect(find.text('Run rm -rf build'), findsOneWidget);
+    expect(find.text('Tasks that need you'), findsOneWidget);
+    expect(find.text('Ship the release'), findsOneWidget);
+
+    await tester.tap(find.text('main'));
+    await settle(tester);
+    expect(api.posts.last.$1, 'asks/ask-1/answer');
+    expect(api.posts.last.$2, {
+      'answers': [
+        {'id': 'q1', 'selected': ['main']},
+      ],
+    });
+
+    await tester.tap(find.text('Allow once'));
+    await settle(tester);
+    expect(api.posts.last.$1, 'asks/ask-2/answer');
+    expect(api.posts.last.$2, {'outcome': 'allowed-once'});
+
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await settle(tester);
+    await tester.tap(find.text('Retry').last);
+    await settle(tester);
+    expect(api.posts.last.$1, 'tickets/tfail0001/retry');
+    expect(find.text('Task started again.'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

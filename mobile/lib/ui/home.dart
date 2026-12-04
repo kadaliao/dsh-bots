@@ -6,10 +6,12 @@ import '../state/providers.dart';
 import 'bots_page.dart';
 import 'computers_page.dart';
 import 'connect_error.dart';
+import 'waiting_tab.dart';
 
 const String kAppVersion = '0.1.0';
 
-/// Four tabs as the plan has them; only Chat (the bot list) is built in phase 0.
+/// Four tabs as the plan has them: Chat (the bots, then a chat), Waiting (questions and tasks that need the person),
+/// the board (phase 2) and More.
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
@@ -27,8 +29,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     final active = computers.value?.active;
     if (computers.isLoading && active == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (active == null) return const WelcomePage();
-    final shown = ref.watch(botsProvider).shown;
-    final waiting = (shown?.asks ?? 0) + (shown?.attention ?? 0);
+    final waiting = ref.watch(botsProvider.select((v) => v.state?.waiting ?? 0));
     return Scaffold(
       appBar: AppBar(
         title: InkWell(
@@ -47,7 +48,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         index: _tab,
         children: [
           const ChatTab(),
-          _Later(title: l.tabWaiting),
+          const ConnectedTab(child: WaitingTab()),
           _Later(title: l.tabBoard),
           const MoreTab(),
         ],
@@ -76,18 +77,30 @@ class ChatTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final link = ref.watch(currentLinkProvider);
+    return ConnectedTab(child: link == null ? const SizedBox.shrink() : BotsPage(link: link));
+  }
+}
+
+/// A tab that needs the link: where connecting stands until it is up, or why it failed with a retry.
+class ConnectedTab extends ConsumerWidget {
+  const ConnectedTab({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final conn = ref.watch(connectionProvider);
     if (conn.hasError && !conn.isLoading) {
       return ConnectErrorView(error: conn.error!, onRetry: () => ref.read(connectionProvider.notifier).reconnect());
     }
-    final link = conn.value;
-    if (conn.isLoading || link == null) {
+    if (conn.isLoading || conn.value == null) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [const CircularProgressIndicator(), const SizedBox(height: 16), Text(l.connecting)]),
       );
     }
-    return BotsPage(link: link);
+    return child;
   }
 }
 

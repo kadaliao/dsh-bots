@@ -8,8 +8,10 @@ import '../l10n/app_localizations.dart';
 import '../state/providers.dart';
 import '../transport/link.dart';
 import 'avatar.dart';
+import 'chat_page.dart';
 
-/// The bots of the computer in use, grouped by team as in the panel's rail, with what each does now. Read-only.
+/// The bots of the computer in use, grouped by team as in the panel's rail, with what each does now. A tap opens a
+/// bot's chat.
 class BotsPage extends ConsumerWidget {
   const BotsPage({super.key, required this.link});
 
@@ -105,6 +107,7 @@ class BotTile extends StatelessWidget {
             ? l.avatarDrawing
             : (bot.bio.isNotEmpty ? bot.bio : statusText);
     return ListTile(
+      onTap: () => openChat(context, bot.id),
       leading: Stack(
         clipBehavior: Clip.none,
         children: [

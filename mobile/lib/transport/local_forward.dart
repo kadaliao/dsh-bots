@@ -52,32 +52,25 @@ class LocalForwarder {
     lastError = null;
     _channels.add(channel);
     unawaited(channel.done.then((_) {}, onError: (Object _) {}).whenComplete(() => _channels.remove(channel)));
-    // Computer → phone.
-    channel.stream.listen(
-      (data) {
-        try {
-          socket.add(data);
-        } catch (_) {
-          channel.destroy();
-        }
+    // Both ways with flow control (`addStream`, not `add`): a side that is not draining pauses the one feeding it.
+    // Computer → phone: the socket pauses the channel while its writes wait, and a paused channel grants the
+    // computer no more SSH window, so a large file waits on the computer instead of piling up here.
+    unawaited(socket.addStream(channel.stream).then(
+      (_) => socket.close().then((_) {}, onError: (Object _) {}),
+      onError: (Object _) {
+        socket.destroy();
+        channel.destroy();
       },
-      onError: (Object _) => socket.destroy(),
-      onDone: () => socket.close().then((_) {}, onError: (Object _) {}),
-      cancelOnError: true,
-    );
-    // Phone → computer.
-    socket.listen(
-      (data) {
-        try {
-          channel.sink.add(data);
-        } catch (_) {
-          socket.destroy();
-        }
+    ));
+    // Phone → computer: the channel reads on only as the SSH window allows, which pauses the socket meanwhile, so an
+    // upload goes at the pace the computer takes it.
+    unawaited(channel.sink.addStream(socket).then(
+      (_) => channel.sink.close().then((_) {}, onError: (Object _) {}),
+      onError: (Object _) {
+        channel.destroy();
+        socket.destroy();
       },
-      onError: (Object _) => channel.destroy(),
-      onDone: () => channel.sink.close().then((_) {}, onError: (Object _) {}),
-      cancelOnError: true,
-    );
+    ));
   }
 
   Future<void> close() async {

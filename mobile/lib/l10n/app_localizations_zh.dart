@@ -446,4 +446,488 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get editComputer => '编辑电脑';
+
+  @override
+  String get you => '你';
+
+  @override
+  String get scheduler => '定时任务';
+
+  @override
+  String get today => '今天';
+
+  @override
+  String toName(String name) {
+    return '发给 $name';
+  }
+
+  @override
+  String get showMore => '展开';
+
+  @override
+  String get showLess => '收起';
+
+  @override
+  String get loading => '加载中…';
+
+  @override
+  String get chatFailed => '聊天记录没有读到。';
+
+  @override
+  String chatEmptyTitle(String name) {
+    return '和 $name 打个招呼';
+  }
+
+  @override
+  String get chatEmptyBody => '你发的消息会进入这个 Bot 自己的会话，它会用自己的人设、技能和应用来处理。';
+
+  @override
+  String get suggestP1 => '这是我这周要推进的事，帮我排个计划，并分派给大家。';
+
+  @override
+  String get suggestP2 => '问一下每个人的进展，给我一份简短汇总。';
+
+  @override
+  String get suggestP3 => '要帮上忙，你需要了解我业务的哪些情况？';
+
+  @override
+  String get suggestB1 => '介绍一下你自己：你能帮我做什么？需要我提供什么？';
+
+  @override
+  String get suggestB2 => '看看你手上有什么事，建议今天先做哪一件。';
+
+  @override
+  String get suggestB3 => '告诉我你的技能和应用哪些已经可用，哪些还需要配置。';
+
+  @override
+  String get workingPlain => '工作中…';
+
+  @override
+  String liveTotal(int n, String time) {
+    return '第 $n 步 · 已用 $time';
+  }
+
+  @override
+  String elapsedS(int s) {
+    return '$s 秒';
+  }
+
+  @override
+  String elapsedM(int m, String s) {
+    return '$m 分 $s 秒';
+  }
+
+  @override
+  String elapsedH(int h, String m) {
+    return '$h 小时 $m 分';
+  }
+
+  @override
+  String get justNow => '刚刚';
+
+  @override
+  String agoMin(int n) {
+    return '$n 分钟前';
+  }
+
+  @override
+  String agoHour(int n) {
+    return '$n 小时前';
+  }
+
+  @override
+  String agoDay(int n) {
+    return '$n 天前';
+  }
+
+  @override
+  String composer(String handle) {
+    return '给 @$handle 发消息';
+  }
+
+  @override
+  String get replyAction => '回复';
+
+  @override
+  String replyingTo(String name) {
+    return '回复 $name';
+  }
+
+  @override
+  String get cancelReply => '取消回复';
+
+  @override
+  String get threadWord => '讨论串';
+
+  @override
+  String get threadReplyOne => '1 条回复';
+
+  @override
+  String threadReplies(int n) {
+    return '$n 条回复';
+  }
+
+  @override
+  String threadUnread(int n) {
+    return '$n 条新回复';
+  }
+
+  @override
+  String get threadEmpty => '还没有回复。在这里回复会引用这条消息';
+
+  @override
+  String quoteWho(String name) {
+    return '$name：';
+  }
+
+  @override
+  String get threadComposer => '在讨论串里回复';
+
+  @override
+  String get threadRunning => '正在回复…';
+
+  @override
+  String get openThread => '打开讨论串';
+
+  @override
+  String get movedIn => '归入此讨论串';
+
+  @override
+  String get msgPending => '排队中';
+
+  @override
+  String get msgFailed => '发送失败';
+
+  @override
+  String get resend => '重发';
+
+  @override
+  String get sendFailed => '消息没有发出去。';
+
+  @override
+  String get actionFailed => '操作没有成功。';
+
+  @override
+  String get listSep => '、';
+
+  @override
+  String viaChannel(String app, String who) {
+    return '$app · $who';
+  }
+
+  @override
+  String notSentChats(String chats) {
+    return '没有发到任何聊天：这一轮涉及多个聊天（$chats）。';
+  }
+
+  @override
+  String get deliveredNotSent => '未发送到话题';
+
+  @override
+  String get openTask => '打开任务';
+
+  @override
+  String get addedToTask => '补充';
+
+  @override
+  String get scheduled => '定时';
+
+  @override
+  String get newTopic => '新话题';
+
+  @override
+  String newTopicDone(String name) {
+    return '$name 开始了新话题';
+  }
+
+  @override
+  String topicDivider(String reason) {
+    return '新话题 · $reason';
+  }
+
+  @override
+  String get topicReasonManual => '你开启的';
+
+  @override
+  String get topicReasonIdle => '闲置后自动开启';
+
+  @override
+  String get topicReasonContext => '对话太长自动开启';
+
+  @override
+  String get feishu => '飞书';
+
+  @override
+  String get deliveredSave => '下载';
+
+  @override
+  String get deliveredShareHint => '点击下载并分享';
+
+  @override
+  String get deliveredGone => '文件已不在原处（被移动或删除）';
+
+  @override
+  String get deliveredSaveFailed => '下载失败';
+
+  @override
+  String get downloading => '下载中…';
+
+  @override
+  String get copyText => '复制文字';
+
+  @override
+  String imageOf(int n, int count) {
+    return '第 $n 张，共 $count 张';
+  }
+
+  @override
+  String get attachPhotos => '照片';
+
+  @override
+  String get attachCamera => '拍照';
+
+  @override
+  String get attachFile => '引用文件';
+
+  @override
+  String get attachFileHint => '电脑上的文件，按路径引用';
+
+  @override
+  String get imageFailed => '图片没能保存';
+
+  @override
+  String get imageUnsupported => '只能发送 PNG、JPEG、WebP、GIF 图片';
+
+  @override
+  String get uploading => '上传中…';
+
+  @override
+  String get tooManyImages => '一条消息最多 10 张图片';
+
+  @override
+  String get tooManyFiles => '一条消息最多引用 10 个文件';
+
+  @override
+  String get photosDenied => 'DSH Bots 没有照片权限，到系统设置里打开。';
+
+  @override
+  String get cameraDenied => 'DSH Bots 没有相机权限，到系统设置里打开。';
+
+  @override
+  String get filePickerSearch => '按文件名搜索，或粘贴完整路径';
+
+  @override
+  String filePickerIn(String dir) {
+    return '$dir 里的文件';
+  }
+
+  @override
+  String get filePickerEmpty => '没有匹配的文件';
+
+  @override
+  String get filePickerMore => '还有更多匹配的文件，多输入几个字缩小范围';
+
+  @override
+  String get filePickerFailed => '读取文件列表失败';
+
+  @override
+  String get send => '发送';
+
+  @override
+  String get removeAttachment => '移除';
+
+  @override
+  String askTitle(String name) {
+    return '$name 在问你';
+  }
+
+  @override
+  String askNativeTitle(String name) {
+    return '$name 在对话里等你决定';
+  }
+
+  @override
+  String get askNativeHint => '这一项请在对话里回答。';
+
+  @override
+  String askApprovalTitle(String name) {
+    return '$name 在等你批准';
+  }
+
+  @override
+  String askApprovalTool(String tool) {
+    return '工具：$tool';
+  }
+
+  @override
+  String get askApprovalHint => '允许只放行这一次调用。也可以在对话里决定。';
+
+  @override
+  String get approvalAllowOnce => '允许一次';
+
+  @override
+  String get approvalReject => '拒绝';
+
+  @override
+  String askContinued(String name) {
+    return '$name 先去做别的了，你的回答仍会送到。';
+  }
+
+  @override
+  String get askMulti => '可多选';
+
+  @override
+  String get askOtherPlaceholder => '或者输入你自己的回答';
+
+  @override
+  String get askFreePlaceholder => '输入你的回答';
+
+  @override
+  String get askSubmit => '提交';
+
+  @override
+  String get askFailed => '回答没有发出去。';
+
+  @override
+  String askForTask(String title) {
+    return '任务：$title';
+  }
+
+  @override
+  String get needsYouEmpty => '没有要你处理的事。';
+
+  @override
+  String get asksSection => '提问与批准';
+
+  @override
+  String get tasksNeeds => '需要你处理的任务';
+
+  @override
+  String get stageQuestion => '等你回答';
+
+  @override
+  String get stageFailed => '失败';
+
+  @override
+  String get stageStalled => '卡住了';
+
+  @override
+  String get stageQueued => '排队中';
+
+  @override
+  String get stageWorking => '进行中';
+
+  @override
+  String get stageDone => '已完成';
+
+  @override
+  String get stageStopped => '已停止';
+
+  @override
+  String get reportProgress => '进展';
+
+  @override
+  String get reportDone => '完成';
+
+  @override
+  String get reportBlocked => '受阻';
+
+  @override
+  String get reportQuestion => '提问';
+
+  @override
+  String get askingChip => '在问你';
+
+  @override
+  String get approvalChip => '等你批准';
+
+  @override
+  String get askedByYou => '你发起';
+
+  @override
+  String askedBy(String name) {
+    return '$name 发起';
+  }
+
+  @override
+  String get untitledTask => '未命名任务';
+
+  @override
+  String get taskRetry => '重试';
+
+  @override
+  String get taskClose => '标为完成';
+
+  @override
+  String get taskStop => '停止';
+
+  @override
+  String get taskDidStop => '任务已停止。';
+
+  @override
+  String get taskDidRetry => '任务已重新开始。';
+
+  @override
+  String get taskDidClose => '任务已标为完成。';
+
+  @override
+  String taskStopTitle(String title) {
+    return '停止“$title”？';
+  }
+
+  @override
+  String taskStopBody(String name) {
+    return '$name 会马上停下这件事，之后可以重试。';
+  }
+
+  @override
+  String taskCloseTitle(String title) {
+    return '把“$title”标为完成？';
+  }
+
+  @override
+  String taskCloseBody(String name) {
+    return '$name 会停下这件事，任务算作完成。';
+  }
+
+  @override
+  String taskStarted(String when) {
+    return '开始于$when';
+  }
+
+  @override
+  String get taskReports => '汇报';
+
+  @override
+  String taskNoReports(String name) {
+    return '还没有汇报。$name 完成、卡住或有问题时会汇报。';
+  }
+
+  @override
+  String get taskAsked => '交代的内容';
+
+  @override
+  String get taskMissing => '这个任务不可用，可能已经归档。';
+
+  @override
+  String get taskArchived => '这个任务已归档。它所在聊天里的新消息会交给调度者。';
+
+  @override
+  String get taskMessagePlaceholder => '补充点什么…';
+
+  @override
+  String taskAnswerPlaceholder(String name) {
+    return '回答 $name…';
+  }
+
+  @override
+  String taskMessageSent(String name) {
+    return '已发给 $name。';
+  }
+
+  @override
+  String get taskTitle => '任务';
+
+  @override
+  String get more => '更多';
 }

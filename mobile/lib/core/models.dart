@@ -1,28 +1,64 @@
 // What the phone reads of `state` and `activity` (API.md: State, Bot, TeamView, Activity). Parsing is lenient:
 // an unknown or missing field reads as empty, never as an error.
 
-String _str(Object? v) => v is String ? v : '';
-int _int(Object? v) => v is int ? v : (v is num ? v.toInt() : 0);
-Map<String, Object?> _map(Object? v) => v is Map ? v.cast<String, Object?>() : const {};
-List<Object?> _list(Object? v) => v is List ? v : const [];
+import 'json.dart';
+import 'tasks.dart';
+
+String _str(Object? v) => jStr(v);
+int _int(Object? v) => jInt(v);
+Map<String, Object?> _map(Object? v) => jMap(v);
+List<Object?> _list(Object? v) => jList(v);
 
 /// What a Session does right now, while a turn runs.
 class Activity {
-  const Activity({required this.kind, this.tool = '', this.detail = '', this.startedAt = 0, this.steps = 0});
+  const Activity({required this.kind, this.tool = '', this.detail = '', this.startedAt = 0, this.stepAt = 0, this.steps = 0});
 
   /// `thinking`, `tool` or `writing`.
   final String kind;
   final String tool;
   final String detail;
+
+  /// The turn's start, and the current activity's (Host ms).
   final int startedAt;
+  final int stepAt;
+
+  /// Model calls so far in the turn.
   final int steps;
 
   static Activity? parse(Object? v) {
     final m = _map(v);
     final kind = _str(m['kind']);
     if (kind.isEmpty) return null;
-    return Activity(kind: kind, tool: _str(m['tool']), detail: _str(m['detail']), startedAt: _int(m['startedAt']), steps: _int(m['steps']));
+    return Activity(kind: kind, tool: _str(m['tool']), detail: _str(m['detail']), startedAt: jMs(m['startedAt']), stepAt: jMs(m['stepAt']), steps: _int(m['steps']));
   }
+}
+
+/// A task whose Session runs now (`taskActivity`): what it does, its bot and title.
+class TaskLive {
+  const TaskLive({required this.activity, this.botId = '', this.title = ''});
+
+  final Activity activity;
+  final String botId;
+  final String title;
+
+  /// Every task listed runs, even one whose activity this app cannot read.
+  static Map<String, TaskLive> parseAll(Object? v) => {
+        for (final e in _map(v).entries)
+          e.key: TaskLive(
+            activity: Activity.parse(e.value) ?? const Activity(kind: 'thinking'),
+            botId: _str(_map(e.value)['botId']),
+            title: _str(_map(e.value)['title']),
+          ),
+      };
+}
+
+/// A bot's current topic: when it started, the tasks it opened, its context size.
+class BotTopic {
+  const BotTopic({this.startedAt = 0, this.tasks = 0, this.context = 0});
+
+  final int startedAt;
+  final int tasks;
+  final int context;
 }
 
 class BotAvatar {
@@ -63,6 +99,8 @@ class Bot {
     this.avatarPending = false,
     this.asking = 0,
     this.initials = '',
+    this.sessionId = '',
+    this.topic,
   });
 
   final String id;
@@ -87,22 +125,34 @@ class Bot {
   /// The letters of its initials avatar as the panel draws them (Bots 0.24 sends them; empty before).
   final String initials;
 
+  /// Its home Session, where its own questions wait.
+  final String sessionId;
+  final BotTopic? topic;
+
+  String get displayName => name.isNotEmpty ? name : '@$handle';
+
   bool get running => status == 'running' || activity != null;
 
-  Bot withLive(LiveBot live) => Bot(
+  Bot withLive(LiveBot live) => _copy(status: live.status, activity: live.activity, avatarPending: live.avatarPending, keepActivity: false);
+
+  Bot asDispatcher() => _copy(isDispatcher: true);
+
+  Bot _copy({bool? isDispatcher, String? status, Activity? activity, bool? avatarPending, bool keepActivity = true}) => Bot(
         id: id,
         name: name,
         handle: handle,
-        isDispatcher: isDispatcher,
+        isDispatcher: isDispatcher ?? this.isDispatcher,
         avatar: avatar,
         bio: bio,
         team: team,
         lead: lead,
-        status: live.status,
-        activity: live.activity,
-        avatarPending: live.avatarPending,
+        status: status ?? this.status,
+        activity: keepActivity ? this.activity : activity,
+        avatarPending: avatarPending ?? this.avatarPending,
         asking: asking,
         initials: initials,
+        sessionId: sessionId,
+        topic: topic,
       );
 
   static Bot? parse(Object? v) {
@@ -124,6 +174,10 @@ class Bot {
       avatarPending: m['avatarPending'] == true,
       asking: _int(m['asking']),
       initials: _str(m['initials']),
+      sessionId: _str(m['sessionId']),
+      topic: m['topic'] is Map
+          ? BotTopic(startedAt: jMs(_map(m['topic'])['startedAt']), tasks: _int(_map(m['topic'])['tasks']), context: _int(_map(m['topic'])['context']))
+          : null,
     );
   }
 }
@@ -155,7 +209,18 @@ class TeamView {
 
 /// The part of `state` the phone shows.
 class BotsState {
-  const BotsState({required this.bots, required this.teams, this.version = 0, this.botsVersion = '', this.asks = 0, this.attention = 0, this.tasksRunning = 0});
+  const BotsState({
+    required this.bots,
+    required this.teams,
+    this.version = 0,
+    this.botsVersion = '',
+    this.primaryId = '',
+    this.askList = const [],
+    this.attentionRows = const [],
+    this.taskLive = const {},
+    this.botMessages = 'line',
+    this.at = 0,
+  });
 
   final List<Bot> bots;
   final List<TeamView> teams;
@@ -163,35 +228,64 @@ class BotsState {
   /// The store's revision.
   final int version;
   final String botsVersion;
+  final String primaryId;
 
-  /// Questions and approvals waiting (`state.asks`), and tasks that need a person (`state.attention`).
-  final int asks;
-  final int attention;
+  /// Questions and approvals waiting, oldest first (`state.asks`).
+  final List<Ask> askList;
+
+  /// Tasks that need a person, newest change first (`state.attention`).
+  final List<TicketRow> attentionRows;
 
   /// Open tasks whose Session runs now (`state.taskActivity`).
-  final int tasksRunning;
+  final Map<String, TaskLive> taskLive;
+
+  /// How much of what bots say to each other a chat shows: `line`, `short` or `full`.
+  final String botMessages;
+
+  /// The Host's clock when it answered (ms).
+  final int at;
+
+  int get asks => askList.length;
+  int get attention => attentionRows.length;
+  int get tasksRunning => taskLive.length;
+
+  /// What the 待处理 tab counts: tasks that need the person, and questions not already counted with their task.
+  int get waiting {
+    final tasks = {for (final r in attentionRows) r.id};
+    return attentionRows.length + askList.where((a) => a.ticketId.isEmpty || !tasks.contains(a.ticketId)).length;
+  }
 
   /// Whether anything runs now, so the live part is worth polling.
   bool get busy => tasksRunning > 0 || bots.any((b) => b.running || b.avatarPending);
 
+  Bot? bot(String id) {
+    for (final b in bots) {
+      if (b.id == id) return b;
+    }
+    return null;
+  }
+
+  /// The questions waiting in one conversation (a bot's home or a task's), oldest first.
+  List<Ask> asksIn(String sessionId) => sessionId.isEmpty ? const [] : askList.where((a) => a.sessionId == sessionId).toList();
+
   static BotsState parse(Object? v) {
     final m = _map(v);
-    final bots = _list(m['bots']).map(Bot.parse).whereType<Bot>().toList();
     final primary = _str(m['primaryId']);
-    final fixed = [
-      for (final b in bots)
-        primary.isNotEmpty && b.id == primary && !b.isDispatcher
-            ? Bot(id: b.id, name: b.name, handle: b.handle, isDispatcher: true, avatar: b.avatar, bio: b.bio, status: b.status, activity: b.activity, avatarPending: b.avatarPending, asking: b.asking)
-            : b,
+    final bots = [
+      for (final b in _list(m['bots']).map(Bot.parse).whereType<Bot>()) primary.isNotEmpty && b.id == primary && !b.isDispatcher ? b.asDispatcher() : b,
     ];
+    final level = _str(_map(m['display'])['botMessages']);
     return BotsState(
-      bots: fixed,
+      bots: bots,
       teams: _list(m['teams']).map(TeamView.parse).whereType<TeamView>().toList(),
       version: _int(m['version']),
       botsVersion: _str(m['botsVersion']),
-      asks: _list(m['asks']).length,
-      attention: _list(m['attention']).length,
-      tasksRunning: _map(m['taskActivity']).length,
+      primaryId: primary,
+      askList: [for (final a in _list(m['asks'])) ?Ask.parse(a)],
+      attentionRows: [for (final r in _list(m['attention'])) ?TicketRow.parse(r)],
+      taskLive: TaskLive.parseAll(m['taskActivity']),
+      botMessages: level == 'short' || level == 'full' ? level : 'line',
+      at: jMs(m['at']),
     );
   }
 
@@ -203,9 +297,12 @@ class BotsState {
       teams: teams,
       version: version,
       botsVersion: botsVersion,
-      asks: asks,
-      attention: attention,
-      tasksRunning: live.tasks.length,
+      primaryId: primaryId,
+      askList: askList,
+      attentionRows: attentionRows,
+      taskLive: live.tasks,
+      botMessages: botMessages,
+      at: live.at > at ? live.at : at,
     );
   }
 }
@@ -222,12 +319,15 @@ class LiveBot {
 
 /// `GET activity`: the live part of `state`, cheap to poll.
 class LiveSnapshot {
-  const LiveSnapshot({required this.bots, required this.tasks});
+  const LiveSnapshot({required this.bots, required this.tasks, this.at = 0});
 
   final Map<String, LiveBot> bots;
 
-  /// Ids of open tasks whose Session runs now.
-  final Set<String> tasks;
+  /// Open tasks whose Session runs now, by id.
+  final Map<String, TaskLive> tasks;
+
+  /// The Host's clock when it answered (ms).
+  final int at;
 
   bool get busy => tasks.isNotEmpty || bots.values.any((b) => b.running || b.avatarPending);
 
@@ -240,7 +340,7 @@ class LiveSnapshot {
       final status = _str(b['status']);
       bots[id] = LiveBot(status: status.isEmpty ? 'idle' : status, activity: Activity.parse(b['activity']), avatarPending: b['avatarPending'] == true);
     });
-    return LiveSnapshot(bots: bots, tasks: _map(m['taskActivity']).keys.toSet());
+    return LiveSnapshot(bots: bots, tasks: TaskLive.parseAll(m['taskActivity']), at: jMs(m['at']));
   }
 
   /// Whether going from [before] to this ends something the full state shows (as the panel checks): a bot started or
@@ -252,7 +352,7 @@ class LiveSnapshot {
       if ((was.status == 'running') != (e.value.status == 'running')) return true;
       if (was.avatarPending && !e.value.avatarPending) return true;
     }
-    return before.tasks.any((id) => !tasks.contains(id));
+    return before.tasks.keys.any((id) => !tasks.containsKey(id));
   }
 }
 

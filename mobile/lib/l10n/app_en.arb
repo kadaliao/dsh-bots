@@ -333,5 +333,403 @@
         "type": "String"
       }
     }
-  }
+  },
+  "you": "You",
+  "scheduler": "Schedule",
+  "today": "Today",
+  "toName": "to {name}",
+  "@toName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "showMore": "Show more",
+  "showLess": "Show less",
+  "loading": "Loading…",
+  "chatFailed": "The chat could not be read.",
+  "chatEmptyTitle": "Say hi to {name}",
+  "@chatEmptyTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatEmptyBody": "Messages you send land in this bot’s own conversation, where it works on them with its persona, skills and apps.",
+  "suggestP1": "Here is what I am working on this week. Help me plan it and hand out the work.",
+  "suggestP2": "Ask everyone for a status update and give me a short summary.",
+  "suggestP3": "What do you need to know about my business to be useful?",
+  "suggestB1": "Introduce yourself: what can you do for me, and what do you need from me?",
+  "suggestB2": "Look at what is on your plate and suggest the first thing to do today.",
+  "suggestB3": "Show me which of your skills and apps are ready, and which still need setup.",
+  "workingPlain": "Working…",
+  "liveTotal": "step {n} · {time} so far",
+  "@liveTotal": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "elapsedS": "{s}s",
+  "@elapsedS": {
+    "placeholders": {
+      "s": {
+        "type": "int"
+      }
+    }
+  },
+  "elapsedM": "{m}m {s}s",
+  "@elapsedM": {
+    "placeholders": {
+      "m": {
+        "type": "int"
+      },
+      "s": {
+        "type": "String"
+      }
+    }
+  },
+  "elapsedH": "{h}h {m}m",
+  "@elapsedH": {
+    "placeholders": {
+      "h": {
+        "type": "int"
+      },
+      "m": {
+        "type": "String"
+      }
+    }
+  },
+  "justNow": "just now",
+  "agoMin": "{n} min ago",
+  "@agoMin": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "agoHour": "{n} h ago",
+  "@agoHour": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "agoDay": "{n} d ago",
+  "@agoDay": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "composer": "Message @{handle}",
+  "@composer": {
+    "placeholders": {
+      "handle": {
+        "type": "String"
+      }
+    }
+  },
+  "replyAction": "Reply",
+  "replyingTo": "Replying to {name}",
+  "@replyingTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cancelReply": "Cancel the reply",
+  "threadWord": "Thread",
+  "threadReplyOne": "1 reply",
+  "threadReplies": "{n} replies",
+  "@threadReplies": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "threadUnread": "{n} new",
+  "@threadUnread": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "threadEmpty": "No replies yet. Replying here quotes this message",
+  "quoteWho": "{name}: ",
+  "@quoteWho": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "threadComposer": "Reply in this thread",
+  "threadRunning": "Replying…",
+  "openThread": "Open the thread",
+  "movedIn": "Moved into this thread",
+  "msgPending": "Queued",
+  "msgFailed": "Not sent",
+  "resend": "Send again",
+  "sendFailed": "Could not send the message.",
+  "actionFailed": "That did not work.",
+  "listSep": ", ",
+  "viaChannel": "{app} · {who}",
+  "@viaChannel": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      },
+      "who": {
+        "type": "String"
+      }
+    }
+  },
+  "notSentChats": "Not sent to any chat: this turn involved several ({chats}).",
+  "@notSentChats": {
+    "placeholders": {
+      "chats": {
+        "type": "String"
+      }
+    }
+  },
+  "deliveredNotSent": "Not sent to a topic",
+  "openTask": "Open task",
+  "addedToTask": "Added",
+  "scheduled": "Scheduled",
+  "newTopic": "New topic",
+  "newTopicDone": "{name} starts a new topic",
+  "@newTopicDone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "topicDivider": "New topic · {reason}",
+  "@topicDivider": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "topicReasonManual": "started by you",
+  "topicReasonIdle": "after a quiet spell",
+  "topicReasonContext": "the conversation grew large",
+  "feishu": "Feishu",
+  "deliveredSave": "Download",
+  "deliveredShareHint": "Tap to download and share",
+  "deliveredGone": "No longer there: moved or deleted",
+  "deliveredSaveFailed": "Could not download it",
+  "downloading": "Downloading…",
+  "copyText": "Copy text",
+  "imageOf": "Image {n} of {count}",
+  "@imageOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "attachPhotos": "Photos",
+  "attachCamera": "Camera",
+  "attachFile": "Reference a file",
+  "attachFileHint": "A file on the computer, by its path",
+  "imageFailed": "The image could not be stored",
+  "imageUnsupported": "Only PNG, JPEG, WebP and GIF images can be sent",
+  "uploading": "Uploading…",
+  "tooManyImages": "At most 10 images a message",
+  "tooManyFiles": "At most 10 files a message",
+  "photosDenied": "DSH Bots may not read your photos. Allow it in Settings.",
+  "cameraDenied": "DSH Bots may not use the camera. Allow it in Settings.",
+  "filePickerSearch": "Search by file name, or paste a full path",
+  "filePickerIn": "Files in {dir}",
+  "@filePickerIn": {
+    "placeholders": {
+      "dir": {
+        "type": "String"
+      }
+    }
+  },
+  "filePickerEmpty": "No file matches",
+  "filePickerMore": "More files match: type more of the name",
+  "filePickerFailed": "The files could not be listed",
+  "send": "Send",
+  "removeAttachment": "Remove",
+  "askTitle": "{name} is asking you",
+  "@askTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "askNativeTitle": "{name} is waiting for you in the conversation",
+  "@askNativeTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "askNativeHint": "Answer this one in the conversation.",
+  "askApprovalTitle": "{name} is waiting for your approval",
+  "@askApprovalTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "askApprovalTool": "Tool: {tool}",
+  "@askApprovalTool": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
+  "askApprovalHint": "Allowing it lets this one call go ahead. You can also decide in the conversation.",
+  "approvalAllowOnce": "Allow once",
+  "approvalReject": "Reject",
+  "askContinued": "{name} went on with other work; your answer still reaches it.",
+  "@askContinued": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "askMulti": "Choose all that apply",
+  "askOtherPlaceholder": "Or type your own answer",
+  "askFreePlaceholder": "Type your answer",
+  "askSubmit": "Submit",
+  "askFailed": "The answer could not be sent.",
+  "askForTask": "Task: {title}",
+  "@askForTask": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "needsYouEmpty": "Nothing waits for you.",
+  "asksSection": "Questions and approvals",
+  "tasksNeeds": "Tasks that need you",
+  "stageQuestion": "Needs your answer",
+  "stageFailed": "Failed",
+  "stageStalled": "Stuck",
+  "stageQueued": "Queued",
+  "stageWorking": "Working",
+  "stageDone": "Done",
+  "stageStopped": "Stopped",
+  "reportProgress": "Progress",
+  "reportDone": "Done",
+  "reportBlocked": "Blocked",
+  "reportQuestion": "Question",
+  "askingChip": "Asks you",
+  "approvalChip": "Needs your approval",
+  "askedByYou": "asked by you",
+  "askedBy": "asked by {name}",
+  "@askedBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "untitledTask": "Untitled task",
+  "taskRetry": "Retry",
+  "taskClose": "Mark done",
+  "taskStop": "Stop",
+  "taskDidStop": "Task stopped.",
+  "taskDidRetry": "Task started again.",
+  "taskDidClose": "Task marked done.",
+  "taskStopTitle": "Stop “{title}”?",
+  "@taskStopTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskStopBody": "{name} stops working on it now. You can retry it later.",
+  "@taskStopBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskCloseTitle": "Mark “{title}” done?",
+  "@taskCloseTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "taskCloseBody": "{name} stops working on it, and the task counts as done.",
+  "@taskCloseBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskStarted": "started {when}",
+  "@taskStarted": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "taskReports": "Reports",
+  "taskNoReports": "No report yet. {name} reports when it is done, stuck, or has a question.",
+  "@taskNoReports": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskAsked": "What was asked",
+  "taskMissing": "This task is not available. It may have been archived.",
+  "taskArchived": "This task is archived. A new message in its chat goes to the dispatcher.",
+  "taskMessagePlaceholder": "Add to this task…",
+  "taskAnswerPlaceholder": "Answer {name}…",
+  "@taskAnswerPlaceholder": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskMessageSent": "Sent to {name}.",
+  "@taskMessageSent": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskTitle": "Task",
+  "more": "More"
 }

@@ -5,11 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api.dart';
 import '../core/computer.dart';
+import '../core/json.dart';
 import '../core/models.dart';
+import '../core/sse.dart';
 import '../core/stores.dart';
 import '../transport/link.dart';
 import '../transport/ssh_link.dart';
 import '../transport/tailscale_link.dart';
+import 'event_stream.dart';
+
+export 'event_stream.dart' show LiveMode;
 
 final prefsProvider = Provider<Prefs>((ref) => PlatformPrefs());
 final secretsProvider = Provider<Secrets>((ref) => PlatformSecrets());
@@ -144,12 +149,23 @@ class ConnectionNotifier extends AsyncNotifier<Link?> {
     return link;
   }
 
-  /// A request on [link] failed in a way that ends it (a failure of a link already replaced is ignored).
+  DateTime? _quietRetryAt;
+
+  /// A request on [link] failed in a way that ends it (a failure of a link already replaced is ignored). Over SSH the
+  /// first such failure in a while is retried quietly: a Harness started again has a new token (and maybe port) in
+  /// `mobile.json`, which connecting again reads.
   void failed(ConnectError e, {Link? link}) {
     if (!ref.mounted || (link != null && !identical(link, _link))) return;
     final l = _link;
     _link = null;
     unawaited(l?.close());
+    final now = DateTime.now();
+    const quiet = {ConnectStep.dropped, ConnectStep.unauthorizedSsh, ConnectStep.other};
+    if (l is SshLink && quiet.contains(e.step) && (_quietRetryAt == null || now.difference(_quietRetryAt!) > const Duration(seconds: 30))) {
+      _quietRetryAt = now;
+      ref.invalidateSelf();
+      return;
+    }
     state = AsyncValue.error(e, StackTrace.current);
   }
 
@@ -171,57 +187,177 @@ class ConnectionNotifier extends AsyncNotifier<Link?> {
 
 final connectionProvider = AsyncNotifierProvider<ConnectionNotifier, Link?>(ConnectionNotifier.new);
 
-/// The bots of the computer in use, kept fresh as the panel does: `state` every 5 s, `activity` every 1.5 s while
-/// something runs, and `state` again when a bot starts or stops, a task stops or an avatar is drawn.
+/// The link in use while it is good: null while connecting again or failed (the old link's value lingers then).
+final currentLinkProvider = Provider<Link?>((ref) {
+  final conn = ref.watch(connectionProvider);
+  return conn.isLoading || conn.hasError ? null : conn.value;
+});
+
+/// What the event stream tells the screens that read on their own: a message was logged or changed, the state changed.
+sealed class BusEvent {
+  const BusEvent();
+}
+
+/// `message { id, bots, topic?, movedTo? }`: refetch a chat that shows it, or the thread it is in.
+class MessageEvent extends BusEvent {
+  const MessageEvent({required this.id, required this.bots, this.topic = '', this.movedTo = ''});
+
+  final String id;
+  final List<String> bots;
+  final String topic;
+  final String movedTo;
+
+  /// It belongs to thread [root] (its root, a reply in it, or put there).
+  bool inThread(String root) => id == root || topic == root || movedTo == root;
+}
+
+/// The state changed (a task moved on, a question came or went): pages of tasks read again.
+class StateEvent extends BusEvent {
+  const StateEvent();
+}
+
+final busProvider = Provider<StreamController<BusEvent>>((ref) {
+  final c = StreamController<BusEvent>.broadcast();
+  ref.onDispose(c.close);
+  return c;
+});
+
+/// The bots of the computer in use, kept fresh. With the event stream (Bots 0.24): `activity` as it changes, `state`
+/// fetched when its stamp changes, each message told to the screens. Without it, as the panel polls: `state` every
+/// 5 s, `activity` every 1.5 s while something runs, and `state` again when a bot starts or stops, a task stops or an
+/// avatar is drawn.
 class BotsView {
-  const BotsView({this.state, this.live});
+  const BotsView({this.state, this.live, this.mode = LiveMode.connecting, this.skew = 0});
 
   final BotsState? state;
   final LiveSnapshot? live;
+  final LiveMode mode;
+
+  /// The Host's clock minus this phone's (ms), to time what runs.
+  final int skew;
 
   BotsState? get shown => state?.withLive(live);
+  bool get streaming => mode == LiveMode.streaming;
+
+  /// The Host's clock now, as far as the phone can tell.
+  int get hostNow => DateTime.now().millisecondsSinceEpoch + skew;
+
+  BotsView copyWith({BotsState? state, LiveSnapshot? live, bool dropLive = false, LiveMode? mode, int? skew}) =>
+      BotsView(state: state ?? this.state, live: dropLive ? null : (live ?? this.live), mode: mode ?? this.mode, skew: skew ?? this.skew);
 }
 
 const statePoll = Duration(seconds: 5);
 const livePoll = Duration(milliseconds: 1500);
 
+/// Opens the event stream of a link. Overridden in tests.
+typedef StreamOpener = EventStream Function(
+  Link link, {
+  required void Function(SseEvent e) onEvent,
+  required void Function(LiveMode mode) onMode,
+  required void Function(ApiException e) onFatal,
+});
+
+EventStream openEvents(
+  Link link, {
+  required void Function(SseEvent e) onEvent,
+  required void Function(LiveMode mode) onMode,
+  required void Function(ApiException e) onFatal,
+}) =>
+    EventStream(
+      open: (abort) => link.api.open('events', abort: abort, accept: 'text/event-stream'),
+      onEvent: onEvent,
+      onMode: onMode,
+      onFatal: onFatal,
+    );
+
+final streamOpenerProvider = Provider<StreamOpener>((ref) => openEvents);
+
 class BotsNotifier extends Notifier<BotsView> {
   Timer? _stateTimer;
   Timer? _liveTimer;
+  EventStream? _events;
   Link? _for;
   BotsView _last = const BotsView();
   bool _stateInflight = false;
+  bool _stateAgain = false;
   bool _liveInflight = false;
   int _failures = 0;
+  String _stamp = '';
 
   @override
   BotsView build() {
-    final conn = ref.watch(connectionProvider);
-    // Not while connecting again or failed: the old link's value lingers then.
-    final link = conn.isLoading || conn.hasError ? null : conn.value;
+    final link = ref.watch(currentLinkProvider);
     final foreground = ref.watch(foregroundProvider);
     ref.onDispose(_stop);
     if (!identical(link, _for)) {
       _for = link;
       _last = const BotsView();
       _failures = 0;
+      _stamp = '';
     }
     if (link == null) return _last;
     if (foreground) {
-      _stateTimer = Timer.periodic(statePoll, (_) => refreshState());
-      _liveTimer = Timer.periodic(livePoll, (_) {
-        if (_last.live?.busy ?? _last.state?.busy ?? false) unawaited(refreshLive());
-      });
+      _last = _last.copyWith(mode: LiveMode.connecting);
+      final events = _events = ref.read(streamOpenerProvider)(
+        link,
+        onEvent: (e) => _onEvent(link, e),
+        onMode: (m) => _onMode(link, m),
+        onFatal: (e) => _fail(link, e),
+      );
+      events.start();
       scheduleMicrotask(() => refreshState());
     }
     return _last;
   }
 
   void _stop() {
+    _events?.stop();
+    _events = null;
+    _stopPolling();
+  }
+
+  void _stopPolling() {
     _stateTimer?.cancel();
     _liveTimer?.cancel();
     _stateTimer = null;
     _liveTimer = null;
+  }
+
+  void _onMode(Link link, LiveMode m) {
+    if (!identical(link, _for) || !ref.mounted) return;
+    _emit(_last.copyWith(mode: m));
+    if (m == LiveMode.polling) {
+      _stateTimer ??= Timer.periodic(statePoll, (_) => refreshState());
+      _liveTimer ??= Timer.periodic(livePoll, (_) {
+        if (_last.live?.busy ?? _last.state?.busy ?? false) unawaited(refreshLive());
+      });
+      unawaited(refreshState());
+    } else if (m == LiveMode.streaming) {
+      _stopPolling();
+    }
+  }
+
+  void _onEvent(Link link, SseEvent e) {
+    if (!identical(link, _for) || !ref.mounted) return;
+    switch (e.event) {
+      case 'activity':
+        final live = LiveSnapshot.parse(e.json);
+        if (live != null) _applyLive(live);
+      case 'state':
+        final stamp = jStr(jMap(e.json)['stamp']);
+        if (stamp.isEmpty || stamp != _stamp) {
+          _stamp = stamp;
+          unawaited(refreshState().then((_) {
+            if (ref.mounted) ref.read(busProvider).add(const StateEvent());
+          }));
+        }
+      case 'message':
+        final m = jMap(e.json);
+        final id = jStr(m['id']);
+        if (id.isNotEmpty) {
+          ref.read(busProvider).add(MessageEvent(id: id, bots: jStrings(m['bots']), topic: jStr(m['topic']), movedTo: jStr(m['movedTo'])));
+        }
+    }
   }
 
   void _emit(BotsView v) {
@@ -229,30 +365,49 @@ class BotsNotifier extends Notifier<BotsView> {
     if (ref.mounted) state = v;
   }
 
+  int _skewOf(int at) => at > 0 ? at - DateTime.now().millisecondsSinceEpoch : _last.skew;
+
   void _fail(Link link, Object e) {
     if (!identical(link, _for)) return;
     final err = linkFailure(e, paired: link is TailscaleLink);
-    // A blip on a Tailscale link is forgiven once; a refused token, never.
+    // A blip is forgiven once while the link itself holds (the next call tells); a refused token, never. Over SSH a
+    // single request can fail without the connection failing (the computer closed the connection the request used),
+    // and connecting again for it would cost the person a spinner.
     _failures++;
-    if (err.step == ConnectStep.dropped && link is TailscaleLink && _failures < 2) return;
+    if (err.step == ConnectStep.dropped && !link.isClosed && _failures < 2) return;
     ref.read(connectionProvider.notifier).failed(err, link: link);
   }
 
   Future<void> refreshState() async {
     final link = _for;
-    if (link == null || _stateInflight) return;
+    if (link == null) return;
+    if (_stateInflight) {
+      // Changed again while asking: ask once more after.
+      _stateAgain = true;
+      return;
+    }
     _stateInflight = true;
     try {
       final s = await link.api.state();
       if (!identical(link, _for)) return;
       _failures = 0;
       // The full state carries the live part too: a newer state replaces an older activity answer.
-      _emit(BotsView(state: s));
+      _emit(_last.copyWith(state: s, dropLive: true, skew: _skewOf(s.at)));
     } on ApiException catch (e) {
       _fail(link, e);
     } finally {
       _stateInflight = false;
+      if (_stateAgain && identical(link, _for)) {
+        _stateAgain = false;
+        unawaited(refreshState());
+      }
     }
+  }
+
+  void _applyLive(LiveSnapshot live) {
+    final before = _last.live ?? _liveOf(_last.state);
+    _emit(_last.copyWith(live: live, skew: _skewOf(live.at)));
+    if (before != null && live.endsSomethingOf(before)) unawaited(refreshState());
   }
 
   Future<void> refreshLive() async {
@@ -263,9 +418,7 @@ class BotsNotifier extends Notifier<BotsView> {
       final live = await link.api.activity();
       if (live == null || !identical(link, _for)) return;
       _failures = 0;
-      final before = _last.live ?? _liveOf(_last.state);
-      _emit(BotsView(state: _last.state, live: live));
-      if (before != null && live.endsSomethingOf(before)) unawaited(refreshState());
+      _applyLive(live);
     } on ApiException catch (e) {
       _fail(link, e);
     } finally {
@@ -273,9 +426,38 @@ class BotsNotifier extends Notifier<BotsView> {
     }
   }
 
+  /// The link in use, while it is good.
+  Link? get link => _for;
+
+  /// POSTs [path] on the link in use (an answer to a question, an action on a task); null when it went through, else
+  /// why not (empty when the Host gave no reason). The state is read again after.
+  Future<String?> act(String path, Map<String, Object?> body) async {
+    final link = _for;
+    if (link == null) return '';
+    try {
+      final r = await link.api.post(path, body);
+      if (r['ok'] == false) return r['reason'] is String ? r['reason'] as String : '';
+      unawaited(refreshState().then((_) {
+        if (ref.mounted) ref.read(busProvider).add(const StateEvent());
+      }));
+      return null;
+    } on ApiException catch (e) {
+      if (e.failure == ApiFailure.unauthorized || e.failure == ApiFailure.forbidden) _fail(link, e);
+      return '';
+    }
+  }
+
   static LiveSnapshot? _liveOf(BotsState? s) => s == null
       ? null
-      : LiveSnapshot(bots: {for (final b in s.bots) b.id: LiveBot(status: b.status, activity: b.activity, avatarPending: b.avatarPending)}, tasks: const {});
+      : LiveSnapshot(bots: {for (final b in s.bots) b.id: LiveBot(status: b.status, activity: b.activity, avatarPending: b.avatarPending)}, tasks: s.taskLive, at: s.at);
 }
 
 final botsProvider = NotifierProvider<BotsNotifier, BotsView>(BotsNotifier.new);
+
+/// Reports a failed call on [link] from a screen: a refused token or a browser-looking request ends the link (the
+/// connection screen says why); anything else is the screen's to show.
+void reportCallFailure(Ref ref, Link link, Object e) {
+  if (e is ApiException && (e.failure == ApiFailure.unauthorized || e.failure == ApiFailure.forbidden)) {
+    ref.read(connectionProvider.notifier).failed(linkFailure(e, paired: link is TailscaleLink), link: link);
+  }
+}

@@ -15,7 +15,8 @@ class BotAvatarView extends StatelessWidget {
   const BotAvatarView({super.key, required this.bot, required this.api, this.size = 44});
 
   final Bot bot;
-  final BotsApi api;
+  /// Null while there is no link: the initials then.
+  final BotsApi? api;
   final double size;
 
   @override
@@ -32,7 +33,8 @@ class BotAvatarView extends StatelessWidget {
         style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: size * 0.36),
       ),
     );
-    if (!bot.avatar.isImage) return letters;
+    final api = this.api;
+    if (!bot.avatar.isImage || api == null) return letters;
     return ClipOval(
       child: Image.network(
         api.resolve(bot.avatar.url).toString(),
