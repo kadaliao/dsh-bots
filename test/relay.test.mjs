@@ -92,6 +92,9 @@ test('the relay passes a push from Bots on to APNs, encrypted, and the phone rea
   const w = await world();
   try {
     assert.deepEqual(await (await w.call('GET', '/healthz')).json(), { ok: true, apns: true, fcm: true });
+    const privacy = await w.call('GET', '/privacy');
+    assert.match(privacy.headers.get('content-type'), /^text\/html/);
+    assert.match(await privacy.text(), /隐私政策[\s\S]*Privacy Policy/);
     // The computer: its key; the phone registers with the relay for it.
     const push = createPush({ dir: join(w.tmp, 'bots'), allowHttp: true, logger: quiet });
     const { vapid } = push.info();

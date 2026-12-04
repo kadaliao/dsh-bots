@@ -10,6 +10,7 @@
  *   DELETE /v1/endpoints/<id>     (Authorization: Bearer <secret>)
  *   POST   /w/<id>                a Web Push message (aes128gcm, VAPID, TTL, Urgency, Topic) → 201
  *   GET    /healthz
+ *   GET    /, /privacy             what DSH Bots is; its privacy policy (pages.mjs)
  *
  * Zero dependencies: node:http2 for APNs, fetch for FCM's HTTP v1 API, node:sqlite for the endpoints.
  */
@@ -18,6 +19,7 @@ import { readFileSync, mkdirSync } from 'node:fs';
 import http2 from 'node:http2';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { homePage, privacyPage } from './pages.mjs';
 
 export const MAX_BODY = 2900;
 export const MAX_TTL = 28 * 86400;
@@ -419,6 +421,14 @@ export function createRelay({ origin, db = ':memory:', apns = {}, fcm = {}, now 
       const path = url.pathname;
       const m = /^\/(v1\/endpoints|w)\/([A-Za-z0-9_-]{1,64})$/.exec(path);
       if (path === '/healthz' && req.method === 'GET') return send(res, 200, { ok: true, apns: apnsClient.ready, fcm: fcmClient.ready });
+      if ((path === '/' || path === '/privacy') && (req.method === 'GET' || req.method === 'HEAD')) {
+        res.writeHead(200, {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'public, max-age=3600',
+          'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        });
+        return res.end(req.method === 'HEAD' ? undefined : path === '/' ? homePage() : privacyPage());
+      }
       if (path === '/v1/endpoints' && req.method === 'POST') return await register(req, res);
       if (m && m[1] === 'v1/endpoints' && req.method === 'PUT') return await update(req, res, m[2]);
       if (m && m[1] === 'v1/endpoints' && req.method === 'DELETE') return remove(req, res, m[2]);
