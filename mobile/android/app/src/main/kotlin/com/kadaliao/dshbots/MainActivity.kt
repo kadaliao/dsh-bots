@@ -68,6 +68,10 @@ class MainActivity : FlutterActivity() {
                         startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
                         result.success(null)
                     }
+                    "showing" -> {
+                        PushService.showing = (call.arguments as? Map<*, *>)?.get("computer") as? String
+                        result.success(null)
+                    }
                     "setBadge" -> result.success(null)
                     "takeLaunchRoute" -> {
                         dartListens = true

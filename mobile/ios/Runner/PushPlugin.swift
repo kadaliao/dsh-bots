@@ -12,6 +12,8 @@ final class PushPlugin: NSObject, FlutterPlugin {
     /// A tap that opened the app before Dart asked for it.
     private var launchRoute: [String: String]?
     private var dartListens = false
+    /// The computer the app is open on and connected to: its bots' replies are already on screen.
+    private var showing: String?
 
     static func register(with registrar: FlutterPluginRegistrar) {
         let plugin = PushPlugin()
@@ -81,6 +83,9 @@ final class PushPlugin: NSObject, FlutterPlugin {
             let url = URL(string: UIApplication.openNotificationSettingsURLString) ?? URL(string: UIApplication.openSettingsURLString)!
             UIApplication.shared.open(url)
             result(nil)
+        case "showing":
+            showing = args["computer"] as? String
+            result(nil)
         case "setBadge":
             UNUserNotificationCenter.current().setBadgeCount((args["count"] as? Int) ?? 0)
             result(nil)
@@ -108,8 +113,13 @@ final class PushPlugin: NSObject, FlutterPlugin {
         waiting.forEach { $0(FlutterError(code: "token", message: error.localizedDescription, details: nil)) }
     }
 
-    /// While the app is open, a notification still shows as a banner (it may be about another computer or bot).
+    /// While the app is open, a notification still shows as a banner (it may be about another computer), except a
+    /// bot's reply on the computer the app is showing.
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        let route = notification.request.content.userInfo["route"] as? [String: String]
+        if let route, route["kind"] == "message", route["computer"] != nil, route["computer"] == showing {
+            return completionHandler([.list, .badge])
+        }
         completionHandler([.banner, .list, .sound, .badge])
     }
 

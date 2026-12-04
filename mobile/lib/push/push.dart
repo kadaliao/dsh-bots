@@ -31,6 +31,10 @@ abstract class NativePush {
 
   /// Opens this app's notification settings in the system's Settings.
   Future<void> openSettings();
+
+  /// The computer the app is open on and connected to (null: none): its bots' replies arrive in the app, so they
+  /// do not also pop up as notifications.
+  Future<void> showing(String? computerId);
 }
 
 /// What a computer said about notifications (`GET mobile/push`).

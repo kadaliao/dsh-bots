@@ -133,3 +133,12 @@ class PushNotifier extends Notifier<Map<String, PushState>> {
 }
 
 final pushProvider = NotifierProvider<PushNotifier, Map<String, PushState>>(PushNotifier.new);
+
+/// Keeps the platform told which computer the app is showing (watched by the app's root).
+final pushShowingProvider = Provider<void>((ref) {
+  final foreground = ref.watch(foregroundProvider);
+  final id = ref.watch(computersProvider.select((c) => c.value?.active?.id));
+  final connected = ref.watch(connectionProvider.select((c) => c.value != null));
+  final native = ref.read(nativePushProvider);
+  if (native != null) unawaited(native.showing(foreground && connected ? id : null).catchError((_) {}));
+});

@@ -57,6 +57,9 @@ class FakeNative implements NativePush {
   Future<void> deleteKeys(String id) async => saved.remove(id);
   @override
   Future<void> openSettings() async {}
+  String? shown;
+  @override
+  Future<void> showing(String? computerId) async => shown = computerId;
 }
 
 void main() {

@@ -50,6 +50,9 @@ class ChannelNativePush implements NativePush {
   @override
   Future<void> openSettings() => _channel.invokeMethod('openSettings');
 
+  @override
+  Future<void> showing(String? computerId) => _channel.invokeMethod('showing', {'computer': computerId});
+
   Future<void> setBadge(int count) => _channel.invokeMethod('setBadge', {'count': count});
 
   /// Where a tapped notification leads (`computer`, `kind`, `bot`, `ask`, `task`, `msg`, `topic`): the one that opened

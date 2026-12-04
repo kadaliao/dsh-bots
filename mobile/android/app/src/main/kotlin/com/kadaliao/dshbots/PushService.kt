@@ -29,6 +29,10 @@ class PushService : FirebaseMessagingService() {
     }
 
     companion object {
+        /** The computer the app is open on and connected to: its bots' replies are already on screen. */
+        @Volatile
+        var showing: String? = null
+
         val CHANNELS = listOf("asks", "tasks", "messages", "test")
 
         fun ensureChannels(context: Context) {
@@ -52,6 +56,7 @@ class PushService : FirebaseMessagingService() {
             }
             ensureChannels(context)
             val kind = p.optString("kind")
+            if (kind == "message" && keys.computerId == showing) return
             val route = HashMap<String, String>()
             route["computer"] = keys.computerId
             for (k in listOf("kind", "bot", "ask", "task", "msg", "topic")) p.optString(k).takeIf { it.isNotEmpty() }?.let { route[k] = it.take(80) }

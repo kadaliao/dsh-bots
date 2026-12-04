@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../push/push_state.dart';
 import '../state/providers.dart';
 import 'home.dart';
 
@@ -66,5 +67,8 @@ class _LifecycleGateState extends ConsumerState<LifecycleGate> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    ref.watch(pushShowingProvider);
+    return widget.child;
+  }
 }
