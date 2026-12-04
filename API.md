@@ -1586,6 +1586,17 @@ is 403 `{ ok: false, reason: 'forbidden' }`. No CORS header is ever sent. Paths 
 | POST | `mobile/pair` | everywhere | – | `{ ok: true, link, svg, expiresAt, address, port }`: `link` is `dshbots://pair?h=<address>&p=<port>&c=<code>&n=<computer name>`, `svg` its QR code (`lib/qr.mjs`); a new code replaces the last. `{ ok: false, reason }` while Tailscale is off or has no address |
 | POST | `mobile/revoke` | everywhere | `{ id }` | `MobileView`; that phone's token is refused from the next request |
 
+`GET events` (phone port only) is a stream of server-sent events, so the phone need not poll over SSH:
+
+| Event | Data | When |
+|---|---|---|
+| `hello` | `{ at, botsVersion }` | on connecting |
+| `activity` | what `GET activity` answers | at once, then whenever it changes (checked every second) |
+| `state` | `{ stamp, version, messageCount }` | at once, then whenever what `GET state` answers changes, `at` aside (checked every 3 s): fetch `state` then |
+| `message` | `{ id, bots, topic?, movedTo? }` | a message was logged or changed; `bots`: the bots whose chats show it (`chat`, else `from` and `to`) |
+
+A comment line (`: ping`) every 25 s keeps the connection, and an SSH channel under it, open.
+
 ```ts
 MobileView = {
   ok: true, apiVersion: 1, port,                       // the port set (7878 by default)

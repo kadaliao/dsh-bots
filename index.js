@@ -34,7 +34,7 @@ import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, rm
 import { homedir } from 'node:os';
 import { basename, isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { createStore, initialsOf, slugify, SKILL_RE, PALETTE, MAX_SKILLS, MAX_SKILLS_ON } from './lib/store.mjs';
 import { catalog as appCatalog, CATEGORIES, IMAGES_PLUGIN, mcpConfigFor } from './lib/apps.mjs';
@@ -7146,6 +7146,8 @@ export function apply(ctx, config, deps = {}) {
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/image`, handler: (req, res) => serveImage(req, res) }));
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/delivered`, handler: (req, res) => serveDelivered(req, res) }));
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/logo`, handler: (req, res) => serveLogo(req, res) }));
+    // The event stream is the phone's only (Harness's server may hold a response back).
+    scope.effect(() => mobile.registry.register({ kind: 'exact', path: `${R}/events`, handler: (req, res) => serveEvents(req, res) }));
     scope.effect(() => {
       void mobile.start().catch((error) => ctx.logger?.warn?.(`bots: the phone port: ${error?.message ?? error}`));
       return () => void mobile.stop();
@@ -7214,6 +7216,70 @@ export function apply(ctx, config, deps = {}) {
     const stream = createReadStream(found.path);
     stream.on('error', () => res.destroy());
     stream.pipe(res);
+  }
+
+  /**
+   * `${R}/events` (Bots 0.24): what changed, as server-sent events, so the phone need not poll over SSH.
+   * `activity` (activityView) when what runs changes, checked every second; `state` with a stamp when the state
+   * the panel shows changes, checked every 3 s (the app then fetches `state`); `message` at once when a message is
+   * logged or changed, with the bots whose chats show it (`chat`, else `from` and `to`) and its thread. A comment
+   * every 25 s keeps the connection (and the SSH channel under it) open.
+   */
+  function serveEvents(req, res, { activityMs = 1000, stateMs = 3000, pingMs = 25_000 } = deps.events ?? {}) {
+    if (req.method !== 'GET') {
+      res.statusCode = 405;
+      return void res.end();
+    }
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
+    let open = true;
+    const send = (type, data) => {
+      if (open) res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+    send('hello', { at: nowMs(), botsVersion: VERSION });
+    let lastActivity = '';
+    const activityTick = () => {
+      try {
+        const { at, ...rest } = activityView();
+        const key = JSON.stringify(rest);
+        if (key !== lastActivity) {
+          lastActivity = key;
+          send('activity', { at, ...rest });
+        }
+      } catch {}
+    };
+    let lastStamp = '';
+    let stamping = false;
+    const stateTick = async () => {
+      if (stamping) return;
+      stamping = true;
+      try {
+        const { at: _at, ...rest } = await routes.state.get();
+        const stamp = createHash('sha256').update(JSON.stringify(rest)).digest('base64url').slice(0, 16);
+        if (stamp !== lastStamp) {
+          lastStamp = stamp;
+          send('state', { stamp, version: rest.version, messageCount: rest.messageCount });
+        }
+      } catch {
+      } finally {
+        stamping = false;
+      }
+    };
+    const offMessage = store.onMessage((m) => {
+      const bots = [...new Set((m.chat ? [m.chat] : [m.from, m.to]).filter((x) => typeof x === 'string' && x && store.get(x)))];
+      send('message', { id: m.id, bots, ...(m.topic ? { topic: m.topic } : {}), ...(m.movedTo ? { movedTo: m.movedTo } : {}) });
+    });
+    activityTick();
+    void stateTick();
+    const timers = [setInterval(activityTick, activityMs), setInterval(() => void stateTick(), stateMs), setInterval(() => open && res.write(': ping\n\n'), pingMs)];
+    const stop = () => {
+      if (!open) return;
+      open = false;
+      timers.forEach(clearInterval);
+      offMessage();
+    };
+    req.on('close', stop);
+    res.on('close', stop);
+    res.on('error', stop);
   }
 
   /** For tests: which per-Session records this process still keeps for `sessionId`. */

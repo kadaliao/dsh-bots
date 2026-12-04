@@ -370,3 +370,48 @@ test('the phone port serves the panel’s routes and images once the web server 
   assert.equal(view.local.running, true);
   assert.equal(view.local.port, found.port);
 });
+
+test('the phone’s event stream: activity, state and each message as it is logged (Bots 0.24)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const found = JSON.parse(readFileSync(join(process.env.DSH_HOME, 'cache', 'bots', 'mobile.json'), 'utf8'));
+  const ctrl = new AbortController();
+  const res = await fetch(`http://127.0.0.1:${found.port}/__dsh_bots/events`, { headers: { authorization: `Bearer ${found.token}` }, signal: ctrl.signal });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /^text\/event-stream/);
+  const reader = res.body.getReader();
+  const seen = [];
+  let buf = '';
+  const until = async (pred) => {
+    const end = Date.now() + 5000;
+    while (Date.now() < end) {
+      const hit = seen.find(pred);
+      if (hit) return hit;
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += Buffer.from(value).toString('utf8');
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const block = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        const type = /^event: (.+)$/m.exec(block)?.[1];
+        const data = /^data: (.+)$/m.exec(block)?.[1];
+        if (type) seen.push({ type, data: JSON.parse(data) });
+      }
+    }
+    throw new Error(`not seen: ${pred}`);
+  };
+  try {
+    assert.equal((await until((e) => e.type === 'hello')).data.botsVersion.length > 0, true);
+    assert.equal(typeof (await until((e) => e.type === 'activity')).data.bots, 'object');
+    const st = await until((e) => e.type === 'state');
+    assert.match(st.data.stamp, /^[A-Za-z0-9_-]{16}$/);
+    const bot = atlas();
+    const m = api.store.log({ from: 'user', to: bot.id, text: 'From the phone test.' });
+    const ev = await until((e) => e.type === 'message' && e.data.id === m.id);
+    assert.deepEqual(ev.data.bots, [bot.id], 'the bots whose chats show it, not the person');
+  } finally {
+    ctrl.abort();
+  }
+  // Without the token, nothing.
+  assert.equal((await fetch(`http://127.0.0.1:${found.port}/__dsh_bots/events`)).status, 401);
+});
