@@ -5882,6 +5882,8 @@ export function apply(ctx, config, deps = {}) {
       const topic = topics.peek(b.id);
       return {
         ...publicBot(b),
+        // The letters of an initials avatar as the panel draws them (Bots 0.24: the phone has no pinyin collator).
+        initials: (typeof b.avatar?.text === 'string' && b.avatar.text.trim()) || initialsOf(b.name),
         skills,
         status: botStatus(b),
         appIssues,

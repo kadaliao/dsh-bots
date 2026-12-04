@@ -60,6 +60,7 @@ itself ([Abilities and tool limits](#abilities-and-tool-limits)).
 ```ts
 State = {
   bots: (Bot & {
+    initials: string,                           // an initials avatar's letters, as the panel derives them (Bots 0.24)
     status?: 'idle' | 'running' | 'offline',   // live, from the agent registry
     activity?: Activity,                        // its home Session runs now
     avatarPending?: true,                       // a picture is being drawn for it
@@ -1595,8 +1596,9 @@ MobileView = {
 }
 ```
 
-`mobile.json` (mode 0600, removed when the listener stops, if it is still this process's): `{ v: 1, apiVersion, port,
-token, botsVersion, pid, startedAt }`. `devices.json` (mode 0600): `{ version: 1, local, tailscale, port, devices: {
+`mobile.json` (mode 0600): `{ v: 1, apiVersion, port, token, botsVersion, pid, startedAt }`; with SSH access switched off,
+`{ v: 1, off: true, apiVersion, botsVersion, pid }`, so the app can tell that from a Harness that is not running. It is
+removed when Bots stops, if it is still this process's (`pid`): another Harness on the same folder may have written its own. `devices.json` (mode 0600): `{ version: 1, local, tailscale, port, devices: {
 id, name, hash /* SHA-256 of the token */, createdAt, lastSeenAt }[] }`; `lastSeenAt` is written at most every 10
 minutes.
 

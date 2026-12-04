@@ -149,13 +149,14 @@ test('a taken port: a free one meanwhile, and ours back once it is free', async 
   }
 });
 
-test('switching the local port off takes mobile.json away; on again, a new token', async () => {
+test('switched off, mobile.json says so (not that Harness is closed); on again, a new token', async () => {
   const { g, dir } = gateway();
   await g.start();
   try {
     const first = discovery(dir).token;
     await g.configure({ local: false });
-    assert.equal(existsSync(join(dir, 'mobile.json')), false);
+    assert.deepEqual(discovery(dir), { v: 1, off: true, apiVersion: 1, botsVersion: '9.9.9', pid: process.pid });
+    assert.equal(statSync(join(dir, 'mobile.json')).mode & 0o777, 0o600);
     assert.equal(g.view().local.running, false);
     await g.configure({ local: true });
     assert.notEqual(discovery(dir).token, first);
@@ -164,6 +165,15 @@ test('switching the local port off takes mobile.json away; on again, a new token
   } finally {
     await g.stop();
   }
+});
+
+test('mobile.json of another Harness on the same folder is left alone when this one stops', async () => {
+  const { g, dir } = gateway();
+  await g.start();
+  const { writeFileSync } = await import('node:fs');
+  writeFileSync(join(dir, 'mobile.json'), JSON.stringify({ v: 1, port: 1, token: 'theirs', pid: process.pid + 1 }));
+  await g.stop();
+  assert.equal(discovery(dir).token, 'theirs');
 });
 
 test('Tailscale: pairing, claiming, revoking', async () => {
