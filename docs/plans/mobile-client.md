@@ -20,18 +20,36 @@
 
 | 方式 | 手机怎么连 | 凭据 | 适合 |
 |---|---|---|---|
-| **SSH** | SSH 登录电脑，转发到 `127.0.0.1:<手机端口>` | SSH 密钥或密码；连上后用 SFTP 读 `~/.dsh/cache/bots/mobile.json` 里的端口和 token | 能 SSH 到这台电脑的情况：Tailscale、局域网、公网跳板，以及云服务器上用 `dsh web` 跑的 Harness |
+| **SSH** | SSH 登录电脑，转发到 `127.0.0.1:<手机端口>` | SSH 密钥或密码；连上后读 `~/.dsh/cache/bots/mobile.json` 里的端口和 token | 能 SSH 到这台电脑的情况：Tailscale、局域网、公网跳板，以及云服务器上用 `dsh web` 跑的 Harness |
 | **Tailscale 直连** | 直接连电脑 Tailscale IP（100.x）上的手机端口 | 在面板上扫码配对，每台手机一个 token | 手机装了 Tailscale，电脑却没开远程登录 |
 
-SSH 是主要方式：不用在面板上配对，Harness 重启、端口变了都不用重新设置。Tailscale 直连给不想开远程登录的人用。
+SSH 是主要方式：不用在面板上配对，Harness 重启了也不用重新设置。Tailscale 直连给不想开远程登录的人用。
+
+### SSH 密钥只能连 Bots
+
+一把能登录的 SSH 密钥能做的远不止连 Bots：它能开完整的命令行。App 是给所有人用的，手机丢了或者 App 出了问题，丢的就是整台电脑。所以 App 生成的密钥默认带上限制，
+`authorized_keys` 里那一行是这样的：
+
+```
+restrict,port-forwarding,permitopen="127.0.0.1:7878",command="cat .dsh/cache/bots/mobile.json" ssh-ed25519 AAAA… DSH Bots (iPhone)
+```
+
+`restrict` 关掉终端、代理转发等一切，`port-forwarding` 和 `permitopen` 只放开到手机端口的转发，`command` 让这把密钥不管要执行什么，都只输出连接信息（端口和 token）。
+这要求手机端口固定，所以手机端口默认是 7878，不再随机；被占用时才退回随机端口，这时受限密钥连不上，App 和面板都会说明原因。
+
+App 在添加电脑时直接给出这一行，以及一条可以粘贴到终端的 `echo '…' >> ~/.ssh/authorized_keys`。密码登录和导入自己的密钥照样支持（和 Termius 这类 SSH App 一样），
+但那样手机拿到的是整个账户的权限，表单上会写明，并推荐用 App 生成的受限密钥。
+
+参照了 [Orca](https://orca.dev/docs/ssh) 的做法：它的桌面端连远程主机时也是在主机上跑一个只监听回环地址的服务，经 SSH 转发过去；主机指纹第一次连接时记下，变了就拒绝；
+支持 ssh-agent、密钥、密码和键盘交互认证。它的手机 App 不走 SSH，而是扫码和桌面端配对，在局域网直连或经它的中转。
 局域网直连不做：明文 HTTP 在 Wi‑Fi 上会暴露 token，要做就得上 TLS 和证书固定，第一版不值得。
 
 ### 插件这边（Host）
 
-- 启动时在 `127.0.0.1` 上开一个端口（`listen(0)`，由系统挑空闲端口），把 `{ v: 1, port, token, botsVersion, pid, startedAt }`
+- 启动时在 `127.0.0.1:7878` 上开手机端口（端口可以在面板上改；被占用时退回由系统挑的空闲端口），把 `{ v: 1, apiVersion, port, token, botsVersion, pid, startedAt }`
   写进 `~/.dsh/cache/bots/mobile.json`（权限 0600），退出时删掉。`token` 每次启动重新生成，只给 SSH 方式用：能读到这个文件的人，本来就能读 `bots.json`。
-- 打开 Tailscale 直连后，另在本机的 Tailscale 地址（`os.networkInterfaces()` 里属于 `100.64.0.0/10` 和 `fd7a:115c:a1e0::/48` 的地址）上开一个固定端口
-  （默认 7878，可以改）。这个端口只认配对过的设备 token。设备记在 `devices.json`（0600），只存 token 的 SHA-256，面板上列出来，可以逐个撤销。
+- 打开 Tailscale 直连后，另在本机的 Tailscale 地址上用同一个端口号再开一个。Tailscale 地址指 `os.networkInterfaces()` 里属于 `100.64.0.0/10` 或 `fd7a:115c:a1e0::/48`、
+  而且网卡是 Tailscale 的（macOS 上是 `utun*`，Linux 上是 `tailscale0`）的地址：运营商的 CGNAT 也用 100.64.0.0/10，只看地址会把端口开到运营商网络上。这个端口只认配对过的设备 token。设备记在 `devices.json`（0600），只存 token 的 SHA-256，面板上列出来，可以逐个撤销。
 - 两个端口用同一套路由。`mountRoutes()` 现在把处理函数注册到 Harness 的 `webServer`；再给它一个我们自己的注册表，手机端口按同样的
   exact / prefix 规则分发，`avatar`、`image`、`delivered`、`logo` 一并带上。处理函数本来就是 Node 的 `(req, res)`，不用改。
 - 每个请求先查：`Authorization: Bearer <token>`，用常量时间比较；`Host` 必须是正在监听的地址；带 `Origin` 或 `Sec-Fetch-Site` 的一律拒绝
@@ -54,7 +72,9 @@ SSH 是主要方式：不用在面板上配对，Harness 重启、端口变了�
 
 ### App 这边
 
-- SSH 用 [dartssh2](https://pub.dev/packages/dartssh2)：支持密码和 Ed25519 / RSA / ECDSA 密钥、SFTP、`forwardLocal`。主机指纹第一次连接时记下，变了就拦住并提示。
+- SSH 用 [dartssh2](https://pub.dev/packages/dartssh2)：支持密码、键盘交互和 Ed25519 / RSA / ECDSA 密钥、SFTP、`forwardLocal`。主机指纹第一次连接时记下，变了就拦住并提示。
+- 读连接信息时先执行 `cat .dsh/cache/bots/mobile.json`（受限密钥不管执行什么都输出它），读不到 JSON 再改用 SFTP（Windows 上没有 `cat`）。
+  转发的目标必须写成 `127.0.0.1`，不能写 `localhost`：`permitopen` 是按字符串比的。
   跳板机（ProxyJump）的做法是在第一跳的转发通道上再开一个 SSH 客户端，第一版只支持一跳。
 - App 在手机上开一个只监听 `127.0.0.1` 的本地端口，每个连进来的连接都接到一条 `forwardLocal` 通道上。这样 HTTP 请求、图片、文件下载都用普通的
   HTTP 客户端和 `Image.network`，不用为 SSH 另写一套。Tailscale 直连不经过这一层，直接请求 100.x。
