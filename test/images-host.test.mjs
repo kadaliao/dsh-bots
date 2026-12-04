@@ -204,7 +204,7 @@ const loadConnector = async (kind) => ({
 });
 
 const h = fakeHarness();
-const api = apply(h.ctx, {}, { prices: false, sweep: false, startupPumpMs: 5, loadConnector, complete: async () => ({ text: '{}', usage: {} }) });
+const api = apply(h.ctx, {}, { prices: false, sweep: false, startupPumpMs: 5, loadConnector, complete: async () => ({ text: '{}', usage: {} }), mobile: { defaultPort: 0, tailnetAddresses: () => [] } });
 const call = (name, args, sessionId) => h.tools.get(name).execute(args, sessionId ? { agent: { session: { id: sessionId } } } : {});
 const atlas = () => api.store.find('atlas');
 const forge = () => api.store.find('forge');
@@ -345,4 +345,28 @@ test('the image route serves the bytes the attachment store verified, and only i
   assert.equal(ok.headers['content-type'], 'image/png');
   assert.deepEqual(Buffer.from(ok.body), Buffer.from(PNG, 'base64'));
   assert.equal((await serve('/__dsh_bots/image/unknown00000')).statusCode, 404);
+});
+
+test('the phone port serves the panel’s routes and images once the web server is mounted (Bots 0.24)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const found = JSON.parse(readFileSync(join(process.env.DSH_HOME, 'cache', 'bots', 'mobile.json'), 'utf8'));
+  assert.equal(found.port, api.mobile.localPort);
+  const get = async (path, token = found.token) => {
+    const res = await fetch(`http://127.0.0.1:${found.port}${path}`, { headers: { authorization: `Bearer ${token}` } });
+    return { status: res.status, type: res.headers.get('content-type'), body: Buffer.from(await res.arrayBuffer()) };
+  };
+  const state = await get('/__dsh_bots/state');
+  assert.equal(state.status, 200);
+  const json = JSON.parse(state.body.toString('utf8'));
+  assert.ok(json.bots.some((b) => b.handle === 'atlas'));
+  // A parameter route and a prefix one (the image a message named) answer the same as on Harness's server.
+  assert.equal((await get('/__dsh_bots/needs/none')).status, 200);
+  const img = await get(`/__dsh_bots/image/${shot.id}`);
+  assert.equal(img.type, 'image/png');
+  assert.deepEqual(img.body, Buffer.from(PNG, 'base64'));
+  assert.equal((await get('/__dsh_bots/state', 'wrong')).status, 401);
+  // The panel's own view of it.
+  const view = await api.request('GET', '/__dsh_bots/mobile');
+  assert.equal(view.local.running, true);
+  assert.equal(view.local.port, found.port);
 });

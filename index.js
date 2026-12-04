@@ -61,6 +61,8 @@ import { checkTickets, isEmptyResponse, isTransient, requesterReminders, retryDe
 import { isLiveSubscriber, isPanelThread, isTopicThread, panelThreadKey, panelTopicOf, parseThreadKey, threadLabel, toThreadKey } from './lib/threads.mjs';
 import { cleanDay, createMemory, dreamBotPrompt, dreamTeamPrompt, isProjectScope, KINDS as MEMORY_KINDS, languageOf, looksSecret, parseJsonReply, reflectionPrompt, searchTickets } from './lib/memory.mjs';
 import { createTopics, rotationReason } from './lib/topics.mjs';
+import { createMobileGateway } from './lib/mobile.mjs';
+import { qrSvg } from './lib/qr.mjs';
 import { createImages, IMAGE_TYPES, idList, imageId, imageNoteText, imageView, MAX_MESSAGE_IMAGES, refsInContent } from './lib/images.mjs';
 import { fileNoteText, fileRefs, MAX_MESSAGE_FILES, pickerFiles, resolveFile, resolveFiles } from './lib/files.mjs';
 import { attachmentHeader, deliveredKey, deliveredOf, deliveredRefs, deliveredView, pickDelivered } from './lib/delivered.mjs';
@@ -242,6 +244,9 @@ export function apply(ctx, config, deps = {}) {
   const setTimer = deps.setTimeout ?? setTimeout;
   const clearTimer = deps.clearTimeout ?? clearTimeout;
   const store = createStore(dir);
+  // The phone port (Bots 0.24, lib/mobile.mjs): the DSH Bots app reaches the routes below there. It listens only
+  // while Harness's web server is mounted (see mountRoutes).
+  const mobile = createMobileGateway({ dir, version: VERSION, logger: ctx.logger, qr: qrSvg, ...(deps.mobile ?? {}) });
   // The team's apps (Bots 0.23): added once, used by the bots connected to them.
   const library = createAppStore(dir);
   if (!library.exists()) {
@@ -6368,6 +6373,12 @@ export function apply(ctx, config, deps = {}) {
   const unfurlLink = createUnfurler();
   const routes = {
     teams: { get: () => teamsView() },
+    // The phone (Bots 0.24): the panel's Settings → Phone. `mobile/hello` and `mobile/claim` are answered by the
+    // phone port itself (lib/mobile.mjs).
+    mobile: { get: () => mobile.view() },
+    'mobile/settings': { post: (body) => mobile.configure(body) },
+    'mobile/pair': { post: () => mobile.pair() },
+    'mobile/revoke': { post: (body) => mobile.revoke(body) },
     // Projects (Bots 0.12): what the cards on the board are filed under.
     projects: { get: () => ({ items: projects.list().map(projectView) }) },
     'projects/save': {
@@ -7091,9 +7102,14 @@ export function apply(ctx, config, deps = {}) {
     void pump();
   }
 
+  /** Every route goes to Harness's web server (the panel) and to the phone port (the app), which then listens. */
   const mountRoutes = (scope) => {
-    const web = scope.webServer;
-    if (!web?.register) return;
+    if (!scope.webServer?.register) return;
+    const targets = [scope.webServer, mobile.registry];
+    const web = { register: (route) => {
+      const offs = targets.map((t) => t.register(route));
+      return () => offs.forEach((off) => typeof off === 'function' && off());
+    } };
     for (const head of Object.keys(paramRoutes)) {
       scope.effect(() =>
         web.register({
@@ -7128,7 +7144,12 @@ export function apply(ctx, config, deps = {}) {
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/image`, handler: (req, res) => serveImage(req, res) }));
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/delivered`, handler: (req, res) => serveDelivered(req, res) }));
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/logo`, handler: (req, res) => serveLogo(req, res) }));
+    scope.effect(() => {
+      void mobile.start().catch((error) => ctx.logger?.warn?.(`bots: the phone port: ${error?.message ?? error}`));
+      return () => void mobile.stop();
+    });
   };
+
   if (typeof ctx.inject === 'function') ctx.inject(['webServer'], mountRoutes);
   else if (ctx.webServer) mountRoutes({ webServer: ctx.webServer, effect: (fn) => ctx.effect(fn) });
 
@@ -7195,7 +7216,7 @@ export function apply(ctx, config, deps = {}) {
 
   /** For tests: which per-Session records this process still keeps for `sessionId`. */
   const tracked = (sessionId) => ({ trigger: trigger.has(sessionId), answered: answered.has(sessionId), turn: turnState.has(sessionId), delivered: deliveredIds.has(sessionId), history: historyRead.has(sessionId) });
-  return { store, library, state, deliver, install, reconcile, installed, routes, channels, memory, ledger, topics, settings, newTopic, dream, sweep, serveDelivered, userSend: async (...a) => (await userSend(...a)).sessionId, panelSend: userSend, openTasks, codexSync, finishTask, tickets, slots, pump, botOfSession, request, ticketView, ticketUpkeep, watch, startup, recoverTickets, tracked, migrateTeams };
+  return { mobile, store, library, state, deliver, install, reconcile, installed, routes, channels, memory, ledger, topics, settings, newTopic, dream, sweep, serveDelivered, userSend: async (...a) => (await userSend(...a)).sessionId, panelSend: userSend, openTasks, codexSync, finishTask, tickets, slots, pump, botOfSession, request, ticketView, ticketUpkeep, watch, startup, recoverTickets, tracked, migrateTeams };
 }
 
 function serveAvatar(dir, req, res) {
