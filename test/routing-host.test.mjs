@@ -2095,6 +2095,13 @@ test('needs: dropping one stops its open tasks; merging moves tasks and words; t
   assert.deepEqual(v.asks.map((x) => x.text), ['Make a logo', 'And a banner with that logo']);
   assert.equal((await api.request('GET', `/needs/${b.need.id}`)).id, a.need.id, 'the old id finds the merged need');
   assert.deepEqual((await api.request('GET', '/needs')).items.map((r) => r.id), [a.need.id]);
+  // The phone merges a card through its route: into the one that stays, never into itself or a card that is not there.
+  const c = await api.request('POST', '/needs/create', { title: 'A matching favicon', start: false });
+  await assert.rejects(api.request('POST', `/needs/${c.id}/merge`, { into: c.id }), /cannot be merged into itself/);
+  await assert.rejects(api.request('POST', `/needs/${c.id}/merge`, { into: 'nzzzzzzzz' }), /no card nzzzzzzzz/);
+  v = await api.request('POST', `/needs/${c.id}/merge`, { into: a.need.id });
+  assert.equal(v.id, a.need.id);
+  assert.equal((await api.request('GET', `/needs/${c.id}`)).id, a.need.id);
   // The panel renames it, then the person drops it: both tasks stop.
   v = await api.request('POST', `/needs/${a.need.id}/rename`, { title: 'Logo and banner' });
   assert.equal(v.title, 'Logo and banner');

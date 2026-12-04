@@ -7115,6 +7115,13 @@ export function apply(ctx, config, deps = {}) {
           }
           case 'drop':
             return { ok: true, ...needView(dropNeed(n, 'user')) };
+          // Bots 0.24 (the phone's board): the dispatcher's `bot_need merge`, for the person.
+          case 'merge': {
+            const into = needByRef(body.into);
+            if (!into) throw new Error(`no card ${String(body.into ?? '').trim() || '(give `into`: the card that stays)'}`);
+            if (into.id === n.id) throw new Error('a card cannot be merged into itself');
+            return { ok: true, ...needView(needs.merge(n.id, into.id)) };
+          }
           // Bots 0.12: hand a card in To do (or a dropped one) out, mark one done, change what it says or where it is filed.
           case 'start': {
             const st = needStatusOf(n).status;
