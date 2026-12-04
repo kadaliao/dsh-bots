@@ -1,0 +1,449 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Chinese (`zh`).
+class AppLocalizationsZh extends AppLocalizations {
+  AppLocalizationsZh([String locale = 'zh']) : super(locale);
+
+  @override
+  String get appTitle => 'DSH Bots';
+
+  @override
+  String get tabChat => '聊天';
+
+  @override
+  String get tabWaiting => '待处理';
+
+  @override
+  String get tabBoard => '看板';
+
+  @override
+  String get tabMore => '更多';
+
+  @override
+  String get comingSoon => '后面的版本再做。';
+
+  @override
+  String get computers => '电脑';
+
+  @override
+  String get addComputer => '添加电脑';
+
+  @override
+  String get noComputers => '还没有电脑。添加装了 Bots、运行着 DeepSeek Harness 的那台电脑。';
+
+  @override
+  String get addViaSsh => '通过 SSH';
+
+  @override
+  String get addViaSshHint =>
+      '电脑开了远程登录（SSH），手机连得到它：在同一个 Tailscale 网络、同一个 Wi‑Fi，或者有公网地址。';
+
+  @override
+  String get addViaTailscale => 'Tailscale 直连';
+
+  @override
+  String get addViaTailscaleHint => '扫 Bots 面板 设置 → 手机 里的二维码。';
+
+  @override
+  String get inUse => '正在使用';
+
+  @override
+  String get useComputer => '使用';
+
+  @override
+  String get remove => '删除';
+
+  @override
+  String removeComputerConfirm(String name) {
+    return '从这台手机删掉「$name」？手机上为它存的密钥和 token 也一起删除。';
+  }
+
+  @override
+  String get cancel => '取消';
+
+  @override
+  String get computerName => '名称';
+
+  @override
+  String get computerNameHint => '家里的 Mac mini';
+
+  @override
+  String get sshHost => '地址';
+
+  @override
+  String get sshHostHint => '100.x.y.z、mac.local 或域名';
+
+  @override
+  String get sshPort => 'SSH 端口';
+
+  @override
+  String get sshUser => '用户名';
+
+  @override
+  String get authMethod => '登录方式';
+
+  @override
+  String get authGenerated => '手机生成的密钥';
+
+  @override
+  String get authImported => '导入私钥';
+
+  @override
+  String get authPassword => '密码';
+
+  @override
+  String get authRestrictedNote =>
+      '推荐用手机生成的密钥：它只能连 Bots 的手机端口。用密码或你自己的私钥，能做你这个账户能做的任何事。';
+
+  @override
+  String get generatedKeyTitle => '让这台手机连进来';
+
+  @override
+  String get generatedKeyCommand => '用上面那个用户，在电脑的终端里运行：';
+
+  @override
+  String get generatedKeyLine => '或者把这一行加进 ~/.ssh/authorized_keys：';
+
+  @override
+  String get copy => '复制';
+
+  @override
+  String get copied => '已复制';
+
+  @override
+  String get privateKey => '私钥';
+
+  @override
+  String get passphrase => '私钥密码（没有就留空）';
+
+  @override
+  String get password => '密码';
+
+  @override
+  String get advanced => '高级';
+
+  @override
+  String get dataFolder => 'Harness 数据目录';
+
+  @override
+  String get dataFolderHelp => '相对于主目录。只有 Harness 设了 DSH_HOME 才需要改。';
+
+  @override
+  String get phonePort => '手机端口';
+
+  @override
+  String get phonePortHelp => '面板 设置 → 手机 里的端口，没改过就是 7878。';
+
+  @override
+  String get fieldRequired => '这一项要填';
+
+  @override
+  String get fieldBadPort => '端口是 1 到 65535 之间的数字';
+
+  @override
+  String get fieldBadFolder => '只能用字母、数字和 . _ - / ~';
+
+  @override
+  String get fieldBadKey => '这不是能读取的私钥';
+
+  @override
+  String get connectAndSave => '连接并保存';
+
+  @override
+  String get connecting => '正在连接…';
+
+  @override
+  String get pairTitle => 'Tailscale 配对';
+
+  @override
+  String get scanCode => '把相机对准面板上的二维码';
+
+  @override
+  String get pasteLink => '或者粘贴链接';
+
+  @override
+  String get phoneName => '这台手机的名字';
+
+  @override
+  String get phoneNameHelp => '显示在面板的手机列表里';
+
+  @override
+  String get pair => '配对';
+
+  @override
+  String get badLink => '这不是 DSH Bots 的配对链接。';
+
+  @override
+  String get pairExpired => '配对码过期了（5 分钟内有效），在面板上重新生成一个。';
+
+  @override
+  String get pairInvalid => '配对码不对，可能已经用过了。在面板上重新生成一个。';
+
+  @override
+  String get pairTooMany => '试的次数太多了。等一分钟，再生成新的配对码。';
+
+  @override
+  String get cameraUnavailable => '用不了相机。改为粘贴链接，或者在系统设置里允许使用相机。';
+
+  @override
+  String errSshUnreachable(String host, String port) {
+    return '连不上 $host:$port 的 SSH。电脑开着吗？手机连得到它吗（Tailscale 开着、在同一个网络）？';
+  }
+
+  @override
+  String get errSshAuth =>
+      '电脑拒绝了登录：用户名、密码或密钥不对，或者密钥那一行还没加进 ~/.ssh/authorized_keys。';
+
+  @override
+  String errHostKeyChanged(String old, String now) {
+    return '这台电脑的 SSH 指纹变了（原来是 $old，现在是 $now）。如果你重装过系统或换了电脑，删掉它再重新添加；否则可能有别的机器在冒充它，先别连。';
+  }
+
+  @override
+  String errNoDiscovery(String path) {
+    return '电脑上没有 $path。可能 Harness 没开，或者 Bots 早于 0.24。';
+  }
+
+  @override
+  String get errPhoneOff => '这台电脑在面板 设置 → 手机 里关掉了「经 SSH 连接」。打开它再试。';
+
+  @override
+  String errPortRefused(String port) {
+    return '电脑上的手机端口 127.0.0.1:$port 没有响应。Harness 可能刚退出，打开它再试。';
+  }
+
+  @override
+  String errForwardProhibited(String port) {
+    return '这把密钥只允许连 127.0.0.1:$port，电脑上的手机端口不是这个（被占用或改过），到面板 设置 → 手机 里看。';
+  }
+
+  @override
+  String get errUnauthorizedSsh => '电脑不认这个 token，Harness 可能刚重启过。再连一次。';
+
+  @override
+  String get errUnauthorizedDevice => '这台手机已在面板里被移除，请重新配对。';
+
+  @override
+  String get errForbidden => '电脑拒绝了这个请求：看起来像浏览器发的，或者地址不对。';
+
+  @override
+  String errBotsTooOld(String have, String need) {
+    return '电脑上的 Bots 太旧（手机接口版本 $have，这个 App 需要 $need），请在 Harness 里把 Bots 更新到最新版。';
+  }
+
+  @override
+  String errTailscaleUnreachable(String host, String port) {
+    return '连不上 $host:$port。手机上的 Tailscale 开着吗？面板 设置 → 手机 里打开 Tailscale 直连了吗？';
+  }
+
+  @override
+  String get errDropped => '连接断了。';
+
+  @override
+  String errOther(String detail) {
+    return '出错了：$detail';
+  }
+
+  @override
+  String get retry => '重试';
+
+  @override
+  String get dispatcher => '调度者';
+
+  @override
+  String get otherBots => '其他';
+
+  @override
+  String get teamLead => '负责人';
+
+  @override
+  String get statusRunning => '工作中';
+
+  @override
+  String get statusIdle => '空闲';
+
+  @override
+  String get statusOffline => '离线';
+
+  @override
+  String askingBadge(int n) {
+    return '$n 个问题等你回答';
+  }
+
+  @override
+  String get noBots => '还没有 Bot。';
+
+  @override
+  String get avatarDrawing => '正在画新头像…';
+
+  @override
+  String botsVersion(String version, String computer) {
+    return '$computer 上的 Bots $version';
+  }
+
+  @override
+  String get actThinking => '思考中';
+
+  @override
+  String get actWriting => '正在写回复';
+
+  @override
+  String actRun(String detail) {
+    return '运行 $detail';
+  }
+
+  @override
+  String get actRunBare => '运行命令';
+
+  @override
+  String actRead(String detail) {
+    return '读取 $detail';
+  }
+
+  @override
+  String get actReadBare => '读取文件';
+
+  @override
+  String actEdit(String detail) {
+    return '修改 $detail';
+  }
+
+  @override
+  String get actEditBare => '修改文件';
+
+  @override
+  String actWrite(String detail) {
+    return '写入 $detail';
+  }
+
+  @override
+  String get actWriteBare => '写文件';
+
+  @override
+  String actFind(String detail) {
+    return '查找 $detail';
+  }
+
+  @override
+  String get actFindBare => '查找文件';
+
+  @override
+  String actSearch(String detail) {
+    return '搜索“$detail”';
+  }
+
+  @override
+  String get actSearchBare => '联网搜索';
+
+  @override
+  String actFetch(String detail) {
+    return '阅读 $detail';
+  }
+
+  @override
+  String get actFetchBare => '阅读网页';
+
+  @override
+  String actDelegate(String detail) {
+    return '把工作交给 $detail';
+  }
+
+  @override
+  String actFollowup(String detail) {
+    return '给任务 $detail 发消息';
+  }
+
+  @override
+  String get actReport => '汇报进展';
+
+  @override
+  String get actAsk => '在问你';
+
+  @override
+  String get actDraw => '画图中';
+
+  @override
+  String actHelper(String detail) {
+    return '助手：$detail';
+  }
+
+  @override
+  String get actHelperBare => '让助手帮忙';
+
+  @override
+  String actSkill(String detail) {
+    return '使用技能 $detail';
+  }
+
+  @override
+  String get actSkillBare => '加载技能';
+
+  @override
+  String actMemory(String detail) {
+    return '搜索记忆“$detail”';
+  }
+
+  @override
+  String get actMemoryBare => '搜索记忆';
+
+  @override
+  String get actRemember => '更新记忆';
+
+  @override
+  String get actReply => '回复聊天';
+
+  @override
+  String actRecall(String detail) {
+    return '查阅 $detail';
+  }
+
+  @override
+  String get actRecallBare => '查阅记录';
+
+  @override
+  String get actTeam => '调整团队';
+
+  @override
+  String get actSchedule => '安排定时任务';
+
+  @override
+  String get actPlan => '更新计划';
+
+  @override
+  String get actJob => '查看后台任务';
+
+  @override
+  String get actOffice => '处理文档';
+
+  @override
+  String actTool(String detail) {
+    return '使用 $detail';
+  }
+
+  @override
+  String appVersion(String version) {
+    return 'App 版本 $version';
+  }
+
+  @override
+  String get edit => '编辑';
+
+  @override
+  String get saveAnyway => '仍然保存';
+
+  @override
+  String pairWith(String name, String address) {
+    return '和 $address 上的「$name」配对';
+  }
+
+  @override
+  String get newComputer => '添加电脑';
+
+  @override
+  String get editComputer => '编辑电脑';
+}

@@ -1,0 +1,337 @@
+{
+  "@@locale": "en",
+  "appTitle": "DSH Bots",
+  "tabChat": "Chat",
+  "tabWaiting": "Waiting for you",
+  "tabBoard": "Board",
+  "tabMore": "More",
+  "comingSoon": "This comes in a later version.",
+  "computers": "Computers",
+  "addComputer": "Add a computer",
+  "noComputers": "No computer yet. Add the computer that runs DeepSeek Harness with Bots.",
+  "addViaSsh": "Over SSH",
+  "addViaSshHint": "The computer has Remote Login (SSH) on and this phone can reach it: on Tailscale, the same Wi‑Fi or a public address.",
+  "addViaTailscale": "Tailscale direct",
+  "addViaTailscaleHint": "Scan the code under Settings → Phone in the Bots panel.",
+  "inUse": "In use",
+  "useComputer": "Use",
+  "remove": "Remove",
+  "removeComputerConfirm": "Remove {name} from this phone? The keys and tokens kept for it on this phone are deleted too.",
+  "@removeComputerConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cancel": "Cancel",
+  "computerName": "Name",
+  "computerNameHint": "Mac mini at home",
+  "sshHost": "Address",
+  "sshHostHint": "100.x.y.z, mac.local or a domain",
+  "sshPort": "SSH port",
+  "sshUser": "User name",
+  "authMethod": "Sign in with",
+  "authGenerated": "A key made on this phone",
+  "authImported": "My own private key",
+  "authPassword": "Password",
+  "authRestrictedNote": "Recommended: the key made here can only reach the Bots phone port. A password or your own key can do anything your account can.",
+  "generatedKeyTitle": "Let this phone in",
+  "generatedKeyCommand": "Run this in Terminal on the computer, signed in as the user above:",
+  "generatedKeyLine": "Or add this line to ~/.ssh/authorized_keys:",
+  "copy": "Copy",
+  "copied": "Copied",
+  "privateKey": "Private key",
+  "passphrase": "Passphrase (leave empty if none)",
+  "password": "Password",
+  "advanced": "Advanced",
+  "dataFolder": "Harness data folder",
+  "dataFolderHelp": "Relative to the home folder. Change it only if Harness runs with DSH_HOME.",
+  "phonePort": "Phone port",
+  "phonePortHelp": "The port under Settings → Phone in the panel: 7878 unless you changed it.",
+  "fieldRequired": "Fill this in",
+  "fieldBadPort": "A port is a number from 1 to 65535",
+  "fieldBadFolder": "Only letters, digits and . _ - / ~",
+  "fieldBadKey": "This is not a private key this app can read",
+  "connectAndSave": "Connect and save",
+  "connecting": "Connecting…",
+  "pairTitle": "Pair over Tailscale",
+  "scanCode": "Point the camera at the code in the panel",
+  "pasteLink": "Or paste the link",
+  "phoneName": "This phone's name",
+  "phoneNameHelp": "Shown in the panel's list of phones",
+  "pair": "Pair",
+  "badLink": "This is not a DSH Bots pairing link.",
+  "pairExpired": "The code has expired (it lasts 5 minutes). Make a new one in the panel.",
+  "pairInvalid": "The code was not accepted; it may have been used already. Make a new one in the panel.",
+  "pairTooMany": "Too many tries. Wait a minute, then make a new code.",
+  "cameraUnavailable": "The camera is not available. Paste the link instead, or allow the camera in Settings.",
+  "errSshUnreachable": "Can't reach SSH at {host}:{port}. Is the computer on, and can this phone reach it (Tailscale on, same network)?",
+  "@errSshUnreachable": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "errSshAuth": "The computer refused the sign-in: the user name, password or key is wrong, or the key's line is not in ~/.ssh/authorized_keys yet.",
+  "errHostKeyChanged": "This computer's SSH fingerprint changed (it was {old}, now {now}). If you reinstalled it or it is another computer now, remove it and add it again; otherwise something may be posing as it, so don't connect.",
+  "@errHostKeyChanged": {
+    "placeholders": {
+      "old": {
+        "type": "String"
+      },
+      "now": {
+        "type": "String"
+      }
+    }
+  },
+  "errNoDiscovery": "{path} is not on the computer. Harness may not be running, or Bots is older than 0.24.",
+  "@errNoDiscovery": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "errPhoneOff": "Over SSH is switched off on this computer, under Settings → Phone in the panel. Switch it on and try again.",
+  "errPortRefused": "Nothing answers on the computer's phone port 127.0.0.1:{port}. Harness may have just quit: open it and try again.",
+  "@errPortRefused": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "errForwardProhibited": "This key may only reach 127.0.0.1:{port}, and the phone port on the computer is another one (taken, or changed). Look under Settings → Phone in the panel.",
+  "@errForwardProhibited": {
+    "placeholders": {
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "errUnauthorizedSsh": "The computer did not accept the token; Harness may have just restarted. Try again.",
+  "errUnauthorizedDevice": "This phone was removed in the panel. Pair it again.",
+  "errForbidden": "The computer refused the request: it looked like a browser's, or the address is not one it serves.",
+  "errBotsTooOld": "Bots on the computer is too old for this app (phone API {have}, this app needs {need}). Update Bots in Harness.",
+  "@errBotsTooOld": {
+    "placeholders": {
+      "have": {
+        "type": "String"
+      },
+      "need": {
+        "type": "String"
+      }
+    }
+  },
+  "errTailscaleUnreachable": "Can't reach {host}:{port}. Is Tailscale on on this phone, and is Tailscale direct on under Settings → Phone in the panel?",
+  "@errTailscaleUnreachable": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "errDropped": "The connection dropped.",
+  "errOther": "Something went wrong: {detail}",
+  "@errOther": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "retry": "Try again",
+  "dispatcher": "Dispatcher",
+  "otherBots": "Other",
+  "teamLead": "Lead",
+  "statusRunning": "Working",
+  "statusIdle": "Idle",
+  "statusOffline": "Offline",
+  "askingBadge": "{n} waiting for your answer",
+  "@askingBadge": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "noBots": "No bots yet.",
+  "avatarDrawing": "Drawing a new avatar…",
+  "botsVersion": "Bots {version} on {computer}",
+  "@botsVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "computer": {
+        "type": "String"
+      }
+    }
+  },
+  "actThinking": "Thinking",
+  "actWriting": "Writing the reply",
+  "actRun": "Running {detail}",
+  "@actRun": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actRunBare": "Running a command",
+  "actRead": "Reading {detail}",
+  "@actRead": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actReadBare": "Reading a file",
+  "actEdit": "Editing {detail}",
+  "@actEdit": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actEditBare": "Editing a file",
+  "actWrite": "Writing {detail}",
+  "@actWrite": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actWriteBare": "Writing a file",
+  "actFind": "Looking for {detail}",
+  "@actFind": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actFindBare": "Looking through files",
+  "actSearch": "Searching for “{detail}”",
+  "@actSearch": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actSearchBare": "Searching the web",
+  "actFetch": "Reading {detail}",
+  "@actFetch": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actFetchBare": "Reading a web page",
+  "actDelegate": "Handing work to {detail}",
+  "@actDelegate": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actFollowup": "Writing to task {detail}",
+  "@actFollowup": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actReport": "Reporting back",
+  "actAsk": "Asking you",
+  "actDraw": "Drawing a picture",
+  "actHelper": "Helper: {detail}",
+  "@actHelper": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actHelperBare": "Working with a helper",
+  "actSkill": "Using the skill {detail}",
+  "@actSkill": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actSkillBare": "Loading a skill",
+  "actMemory": "Searching memory for “{detail}”",
+  "@actMemory": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actMemoryBare": "Searching memory",
+  "actRemember": "Updating memory",
+  "actReply": "Replying in a chat",
+  "actRecall": "Looking up {detail}",
+  "@actRecall": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "actRecallBare": "Looking something up",
+  "actTeam": "Updating the team",
+  "actSchedule": "Scheduling",
+  "actPlan": "Updating its plan",
+  "actJob": "Checking a background job",
+  "actOffice": "Working on a document",
+  "actTool": "Using {detail}",
+  "@actTool": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "appVersion": "App version {version}",
+  "@appVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "edit": "Edit",
+  "saveAnyway": "Save anyway",
+  "pairWith": "Pair with {name} at {address}",
+  "newComputer": "New computer",
+  "editComputer": "Edit computer",
+  "@pairWith": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "address": {
+        "type": "String"
+      }
+    }
+  }
+}
