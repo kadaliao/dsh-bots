@@ -6060,7 +6060,15 @@ export function apply(ctx, config, deps = {}) {
   function activityView() {
     const bots = {};
     for (const b of store.list()) bots[b.id] = { status: botStatus(b), ...liveOf(b) };
-    return { ok: true, at: nowMs(), bots, taskActivity: taskActivity() };
+    return { ok: true, at: nowMs(), bots, taskActivity: taskActivity(), answering: answeringThreads() };
+  }
+  /** The panel threads a bot is answering in now, by bot: `{botId: [rootId, …]}` (the phone's chat follows them, Bots 0.24). */
+  function answeringThreads() {
+    const out = {};
+    for (const d of discussions.list({ archived: false })) {
+      if (d.rootId && agents()?.get?.(d.sessionId)?.status === 'running') (out[d.botId] ??= []).push(d.rootId);
+    }
+    return out;
   }
 
   let ocuInstalling = false;
@@ -7385,7 +7393,7 @@ export function apply(ctx, config, deps = {}) {
 
   /** For tests: which per-Session records this process still keeps for `sessionId`. */
   const tracked = (sessionId) => ({ trigger: trigger.has(sessionId), answered: answered.has(sessionId), turn: turnState.has(sessionId), delivered: deliveredIds.has(sessionId), history: historyRead.has(sessionId) });
-  return { mobile, store, library, state, deliver, install, reconcile, installed, routes, channels, memory, ledger, topics, settings, newTopic, dream, sweep, serveDelivered, userSend: async (...a) => (await userSend(...a)).sessionId, panelSend: userSend, openTasks, codexSync, finishTask, tickets, slots, pump, botOfSession, request, ticketView, ticketUpkeep, watch, startup, recoverTickets, tracked, migrateTeams };
+  return { mobile, store, discussions, library, state, deliver, install, reconcile, installed, routes, channels, memory, ledger, topics, settings, newTopic, dream, sweep, serveDelivered, userSend: async (...a) => (await userSend(...a)).sessionId, panelSend: userSend, openTasks, codexSync, finishTask, tickets, slots, pump, botOfSession, request, ticketView, ticketUpkeep, watch, startup, recoverTickets, tracked, migrateTeams };
 }
 
 function serveAvatar(dir, req, res) {

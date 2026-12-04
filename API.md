@@ -53,7 +53,7 @@ itself ([Abilities and tool limits](#abilities-and-tool-limits)).
 | Method | Path | Body / query | Answer |
 |---|---|---|---|
 | GET | `state` | – | `State` |
-| GET | `activity` | – | `{ ok, at, bots: { [botId]: { status, activity?, avatarPending? } }, taskActivity }`: the live part of `state`, cheap to poll; the panel polls it every 1.5 s while anything runs |
+| GET | `activity` | – | `{ ok, at, bots: { [botId]: { status, activity?, avatarPending? } }, taskActivity, answering }`: the live part of `state`, cheap to poll; the panel polls it every 1.5 s while anything runs. `answering` (Bots 0.24): `{ [botId]: [rootId, …] }`, the panel threads each bot is answering in now, by their first message's id |
 | GET | `catalog` | – | `Catalog` |
 | GET | `unfurl` | `?url=` | a link preview: `{ ok: true, kind: 'youtube' \| 'x' \| 'x-profile' \| 'page' \| 'image', url, … }` or `{ ok: false, url, reason }`. YouTube: the video id with oEmbed's title and channel; X posts and profiles through the public fxtwitter API; anything else: the page's OpenGraph / Twitter-card meta, `<title>` and icon. Pages are fetched only from public addresses (no loopback, LAN or link-local, checked on every redirect), with a size and time cap; results are cached in memory |
 

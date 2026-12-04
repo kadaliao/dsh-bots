@@ -409,6 +409,13 @@ test('the phone’s event stream: activity, state and each message as it is logg
     const m = api.store.log({ from: 'user', to: bot.id, text: 'From the phone test.' });
     const ev = await until((e) => e.type === 'message' && e.data.id === m.id);
     assert.deepEqual(ev.data.bots, [bot.id], 'the bots whose chats show it, not the person');
+    // A thread the bot is answering in: the activity says so, and says again when it is done.
+    const agent = { id: 'sess-phone-thread', status: 'running' };
+    h.agentsById.set(agent.id, agent);
+    api.discussions.add({ key: 'panel:phone-test', botId: bot.id, sessionId: agent.id, rootId: m.id });
+    await until((e) => e.type === 'activity' && e.data.answering?.[bot.id]?.includes(m.id));
+    agent.status = 'idle';
+    await until((e) => e.type === 'activity' && !e.data.answering?.[bot.id]);
   } finally {
     ctrl.abort();
   }
