@@ -142,3 +142,34 @@ final pushShowingProvider = Provider<void>((ref) {
   final native = ref.read(nativePushProvider);
   if (native != null) unawaited(native.showing(foreground && connected ? id : null).catchError((_) {}));
 });
+
+/// Where a tapped notification leads, as the app's pages take it.
+sealed class PushTarget {
+  const PushTarget();
+
+  /// [route] as the platform gives it; null when it leads nowhere in particular (a test notification).
+  static PushTarget? of(Map<String, String> route) {
+    final bot = route['bot'] ?? '';
+    return switch (route['kind']) {
+      'ask' => const WaitingTarget(),
+      'task' when (route['task'] ?? '').isNotEmpty => TaskTarget(route['task']!),
+      'message' when bot.isNotEmpty => ChatTarget(bot),
+      _ => null,
+    };
+  }
+}
+
+/// The Waiting tab, where questions and approvals are answered.
+class WaitingTarget extends PushTarget {
+  const WaitingTarget();
+}
+
+class TaskTarget extends PushTarget {
+  const TaskTarget(this.ticketId);
+  final String ticketId;
+}
+
+class ChatTarget extends PushTarget {
+  const ChatTarget(this.botId);
+  final String botId;
+}

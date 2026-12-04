@@ -53,10 +53,12 @@ class ChannelNativePush implements NativePush {
   @override
   Future<void> showing(String? computerId) => _channel.invokeMethod('showing', {'computer': computerId});
 
+  @override
   Future<void> setBadge(int count) => _channel.invokeMethod('setBadge', {'count': count});
 
   /// Where a tapped notification leads (`computer`, `kind`, `bot`, `ask`, `task`, `msg`, `topic`): the one that opened
   /// the app first, then each tap while it runs.
+  @override
   Stream<Map<String, String>> taps() async* {
     final launch = await _channel.invokeMapMethod<String, String>('takeLaunchRoute');
     if (launch != null) yield launch;

@@ -5,6 +5,9 @@ import 'package:dsh_bots/core/api.dart';
 import 'package:dsh_bots/core/computer.dart';
 import 'package:dsh_bots/core/models.dart';
 import 'package:dsh_bots/core/stores.dart';
+import 'package:dsh_bots/push/push.dart';
+import 'package:dsh_bots/push/push_state.dart';
+import 'package:dsh_bots/push/webpush.dart';
 import 'package:dsh_bots/state/providers.dart';
 import 'package:dsh_bots/transport/link.dart';
 import 'package:dsh_bots/ui/app.dart';
@@ -125,7 +128,34 @@ Map<String, Object?> sampleChat() {
   };
 }
 
-Future<FakeApi> openApp(WidgetTester tester) async {
+/// The platform's notifications, for the app: taps to send it, and the badge it set.
+class FakePush implements NativePush {
+  final tapped = StreamController<Map<String, String>>.broadcast();
+  int? badge;
+  String? shown;
+  @override
+  String get platform => 'ios';
+  @override
+  Future<String> permission() async => 'denied';
+  @override
+  Future<bool> requestPermission() async => false;
+  @override
+  Future<({String token, String env})?> token() async => null;
+  @override
+  Future<void> saveKeys(String id, String computerId, PushKeys keys) async {}
+  @override
+  Future<void> deleteKeys(String id) async {}
+  @override
+  Future<void> openSettings() async {}
+  @override
+  Future<void> showing(String? computerId) async => shown = computerId;
+  @override
+  Future<void> setBadge(int count) async => badge = count;
+  @override
+  Stream<Map<String, String>> taps() => tapped.stream;
+}
+
+Future<FakeApi> openApp(WidgetTester tester, {NativePush? push}) async {
   const c = Computer(id: 'c1', name: 'Mac mini', kind: ComputerKind.tailscale, host: '100.1.2.3', port: 7878);
   final m = await storeWith([c]);
   final api = FakeApi(sampleState());
@@ -139,6 +169,7 @@ Future<FakeApi> openApp(WidgetTester tester) async {
       prefsProvider.overrideWithValue(m),
       secretsProvider.overrideWithValue(m),
       connectorProvider.overrideWithValue((computer, store) async => FakeLink(api)),
+      if (push != null) nativePushProvider.overrideWithValue(push),
     ],
     child: const DshBotsApp(),
   ));
@@ -376,5 +407,28 @@ void main() {
     expect(c.toJson().keys, isNot(anyOf(contains('privateKey'), contains('passphrase'), contains('password'), contains('token'))));
     final back = Computer.fromJson(jsonDecode(json))!;
     expect(back.toJson(), c.toJson());
+  });
+
+  testWidgets('a tapped notification opens its page; the icon badge is what Waiting shows', (tester) async {
+    final push = FakePush();
+    final api = await openApp(tester, push: push);
+    api.gets['messages'] = sampleChat;
+    await settle(tester);
+    expect(push.badge, 3, reason: 'two questions of Forge and the failed task');
+    expect(push.shown, 'c1', reason: 'replies from this computer are on screen: no pop-ups for them');
+    // A bot's reply: its chat.
+    push.tapped.add({'computer': 'c1', 'kind': 'message', 'bot': 'b1', 'msg': 'a2'});
+    await settle(tester);
+    expect(find.text('How do I run the tests?'), findsOneWidget);
+    // A question: back to the tabs, on Waiting.
+    push.tapped.add({'computer': 'c1', 'kind': 'ask', 'ask': 'ask-1', 'bot': 'b2'});
+    await settle(tester);
+    expect(find.text('How do I run the tests?'), findsNothing);
+    expect(find.text('Which branch?'), findsOneWidget);
+    // A computer this phone no longer has: nothing happens.
+    push.tapped.add({'computer': 'gone', 'kind': 'message', 'bot': 'b1'});
+    await settle(tester);
+    expect(find.text('Which branch?'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 }

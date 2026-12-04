@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dsh_bots/core/api.dart';
@@ -63,6 +64,12 @@ class FakeNative implements NativePush {
   String? shown;
   @override
   Future<void> showing(String? computerId) async => shown = computerId;
+  int badge = 0;
+  @override
+  Future<void> setBadge(int count) async => badge = count;
+  final tapped = StreamController<Map<String, String>>.broadcast();
+  @override
+  Stream<Map<String, String>> taps() => tapped.stream;
 }
 
 void main() {

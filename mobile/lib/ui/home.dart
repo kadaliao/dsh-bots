@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_localizations.dart';
+import '../push/push_state.dart';
 import '../state/providers.dart';
 import 'bots_page.dart';
+import 'chat_page.dart';
 import 'computers_page.dart';
 import 'connect_error.dart';
+import 'task_page.dart';
 import 'waiting_tab.dart';
 
 const String kAppVersion = '0.1.0';
@@ -21,6 +26,41 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeShellState extends ConsumerState<HomeShell> {
   int _tab = 0;
+  StreamSubscription<Map<String, String>>? _taps;
+
+  @override
+  void initState() {
+    super.initState();
+    _taps = ref.read(nativePushProvider)?.taps().listen(_opened);
+  }
+
+  @override
+  void dispose() {
+    _taps?.cancel();
+    super.dispose();
+  }
+
+  /// A tapped notification: its computer becomes the one in use, then its page opens over the tabs.
+  Future<void> _opened(Map<String, String> route) async {
+    final computers = ref.read(computersProvider.notifier);
+    final id = route['computer'] ?? '';
+    final known = (await ref.read(computersProvider.future)).list.any((c) => c.id == id);
+    if (!known || !mounted) return;
+    if (ref.read(computersProvider).value?.activeId != id) await computers.use(id);
+    final target = PushTarget.of(route);
+    if (!mounted || target == null) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    switch (target) {
+      case WaitingTarget():
+        setState(() => _tab = 1);
+      case TaskTarget(:final ticketId):
+        setState(() => _tab = 1);
+        unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TaskPage(ticketId: ticketId))));
+      case ChatTarget(:final botId):
+        setState(() => _tab = 0);
+        openChat(context, botId);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,6 +70,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     if (computers.isLoading && active == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (active == null) return const WelcomePage();
     final waiting = ref.watch(botsProvider.select((v) => v.state?.waiting ?? 0));
+    // The app icon shows what Waiting does; notifications set it while the app is closed.
+    ref.listen(botsProvider.select((v) => v.state?.waiting), (_, n) {
+      if (n != null) unawaited(ref.read(nativePushProvider)?.setBadge(n).catchError((_) {}));
+    });
     return Scaffold(
       appBar: AppBar(
         title: InkWell(

@@ -35,6 +35,13 @@ abstract class NativePush {
   /// The computer the app is open on and connected to (null: none): its bots' replies arrive in the app, so they
   /// do not also pop up as notifications.
   Future<void> showing(String? computerId);
+
+  /// The app icon's badge.
+  Future<void> setBadge(int count);
+
+  /// Where a tapped notification leads (`computer`, `kind`, `bot`, `ask`, `task`, `msg`, `topic`): the one that
+  /// opened the app first, then each tap while it runs.
+  Stream<Map<String, String>> taps();
 }
 
 /// What a computer said about notifications (`GET mobile/push`).

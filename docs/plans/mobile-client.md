@@ -108,13 +108,13 @@ App 在添加电脑时直接给出这一行，以及一条可以粘贴到终端�
   - 隐私政策和介绍页由中转提供：`https://dshbots.cclsp.top/privacy`、`/`。
   - App（`mobile/lib/push/`、`ios/NotificationService/`、`ios/Shared/WebPush.swift`、`android/.../PushService.kt`，见 `mobile/README.md` 的「通知」）：
     每次连上电脑先到中转登记、再在电脑上订阅；每台电脑可以单独关、选种类、发测试；删电脑时注销。iOS 由通知服务扩展解密，Android 由 FCM 服务解密后自己弹通知。
-    验证过：模拟器上的 App 经 SSH 连上真 Harness，在真中转登记（模拟器拿到了真的 APNs 令牌）、在电脑上订阅；
+    点通知先切到那台电脑，再打开对应页面：提问和审批到「待处理」，任务到任务详情，bot 的回复到聊天。App 图标的角标和「待处理」的数字一致。
+    验证过：模拟器上的 App 经 SSH 连上真 Harness，在真中转登记、在电脑上订阅，插件发的测试通知经中转和 APNs 沙盒送到模拟器，
+    通知扩展两秒内解开并显示（2026-12-05）；
     Dart、Swift、Kotlin 三份解密都对得上 RFC 8291 的示例，iOS 扩展把插件加密的通知还原成标题、正文、角标和跳转（RunnerTests）。
 - 还要做：
-  - 在苹果网站登记 App ID `com.kadaliao.dshbots`（推送、App Group `group.com.kadaliao.dshbots`）和 `com.kadaliao.dshbots.NotificationService`（App Group）。
-    登记前 APNs 对这个 topic 回 `TopicDisallowed`，登记后就能在模拟器上走一遍真推送。
+  - App ID 已由 Xcode 自动签名登记（`com.kadaliao.dshbots` 带推送和 App Group，通知扩展带 App Group），不用再去网页上登记。
   - 建 Firebase 项目，加 Android App，`android/firebase_values.py` 生成 `firebase.xml`；服务账号放进 rn 的 `/opt/dshbots-relay/firebase.json`。
-  - 点通知跳到对应页面、App 里的角标，等第一阶段的聊天和待处理页面合进来再接。
   - 国内安卓手机大多没有 Google 服务，收不到 FCM，要接各厂商的推送，这一版先不管。
 
 ## 页面
