@@ -9055,6 +9055,19 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           .finally(() => setBusy(false));
       };
       const remove = (d) => postJson('mobile/revoke', { id: d.id }).then(took);
+      // Phones that get notifications (Bots 0.24): subscribed from the app.
+      const [push, setPush] = useState(null);
+      const loadPush = () => getJson('mobile/push').then((r) => r?.ok && setPush(r));
+      useEffect(() => {
+        void loadPush();
+      }, []);
+      const testPush = (p) => {
+        setBusy(true);
+        postJson('mobile/push/test', { id: p.id })
+          .then((r) => (r?.ok ? toast(t('phoneNotifySent')) : toast(t('phoneNotifyFailed', { error: r?.results?.[0]?.failure || r?.reason || '' }), 'error')))
+          .finally(() => (setBusy(false), void loadPush()));
+      };
+      const unsubscribe = (p) => postJson('mobile/push/unsubscribe', { id: p.id }).then(() => loadPush());
       if (!v) return h(Section, { title: t('setPhone'), hint: t('setPhoneHint') }, h('div', { style: { fontSize: SMALL, color: C.faint } }, t('loading')));
       const note = (text, color = C.faint) => h('div', { style: { fontSize: TINY, color, lineHeight: 1.5 } }, text);
       const local = v.local ?? {};
@@ -9118,6 +9131,30 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                   h(Btn, { size: 'sm', kind: 'ghost', onClick: () => remove(d) }, t('phoneRemove')),
                 ),
               ),
+            )
+          : null,
+        push
+          ? h(
+              'div',
+              { style: { display: 'flex', flexDirection: 'column', gap: 6 }, 'data-dsh-bots-phone-notify': true },
+              h('div', { style: { fontWeight: 600, fontSize: SMALL } }, t('phoneNotify')),
+              note(t('phoneNotifyHint')),
+              push.phones?.length
+                ? push.phones.map((p) =>
+                    h(
+                      'div',
+                      { key: p.id, 'data-dsh-bots-phone-notify-row': p.id, style: { display: 'flex', alignItems: 'center', gap: 10 } },
+                      h(
+                        'div',
+                        { style: { flex: 1, minWidth: 0 } },
+                        h('div', { style: { fontSize: SMALL } }, p.name),
+                        p.failedAt ? note(t('phoneNotifyFailing', { since: fmtAgo(t, p.failedAt), error: p.failure ?? '' }), C.warn) : note(p.okAt ? t('phoneNotifyOk', { seen: fmtAgo(t, p.okAt) }) : t('phoneNotifyNever')),
+                      ),
+                      h(Btn, { size: 'sm', disabled: busy, onClick: () => testPush(p) }, t('phoneNotifyTest')),
+                      h(Btn, { size: 'sm', kind: 'ghost', onClick: () => unsubscribe(p) }, t('phoneRemove')),
+                    ),
+                  )
+                : note(t('phoneNotifyNone')),
             )
           : null,
       );
@@ -11636,6 +11673,15 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         phoneDevices: 'Paired phones',
         phoneDeviceSeen: 'Paired {paired} · last used {seen}',
         phoneRemove: 'Remove',
+        phoneNotify: 'Notifications',
+        phoneNotifyHint: 'While you are away from this computer, these phones hear when a bot asks you something, a task fails or stalls, or a bot answers you.',
+        phoneNotifyNone: 'No phone gets notifications yet: turn them on in the DSH Bots app.',
+        phoneNotifyTest: 'Send a test',
+        phoneNotifySent: 'Test notification sent',
+        phoneNotifyFailed: 'Could not send it: {error}',
+        phoneNotifyOk: 'Last delivered {seen}',
+        phoneNotifyNever: 'Nothing sent yet',
+        phoneNotifyFailing: 'Failing since {since}: {error}',
         setChat: 'Chat',
         setBotMessages: 'Messages between bots',
         setBotMessagesHint_line: 'One line each: who hands what to whom, its stage and time. A click opens the task.',
@@ -12861,6 +12907,15 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         phoneDevices: '已配对的手机',
         phoneDeviceSeen: '{paired} 配对 · {seen}用过',
         phoneRemove: '移除',
+        phoneNotify: '通知',
+        phoneNotifyHint: '你不在这台电脑前时，bot 问你问题、任务失败或卡住、bot 回复你，这些手机会收到通知。',
+        phoneNotifyNone: '还没有手机开启通知：在 DSH Bots App 里打开。',
+        phoneNotifyTest: '发一条测试',
+        phoneNotifySent: '测试通知已发出',
+        phoneNotifyFailed: '没发出去：{error}',
+        phoneNotifyOk: '{seen}送达过',
+        phoneNotifyNever: '还没发过',
+        phoneNotifyFailing: '从 {since} 起发不出去：{error}',
         setChat: '聊天',
         setBotMessages: 'Bot 之间的消息',
         setBotMessagesHint_line: '每条一行：谁把什么交给谁、进度和时间。点一下打开任务。',

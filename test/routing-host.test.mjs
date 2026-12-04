@@ -3128,3 +3128,74 @@ test('0.22: files a task hands over with a report it asked to have passed on go 
   assert.deepEqual([reply.text, shownFiles(reply)], ['Forge wrote the checklist.', ['发布清单.md']]);
   env.dispose();
 });
+
+// --- notifications on the phone (Bots 0.24) ------------------------------------------------------------
+
+test('notifications: an approval and a bot’s answer reach a subscribed phone, encrypted; not while the person is at the computer', async () => {
+  const { createECDH, randomBytes } = await import('node:crypto');
+  const { createServer } = await import('node:http');
+  const { decrypt } = await import('../lib/push.mjs');
+  const got = [];
+  const relay = createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      got.push({ headers: req.headers, body: Buffer.concat(chunks) });
+      res.writeHead(201);
+      res.end();
+    });
+  });
+  await new Promise((r) => relay.listen(0, '127.0.0.1', r));
+  let here = false;
+  const env = boot({ notifyMs: 10, atComputer: async () => here, push: { allowHttp: true } });
+  const { h, api } = env;
+  try {
+    const ecdh = createECDH('prime256v1');
+    ecdh.generateKeys();
+    const auth = randomBytes(16).toString('base64url');
+    const sub = await api.request('POST', '/__dsh_bots/mobile/push/subscribe', { endpoint: `http://127.0.0.1:${relay.address().port}/w/abc`, keys: { p256dh: ecdh.getPublicKey().toString('base64url'), auth }, name: 'iPhone', lang: 'zh' });
+    assert.equal(sub.ok, true);
+    const info = await api.request('GET', '/__dsh_bots/mobile/push');
+    assert.equal(info.phones[0].name, 'iPhone');
+    assert.match(info.vapid, /^B[A-Za-z0-9_-]{86}$/);
+    const read = (i) => JSON.parse(decrypt(got[i].body, ecdh.getPrivateKey(), auth).toString('utf8'));
+    const wait = async (n) => {
+      for (let i = 0; i < 100 && got.length < n; i += 1) await new Promise((r) => setTimeout(r, 10));
+    };
+    await new Promise((r) => setTimeout(r, 40));
+
+    const atlas = api.store.find('atlas');
+    const sid = await api.userSend(atlas, 'Add a skill');
+    approve(h, h.agentsById.get(sid), { displayReason: WRITE_SKILL });
+    await wait(1);
+    const [ask] = api.state().asks;
+    assert.equal(got.length, 1);
+    assert.match(got[0].headers.authorization, /^vapid t=[^,]+, k=B/);
+    assert.equal(got[0].headers['content-encoding'], 'aes128gcm');
+    assert.equal(got[0].headers.urgency, 'high');
+    assert.deepEqual(read(0), { title: `${atlas.name} 需要你批准`, body: '在工作区外写入 SKILL.md', kind: 'ask', ask: ask.id, bot: atlas.id, badge: 1 });
+
+    // A bot's answer in the panel chat; one sent to a chat app is not (it says it there), nor a message between bots.
+    api.store.log({ from: atlas.id, to: 'user', kind: 'reply', chat: atlas.id, text: '## Done\n**The build** is green.' });
+    api.store.log({ from: atlas.id, to: 'user', kind: 'reply', chat: atlas.id, via: 'telegram', text: 'Sent to Telegram.' });
+    api.store.log({ from: atlas.id, to: 'nova', kind: 'dm', text: 'Between bots.' });
+    await wait(2);
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(got.length, 2);
+    assert.deepEqual(read(1), { title: atlas.name, body: 'Done The build is green.', kind: 'message', bot: atlas.id, msg: read(1).msg, badge: 1 });
+
+    // At the computer: nothing.
+    here = true;
+    approve(h, h.agentsById.get(sid), { callId: 'call-2', displayReason: WRITE_SKILL });
+    api.store.log({ from: atlas.id, to: 'user', kind: 'reply', chat: atlas.id, text: 'Seen at the desk.' });
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(got.length, 2);
+    assert.equal(api.state().asks.length, 2, 'the second approval is there, only not pushed');
+
+    // The phone leaves.
+    assert.equal((await api.request('POST', '/__dsh_bots/mobile/push/unsubscribe', { endpoint: `http://127.0.0.1:${relay.address().port}/w/abc` })).removed, 1);
+  } finally {
+    env.dispose();
+    relay.close();
+  }
+});

@@ -63,6 +63,7 @@ import { cleanDay, createMemory, dreamBotPrompt, dreamTeamPrompt, isProjectScope
 import { createTopics, rotationReason } from './lib/topics.mjs';
 import { createMobileGateway } from './lib/mobile.mjs';
 import { qrSvg } from './lib/qr.mjs';
+import { askNote, createPush, idleSeconds, messageNote, notifiesOf, taskNote } from './lib/push.mjs';
 import { createImages, IMAGE_TYPES, idList, imageId, imageNoteText, imageView, MAX_MESSAGE_IMAGES, refsInContent } from './lib/images.mjs';
 import { fileNoteText, fileRefs, MAX_MESSAGE_FILES, pickerFiles, resolveFile, resolveFiles } from './lib/files.mjs';
 import { attachmentHeader, deliveredKey, deliveredOf, deliveredRefs, deliveredView, pickDelivered } from './lib/delivered.mjs';
@@ -247,6 +248,10 @@ export function apply(ctx, config, deps = {}) {
   // The phone port (Bots 0.24, lib/mobile.mjs): the DSH Bots app reaches the routes below there. It listens only
   // while Harness's web server is mounted (see mountRoutes).
   const mobile = createMobileGateway({ dir, version: VERSION, logger: ctx.logger, qr: qrSvg, ...(deps.mobile ?? {}) });
+  // Notifications on the phone (Bots 0.24): see "notifications" below.
+  const push = createPush({ dir, logger: ctx.logger, now: nowMs, ...(deps.push ?? {}) });
+  /** When the panel last asked Harness's server for anything (it polls while it is shown). */
+  let panelSeenAt = 0;
   // The team's apps (Bots 0.23): added once, used by the bots connected to them.
   const library = createAppStore(dir);
   if (!library.exists()) {
@@ -5746,6 +5751,95 @@ export function apply(ctx, config, deps = {}) {
     }, 'bots: topics and memory upkeep');
   }
 
+  // --- notifications on the phone (Bots 0.24) -----------------------------------------------------
+  /**
+   * What the person would want to hear about while away, pushed to each phone that subscribed (lib/push.mjs):
+   * a question or approval waiting for them (`asks`), a task that failed or stalled (`tasks`), and a bot's answer
+   * in the panel's chat (`messages`; one sent to a chat app says it there). Nothing is pushed while the person is
+   * at the computer: the panel asked Harness's server for something in the last 20 s and, on a Mac, the keyboard or
+   * mouse was used in the last two minutes.
+   */
+  const AT_COMPUTER_MS = 20_000;
+  const IDLE_AWAY_S = 120;
+  async function atComputer() {
+    if (deps.atComputer) return deps.atComputer();
+    if (nowMs() - panelSeenAt > AT_COMPUTER_MS) return false;
+    const idle = await idleSeconds();
+    return idle === null || idle < IDLE_AWAY_S;
+  }
+  const nameOfBot = (id) => store.get(id)?.name || 'Bot';
+  /** How many things wait for the person (the app's 待处理 count): questions, and tasks that need them and ask nothing. */
+  function waitingCount() {
+    const asking = pendingAsks().length;
+    const tasks = tickets.list({ archived: false }).filter((t) => needsPerson(t) && !askingIn(t.sessionId)).length;
+    return asking + tasks;
+  }
+  const notified = { asks: new Set(), tasks: new Map(), primed: false };
+  let notifying = false;
+  /** Every 2 s: questions and troubled tasks that are new since the last look. */
+  async function notifyTick() {
+    if (notifying) return;
+    notifying = true;
+    try {
+      const asking = pendingAsks();
+      const freshAsks = asking.filter((a) => !notified.asks.has(a.id) && !a.continued);
+      notified.asks = new Set(asking.map((a) => a.id));
+      const freshTasks = [];
+      const troubled = new Map();
+      for (const t of tickets.list({ archived: false })) {
+        const stage = stageOf(t);
+        if (stage !== 'failed' && stage !== 'stalled') continue;
+        const key = `${stage}:${t.ended?.at ?? t.stalledAt ?? ''}:${t.reports.at(-1)?.at ?? ''}`;
+        troubled.set(t.id, key);
+        if (notified.tasks.get(t.id) !== key) freshTasks.push({ t, stage });
+      }
+      notified.tasks = troubled;
+      // What was already so when Bots started is not news.
+      if (!notified.primed) return void (notified.primed = true);
+      if (push.count === 0 || (freshAsks.length === 0 && freshTasks.length === 0) || (await atComputer())) return;
+      const badge = waitingCount();
+      for (const a of freshAsks) {
+        await push.send({
+          kind: 'asks',
+          tag: `ask-${a.id}`,
+          urgency: 'high',
+          payload: (lang) => ({ ...askNote(a, nameOfBot(a.botId), lang), kind: 'ask', ask: a.id, bot: a.botId, ...(a.ticketId ? { task: a.ticketId } : {}), badge }),
+        });
+      }
+      for (const { t, stage } of freshTasks) {
+        await push.send({ kind: 'tasks', tag: `task-${t.id}`, payload: (lang) => ({ ...taskNote(t, stage, nameOfBot(t.botId), lang), kind: 'task', task: t.id, bot: t.botId, badge }) });
+      }
+    } catch (error) {
+      ctx.logger?.info?.(`bots: notifications: ${error?.message ?? error}`);
+    } finally {
+      notifying = false;
+    }
+  }
+  /** A bot's answer, as it is logged. */
+  async function notifyMessage(m) {
+    try {
+      if (push.count === 0 || !notifiesOf(m) || (await atComputer())) return;
+      const bot = m.chat || m.from;
+      const badge = waitingCount();
+      await push.send({
+        kind: 'messages',
+        tag: `chat-${bot}`,
+        payload: (lang) => ({ ...messageNote(m, nameOfBot(m.from), lang), kind: 'message', bot, msg: m.id, ...(m.topic && m.topic !== m.id ? { topic: m.topic } : {}), badge }),
+      });
+    } catch (error) {
+      ctx.logger?.info?.(`bots: notifications: ${error?.message ?? error}`);
+    }
+  }
+  ctx.effect(() => {
+    const timer = setInterval(() => void notifyTick(), deps.notifyMs ?? 2000);
+    timer.unref?.();
+    const off = store.onMessage((m, { patch }) => void (patch ? null : notifyMessage(m)));
+    return () => {
+      clearInterval(timer);
+      off();
+    };
+  }, 'bots: notifications on the phone');
+
   // --- usage, memory and settings for the page ---------------------------------------------------
   function usageReport(url) {
     const tz = url.searchParams.has('tz') ? Number(url.searchParams.get('tz')) : NaN;
@@ -6381,6 +6475,11 @@ export function apply(ctx, config, deps = {}) {
     'mobile/settings': { post: (body) => mobile.configure(body) },
     'mobile/pair': { post: () => mobile.pair() },
     'mobile/revoke': { post: (body) => mobile.revoke(body) },
+    // Notifications (Bots 0.24): the key and relay a phone registers with, then its subscription.
+    'mobile/push': { get: () => push.info() },
+    'mobile/push/subscribe': { post: (body) => push.subscribe(body) },
+    'mobile/push/unsubscribe': { post: (body) => push.unsubscribe(body) },
+    'mobile/push/test': { post: (body) => push.test(body) },
     // Projects (Bots 0.12): what the cards on the board are filed under.
     projects: { get: () => ({ items: projects.list().map(projectView) }) },
     'projects/save': {
@@ -7109,7 +7208,9 @@ export function apply(ctx, config, deps = {}) {
     if (!scope.webServer?.register) return;
     const targets = [scope.webServer, mobile.registry];
     const web = { register: (route) => {
-      const offs = targets.map((t) => t.register(route));
+      // What comes through Harness's server is the panel, shown somewhere: noted, so the phone is not buzzed meanwhile.
+      const seen = { ...route, handler: (req, res) => ((panelSeenAt = nowMs()), route.handler(req, res)) };
+      const offs = targets.map((t) => t.register(t === scope.webServer ? seen : route));
       return () => offs.forEach((off) => typeof off === 'function' && off());
     } };
     for (const head of Object.keys(paramRoutes)) {

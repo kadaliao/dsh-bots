@@ -1585,6 +1585,10 @@ is 403 `{ ok: false, reason: 'forbidden' }`. No CORS header is ever sent. Paths 
 | POST | `mobile/settings` | everywhere | `{ local?: boolean, tailscale?: boolean, port?: 1024–65535 }` | `MobileView`; the listeners follow at once |
 | POST | `mobile/pair` | everywhere | – | `{ ok: true, link, svg, expiresAt, address, port }`: `link` is `dshbots://pair?h=<address>&p=<port>&c=<code>&n=<computer name>`, `svg` its QR code (`lib/qr.mjs`); a new code replaces the last. `{ ok: false, reason }` while Tailscale is off or has no address |
 | POST | `mobile/revoke` | everywhere | `{ id }` | `MobileView`; that phone's token is refused from the next request |
+| GET | `mobile/push` | everywhere | – | `{ ok, vapid, relay, phones: PushPhone[] }`: this computer's VAPID public key (base64url, uncompressed P-256) and the relay a phone registers with |
+| POST | `mobile/push/subscribe` | everywhere | `{ endpoint, keys: { p256dh, auth }, name?, lang?: 'zh' \| 'en', kinds?: ('asks' \| 'tasks' \| 'messages')[] }` | `{ ok: true, phone: PushPhone }`; the same `endpoint` again updates that phone. `kinds`: all three unless given |
+| POST | `mobile/push/unsubscribe` | everywhere | `{ endpoint }` or `{ id }` | `{ ok: true, removed }` |
+| POST | `mobile/push/test` | everywhere | `{ id? }` or `{ endpoint? }` (none: every phone) | `{ ok, results: { id, name, result: 'ok' \| 'gone' \| 'failed', failure? }[] }` |
 
 `GET events` (phone port only) is a stream of server-sent events, so the phone need not poll over SSH:
 
@@ -1596,6 +1600,31 @@ is 403 `{ ok: false, reason: 'forbidden' }`. No CORS header is ever sent. Paths 
 | `message` | `{ id, bots, topic?, movedTo? }` | a message was logged or changed; `bots`: the bots whose chats show it (`chat`, else `from` and `to`) |
 
 A comment line (`: ping`) every 25 s keeps the connection, and an SSH channel under it, open.
+
+### Notifications
+
+Notifications are [Web Push](https://www.rfc-editor.org/rfc/rfc8030): the app registers the phone with the push relay
+(`relay/`, `https://dshbots.cclsp.top` unless `DSH_BOTS_PUSH_RELAY` names another) for this computer's VAPID key, which
+gives it an endpoint, and subscribes here with that endpoint and the phone's own keys. Bots encrypts each notification
+for that phone (RFC 8291, aes128gcm) and signs the request (VAPID, RFC 8292); the relay passes the ciphertext to APNs or
+FCM and cannot read it. A `404` or `410` from the relay drops the phone; one that kept failing for 14 days is dropped too.
+
+What is pushed, each to the phones whose `kinds` include it, and only while the person is away (the panel asked Harness's
+server for nothing in the last 20 s, or, on a Mac, the keyboard and mouse were idle for two minutes):
+
+| Kind | When | Decrypted payload |
+|---|---|---|
+| `asks` | a question or approval starts waiting (state `asks`) | `{ title, body, kind: 'ask', ask, bot, task?, badge }`, urgency `high` |
+| `tasks` | a task becomes `failed` or `stalled` | `{ title, body, kind: 'task', task, bot, badge }` |
+| `messages` | a bot answers in the panel's chat (`reply` to `user`, not sent to a chat app) | `{ title, body, kind: 'message', bot, msg, topic?, badge }` |
+
+`title` and `body` are in the phone's `lang`; `body` is one line of at most 200 characters. `badge`: questions waiting plus
+tasks that need the person and ask nothing. The `Topic` header (a hash of `ask-<id>`, `task-<id>` or `chat-<botId>`)
+lets a newer notification replace an older one of the same thing.
+
+```ts
+PushPhone = { id, name, lang, kinds, createdAt, okAt?, failedAt?, failure? }
+```
 
 ```ts
 MobileView = {
@@ -1639,6 +1668,7 @@ JSON in its shape is set aside as `<name>.corrupt-<ms>` and starts empty; a `tic
 | `avatars/` | avatar pictures |
 | `seeded` | written once the first team was made, so an emptied roster is not seeded again |
 | `mobile.json`, `devices.json` | [the phone](#the-phone): where the local listener is and its token; the switches, the port and the paired phones |
+| `push.json`, `push-key.pem` | [notifications](#notifications) (mode 0600): the phones that get them, with their endpoints and keys; this computer's VAPID key |
 
 ```ts
 Discussion = {
