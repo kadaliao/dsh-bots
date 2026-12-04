@@ -47,6 +47,7 @@ ext.build_configurations.each do |c|
   s['GENERATE_INFOPLIST_FILE'] = 'NO'
   s['LD_RUNPATH_SEARCH_PATHS'] = ['$(inherited)', '@executable_path/Frameworks', '@executable_path/../../Frameworks']
   s['APPLICATION_EXTENSION_API_ONLY'] = 'YES'
+  s['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] = 'DEBUG $(inherited)' if c.name == 'Debug'
 end
 # Flutter's xcconfig wants these for the extension too.
 ext.build_configurations.find { |c| c.name == 'Profile' } || begin
