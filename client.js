@@ -4356,7 +4356,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         void post('rename', { title }, t('needRenamed')).then((ok) => ok && setDraft(null));
       };
       // A card filed on the board starts with its own text: the person's words are what they added since.
-      const asks = (Array.isArray(v.asks) ? v.asks : []).filter((a) => a && str(a.text).trim()).slice(v.via === 'board' ? 1 : 0);
+      // A card filed on the board: the words it was filed with are its title and description, shown above. Words merged
+      // in from other cards (`from`) are shown.
+      const ownFirst = v.via === 'board' ? (Array.isArray(v.asks) ? v.asks : []).find((a) => a && str(a.text).trim() && !a.from) : null;
+      const asks = (Array.isArray(v.asks) ? v.asks : []).filter((a) => a && str(a.text).trim() && a !== ownFirst);
       const results = (Array.isArray(v.results) ? v.results : []).filter((r) => r && str(r.text).trim());
       const tasks = (Array.isArray(v.tickets) ? v.tickets : []).filter((r) => r && typeof r.id === 'string');
       const waiting = new Set(Array.isArray(v.waiting) ? v.waiting : []);

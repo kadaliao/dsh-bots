@@ -71,6 +71,7 @@ test('rename, merge and close; merged needs point at the one that took them', ()
   assert.equal(merged.id, b.id);
   assert.deepEqual(merged.tickets, ['t2', 't1']);
   assert.deepEqual(merged.asks.map((x) => x.id), ['m2', 'm1'], 'in the order they were said');
+  assert.deepEqual(merged.asks.map((x) => x.from), [undefined, a.id], 'words moved in say which card they came from');
   assert.equal(needs.get(a.id).id, b.id, 'the old id finds the merged need');
   assert.equal(needs.byTicket('t1').id, b.id);
   assert.deepEqual(needs.list().map((n) => n.id), [b.id]);
