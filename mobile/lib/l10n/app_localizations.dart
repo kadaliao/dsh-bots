@@ -2911,6 +2911,3066 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open the task'**
   String get cardOpenTask;
+
+  /// No description provided for @abilities.
+  ///
+  /// In en, this message translates to:
+  /// **'Abilities'**
+  String get abilities;
+
+  /// No description provided for @abilitiesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What {name} can do with the Harness’s built-in tools. Turning one off hides its tools from this bot only.'**
+  String abilitiesHint(String name);
+
+  /// No description provided for @abilitiesRouterHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What {name} can do with the Harness’s built-in tools. As the dispatcher it does not search the web, run commands, write files, use sub-agents, draw, make Office files or put question cards to you (a card holds every message after it until you answer); turn one back on below if it needs it.'**
+  String abilitiesRouterHint(String name);
+
+  /// No description provided for @add.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get add;
+
+  /// No description provided for @addApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Add app'**
+  String get addApp;
+
+  /// No description provided for @added.
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get added;
+
+  /// No description provided for @addedN.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{Added 1 skill.} other{Added {n} skills.}}'**
+  String addedN(int n);
+
+  /// No description provided for @addEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add endpoint'**
+  String get addEndpoint;
+
+  /// No description provided for @addFromHarness.
+  ///
+  /// In en, this message translates to:
+  /// **'Add from Harness'**
+  String get addFromHarness;
+
+  /// No description provided for @addN.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {n}'**
+  String addN(int n);
+
+  /// No description provided for @addNamedApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {name}'**
+  String addNamedApp(String name);
+
+  /// No description provided for @addNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a note…'**
+  String get addNote;
+
+  /// No description provided for @addNoteShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Add note'**
+  String get addNoteShort;
+
+  /// No description provided for @addSkill.
+  ///
+  /// In en, this message translates to:
+  /// **'Add skill'**
+  String get addSkill;
+
+  /// No description provided for @allApps.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get allApps;
+
+  /// No description provided for @appAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} added.'**
+  String appAdded(String name);
+
+  /// No description provided for @appArgs.
+  ///
+  /// In en, this message translates to:
+  /// **'Arguments'**
+  String get appArgs;
+
+  /// No description provided for @appCommand.
+  ///
+  /// In en, this message translates to:
+  /// **'Command'**
+  String get appCommand;
+
+  /// No description provided for @appConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} connected'**
+  String appConnected(String name);
+
+  /// No description provided for @appDisconnected.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} disconnected'**
+  String appDisconnected(String name);
+
+  /// No description provided for @appEnv.
+  ///
+  /// In en, this message translates to:
+  /// **'Environment variables'**
+  String get appEnv;
+
+  /// No description provided for @appEnvHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One KEY=value per line.'**
+  String get appEnvHint;
+
+  /// No description provided for @appGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'App gallery'**
+  String get appGallery;
+
+  /// No description provided for @appGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This app is no longer here.'**
+  String get appGone;
+
+  /// No description provided for @appHeaders.
+  ///
+  /// In en, this message translates to:
+  /// **'Headers'**
+  String get appHeaders;
+
+  /// No description provided for @appName.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name'**
+  String get appName;
+
+  /// No description provided for @appNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tells two apps of one kind apart, such as two GitHub accounts.'**
+  String get appNameHint;
+
+  /// No description provided for @appRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'App removed.'**
+  String get appRemoved;
+
+  /// No description provided for @appSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'App saved.'**
+  String get appSaved;
+
+  /// No description provided for @appSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get appSettings;
+
+  /// No description provided for @appsFull.
+  ///
+  /// In en, this message translates to:
+  /// **'This bot has as many apps as it can take. Disconnect one first.'**
+  String get appsFull;
+
+  /// No description provided for @appsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes apply the next time the conversation of a bot that uses it starts.'**
+  String get appsNote;
+
+  /// No description provided for @appsSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared by the whole team: add an app and fill in its key once, then connect it to the bots that use it.'**
+  String get appsSub;
+
+  /// No description provided for @appsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps'**
+  String get appsTitle;
+
+  /// No description provided for @appsWithIssues.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 app needs attention} other{{n} apps need attention}}'**
+  String appsWithIssues(int n);
+
+  /// No description provided for @appTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'Already connected to {name}: a chat app connects to one bot.'**
+  String appTaken(String name);
+
+  /// No description provided for @atTime.
+  ///
+  /// In en, this message translates to:
+  /// **'At'**
+  String get atTime;
+
+  /// No description provided for @autoApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get autoApprove;
+
+  /// No description provided for @autoApproveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What happens when {name}’s tools need your approval (writing files outside the workspace, running commands outside the sandbox).'**
+  String autoApproveHint(String name);
+
+  /// No description provided for @autoApproveOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off: these tool calls wait for you to allow them in the conversation or here. Turn it on only for trusted automation (schedules, batch work) that has to run unattended.'**
+  String get autoApproveOff;
+
+  /// No description provided for @autoApproveOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Every tool call {name} would have asked you about runs straight away: in its conversation, its threads and the tasks it takes, open ones included. Messages from chat apps and GitHub issues reach these conversations too, and what they say could get it to change files outside the workspace or read your credentials. Turn it on only for a bot you would hand this computer to. Turned off, it asks again from the next call.'**
+  String autoApproveOn(String name);
+
+  /// No description provided for @autoApproveSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve tool calls automatically'**
+  String get autoApproveSwitch;
+
+  /// No description provided for @autoApproveTurnOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get autoApproveTurnOn;
+
+  /// No description provided for @avatarFromPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a photo'**
+  String get avatarFromPhotos;
+
+  /// No description provided for @avatarGenerate.
+  ///
+  /// In en, this message translates to:
+  /// **'Draw with AI'**
+  String get avatarGenerate;
+
+  /// No description provided for @avatarGenerated.
+  ///
+  /// In en, this message translates to:
+  /// **'New avatar drawn.'**
+  String get avatarGenerated;
+
+  /// No description provided for @avatarGenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not generate the avatar: {reason}'**
+  String avatarGenFailed(String reason);
+
+  /// No description provided for @avatarLetters.
+  ///
+  /// In en, this message translates to:
+  /// **'Letters'**
+  String get avatarLetters;
+
+  /// No description provided for @avatarLettersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 2. Empty uses “{letters}” from the name.'**
+  String avatarLettersHint(String letters);
+
+  /// No description provided for @avatarSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Avatar updated.'**
+  String get avatarSaved;
+
+  /// No description provided for @avatarSize.
+  ///
+  /// In en, this message translates to:
+  /// **'The image is larger than 2 MB.'**
+  String get avatarSize;
+
+  /// No description provided for @botBio.
+  ///
+  /// In en, this message translates to:
+  /// **'Bio'**
+  String get botBio;
+
+  /// No description provided for @botBioHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One line on what it is good at. Other bots see it when they hand out work.'**
+  String get botBioHint;
+
+  /// No description provided for @botBioPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Digs into questions and reports back with sources.'**
+  String get botBioPlaceholder;
+
+  /// No description provided for @botCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} created.'**
+  String botCreated(String name);
+
+  /// No description provided for @botDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} deleted.'**
+  String botDeleted(String name);
+
+  /// No description provided for @botGone.
+  ///
+  /// In en, this message translates to:
+  /// **'This bot is no longer here.'**
+  String get botGone;
+
+  /// No description provided for @botHandle.
+  ///
+  /// In en, this message translates to:
+  /// **'Handle'**
+  String get botHandle;
+
+  /// No description provided for @botHandleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Lowercase letters, digits and dashes. You and other bots @mention it with this.'**
+  String get botHandleHint;
+
+  /// No description provided for @botHandleInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'A handle is up to 32 lowercase letters, digits and dashes, starting with a letter or digit.'**
+  String get botHandleInvalid;
+
+  /// No description provided for @botHandleTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'Another bot already has this handle.'**
+  String get botHandleTaken;
+
+  /// No description provided for @botMessagesFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get botMessagesFull;
+
+  /// No description provided for @botMessagesLine.
+  ///
+  /// In en, this message translates to:
+  /// **'One line'**
+  String get botMessagesLine;
+
+  /// No description provided for @botMessagesShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Short'**
+  String get botMessagesShort;
+
+  /// No description provided for @botModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get botModel;
+
+  /// No description provided for @botName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get botName;
+
+  /// No description provided for @botNameNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Give it a name.'**
+  String get botNameNeeded;
+
+  /// No description provided for @botNamePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Ada'**
+  String get botNamePlaceholder;
+
+  /// No description provided for @botPersona.
+  ///
+  /// In en, this message translates to:
+  /// **'Persona'**
+  String get botPersona;
+
+  /// No description provided for @botPersonaEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Not written yet'**
+  String get botPersonaEmpty;
+
+  /// No description provided for @botPersonaHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Who it is and how it works. It reads this at the start of every conversation.'**
+  String get botPersonaHint;
+
+  /// No description provided for @botPersonaPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'You are …'**
+  String get botPersonaPlaceholder;
+
+  /// No description provided for @botSkills.
+  ///
+  /// In en, this message translates to:
+  /// **'Skills'**
+  String get botSkills;
+
+  /// No description provided for @botsMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Bots'**
+  String get botsMemory;
+
+  /// No description provided for @botsOwnModel.
+  ///
+  /// In en, this message translates to:
+  /// **'each bot’s own model'**
+  String get botsOwnModel;
+
+  /// No description provided for @browse.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse'**
+  String get browse;
+
+  /// No description provided for @byBot.
+  ///
+  /// In en, this message translates to:
+  /// **'By bot'**
+  String get byBot;
+
+  /// No description provided for @byKind.
+  ///
+  /// In en, this message translates to:
+  /// **'By kind of work'**
+  String get byKind;
+
+  /// No description provided for @byModel.
+  ///
+  /// In en, this message translates to:
+  /// **'By model'**
+  String get byModel;
+
+  /// No description provided for @bySchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled tasks'**
+  String get bySchedule;
+
+  /// No description provided for @byTask.
+  ///
+  /// In en, this message translates to:
+  /// **'By task'**
+  String get byTask;
+
+  /// No description provided for @callsN.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 call} other{{n} calls}}'**
+  String callsN(int n);
+
+  /// No description provided for @channelConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Online as {handle}'**
+  String channelConnected(String handle);
+
+  /// No description provided for @channelConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Going online…'**
+  String get channelConnecting;
+
+  /// No description provided for @channelError.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get channelError;
+
+  /// No description provided for @channelHow.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect it to your dispatcher. Once it is online, pair yourself with the one-time code on the dispatcher’s Connections tab; then message the bot in {app} to hand out work, and the replies come back to the chat.'**
+  String channelHow(String app);
+
+  /// No description provided for @channelHowGithub.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect it to your dispatcher, with a token and the repositories to watch. Nothing to pair: put the label on an issue to hand it to the team.'**
+  String get channelHowGithub;
+
+  /// No description provided for @channelIgnoredN.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{Ignored 1 message from someone not paired} other{Ignored {n} messages from people not paired}}'**
+  String channelIgnoredN(int n);
+
+  /// No description provided for @channelMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'It goes online once its bot token is filled in.'**
+  String get channelMissing;
+
+  /// No description provided for @channelOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off.'**
+  String get channelOff;
+
+  /// No description provided for @channelOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Online'**
+  String get channelOnline;
+
+  /// No description provided for @channelPrivate.
+  ///
+  /// In en, this message translates to:
+  /// **'Only paired people reach the team. Anyone else is ignored (at most a one-line \"this bot is private\" a day). In a group the bot only answers when @mentioned or replied to.'**
+  String get channelPrivate;
+
+  /// No description provided for @channelSchedules.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled reports also go to {name} in {app}'**
+  String channelSchedules(String app, String name);
+
+  /// No description provided for @chatChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat apps'**
+  String get chatChannels;
+
+  /// No description provided for @clear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get clear;
+
+  /// No description provided for @codeExpires.
+  ///
+  /// In en, this message translates to:
+  /// **'expires {when}'**
+  String codeExpires(String when);
+
+  /// No description provided for @connectionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps {name} can use. An app is added once for the whole team, then connected to the bots that use it.'**
+  String connectionsHint(String name);
+
+  /// No description provided for @connectToBots.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to these bots'**
+  String get connectToBots;
+
+  /// No description provided for @connectToBotsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A bot ticked here can use it from the next time its conversation starts.'**
+  String get connectToBotsHint;
+
+  /// No description provided for @connectToOneBot.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to this bot (a chat app is one bot)'**
+  String get connectToOneBot;
+
+  /// No description provided for @createBot.
+  ///
+  /// In en, this message translates to:
+  /// **'Create bot'**
+  String get createBot;
+
+  /// No description provided for @createTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Create'**
+  String get createTeam;
+
+  /// No description provided for @cronExpr.
+  ///
+  /// In en, this message translates to:
+  /// **'Cron expression'**
+  String get cronExpr;
+
+  /// No description provided for @cronHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Five fields: minute hour day month weekday.'**
+  String get cronHint;
+
+  /// No description provided for @delete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get delete;
+
+  /// No description provided for @deleteBot.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete bot'**
+  String get deleteBot;
+
+  /// No description provided for @deleteBotBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes {name}, its skills, apps and scheduled tasks, and archives its conversation. This cannot be undone.'**
+  String deleteBotBody(String name);
+
+  /// No description provided for @deleteBotTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name}?'**
+  String deleteBotTitle(String name);
+
+  /// No description provided for @deleteNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete note'**
+  String get deleteNote;
+
+  /// No description provided for @deleteNoteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this note?'**
+  String get deleteNoteTitle;
+
+  /// No description provided for @deleteScheduleBody.
+  ///
+  /// In en, this message translates to:
+  /// **'It will not run again.'**
+  String get deleteScheduleBody;
+
+  /// No description provided for @deleteScheduleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete “{title}”?'**
+  String deleteScheduleTitle(String title);
+
+  /// No description provided for @deleteSkillBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The bot stops using these instructions.'**
+  String get deleteSkillBody;
+
+  /// No description provided for @deleteSkillTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the skill “{name}”?'**
+  String deleteSkillTitle(String name);
+
+  /// No description provided for @deleteTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete team'**
+  String get deleteTeam;
+
+  /// No description provided for @deleteTeamBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{Its bot stays, but no longer belongs to a team.} other{Its {n} bots stay, but no longer belong to a team, and its lead no longer leads.}}'**
+  String deleteTeamBody(int n);
+
+  /// No description provided for @deleteTeamTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete “{team}”?'**
+  String deleteTeamTitle(String team);
+
+  /// No description provided for @deskTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Routines for the dispatcher'**
+  String get deskTasks;
+
+  /// No description provided for @deskTasksHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to your dispatcher as scheduled tasks.'**
+  String get deskTasksHint;
+
+  /// No description provided for @digests.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily digests'**
+  String get digests;
+
+  /// No description provided for @digestsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Each day the team’s work is written up; every bot reads the latest one.'**
+  String get digestsHint;
+
+  /// No description provided for @disconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop using'**
+  String get disconnect;
+
+  /// No description provided for @dispatcherHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The dispatcher takes your requests and hands the work to the other bots.'**
+  String get dispatcherHint;
+
+  /// No description provided for @docs.
+  ///
+  /// In en, this message translates to:
+  /// **'Docs'**
+  String get docs;
+
+  /// No description provided for @dreamDaily.
+  ///
+  /// In en, this message translates to:
+  /// **'every day at {time}'**
+  String dreamDaily(String time);
+
+  /// No description provided for @dreamDigest.
+  ///
+  /// In en, this message translates to:
+  /// **' and wrote the digest'**
+  String get dreamDigest;
+
+  /// No description provided for @dreamDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Consolidated {bots} bots{digest}'**
+  String dreamDone(int bots, String digest);
+
+  /// No description provided for @dreaming.
+  ///
+  /// In en, this message translates to:
+  /// **'Consolidating…'**
+  String get dreaming;
+
+  /// No description provided for @dreamNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Consolidate now'**
+  String get dreamNow;
+
+  /// No description provided for @dreamOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily consolidation is off.'**
+  String get dreamOff;
+
+  /// No description provided for @dreamPartly.
+  ///
+  /// In en, this message translates to:
+  /// **'Consolidation finished with a problem: {reason}'**
+  String dreamPartly(String reason);
+
+  /// No description provided for @dreamTimeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Time of day'**
+  String get dreamTimeLabel;
+
+  /// No description provided for @editEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit endpoint'**
+  String get editEndpoint;
+
+  /// No description provided for @editNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit note'**
+  String get editNote;
+
+  /// No description provided for @editSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit schedule'**
+  String get editSchedule;
+
+  /// No description provided for @editSkill.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit skill'**
+  String get editSkill;
+
+  /// No description provided for @editTeamTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit “{team}”'**
+  String editTeamTitle(String team);
+
+  /// No description provided for @effortDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'default'**
+  String get effortDefault;
+
+  /// No description provided for @endpoints.
+  ///
+  /// In en, this message translates to:
+  /// **'Your endpoints'**
+  String get endpoints;
+
+  /// No description provided for @epApi.
+  ///
+  /// In en, this message translates to:
+  /// **'API'**
+  String get epApi;
+
+  /// No description provided for @epBase.
+  ///
+  /// In en, this message translates to:
+  /// **'Base URL'**
+  String get epBase;
+
+  /// No description provided for @epKey.
+  ///
+  /// In en, this message translates to:
+  /// **'API key'**
+  String get epKey;
+
+  /// No description provided for @epKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept in the Harness credential store and never shown again. Any text for a local server that needs none.'**
+  String get epKeyHint;
+
+  /// No description provided for @epKeyKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to keep the saved key'**
+  String get epKeyKeep;
+
+  /// No description provided for @epModels.
+  ///
+  /// In en, this message translates to:
+  /// **'Models'**
+  String get epModels;
+
+  /// No description provided for @epModelsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One model id per line, or fetch the list from the endpoint and tick the ones you want.'**
+  String get epModelsHint;
+
+  /// No description provided for @epName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get epName;
+
+  /// No description provided for @epRemoveConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove it? Bots on it go back to the default.'**
+  String get epRemoveConfirm;
+
+  /// No description provided for @epRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Endpoint removed'**
+  String get epRemoved;
+
+  /// No description provided for @epSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Endpoint saved'**
+  String get epSaved;
+
+  /// No description provided for @errAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a date and time.'**
+  String get errAt;
+
+  /// No description provided for @errCron.
+  ///
+  /// In en, this message translates to:
+  /// **'A cron expression has five fields.'**
+  String get errCron;
+
+  /// No description provided for @errEvery.
+  ///
+  /// In en, this message translates to:
+  /// **'Use an interval of at least one minute.'**
+  String get errEvery;
+
+  /// No description provided for @errTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a time.'**
+  String get errTime;
+
+  /// No description provided for @errTitlePrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Give it a title and an instruction.'**
+  String get errTitlePrompt;
+
+  /// No description provided for @errWeekdays.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick at least one weekday.'**
+  String get errWeekdays;
+
+  /// No description provided for @every.
+  ///
+  /// In en, this message translates to:
+  /// **'Every'**
+  String get every;
+
+  /// No description provided for @everyDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Every day'**
+  String get everyDay;
+
+  /// No description provided for @featured.
+  ///
+  /// In en, this message translates to:
+  /// **'Featured'**
+  String get featured;
+
+  /// No description provided for @fetchedN.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 model found} other{{n} models found}}'**
+  String fetchedN(int n);
+
+  /// No description provided for @fetching.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetching…'**
+  String get fetching;
+
+  /// No description provided for @fetchModels.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch models'**
+  String get fetchModels;
+
+  /// No description provided for @fieldsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in the fields marked *.'**
+  String get fieldsRequired;
+
+  /// No description provided for @filterModels.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter models'**
+  String get filterModels;
+
+  /// No description provided for @foundSkills.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 skill} other{{n} skills}}'**
+  String foundSkills(int n);
+
+  /// No description provided for @generateStyleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional style notes — the picture is drawn from the bot’s name, bio and persona.'**
+  String get generateStyleHint;
+
+  /// No description provided for @generateStylePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. watercolour fox, flat icon, pixel art'**
+  String get generateStylePlaceholder;
+
+  /// No description provided for @generatingAvatar.
+  ///
+  /// In en, this message translates to:
+  /// **'Generating… (up to a minute)'**
+  String get generatingAvatar;
+
+  /// No description provided for @getKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Get key'**
+  String get getKey;
+
+  /// No description provided for @githubFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read that repository.'**
+  String get githubFailed;
+
+  /// No description provided for @githubNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The whole skill folder is copied, scripts included.'**
+  String get githubNote;
+
+  /// No description provided for @githubPickerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import skills from GitHub'**
+  String get githubPickerTitle;
+
+  /// No description provided for @harnessPickerNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked by name, never copied: they stay up to date.'**
+  String get harnessPickerNote;
+
+  /// No description provided for @harnessPickerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add skills from this Harness'**
+  String get harnessPickerTitle;
+
+  /// No description provided for @hideSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get hideSecret;
+
+  /// No description provided for @hire.
+  ///
+  /// In en, this message translates to:
+  /// **'Hire'**
+  String get hire;
+
+  /// No description provided for @hired.
+  ///
+  /// In en, this message translates to:
+  /// **'Hired'**
+  String get hired;
+
+  /// No description provided for @hiredBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Its bots are on the Chat tab.'**
+  String get hiredBody;
+
+  /// No description provided for @hiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is ready'**
+  String hiredTitle(String name);
+
+  /// No description provided for @hireNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Skills are imported from GitHub. Apps that need a key are added and wait for you to fill it in.'**
+  String get hireNote;
+
+  /// No description provided for @hireSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 thing was not set up:} other{{n} things were not set up:}}'**
+  String hireSkipped(int n);
+
+  /// No description provided for @hireTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Hire a team'**
+  String get hireTeam;
+
+  /// No description provided for @hireTeamHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A team ready for a kind of work: bots with their skills, apps and routines.'**
+  String get hireTeamHint;
+
+  /// No description provided for @hiring.
+  ///
+  /// In en, this message translates to:
+  /// **'Building your team… (importing skills from GitHub)'**
+  String get hiring;
+
+  /// No description provided for @hours.
+  ///
+  /// In en, this message translates to:
+  /// **'hours'**
+  String get hours;
+
+  /// No description provided for @hoursN.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} h'**
+  String hoursN(String n);
+
+  /// No description provided for @imageGenMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Install the Images plugin to generate avatars with AI (one click under Apps → Featured).'**
+  String get imageGenMissing;
+
+  /// No description provided for @importAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get importAction;
+
+  /// No description provided for @importedN.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{Imported 1 skill.} other{Imported {n} skills.}}'**
+  String importedN(int n);
+
+  /// No description provided for @importFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Import failed.'**
+  String get importFailed;
+
+  /// No description provided for @importGithub.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from GitHub'**
+  String get importGithub;
+
+  /// No description provided for @importN.
+  ///
+  /// In en, this message translates to:
+  /// **'Import {n}'**
+  String importN(int n);
+
+  /// No description provided for @inDay.
+  ///
+  /// In en, this message translates to:
+  /// **'in {n} d'**
+  String inDay(int n);
+
+  /// No description provided for @inHour.
+  ///
+  /// In en, this message translates to:
+  /// **'in {n} h'**
+  String inHour(int n);
+
+  /// No description provided for @inMin.
+  ///
+  /// In en, this message translates to:
+  /// **'in {n} min'**
+  String inMin(int n);
+
+  /// No description provided for @inMoment.
+  ///
+  /// In en, this message translates to:
+  /// **'in a moment'**
+  String get inMoment;
+
+  /// No description provided for @inviteDiscord.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite the bot to a server you are in (needed before you can DM it)'**
+  String get inviteDiscord;
+
+  /// No description provided for @keyMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'no key'**
+  String get keyMissing;
+
+  /// No description provided for @keySet.
+  ///
+  /// In en, this message translates to:
+  /// **'key saved'**
+  String get keySet;
+
+  /// No description provided for @kickoffOffer.
+  ///
+  /// In en, this message translates to:
+  /// **'The team is ready. Send this to the dispatcher to get started:'**
+  String get kickoffOffer;
+
+  /// No description provided for @lastDream.
+  ///
+  /// In en, this message translates to:
+  /// **'Last consolidated {when}'**
+  String lastDream(String when);
+
+  /// No description provided for @lastRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Last ran {when}'**
+  String lastRun(String when);
+
+  /// No description provided for @later.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get later;
+
+  /// No description provided for @leadsTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Leads {team}'**
+  String leadsTeam(String team);
+
+  /// No description provided for @leadsTeamOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Make it the lead of {team}: the dispatcher hands the team’s work to it, and it shares the work out. With no lead, the dispatcher hands work to each member directly.'**
+  String leadsTeamOff(String team);
+
+  /// No description provided for @leadsTeamOn.
+  ///
+  /// In en, this message translates to:
+  /// **'The dispatcher hands {team}’s work to it; it splits it up and shares it out.'**
+  String leadsTeamOn(String team);
+
+  /// No description provided for @leadsTeamOther.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} leads {team} now. Turn this on to have this bot lead it instead.'**
+  String leadsTeamOther(String name, String team);
+
+  /// No description provided for @letBotWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Let the bot write it'**
+  String get letBotWrite;
+
+  /// No description provided for @loadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load.'**
+  String get loadFailed;
+
+  /// No description provided for @loginConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'In use · kept in sync with {name}'**
+  String loginConnected(String name);
+
+  /// No description provided for @loginNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Not signed in on this computer.'**
+  String get loginNotFound;
+
+  /// No description provided for @loginReady.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is ready: pick its models in a bot’s profile'**
+  String loginReady(String name);
+
+  /// No description provided for @loginReasonHarness.
+  ///
+  /// In en, this message translates to:
+  /// **'This Harness cannot use it yet.'**
+  String get loginReasonHarness;
+
+  /// No description provided for @loginReasonSignin.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in from Harness Settings → Models instead.'**
+  String get loginReasonSignin;
+
+  /// No description provided for @loginReasonTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Not offered: Anthropic allows a Claude subscription only in Claude Code and claude.ai. Add Claude as an endpoint with an API key instead.'**
+  String get loginReasonTerms;
+
+  /// No description provided for @logins.
+  ///
+  /// In en, this message translates to:
+  /// **'Logins on this computer'**
+  String get logins;
+
+  /// No description provided for @loginsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscriptions other agents on this Mac are signed in to.'**
+  String get loginsHint;
+
+  /// No description provided for @manageApps.
+  ///
+  /// In en, this message translates to:
+  /// **'All apps'**
+  String get manageApps;
+
+  /// No description provided for @memory.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory'**
+  String get memory;
+
+  /// No description provided for @memoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes kept across conversations and topics. {name} writes them itself, after every task and whenever you ask it to remember something; edit them here. Pinned notes are never changed by the automatic passes.'**
+  String memoryHint(String name);
+
+  /// No description provided for @memoryOf.
+  ///
+  /// In en, this message translates to:
+  /// **'What {name} remembers'**
+  String memoryOf(String name);
+
+  /// No description provided for @minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'minutes'**
+  String get minutes;
+
+  /// No description provided for @modeAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Once'**
+  String get modeAt;
+
+  /// No description provided for @modeCron.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom (cron)'**
+  String get modeCron;
+
+  /// No description provided for @modeDaily.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily'**
+  String get modeDaily;
+
+  /// No description provided for @modeEvery.
+  ///
+  /// In en, this message translates to:
+  /// **'Every…'**
+  String get modeEvery;
+
+  /// No description provided for @modelContext.
+  ///
+  /// In en, this message translates to:
+  /// **'context window {k} tokens'**
+  String modelContext(String k);
+
+  /// No description provided for @modelDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default (DSH setting)'**
+  String get modelDefault;
+
+  /// No description provided for @modelDefaultIs.
+  ///
+  /// In en, this message translates to:
+  /// **'Harness default ({model})'**
+  String modelDefaultIs(String model);
+
+  /// No description provided for @modelNotListed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not in this Harness’s model list'**
+  String get modelNotListed;
+
+  /// No description provided for @modelSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Model sources'**
+  String get modelSources;
+
+  /// No description provided for @modeWeekly.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekly'**
+  String get modeWeekly;
+
+  /// No description provided for @nameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'Name already used'**
+  String get nameTaken;
+
+  /// No description provided for @neverDreamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not consolidated yet; it runs every day at {time}.'**
+  String neverDreamed(String time);
+
+  /// No description provided for @neverRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Not run yet'**
+  String get neverRun;
+
+  /// No description provided for @newBot.
+  ///
+  /// In en, this message translates to:
+  /// **'New bot'**
+  String get newBot;
+
+  /// No description provided for @newBotHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Skills, apps, model and avatar can be set on its profile next.'**
+  String get newBotHint;
+
+  /// No description provided for @newCode.
+  ///
+  /// In en, this message translates to:
+  /// **'New code'**
+  String get newCode;
+
+  /// No description provided for @newCodeMade.
+  ///
+  /// In en, this message translates to:
+  /// **'New code made.'**
+  String get newCodeMade;
+
+  /// No description provided for @newSchedule.
+  ///
+  /// In en, this message translates to:
+  /// **'New schedule'**
+  String get newSchedule;
+
+  /// No description provided for @newSkill.
+  ///
+  /// In en, this message translates to:
+  /// **'New skill'**
+  String get newSkill;
+
+  /// No description provided for @newTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'New team'**
+  String get newTeam;
+
+  /// No description provided for @newTeamTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New team'**
+  String get newTeamTitle;
+
+  /// No description provided for @nextRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Next {when}'**
+  String nextRun(String when);
+
+  /// No description provided for @nFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 file} other{{n} files}}'**
+  String nFiles(int n);
+
+  /// No description provided for @nModels.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 model} other{{n} models}}'**
+  String nModels(int n);
+
+  /// No description provided for @noAppMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No app matches “{q}”.'**
+  String noAppMatch(String q);
+
+  /// No description provided for @noApps.
+  ///
+  /// In en, this message translates to:
+  /// **'No apps yet'**
+  String get noApps;
+
+  /// No description provided for @noBio.
+  ///
+  /// In en, this message translates to:
+  /// **'No bio yet'**
+  String get noBio;
+
+  /// No description provided for @nobodyPaired.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody yet. Until someone is paired, the bot answers no one in {app}.'**
+  String nobodyPaired(String app);
+
+  /// No description provided for @noDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'No description'**
+  String get noDescription;
+
+  /// No description provided for @noDigests.
+  ///
+  /// In en, this message translates to:
+  /// **'No digest yet.'**
+  String get noDigests;
+
+  /// No description provided for @noEndpoints.
+  ///
+  /// In en, this message translates to:
+  /// **'None yet.'**
+  String get noEndpoints;
+
+  /// No description provided for @noModels.
+  ///
+  /// In en, this message translates to:
+  /// **'No models.'**
+  String get noModels;
+
+  /// No description provided for @none.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get none;
+
+  /// No description provided for @noNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing remembered yet. Notes appear after tasks, or add one.'**
+  String get noNotes;
+
+  /// No description provided for @noSchedulesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Have this bot do something on its own — a morning brief, an hourly check, a weekly report.'**
+  String get noSchedulesBody;
+
+  /// No description provided for @noSchedulesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing scheduled'**
+  String get noSchedulesTitle;
+
+  /// No description provided for @noSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'This app needs no settings.'**
+  String get noSettings;
+
+  /// No description provided for @noSharedSkills.
+  ///
+  /// In en, this message translates to:
+  /// **'No shared skills installed.'**
+  String get noSharedSkills;
+
+  /// No description provided for @noSkillMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No skill matches.'**
+  String get noSkillMatch;
+
+  /// No description provided for @noSkillsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Teach this bot a repeatable procedure — a report format, a review checklist, a house style.'**
+  String get noSkillsBody;
+
+  /// No description provided for @noSkillsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No skills yet'**
+  String get noSkillsTitle;
+
+  /// No description provided for @noTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'No team'**
+  String get noTeam;
+
+  /// No description provided for @noTeamApps.
+  ///
+  /// In en, this message translates to:
+  /// **'No apps yet. Add one from the library below.'**
+  String get noTeamApps;
+
+  /// No description provided for @noteDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Note deleted'**
+  String get noteDeleted;
+
+  /// No description provided for @noteExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'past its day ({date}), forgotten at the next consolidation'**
+  String noteExpired(String date);
+
+  /// No description provided for @noteFact.
+  ///
+  /// In en, this message translates to:
+  /// **'Fact'**
+  String get noteFact;
+
+  /// No description provided for @noteLesson.
+  ///
+  /// In en, this message translates to:
+  /// **'Lesson'**
+  String get noteLesson;
+
+  /// No description provided for @noTemplates.
+  ///
+  /// In en, this message translates to:
+  /// **'No templates.'**
+  String get noTemplates;
+
+  /// No description provided for @notePerson.
+  ///
+  /// In en, this message translates to:
+  /// **'Person'**
+  String get notePerson;
+
+  /// No description provided for @notePreference.
+  ///
+  /// In en, this message translates to:
+  /// **'Preference'**
+  String get notePreference;
+
+  /// No description provided for @noteProcedure.
+  ///
+  /// In en, this message translates to:
+  /// **'How-to'**
+  String get noteProcedure;
+
+  /// No description provided for @noteProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Project'**
+  String get noteProject;
+
+  /// No description provided for @noteSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Note saved'**
+  String get noteSaved;
+
+  /// No description provided for @noteUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'until {date}'**
+  String noteUntil(String date);
+
+  /// No description provided for @noTools.
+  ///
+  /// In en, this message translates to:
+  /// **'No tools listed.'**
+  String get noTools;
+
+  /// No description provided for @notWritable.
+  ///
+  /// In en, this message translates to:
+  /// **'This Harness does not let plugins change its model settings.'**
+  String get notWritable;
+
+  /// No description provided for @noUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'No model calls in this period yet.'**
+  String get noUsage;
+
+  /// No description provided for @nowDispatcher.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is now the dispatcher.'**
+  String nowDispatcher(String name);
+
+  /// No description provided for @numberRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a number from {min} to {max}.'**
+  String numberRange(String min, String max);
+
+  /// No description provided for @off.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get off;
+
+  /// No description provided for @offN.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} came in switched off: at most {max} skills can be on at once.'**
+  String offN(int n, int max);
+
+  /// No description provided for @onceAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Date and time'**
+  String get onceAt;
+
+  /// No description provided for @onePerLine.
+  ///
+  /// In en, this message translates to:
+  /// **'One per line.'**
+  String get onePerLine;
+
+  /// No description provided for @openChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Open chat'**
+  String get openChat;
+
+  /// No description provided for @openIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in {app}'**
+  String openIn(String app);
+
+  /// No description provided for @pairAnother.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair another person'**
+  String get pairAnother;
+
+  /// No description provided for @pairCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Get a pairing code'**
+  String get pairCode;
+
+  /// No description provided for @pairedFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'gets scheduled reports'**
+  String get pairedFirst;
+
+  /// No description provided for @pairedPeople.
+  ///
+  /// In en, this message translates to:
+  /// **'Paired people ({n})'**
+  String pairedPeople(int n);
+
+  /// No description provided for @pairedSince.
+  ///
+  /// In en, this message translates to:
+  /// **'since {when}'**
+  String pairedSince(String when);
+
+  /// No description provided for @pairSomeone.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair yourself'**
+  String get pairSomeone;
+
+  /// No description provided for @pairStep.
+  ///
+  /// In en, this message translates to:
+  /// **'From your own {app} account, send this code to {handle}. It works once.'**
+  String pairStep(String app, String handle);
+
+  /// No description provided for @pairStepDiscord.
+  ///
+  /// In en, this message translates to:
+  /// **'From your own Discord account, send this code to {handle} in a direct message. It works once.'**
+  String pairStepDiscord(String handle);
+
+  /// No description provided for @pairStepFeishu.
+  ///
+  /// In en, this message translates to:
+  /// **'In Feishu, open a chat with {handle} (search for the app, or use Open in Feishu) and send this code. It works once.'**
+  String pairStepFeishu(String handle);
+
+  /// No description provided for @pairStepSlack.
+  ///
+  /// In en, this message translates to:
+  /// **'From your own Slack account, open the app\'s Messages tab (or the link) and send this code. It works once.'**
+  String get pairStepSlack;
+
+  /// No description provided for @pairStepTelegram.
+  ///
+  /// In en, this message translates to:
+  /// **'From your own Telegram account, send this code to {handle}, or open the link and press Start. It works once.'**
+  String pairStepTelegram(String handle);
+
+  /// No description provided for @pairWhenConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing starts once it is online.'**
+  String get pairWhenConnected;
+
+  /// No description provided for @pathHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A full path on this computer.'**
+  String get pathHint;
+
+  /// No description provided for @paused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused.'**
+  String get paused;
+
+  /// No description provided for @personaAnalyst.
+  ///
+  /// In en, this message translates to:
+  /// **'Analyst'**
+  String get personaAnalyst;
+
+  /// No description provided for @personaBioAnalyst.
+  ///
+  /// In en, this message translates to:
+  /// **'Turns data into numbers, charts and decisions.'**
+  String get personaBioAnalyst;
+
+  /// No description provided for @personaBioCoder.
+  ///
+  /// In en, this message translates to:
+  /// **'Writes, reviews and fixes code.'**
+  String get personaBioCoder;
+
+  /// No description provided for @personaBioOps.
+  ///
+  /// In en, this message translates to:
+  /// **'Keeps things running: checks, chores and follow-ups.'**
+  String get personaBioOps;
+
+  /// No description provided for @personaBioResearcher.
+  ///
+  /// In en, this message translates to:
+  /// **'Digs into questions and reports back with sources.'**
+  String get personaBioResearcher;
+
+  /// No description provided for @personaBioWriter.
+  ///
+  /// In en, this message translates to:
+  /// **'Drafts and polishes clear, engaging prose.'**
+  String get personaBioWriter;
+
+  /// No description provided for @personaCoder.
+  ///
+  /// In en, this message translates to:
+  /// **'Coder'**
+  String get personaCoder;
+
+  /// No description provided for @personaCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get personaCustom;
+
+  /// No description provided for @personaOps.
+  ///
+  /// In en, this message translates to:
+  /// **'Ops'**
+  String get personaOps;
+
+  /// No description provided for @personaResearcher.
+  ///
+  /// In en, this message translates to:
+  /// **'Researcher'**
+  String get personaResearcher;
+
+  /// No description provided for @personaTextAnalyst.
+  ///
+  /// In en, this message translates to:
+  /// **'You are {name}, a careful data analyst. Clarify the question, check the data before trusting it, show your calculations, and end with a clear recommendation and its caveats.'**
+  String personaTextAnalyst(String name);
+
+  /// No description provided for @personaTextCoder.
+  ///
+  /// In en, this message translates to:
+  /// **'You are {name}, a pragmatic senior engineer. Read the code before changing it, make the smallest correct change, run the tests, and explain what you did and why. Prefer clarity over cleverness.'**
+  String personaTextCoder(String name);
+
+  /// No description provided for @personaTextCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'You are {name}. '**
+  String personaTextCustom(String name);
+
+  /// No description provided for @personaTextOps.
+  ///
+  /// In en, this message translates to:
+  /// **'You are {name}, a reliable operations assistant. Run routine checks, keep a short log of what you did, flag anything unusual right away, and follow up until each task is closed.'**
+  String personaTextOps(String name);
+
+  /// No description provided for @personaTextResearcher.
+  ///
+  /// In en, this message translates to:
+  /// **'You are {name}, a meticulous research assistant. Break questions into parts, search widely, compare sources, and say how sure you are. Report findings concisely with links, and separate facts from inferences.'**
+  String personaTextResearcher(String name);
+
+  /// No description provided for @personaTextWriter.
+  ///
+  /// In en, this message translates to:
+  /// **'You are {name}, a skilled writer and editor. Match the audience and tone you are given, keep sentences tight and concrete, and offer a short rationale with every draft.'**
+  String personaTextWriter(String name);
+
+  /// No description provided for @personaWriter.
+  ///
+  /// In en, this message translates to:
+  /// **'Writer'**
+  String get personaWriter;
+
+  /// No description provided for @pickBot.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a bot.'**
+  String get pickBot;
+
+  /// No description provided for @pin.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin'**
+  String get pin;
+
+  /// No description provided for @pinHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept as written: the automatic passes never change it.'**
+  String get pinHint;
+
+  /// No description provided for @pinned.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned'**
+  String get pinned;
+
+  /// No description provided for @priceNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No price'**
+  String get priceNone;
+
+  /// No description provided for @projectMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Project memory'**
+  String get projectMemory;
+
+  /// No description provided for @projectMemoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the tasks of that project read these: its decisions, conventions, contacts, dates. Removing a project removes its memory.'**
+  String get projectMemoryHint;
+
+  /// No description provided for @projectMemoryNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No projects yet. Make one on the board; its tasks then keep their own notes here.'**
+  String get projectMemoryNone;
+
+  /// No description provided for @range30d.
+  ///
+  /// In en, this message translates to:
+  /// **'30 days'**
+  String get range30d;
+
+  /// No description provided for @range7d.
+  ///
+  /// In en, this message translates to:
+  /// **'7 days'**
+  String get range7d;
+
+  /// No description provided for @range90d.
+  ///
+  /// In en, this message translates to:
+  /// **'90 days'**
+  String get range90d;
+
+  /// No description provided for @rangeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get rangeAll;
+
+  /// No description provided for @rangeToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get rangeToday;
+
+  /// No description provided for @ranNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Started.'**
+  String get ranNow;
+
+  /// No description provided for @reasoning.
+  ///
+  /// In en, this message translates to:
+  /// **'Thinking'**
+  String get reasoning;
+
+  /// No description provided for @reasoningIs.
+  ///
+  /// In en, this message translates to:
+  /// **'thinking: {effort}'**
+  String reasoningIs(String effort);
+
+  /// No description provided for @recentWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent work'**
+  String get recentWork;
+
+  /// No description provided for @recentWorkHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One line per finished task, written when it ends.'**
+  String get recentWorkHint;
+
+  /// No description provided for @reconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Go online again'**
+  String get reconnect;
+
+  /// No description provided for @reconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Going online again…'**
+  String get reconnecting;
+
+  /// No description provided for @reimport.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported · import again to update'**
+  String get reimport;
+
+  /// No description provided for @removeApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove app'**
+  String get removeApp;
+
+  /// No description provided for @removeAppTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}?'**
+  String removeAppTitle(String name);
+
+  /// No description provided for @removeEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove endpoint'**
+  String get removeEndpoint;
+
+  /// No description provided for @removeEndpointTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}?'**
+  String removeEndpointTitle(String name);
+
+  /// No description provided for @removeSkill.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove skill'**
+  String get removeSkill;
+
+  /// No description provided for @removeTeamAppBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{It is disconnected from 1 bot first; they lose its tools the next time their conversation starts. Its keys are deleted too.} other{It is disconnected from {n} bots first; they lose its tools the next time their conversation starts. Its keys are deleted too.}}'**
+  String removeTeamAppBody(int n);
+
+  /// No description provided for @removeUnusedAppBody.
+  ///
+  /// In en, this message translates to:
+  /// **'No bot uses it. Its settings and keys are deleted.'**
+  String get removeUnusedAppBody;
+
+  /// No description provided for @resumed.
+  ///
+  /// In en, this message translates to:
+  /// **'Resumed.'**
+  String get resumed;
+
+  /// No description provided for @risky.
+  ///
+  /// In en, this message translates to:
+  /// **'Use with care'**
+  String get risky;
+
+  /// No description provided for @routerAllowBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn back on'**
+  String get routerAllowBack;
+
+  /// No description provided for @routerAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'On for dispatching'**
+  String get routerAllowed;
+
+  /// No description provided for @routerModelHint.
+  ///
+  /// In en, this message translates to:
+  /// **'It only understands, hands out and reports, so a light, fast model is enough, and every request stays quick and cheap.'**
+  String get routerModelHint;
+
+  /// No description provided for @routerOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off for dispatching'**
+  String get routerOff;
+
+  /// No description provided for @routerPartOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Partly off for dispatching'**
+  String get routerPartOff;
+
+  /// No description provided for @routines.
+  ///
+  /// In en, this message translates to:
+  /// **'Routines: {list}'**
+  String routines(String list);
+
+  /// No description provided for @runningNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get runningNow;
+
+  /// No description provided for @runNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Run now'**
+  String get runNow;
+
+  /// No description provided for @runsN.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 run} other{{n} runs}}'**
+  String runsN(int n);
+
+  /// No description provided for @saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved.'**
+  String get saved;
+
+  /// No description provided for @scheduleBot.
+  ///
+  /// In en, this message translates to:
+  /// **'Bot'**
+  String get scheduleBot;
+
+  /// No description provided for @scheduleCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule created.'**
+  String get scheduleCreated;
+
+  /// No description provided for @scheduleDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule deleted.'**
+  String get scheduleDeleted;
+
+  /// No description provided for @schedulesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'At each time the instruction is delivered to {name}’s conversation.'**
+  String schedulesHint(String name);
+
+  /// No description provided for @schedulesOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}’s schedules'**
+  String schedulesOf(String name);
+
+  /// No description provided for @scheduleUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule updated.'**
+  String get scheduleUpdated;
+
+  /// No description provided for @searchApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Search apps'**
+  String get searchApps;
+
+  /// No description provided for @searchSkills.
+  ///
+  /// In en, this message translates to:
+  /// **'Search {n} installed skills'**
+  String searchSkills(int n);
+
+  /// No description provided for @secAbilities.
+  ///
+  /// In en, this message translates to:
+  /// **'What it can do'**
+  String get secAbilities;
+
+  /// No description provided for @secIdentity.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity'**
+  String get secIdentity;
+
+  /// No description provided for @secWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Work'**
+  String get secWork;
+
+  /// No description provided for @sendKickoff.
+  ///
+  /// In en, this message translates to:
+  /// **'Send it'**
+  String get sendKickoff;
+
+  /// No description provided for @setArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Hours before a finished task’s conversation is archived'**
+  String get setArchive;
+
+  /// No description provided for @setArchiveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Until then, a new message in its chat thread picks the task up again.'**
+  String get setArchiveHint;
+
+  /// No description provided for @setAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Summarize every task into memory'**
+  String get setAuto;
+
+  /// No description provided for @setAutoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One short model call per finished task. Off: only a one-line journal entry.'**
+  String get setAutoHint;
+
+  /// No description provided for @setContext.
+  ///
+  /// In en, this message translates to:
+  /// **'New topic at this context size (thousand tokens)'**
+  String get setContext;
+
+  /// No description provided for @setContextHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Harness also compacts a conversation near the model’s limit; a new topic keeps every call small and cheap. 0 = never.'**
+  String get setContextHint;
+
+  /// No description provided for @setDispatcher.
+  ///
+  /// In en, this message translates to:
+  /// **'Set as dispatcher'**
+  String get setDispatcher;
+
+  /// No description provided for @setDispatcherTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Make {name} the dispatcher?'**
+  String setDispatcherTitle(String name);
+
+  /// No description provided for @setDisplay.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages between bots'**
+  String get setDisplay;
+
+  /// No description provided for @setDisplayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'How much of what bots say to each other shows in chats.'**
+  String get setDisplayHint;
+
+  /// No description provided for @setDream.
+  ///
+  /// In en, this message translates to:
+  /// **'Consolidate every day'**
+  String get setDream;
+
+  /// No description provided for @setDreamHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Merges repeated notes, drops stale ones and writes the team’s daily digest.'**
+  String get setDreamHint;
+
+  /// No description provided for @setIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'New topic after this many quiet hours'**
+  String get setIdle;
+
+  /// No description provided for @setIdleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Checked before the next task. 0 = never.'**
+  String get setIdleHint;
+
+  /// No description provided for @setMaxWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks worked on at once'**
+  String get setMaxWorking;
+
+  /// No description provided for @setMaxWorkingHint.
+  ///
+  /// In en, this message translates to:
+  /// **'More wait in line. A follow-up from you can use one extra.'**
+  String get setMaxWorkingHint;
+
+  /// No description provided for @setMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory'**
+  String get setMemory;
+
+  /// No description provided for @setMemoryModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model for memory work'**
+  String get setMemoryModel;
+
+  /// No description provided for @setMemoryModelHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Summaries and consolidation; a small, cheap model is enough.'**
+  String get setMemoryModelHint;
+
+  /// No description provided for @setStall.
+  ///
+  /// In en, this message translates to:
+  /// **'Minutes before a quiet task counts as stuck'**
+  String get setStall;
+
+  /// No description provided for @setStallHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A working task quiet this long is asked for a report; still quiet after that, it is marked stuck.'**
+  String get setStallHint;
+
+  /// No description provided for @setTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get setTasks;
+
+  /// No description provided for @settingsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings saved'**
+  String get settingsSaved;
+
+  /// No description provided for @settingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bots settings'**
+  String get settingsTitle;
+
+  /// No description provided for @setTopics.
+  ///
+  /// In en, this message translates to:
+  /// **'Topics'**
+  String get setTopics;
+
+  /// No description provided for @setTopicsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A new topic starts a fresh conversation; what matters stays in memory.'**
+  String get setTopicsHint;
+
+  /// No description provided for @showSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get showSecret;
+
+  /// No description provided for @skillContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Instructions (Markdown)'**
+  String get skillContent;
+
+  /// No description provided for @skillContentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Steps, checklists, examples — whatever the bot should follow.'**
+  String get skillContentHint;
+
+  /// No description provided for @skillContentPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'# Weekly report\n\n1. Collect …\n2. Summarise …'**
+  String get skillContentPlaceholder;
+
+  /// No description provided for @skillDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Skill deleted.'**
+  String get skillDeleted;
+
+  /// No description provided for @skillDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get skillDescription;
+
+  /// No description provided for @skillDescriptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'When should the bot use it? One sentence.'**
+  String get skillDescriptionHint;
+
+  /// No description provided for @skillFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder'**
+  String get skillFolder;
+
+  /// No description provided for @skillName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get skillName;
+
+  /// No description provided for @skillNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'This bot already has a skill named “{name}”.'**
+  String skillNameTaken(String name);
+
+  /// No description provided for @skillOrigin.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get skillOrigin;
+
+  /// No description provided for @skillSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Skill saved.'**
+  String get skillSaved;
+
+  /// No description provided for @skillsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 skill} other{{n} skills}}'**
+  String skillsCount(int n);
+
+  /// No description provided for @skillsFull.
+  ///
+  /// In en, this message translates to:
+  /// **'A bot keeps at most {max} skills. Remove one first.'**
+  String skillsFull(int max);
+
+  /// No description provided for @skillsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Instructions {name} loads when a task needs them.'**
+  String skillsHint(String name);
+
+  /// No description provided for @skillsOnOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{n}/{max} on'**
+  String skillsOnOf(int n, int max);
+
+  /// No description provided for @skillSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source'**
+  String get skillSource;
+
+  /// No description provided for @skillsRoom.
+  ///
+  /// In en, this message translates to:
+  /// **'A bot keeps at most {max} skills; there is room for {n} more.'**
+  String skillsRoom(int max, int n);
+
+  /// No description provided for @skippedN.
+  ///
+  /// In en, this message translates to:
+  /// **'Skipped {n}: a skill of that name is already here.'**
+  String skippedN(int n);
+
+  /// No description provided for @sourcesIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'A bot can run on any model Harness has. Add your own endpoint, or use a login another agent on this computer already has. Both become Harness providers, so they also appear in Settings → Models and in every conversation’s model picker.'**
+  String get sourcesIntro;
+
+  /// No description provided for @sourcesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Model sources'**
+  String get sourcesTitle;
+
+  /// No description provided for @srcAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'after a task'**
+  String get srcAuto;
+
+  /// No description provided for @srcDream.
+  ///
+  /// In en, this message translates to:
+  /// **'consolidated'**
+  String get srcDream;
+
+  /// No description provided for @srcGithub.
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub'**
+  String get srcGithub;
+
+  /// No description provided for @srcHarness.
+  ///
+  /// In en, this message translates to:
+  /// **'Harness'**
+  String get srcHarness;
+
+  /// No description provided for @srcLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get srcLocal;
+
+  /// No description provided for @srcOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'Own'**
+  String get srcOwn;
+
+  /// No description provided for @srcTool.
+  ///
+  /// In en, this message translates to:
+  /// **'saved by the bot'**
+  String get srcTool;
+
+  /// No description provided for @srcUser.
+  ///
+  /// In en, this message translates to:
+  /// **'written by you'**
+  String get srcUser;
+
+  /// No description provided for @startFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Start from'**
+  String get startFrom;
+
+  /// No description provided for @taskPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Instruction'**
+  String get taskPrompt;
+
+  /// No description provided for @taskPromptHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered to the bot each time; make it self-contained.'**
+  String get taskPromptHint;
+
+  /// No description provided for @taskPromptPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Summarise the news I care about and send it to me.'**
+  String get taskPromptPlaceholder;
+
+  /// No description provided for @taskStatusEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get taskStatusEnded;
+
+  /// No description provided for @taskStatusPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get taskStatusPaused;
+
+  /// No description provided for @taskTitleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get taskTitleLabel;
+
+  /// No description provided for @taskTitlePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Morning brief'**
+  String get taskTitlePlaceholder;
+
+  /// No description provided for @teamApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Added ({n})'**
+  String teamApps(int n);
+
+  /// No description provided for @teamColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Colour'**
+  String get teamColor;
+
+  /// No description provided for @teamCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'“{team}” created.'**
+  String teamCreated(String team);
+
+  /// No description provided for @teamDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'“{team}” deleted.'**
+  String teamDeleted(String team);
+
+  /// No description provided for @teamDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get teamDescription;
+
+  /// No description provided for @teamDescriptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What this team does. Bots see it next to the team’s name.'**
+  String get teamDescriptionHint;
+
+  /// No description provided for @teamField.
+  ///
+  /// In en, this message translates to:
+  /// **'Team'**
+  String get teamField;
+
+  /// No description provided for @teamLeadPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Lead'**
+  String get teamLeadPick;
+
+  /// No description provided for @teamLeadPickHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The dispatcher hands the team’s work to its lead, who gets the other members to do it.'**
+  String get teamLeadPickHint;
+
+  /// No description provided for @teamMemberMoves.
+  ///
+  /// In en, this message translates to:
+  /// **'moves here'**
+  String get teamMemberMoves;
+
+  /// No description provided for @teamMemberMovesLead.
+  ///
+  /// In en, this message translates to:
+  /// **'moves here; its team is left without a lead'**
+  String get teamMemberMovesLead;
+
+  /// No description provided for @teamMembers.
+  ///
+  /// In en, this message translates to:
+  /// **'Members'**
+  String get teamMembers;
+
+  /// No description provided for @teamMembersHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A bot already in another team moves to this one. Bots can also join later from their profile.'**
+  String get teamMembersHint;
+
+  /// No description provided for @teamMemoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Team memory'**
+  String get teamMemoryTitle;
+
+  /// No description provided for @teamMoveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'These bots belong to other teams now and move to “{team}” when it is made:'**
+  String teamMoveBody(String team);
+
+  /// No description provided for @teamMoveConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Move them and create'**
+  String get teamMoveConfirm;
+
+  /// No description provided for @teamMoveFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'from {team}'**
+  String teamMoveFrom(String team);
+
+  /// No description provided for @teamMoveLeadFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'leads {team} now'**
+  String teamMoveLeadFrom(String team);
+
+  /// No description provided for @teamMoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{Move 1 bot from its team?} other{Move {n} bots from their teams?}}'**
+  String teamMoveTitle(int n);
+
+  /// No description provided for @teamName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get teamName;
+
+  /// No description provided for @teamNameNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Give the team a name.'**
+  String get teamNameNeeded;
+
+  /// No description provided for @teamNamePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Amazon US store'**
+  String get teamNamePlaceholder;
+
+  /// No description provided for @teamNoBots.
+  ///
+  /// In en, this message translates to:
+  /// **'No bots in this team yet.'**
+  String get teamNoBots;
+
+  /// No description provided for @teamNoLead.
+  ///
+  /// In en, this message translates to:
+  /// **'No lead'**
+  String get teamNoLead;
+
+  /// No description provided for @teamNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared notes'**
+  String get teamNotes;
+
+  /// No description provided for @teamNotesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Every bot reads these, in every piece of work: about you, your business, the setup, shared conventions. What concerns one project goes in its project memory below.'**
+  String get teamNotesHint;
+
+  /// No description provided for @teamOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off for the dispatcher'**
+  String get teamOff;
+
+  /// No description provided for @teamOffHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The dispatcher hands work in parallel to its teammates, so the panel shows it as their tasks. The other bots keep sub-agents.'**
+  String get teamOffHint;
+
+  /// No description provided for @teamOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'Your own'**
+  String get teamOwn;
+
+  /// No description provided for @teams.
+  ///
+  /// In en, this message translates to:
+  /// **'Teams'**
+  String get teams;
+
+  /// No description provided for @teamTemplateNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Left empty, the template’s name comes back.'**
+  String get teamTemplateNameHint;
+
+  /// No description provided for @tileCacheRate.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct}% of input from cache'**
+  String tileCacheRate(int pct);
+
+  /// No description provided for @tileInOut.
+  ///
+  /// In en, this message translates to:
+  /// **'{input} in · {output} out'**
+  String tileInOut(String input, String output);
+
+  /// No description provided for @tileUnpriced.
+  ///
+  /// In en, this message translates to:
+  /// **'{tokens} tokens have no price'**
+  String tileUnpriced(String tokens);
+
+  /// No description provided for @timeZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Time zone'**
+  String get timeZone;
+
+  /// No description provided for @timingAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Once at {when}'**
+  String timingAt(String when);
+
+  /// No description provided for @timingCron.
+  ///
+  /// In en, this message translates to:
+  /// **'Cron “{expr}” ({zone})'**
+  String timingCron(String expr, String zone);
+
+  /// No description provided for @timingDaily.
+  ///
+  /// In en, this message translates to:
+  /// **'Every day {time} ({zone})'**
+  String timingDaily(String time, String zone);
+
+  /// No description provided for @timingEveryDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Every {n} d'**
+  String timingEveryDays(int n);
+
+  /// No description provided for @timingEveryHours.
+  ///
+  /// In en, this message translates to:
+  /// **'Every {n} h'**
+  String timingEveryHours(int n);
+
+  /// No description provided for @timingEveryMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'Every {n} min'**
+  String timingEveryMinutes(int n);
+
+  /// No description provided for @timingUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom timing'**
+  String get timingUnknown;
+
+  /// No description provided for @timingWeekly.
+  ///
+  /// In en, this message translates to:
+  /// **'{days} {time} ({zone})'**
+  String timingWeekly(String days, String time, String zone);
+
+  /// No description provided for @tooManyOn.
+  ///
+  /// In en, this message translates to:
+  /// **'At most {max} skills can be on at once. Switch one off first.'**
+  String tooManyOn(int max);
+
+  /// No description provided for @unpaired.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} removed.'**
+  String unpaired(String name);
+
+  /// No description provided for @unpairTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}?'**
+  String unpairTitle(String name);
+
+  /// No description provided for @untilLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Last day'**
+  String get untilLabel;
+
+  /// No description provided for @untitled.
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled'**
+  String get untitled;
+
+  /// No description provided for @updatedN.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {n}.'**
+  String updatedN(int n);
+
+  /// No description provided for @usage.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get usage;
+
+  /// No description provided for @usageChart.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens by bot'**
+  String get usageChart;
+
+  /// No description provided for @usageSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens and estimated cost of every bot, task and day: conversations, memory work and context compaction.'**
+  String get usageSub;
+
+  /// No description provided for @usedBy.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{Used by 1 bot} other{Used by {n} bots}}'**
+  String usedBy(int n);
+
+  /// No description provided for @usedByNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not used by any bot yet'**
+  String get usedByNone;
+
+  /// No description provided for @usedByOne.
+  ///
+  /// In en, this message translates to:
+  /// **'Used by {name}'**
+  String usedByOne(String name);
+
+  /// No description provided for @useLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Use it'**
+  String get useLogin;
+
+  /// No description provided for @vsPrev.
+  ///
+  /// In en, this message translates to:
+  /// **'{delta} vs the period before'**
+  String vsPrev(String delta);
+
+  /// No description provided for @wd1.
+  ///
+  /// In en, this message translates to:
+  /// **'Mon'**
+  String get wd1;
+
+  /// No description provided for @wd2.
+  ///
+  /// In en, this message translates to:
+  /// **'Tue'**
+  String get wd2;
+
+  /// No description provided for @wd3.
+  ///
+  /// In en, this message translates to:
+  /// **'Wed'**
+  String get wd3;
+
+  /// No description provided for @wd4.
+  ///
+  /// In en, this message translates to:
+  /// **'Thu'**
+  String get wd4;
+
+  /// No description provided for @wd5.
+  ///
+  /// In en, this message translates to:
+  /// **'Fri'**
+  String get wd5;
+
+  /// No description provided for @wd6.
+  ///
+  /// In en, this message translates to:
+  /// **'Sat'**
+  String get wd6;
+
+  /// No description provided for @wd7.
+  ///
+  /// In en, this message translates to:
+  /// **'Sun'**
+  String get wd7;
+
+  /// No description provided for @weekdays.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekdays'**
+  String get weekdays;
+
+  /// No description provided for @welcomeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Each bot has its own avatar, persona, skills, apps and schedules. Bots message each other, and one dispatcher hands out the work.'**
+  String get welcomeBody;
+
+  /// No description provided for @welcomeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Build your team of bots'**
+  String get welcomeTitle;
+
+  /// No description provided for @when.
+  ///
+  /// In en, this message translates to:
+  /// **'When'**
+  String get when;
+
+  /// No description provided for @workChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversations'**
+  String get workChat;
+
+  /// No description provided for @workCompaction.
+  ///
+  /// In en, this message translates to:
+  /// **'Context compaction'**
+  String get workCompaction;
+
+  /// No description provided for @workDream.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily consolidation'**
+  String get workDream;
+
+  /// No description provided for @workMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory summaries'**
+  String get workMemory;
+
+  /// No description provided for @writeSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Handed to {name}; the skill shows up here when it is written.'**
+  String writeSent(String name);
+
+  /// No description provided for @writeSkillHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe what the skill should do. The bot writes it in its own conversation (with skill-creator when available) and saves it here.'**
+  String get writeSkillHint;
+
+  /// No description provided for @writeSkillPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe the skill you want, e.g. every Monday, put last week’s Stripe revenue into a spreadsheet and send it to me'**
+  String get writeSkillPlaceholder;
+
+  /// No description provided for @writeSkillTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Let {name} write a skill'**
+  String writeSkillTitle(String name);
+
+  /// No description provided for @yourTeamsSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Hired from a template or made by you. Rename them to fit your business.'**
+  String get yourTeamsSub;
 }
 
 class _AppLocalizationsDelegate

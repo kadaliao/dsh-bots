@@ -6,13 +6,20 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../push/push_state.dart';
 import '../state/providers.dart';
+import 'apps_page.dart';
 import 'board_tab.dart';
 import 'bots_page.dart';
 import 'chat_page.dart';
 import 'computers_page.dart';
 import 'connect_error.dart';
+import 'manage_widgets.dart';
+import 'memory_page.dart';
+import 'schedules_page.dart';
+import 'settings_page.dart';
 import 'task_page.dart';
+import 'teams_page.dart';
 import 'theme.dart';
+import 'usage_page.dart';
 import 'waiting_tab.dart';
 
 const String kAppVersion = '0.1.0';
@@ -203,7 +210,16 @@ class MoreTab extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.only(top: 8, bottom: 24),
       children: [
-        Group(children: [
+        Group(indent: 62, children: [
+          MoreRow(icon: Icons.groups_rounded, color: const Color(0xFF4D6BFE), title: l.teams, onTap: () => unawaited(push<void>(context, const TeamsPage()))),
+          MoreRow(icon: Icons.widgets_rounded, color: const Color(0xFF10B981), title: l.appsTitle, onTap: () => unawaited(push<void>(context, const AppsPage()))),
+          MoreRow(icon: Icons.schedule_rounded, color: const Color(0xFFF59E0B), title: l.scheduler, onTap: () => unawaited(push<void>(context, const SchedulesPage()))),
+          MoreRow(icon: Icons.psychology_alt_rounded, color: const Color(0xFFEC4899), title: l.memory, onTap: () => unawaited(push<void>(context, const MemoryHomePage()))),
+          MoreRow(icon: Icons.insights_rounded, color: const Color(0xFF7C5CFF), title: l.usage, onTap: () => unawaited(push<void>(context, const UsagePage()))),
+        ]),
+        const SizedBox(height: 20),
+        Group(indent: 62, children: [
+          MoreRow(icon: Icons.tune_rounded, color: const Color(0xFF64748B), title: l.settingsTitle, onTap: () => unawaited(push<void>(context, const SettingsPage()))),
           MoreRow(icon: Icons.computer_rounded, color: const Color(0xFF5B6B85), title: l.computers, onTap: () => openComputers(context)),
         ]),
         Padding(

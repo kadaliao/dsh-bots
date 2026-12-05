@@ -1673,4 +1673,1949 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cardOpenTask => 'Open the task';
+
+  @override
+  String get abilities => 'Abilities';
+
+  @override
+  String abilitiesHint(String name) {
+    return 'What $name can do with the Harness’s built-in tools. Turning one off hides its tools from this bot only.';
+  }
+
+  @override
+  String abilitiesRouterHint(String name) {
+    return 'What $name can do with the Harness’s built-in tools. As the dispatcher it does not search the web, run commands, write files, use sub-agents, draw, make Office files or put question cards to you (a card holds every message after it until you answer); turn one back on below if it needs it.';
+  }
+
+  @override
+  String get add => 'Add';
+
+  @override
+  String get addApp => 'Add app';
+
+  @override
+  String get added => 'Added';
+
+  @override
+  String addedN(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Added $n skills.',
+      one: 'Added 1 skill.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get addEndpoint => 'Add endpoint';
+
+  @override
+  String get addFromHarness => 'Add from Harness';
+
+  @override
+  String addN(int n) {
+    return 'Add $n';
+  }
+
+  @override
+  String addNamedApp(String name) {
+    return 'Add $name';
+  }
+
+  @override
+  String get addNote => 'Add a note…';
+
+  @override
+  String get addNoteShort => 'Add note';
+
+  @override
+  String get addSkill => 'Add skill';
+
+  @override
+  String get allApps => 'All';
+
+  @override
+  String appAdded(String name) {
+    return '$name added.';
+  }
+
+  @override
+  String get appArgs => 'Arguments';
+
+  @override
+  String get appCommand => 'Command';
+
+  @override
+  String appConnected(String name) {
+    return '$name connected';
+  }
+
+  @override
+  String appDisconnected(String name) {
+    return '$name disconnected';
+  }
+
+  @override
+  String get appEnv => 'Environment variables';
+
+  @override
+  String get appEnvHint => 'One KEY=value per line.';
+
+  @override
+  String get appGallery => 'App gallery';
+
+  @override
+  String get appGone => 'This app is no longer here.';
+
+  @override
+  String get appHeaders => 'Headers';
+
+  @override
+  String get appName => 'Display name';
+
+  @override
+  String get appNameHint =>
+      'Tells two apps of one kind apart, such as two GitHub accounts.';
+
+  @override
+  String get appRemoved => 'App removed.';
+
+  @override
+  String get appSaved => 'App saved.';
+
+  @override
+  String get appSettings => 'Settings';
+
+  @override
+  String get appsFull =>
+      'This bot has as many apps as it can take. Disconnect one first.';
+
+  @override
+  String get appsNote =>
+      'Changes apply the next time the conversation of a bot that uses it starts.';
+
+  @override
+  String get appsSub =>
+      'Shared by the whole team: add an app and fill in its key once, then connect it to the bots that use it.';
+
+  @override
+  String get appsTitle => 'Apps';
+
+  @override
+  String appsWithIssues(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n apps need attention',
+      one: '1 app needs attention',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String appTaken(String name) {
+    return 'Already connected to $name: a chat app connects to one bot.';
+  }
+
+  @override
+  String get atTime => 'At';
+
+  @override
+  String get autoApprove => 'Approvals';
+
+  @override
+  String autoApproveHint(String name) {
+    return 'What happens when $name’s tools need your approval (writing files outside the workspace, running commands outside the sandbox).';
+  }
+
+  @override
+  String get autoApproveOff =>
+      'Off: these tool calls wait for you to allow them in the conversation or here. Turn it on only for trusted automation (schedules, batch work) that has to run unattended.';
+
+  @override
+  String autoApproveOn(String name) {
+    return 'Every tool call $name would have asked you about runs straight away: in its conversation, its threads and the tasks it takes, open ones included. Messages from chat apps and GitHub issues reach these conversations too, and what they say could get it to change files outside the workspace or read your credentials. Turn it on only for a bot you would hand this computer to. Turned off, it asks again from the next call.';
+  }
+
+  @override
+  String get autoApproveSwitch => 'Approve tool calls automatically';
+
+  @override
+  String get autoApproveTurnOn => 'Turn on';
+
+  @override
+  String get avatarFromPhotos => 'Choose a photo';
+
+  @override
+  String get avatarGenerate => 'Draw with AI';
+
+  @override
+  String get avatarGenerated => 'New avatar drawn.';
+
+  @override
+  String avatarGenFailed(String reason) {
+    return 'Could not generate the avatar: $reason';
+  }
+
+  @override
+  String get avatarLetters => 'Letters';
+
+  @override
+  String avatarLettersHint(String letters) {
+    return 'Up to 2. Empty uses “$letters” from the name.';
+  }
+
+  @override
+  String get avatarSaved => 'Avatar updated.';
+
+  @override
+  String get avatarSize => 'The image is larger than 2 MB.';
+
+  @override
+  String get botBio => 'Bio';
+
+  @override
+  String get botBioHint =>
+      'One line on what it is good at. Other bots see it when they hand out work.';
+
+  @override
+  String get botBioPlaceholder =>
+      'e.g. Digs into questions and reports back with sources.';
+
+  @override
+  String botCreated(String name) {
+    return '$name created.';
+  }
+
+  @override
+  String botDeleted(String name) {
+    return '$name deleted.';
+  }
+
+  @override
+  String get botGone => 'This bot is no longer here.';
+
+  @override
+  String get botHandle => 'Handle';
+
+  @override
+  String get botHandleHint =>
+      'Lowercase letters, digits and dashes. You and other bots @mention it with this.';
+
+  @override
+  String get botHandleInvalid =>
+      'A handle is up to 32 lowercase letters, digits and dashes, starting with a letter or digit.';
+
+  @override
+  String get botHandleTaken => 'Another bot already has this handle.';
+
+  @override
+  String get botMessagesFull => 'Full';
+
+  @override
+  String get botMessagesLine => 'One line';
+
+  @override
+  String get botMessagesShort => 'Short';
+
+  @override
+  String get botModel => 'Model';
+
+  @override
+  String get botName => 'Name';
+
+  @override
+  String get botNameNeeded => 'Give it a name.';
+
+  @override
+  String get botNamePlaceholder => 'e.g. Ada';
+
+  @override
+  String get botPersona => 'Persona';
+
+  @override
+  String get botPersonaEmpty => 'Not written yet';
+
+  @override
+  String get botPersonaHint =>
+      'Who it is and how it works. It reads this at the start of every conversation.';
+
+  @override
+  String get botPersonaPlaceholder => 'You are …';
+
+  @override
+  String get botSkills => 'Skills';
+
+  @override
+  String get botsMemory => 'Bots';
+
+  @override
+  String get botsOwnModel => 'each bot’s own model';
+
+  @override
+  String get browse => 'Browse';
+
+  @override
+  String get byBot => 'By bot';
+
+  @override
+  String get byKind => 'By kind of work';
+
+  @override
+  String get byModel => 'By model';
+
+  @override
+  String get bySchedule => 'Scheduled tasks';
+
+  @override
+  String get byTask => 'By task';
+
+  @override
+  String callsN(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n calls',
+      one: '1 call',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String channelConnected(String handle) {
+    return 'Online as $handle';
+  }
+
+  @override
+  String get channelConnecting => 'Going online…';
+
+  @override
+  String get channelError => 'Offline';
+
+  @override
+  String channelHow(String app) {
+    return 'Connect it to your dispatcher. Once it is online, pair yourself with the one-time code on the dispatcher’s Connections tab; then message the bot in $app to hand out work, and the replies come back to the chat.';
+  }
+
+  @override
+  String get channelHowGithub =>
+      'Connect it to your dispatcher, with a token and the repositories to watch. Nothing to pair: put the label on an issue to hand it to the team.';
+
+  @override
+  String channelIgnoredN(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Ignored $n messages from people not paired',
+      one: 'Ignored 1 message from someone not paired',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get channelMissing =>
+      'It goes online once its bot token is filled in.';
+
+  @override
+  String get channelOff => 'Off.';
+
+  @override
+  String get channelOnline => 'Online';
+
+  @override
+  String get channelPrivate =>
+      'Only paired people reach the team. Anyone else is ignored (at most a one-line \"this bot is private\" a day). In a group the bot only answers when @mentioned or replied to.';
+
+  @override
+  String channelSchedules(String app, String name) {
+    return 'Scheduled reports also go to $name in $app';
+  }
+
+  @override
+  String get chatChannels => 'Chat apps';
+
+  @override
+  String get clear => 'Clear';
+
+  @override
+  String codeExpires(String when) {
+    return 'expires $when';
+  }
+
+  @override
+  String connectionsHint(String name) {
+    return 'Apps $name can use. An app is added once for the whole team, then connected to the bots that use it.';
+  }
+
+  @override
+  String get connectToBots => 'Connect to these bots';
+
+  @override
+  String get connectToBotsHint =>
+      'A bot ticked here can use it from the next time its conversation starts.';
+
+  @override
+  String get connectToOneBot => 'Connect to this bot (a chat app is one bot)';
+
+  @override
+  String get createBot => 'Create bot';
+
+  @override
+  String get createTeam => 'Create';
+
+  @override
+  String get cronExpr => 'Cron expression';
+
+  @override
+  String get cronHint => 'Five fields: minute hour day month weekday.';
+
+  @override
+  String get delete => 'Delete';
+
+  @override
+  String get deleteBot => 'Delete bot';
+
+  @override
+  String deleteBotBody(String name) {
+    return 'This removes $name, its skills, apps and scheduled tasks, and archives its conversation. This cannot be undone.';
+  }
+
+  @override
+  String deleteBotTitle(String name) {
+    return 'Delete $name?';
+  }
+
+  @override
+  String get deleteNote => 'Delete note';
+
+  @override
+  String get deleteNoteTitle => 'Delete this note?';
+
+  @override
+  String get deleteScheduleBody => 'It will not run again.';
+
+  @override
+  String deleteScheduleTitle(String title) {
+    return 'Delete “$title”?';
+  }
+
+  @override
+  String get deleteSkillBody => 'The bot stops using these instructions.';
+
+  @override
+  String deleteSkillTitle(String name) {
+    return 'Delete the skill “$name”?';
+  }
+
+  @override
+  String get deleteTeam => 'Delete team';
+
+  @override
+  String deleteTeamBody(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other:
+          'Its $n bots stay, but no longer belong to a team, and its lead no longer leads.',
+      one: 'Its bot stays, but no longer belongs to a team.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String deleteTeamTitle(String team) {
+    return 'Delete “$team”?';
+  }
+
+  @override
+  String get deskTasks => 'Routines for the dispatcher';
+
+  @override
+  String get deskTasksHint => 'Added to your dispatcher as scheduled tasks.';
+
+  @override
+  String get digests => 'Daily digests';
+
+  @override
+  String get digestsHint =>
+      'Each day the team’s work is written up; every bot reads the latest one.';
+
+  @override
+  String get disconnect => 'Stop using';
+
+  @override
+  String get dispatcherHint =>
+      'The dispatcher takes your requests and hands the work to the other bots.';
+
+  @override
+  String get docs => 'Docs';
+
+  @override
+  String dreamDaily(String time) {
+    return 'every day at $time';
+  }
+
+  @override
+  String get dreamDigest => ' and wrote the digest';
+
+  @override
+  String dreamDone(int bots, String digest) {
+    return 'Consolidated $bots bots$digest';
+  }
+
+  @override
+  String get dreaming => 'Consolidating…';
+
+  @override
+  String get dreamNow => 'Consolidate now';
+
+  @override
+  String get dreamOff => 'Daily consolidation is off.';
+
+  @override
+  String dreamPartly(String reason) {
+    return 'Consolidation finished with a problem: $reason';
+  }
+
+  @override
+  String get dreamTimeLabel => 'Time of day';
+
+  @override
+  String get editEndpoint => 'Edit endpoint';
+
+  @override
+  String get editNote => 'Edit note';
+
+  @override
+  String get editSchedule => 'Edit schedule';
+
+  @override
+  String get editSkill => 'Edit skill';
+
+  @override
+  String editTeamTitle(String team) {
+    return 'Edit “$team”';
+  }
+
+  @override
+  String get effortDefault => 'default';
+
+  @override
+  String get endpoints => 'Your endpoints';
+
+  @override
+  String get epApi => 'API';
+
+  @override
+  String get epBase => 'Base URL';
+
+  @override
+  String get epKey => 'API key';
+
+  @override
+  String get epKeyHint =>
+      'Kept in the Harness credential store and never shown again. Any text for a local server that needs none.';
+
+  @override
+  String get epKeyKeep => 'Leave empty to keep the saved key';
+
+  @override
+  String get epModels => 'Models';
+
+  @override
+  String get epModelsHint =>
+      'One model id per line, or fetch the list from the endpoint and tick the ones you want.';
+
+  @override
+  String get epName => 'Name';
+
+  @override
+  String get epRemoveConfirm => 'Remove it? Bots on it go back to the default.';
+
+  @override
+  String get epRemoved => 'Endpoint removed';
+
+  @override
+  String get epSaved => 'Endpoint saved';
+
+  @override
+  String get errAt => 'Pick a date and time.';
+
+  @override
+  String get errCron => 'A cron expression has five fields.';
+
+  @override
+  String get errEvery => 'Use an interval of at least one minute.';
+
+  @override
+  String get errTime => 'Pick a time.';
+
+  @override
+  String get errTitlePrompt => 'Give it a title and an instruction.';
+
+  @override
+  String get errWeekdays => 'Pick at least one weekday.';
+
+  @override
+  String get every => 'Every';
+
+  @override
+  String get everyDay => 'Every day';
+
+  @override
+  String get featured => 'Featured';
+
+  @override
+  String fetchedN(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n models found',
+      one: '1 model found',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get fetching => 'Fetching…';
+
+  @override
+  String get fetchModels => 'Fetch models';
+
+  @override
+  String get fieldsRequired => 'Fill in the fields marked *.';
+
+  @override
+  String get filterModels => 'Filter models';
+
+  @override
+  String foundSkills(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n skills',
+      one: '1 skill',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get generateStyleHint =>
+      'Optional style notes — the picture is drawn from the bot’s name, bio and persona.';
+
+  @override
+  String get generateStylePlaceholder =>
+      'e.g. watercolour fox, flat icon, pixel art';
+
+  @override
+  String get generatingAvatar => 'Generating… (up to a minute)';
+
+  @override
+  String get getKey => 'Get key';
+
+  @override
+  String get githubFailed => 'Could not read that repository.';
+
+  @override
+  String get githubNote =>
+      'The whole skill folder is copied, scripts included.';
+
+  @override
+  String get githubPickerTitle => 'Import skills from GitHub';
+
+  @override
+  String get harnessPickerNote =>
+      'Linked by name, never copied: they stay up to date.';
+
+  @override
+  String get harnessPickerTitle => 'Add skills from this Harness';
+
+  @override
+  String get hideSecret => 'Hide';
+
+  @override
+  String get hire => 'Hire';
+
+  @override
+  String get hired => 'Hired';
+
+  @override
+  String get hiredBody => 'Its bots are on the Chat tab.';
+
+  @override
+  String hiredTitle(String name) {
+    return '$name is ready';
+  }
+
+  @override
+  String get hireNote =>
+      'Skills are imported from GitHub. Apps that need a key are added and wait for you to fill it in.';
+
+  @override
+  String hireSkipped(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n things were not set up:',
+      one: '1 thing was not set up:',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get hireTeam => 'Hire a team';
+
+  @override
+  String get hireTeamHint =>
+      'A team ready for a kind of work: bots with their skills, apps and routines.';
+
+  @override
+  String get hiring => 'Building your team… (importing skills from GitHub)';
+
+  @override
+  String get hours => 'hours';
+
+  @override
+  String hoursN(String n) {
+    return '$n h';
+  }
+
+  @override
+  String get imageGenMissing =>
+      'Install the Images plugin to generate avatars with AI (one click under Apps → Featured).';
+
+  @override
+  String get importAction => 'Import';
+
+  @override
+  String importedN(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Imported $n skills.',
+      one: 'Imported 1 skill.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get importFailed => 'Import failed.';
+
+  @override
+  String get importGithub => 'Import from GitHub';
+
+  @override
+  String importN(int n) {
+    return 'Import $n';
+  }
+
+  @override
+  String inDay(int n) {
+    return 'in $n d';
+  }
+
+  @override
+  String inHour(int n) {
+    return 'in $n h';
+  }
+
+  @override
+  String inMin(int n) {
+    return 'in $n min';
+  }
+
+  @override
+  String get inMoment => 'in a moment';
+
+  @override
+  String get inviteDiscord =>
+      'Invite the bot to a server you are in (needed before you can DM it)';
+
+  @override
+  String get keyMissing => 'no key';
+
+  @override
+  String get keySet => 'key saved';
+
+  @override
+  String get kickoffOffer =>
+      'The team is ready. Send this to the dispatcher to get started:';
+
+  @override
+  String lastDream(String when) {
+    return 'Last consolidated $when';
+  }
+
+  @override
+  String lastRun(String when) {
+    return 'Last ran $when';
+  }
+
+  @override
+  String get later => 'Later';
+
+  @override
+  String leadsTeam(String team) {
+    return 'Leads $team';
+  }
+
+  @override
+  String leadsTeamOff(String team) {
+    return 'Make it the lead of $team: the dispatcher hands the team’s work to it, and it shares the work out. With no lead, the dispatcher hands work to each member directly.';
+  }
+
+  @override
+  String leadsTeamOn(String team) {
+    return 'The dispatcher hands $team’s work to it; it splits it up and shares it out.';
+  }
+
+  @override
+  String leadsTeamOther(String name, String team) {
+    return '$name leads $team now. Turn this on to have this bot lead it instead.';
+  }
+
+  @override
+  String get letBotWrite => 'Let the bot write it';
+
+  @override
+  String get loadFailed => 'Could not load.';
+
+  @override
+  String loginConnected(String name) {
+    return 'In use · kept in sync with $name';
+  }
+
+  @override
+  String get loginNotFound => 'Not signed in on this computer.';
+
+  @override
+  String loginReady(String name) {
+    return '$name is ready: pick its models in a bot’s profile';
+  }
+
+  @override
+  String get loginReasonHarness => 'This Harness cannot use it yet.';
+
+  @override
+  String get loginReasonSignin =>
+      'Sign in from Harness Settings → Models instead.';
+
+  @override
+  String get loginReasonTerms =>
+      'Not offered: Anthropic allows a Claude subscription only in Claude Code and claude.ai. Add Claude as an endpoint with an API key instead.';
+
+  @override
+  String get logins => 'Logins on this computer';
+
+  @override
+  String get loginsHint =>
+      'Subscriptions other agents on this Mac are signed in to.';
+
+  @override
+  String get manageApps => 'All apps';
+
+  @override
+  String get memory => 'Memory';
+
+  @override
+  String memoryHint(String name) {
+    return 'Notes kept across conversations and topics. $name writes them itself, after every task and whenever you ask it to remember something; edit them here. Pinned notes are never changed by the automatic passes.';
+  }
+
+  @override
+  String memoryOf(String name) {
+    return 'What $name remembers';
+  }
+
+  @override
+  String get minutes => 'minutes';
+
+  @override
+  String get modeAt => 'Once';
+
+  @override
+  String get modeCron => 'Custom (cron)';
+
+  @override
+  String get modeDaily => 'Daily';
+
+  @override
+  String get modeEvery => 'Every…';
+
+  @override
+  String modelContext(String k) {
+    return 'context window $k tokens';
+  }
+
+  @override
+  String get modelDefault => 'Default (DSH setting)';
+
+  @override
+  String modelDefaultIs(String model) {
+    return 'Harness default ($model)';
+  }
+
+  @override
+  String get modelNotListed => 'Not in this Harness’s model list';
+
+  @override
+  String get modelSources => 'Model sources';
+
+  @override
+  String get modeWeekly => 'Weekly';
+
+  @override
+  String get nameTaken => 'Name already used';
+
+  @override
+  String neverDreamed(String time) {
+    return 'Not consolidated yet; it runs every day at $time.';
+  }
+
+  @override
+  String get neverRun => 'Not run yet';
+
+  @override
+  String get newBot => 'New bot';
+
+  @override
+  String get newBotHint =>
+      'Skills, apps, model and avatar can be set on its profile next.';
+
+  @override
+  String get newCode => 'New code';
+
+  @override
+  String get newCodeMade => 'New code made.';
+
+  @override
+  String get newSchedule => 'New schedule';
+
+  @override
+  String get newSkill => 'New skill';
+
+  @override
+  String get newTeam => 'New team';
+
+  @override
+  String get newTeamTitle => 'New team';
+
+  @override
+  String nextRun(String when) {
+    return 'Next $when';
+  }
+
+  @override
+  String nFiles(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n files',
+      one: '1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String nModels(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n models',
+      one: '1 model',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String noAppMatch(String q) {
+    return 'No app matches “$q”.';
+  }
+
+  @override
+  String get noApps => 'No apps yet';
+
+  @override
+  String get noBio => 'No bio yet';
+
+  @override
+  String nobodyPaired(String app) {
+    return 'Nobody yet. Until someone is paired, the bot answers no one in $app.';
+  }
+
+  @override
+  String get noDescription => 'No description';
+
+  @override
+  String get noDigests => 'No digest yet.';
+
+  @override
+  String get noEndpoints => 'None yet.';
+
+  @override
+  String get noModels => 'No models.';
+
+  @override
+  String get none => 'None';
+
+  @override
+  String get noNotes =>
+      'Nothing remembered yet. Notes appear after tasks, or add one.';
+
+  @override
+  String get noSchedulesBody =>
+      'Have this bot do something on its own — a morning brief, an hourly check, a weekly report.';
+
+  @override
+  String get noSchedulesTitle => 'Nothing scheduled';
+
+  @override
+  String get noSettings => 'This app needs no settings.';
+
+  @override
+  String get noSharedSkills => 'No shared skills installed.';
+
+  @override
+  String get noSkillMatch => 'No skill matches.';
+
+  @override
+  String get noSkillsBody =>
+      'Teach this bot a repeatable procedure — a report format, a review checklist, a house style.';
+
+  @override
+  String get noSkillsTitle => 'No skills yet';
+
+  @override
+  String get noTeam => 'No team';
+
+  @override
+  String get noTeamApps => 'No apps yet. Add one from the library below.';
+
+  @override
+  String get noteDeleted => 'Note deleted';
+
+  @override
+  String noteExpired(String date) {
+    return 'past its day ($date), forgotten at the next consolidation';
+  }
+
+  @override
+  String get noteFact => 'Fact';
+
+  @override
+  String get noteLesson => 'Lesson';
+
+  @override
+  String get noTemplates => 'No templates.';
+
+  @override
+  String get notePerson => 'Person';
+
+  @override
+  String get notePreference => 'Preference';
+
+  @override
+  String get noteProcedure => 'How-to';
+
+  @override
+  String get noteProject => 'Project';
+
+  @override
+  String get noteSaved => 'Note saved';
+
+  @override
+  String noteUntil(String date) {
+    return 'until $date';
+  }
+
+  @override
+  String get noTools => 'No tools listed.';
+
+  @override
+  String get notWritable =>
+      'This Harness does not let plugins change its model settings.';
+
+  @override
+  String get noUsage => 'No model calls in this period yet.';
+
+  @override
+  String nowDispatcher(String name) {
+    return '$name is now the dispatcher.';
+  }
+
+  @override
+  String numberRange(String min, String max) {
+    return 'Enter a number from $min to $max.';
+  }
+
+  @override
+  String get off => 'Off';
+
+  @override
+  String offN(int n, int max) {
+    return '$n came in switched off: at most $max skills can be on at once.';
+  }
+
+  @override
+  String get onceAt => 'Date and time';
+
+  @override
+  String get onePerLine => 'One per line.';
+
+  @override
+  String get openChat => 'Open chat';
+
+  @override
+  String openIn(String app) {
+    return 'Open in $app';
+  }
+
+  @override
+  String get pairAnother => 'Pair another person';
+
+  @override
+  String get pairCode => 'Get a pairing code';
+
+  @override
+  String get pairedFirst => 'gets scheduled reports';
+
+  @override
+  String pairedPeople(int n) {
+    return 'Paired people ($n)';
+  }
+
+  @override
+  String pairedSince(String when) {
+    return 'since $when';
+  }
+
+  @override
+  String get pairSomeone => 'Pair yourself';
+
+  @override
+  String pairStep(String app, String handle) {
+    return 'From your own $app account, send this code to $handle. It works once.';
+  }
+
+  @override
+  String pairStepDiscord(String handle) {
+    return 'From your own Discord account, send this code to $handle in a direct message. It works once.';
+  }
+
+  @override
+  String pairStepFeishu(String handle) {
+    return 'In Feishu, open a chat with $handle (search for the app, or use Open in Feishu) and send this code. It works once.';
+  }
+
+  @override
+  String get pairStepSlack =>
+      'From your own Slack account, open the app\'s Messages tab (or the link) and send this code. It works once.';
+
+  @override
+  String pairStepTelegram(String handle) {
+    return 'From your own Telegram account, send this code to $handle, or open the link and press Start. It works once.';
+  }
+
+  @override
+  String get pairWhenConnected => 'Pairing starts once it is online.';
+
+  @override
+  String get pathHint => 'A full path on this computer.';
+
+  @override
+  String get paused => 'Paused.';
+
+  @override
+  String get personaAnalyst => 'Analyst';
+
+  @override
+  String get personaBioAnalyst =>
+      'Turns data into numbers, charts and decisions.';
+
+  @override
+  String get personaBioCoder => 'Writes, reviews and fixes code.';
+
+  @override
+  String get personaBioOps =>
+      'Keeps things running: checks, chores and follow-ups.';
+
+  @override
+  String get personaBioResearcher =>
+      'Digs into questions and reports back with sources.';
+
+  @override
+  String get personaBioWriter => 'Drafts and polishes clear, engaging prose.';
+
+  @override
+  String get personaCoder => 'Coder';
+
+  @override
+  String get personaCustom => 'Custom';
+
+  @override
+  String get personaOps => 'Ops';
+
+  @override
+  String get personaResearcher => 'Researcher';
+
+  @override
+  String personaTextAnalyst(String name) {
+    return 'You are $name, a careful data analyst. Clarify the question, check the data before trusting it, show your calculations, and end with a clear recommendation and its caveats.';
+  }
+
+  @override
+  String personaTextCoder(String name) {
+    return 'You are $name, a pragmatic senior engineer. Read the code before changing it, make the smallest correct change, run the tests, and explain what you did and why. Prefer clarity over cleverness.';
+  }
+
+  @override
+  String personaTextCustom(String name) {
+    return 'You are $name. ';
+  }
+
+  @override
+  String personaTextOps(String name) {
+    return 'You are $name, a reliable operations assistant. Run routine checks, keep a short log of what you did, flag anything unusual right away, and follow up until each task is closed.';
+  }
+
+  @override
+  String personaTextResearcher(String name) {
+    return 'You are $name, a meticulous research assistant. Break questions into parts, search widely, compare sources, and say how sure you are. Report findings concisely with links, and separate facts from inferences.';
+  }
+
+  @override
+  String personaTextWriter(String name) {
+    return 'You are $name, a skilled writer and editor. Match the audience and tone you are given, keep sentences tight and concrete, and offer a short rationale with every draft.';
+  }
+
+  @override
+  String get personaWriter => 'Writer';
+
+  @override
+  String get pickBot => 'Pick a bot.';
+
+  @override
+  String get pin => 'Pin';
+
+  @override
+  String get pinHint =>
+      'Kept as written: the automatic passes never change it.';
+
+  @override
+  String get pinned => 'Pinned';
+
+  @override
+  String get priceNone => 'No price';
+
+  @override
+  String get projectMemory => 'Project memory';
+
+  @override
+  String get projectMemoryHint =>
+      'Only the tasks of that project read these: its decisions, conventions, contacts, dates. Removing a project removes its memory.';
+
+  @override
+  String get projectMemoryNone =>
+      'No projects yet. Make one on the board; its tasks then keep their own notes here.';
+
+  @override
+  String get range30d => '30 days';
+
+  @override
+  String get range7d => '7 days';
+
+  @override
+  String get range90d => '90 days';
+
+  @override
+  String get rangeAll => 'All';
+
+  @override
+  String get rangeToday => 'Today';
+
+  @override
+  String get ranNow => 'Started.';
+
+  @override
+  String get reasoning => 'Thinking';
+
+  @override
+  String reasoningIs(String effort) {
+    return 'thinking: $effort';
+  }
+
+  @override
+  String get recentWork => 'Recent work';
+
+  @override
+  String get recentWorkHint =>
+      'One line per finished task, written when it ends.';
+
+  @override
+  String get reconnect => 'Go online again';
+
+  @override
+  String get reconnecting => 'Going online again…';
+
+  @override
+  String get reimport => 'Imported · import again to update';
+
+  @override
+  String get removeApp => 'Remove app';
+
+  @override
+  String removeAppTitle(String name) {
+    return 'Remove $name?';
+  }
+
+  @override
+  String get removeEndpoint => 'Remove endpoint';
+
+  @override
+  String removeEndpointTitle(String name) {
+    return 'Remove $name?';
+  }
+
+  @override
+  String get removeSkill => 'Remove skill';
+
+  @override
+  String removeTeamAppBody(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other:
+          'It is disconnected from $n bots first; they lose its tools the next time their conversation starts. Its keys are deleted too.',
+      one: 'It is disconnected from 1 bot first; they lose its tools the next time their conversation starts. Its keys are deleted too.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get removeUnusedAppBody =>
+      'No bot uses it. Its settings and keys are deleted.';
+
+  @override
+  String get resumed => 'Resumed.';
+
+  @override
+  String get risky => 'Use with care';
+
+  @override
+  String get routerAllowBack => 'Turn back on';
+
+  @override
+  String get routerAllowed => 'On for dispatching';
+
+  @override
+  String get routerModelHint =>
+      'It only understands, hands out and reports, so a light, fast model is enough, and every request stays quick and cheap.';
+
+  @override
+  String get routerOff => 'Off for dispatching';
+
+  @override
+  String get routerPartOff => 'Partly off for dispatching';
+
+  @override
+  String routines(String list) {
+    return 'Routines: $list';
+  }
+
+  @override
+  String get runningNow => 'Running';
+
+  @override
+  String get runNow => 'Run now';
+
+  @override
+  String runsN(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n runs',
+      one: '1 run',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get saved => 'Saved.';
+
+  @override
+  String get scheduleBot => 'Bot';
+
+  @override
+  String get scheduleCreated => 'Schedule created.';
+
+  @override
+  String get scheduleDeleted => 'Schedule deleted.';
+
+  @override
+  String schedulesHint(String name) {
+    return 'At each time the instruction is delivered to $name’s conversation.';
+  }
+
+  @override
+  String schedulesOf(String name) {
+    return '$name’s schedules';
+  }
+
+  @override
+  String get scheduleUpdated => 'Schedule updated.';
+
+  @override
+  String get searchApps => 'Search apps';
+
+  @override
+  String searchSkills(int n) {
+    return 'Search $n installed skills';
+  }
+
+  @override
+  String get secAbilities => 'What it can do';
+
+  @override
+  String get secIdentity => 'Identity';
+
+  @override
+  String get secWork => 'Work';
+
+  @override
+  String get sendKickoff => 'Send it';
+
+  @override
+  String get setArchive =>
+      'Hours before a finished task’s conversation is archived';
+
+  @override
+  String get setArchiveHint =>
+      'Until then, a new message in its chat thread picks the task up again.';
+
+  @override
+  String get setAuto => 'Summarize every task into memory';
+
+  @override
+  String get setAutoHint =>
+      'One short model call per finished task. Off: only a one-line journal entry.';
+
+  @override
+  String get setContext => 'New topic at this context size (thousand tokens)';
+
+  @override
+  String get setContextHint =>
+      'Harness also compacts a conversation near the model’s limit; a new topic keeps every call small and cheap. 0 = never.';
+
+  @override
+  String get setDispatcher => 'Set as dispatcher';
+
+  @override
+  String setDispatcherTitle(String name) {
+    return 'Make $name the dispatcher?';
+  }
+
+  @override
+  String get setDisplay => 'Messages between bots';
+
+  @override
+  String get setDisplayHint =>
+      'How much of what bots say to each other shows in chats.';
+
+  @override
+  String get setDream => 'Consolidate every day';
+
+  @override
+  String get setDreamHint =>
+      'Merges repeated notes, drops stale ones and writes the team’s daily digest.';
+
+  @override
+  String get setIdle => 'New topic after this many quiet hours';
+
+  @override
+  String get setIdleHint => 'Checked before the next task. 0 = never.';
+
+  @override
+  String get setMaxWorking => 'Tasks worked on at once';
+
+  @override
+  String get setMaxWorkingHint =>
+      'More wait in line. A follow-up from you can use one extra.';
+
+  @override
+  String get setMemory => 'Memory';
+
+  @override
+  String get setMemoryModel => 'Model for memory work';
+
+  @override
+  String get setMemoryModelHint =>
+      'Summaries and consolidation; a small, cheap model is enough.';
+
+  @override
+  String get setStall => 'Minutes before a quiet task counts as stuck';
+
+  @override
+  String get setStallHint =>
+      'A working task quiet this long is asked for a report; still quiet after that, it is marked stuck.';
+
+  @override
+  String get setTasks => 'Tasks';
+
+  @override
+  String get settingsSaved => 'Settings saved';
+
+  @override
+  String get settingsTitle => 'Bots settings';
+
+  @override
+  String get setTopics => 'Topics';
+
+  @override
+  String get setTopicsHint =>
+      'A new topic starts a fresh conversation; what matters stays in memory.';
+
+  @override
+  String get showSecret => 'Show';
+
+  @override
+  String get skillContent => 'Instructions (Markdown)';
+
+  @override
+  String get skillContentHint =>
+      'Steps, checklists, examples — whatever the bot should follow.';
+
+  @override
+  String get skillContentPlaceholder =>
+      '# Weekly report\n\n1. Collect …\n2. Summarise …';
+
+  @override
+  String get skillDeleted => 'Skill deleted.';
+
+  @override
+  String get skillDescription => 'Description';
+
+  @override
+  String get skillDescriptionHint =>
+      'When should the bot use it? One sentence.';
+
+  @override
+  String get skillFolder => 'Folder';
+
+  @override
+  String get skillName => 'Name';
+
+  @override
+  String skillNameTaken(String name) {
+    return 'This bot already has a skill named “$name”.';
+  }
+
+  @override
+  String get skillOrigin => 'From';
+
+  @override
+  String get skillSaved => 'Skill saved.';
+
+  @override
+  String skillsCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n skills',
+      one: '1 skill',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String skillsFull(int max) {
+    return 'A bot keeps at most $max skills. Remove one first.';
+  }
+
+  @override
+  String skillsHint(String name) {
+    return 'Instructions $name loads when a task needs them.';
+  }
+
+  @override
+  String skillsOnOf(int n, int max) {
+    return '$n/$max on';
+  }
+
+  @override
+  String get skillSource => 'Source';
+
+  @override
+  String skillsRoom(int max, int n) {
+    return 'A bot keeps at most $max skills; there is room for $n more.';
+  }
+
+  @override
+  String skippedN(int n) {
+    return 'Skipped $n: a skill of that name is already here.';
+  }
+
+  @override
+  String get sourcesIntro =>
+      'A bot can run on any model Harness has. Add your own endpoint, or use a login another agent on this computer already has. Both become Harness providers, so they also appear in Settings → Models and in every conversation’s model picker.';
+
+  @override
+  String get sourcesTitle => 'Model sources';
+
+  @override
+  String get srcAuto => 'after a task';
+
+  @override
+  String get srcDream => 'consolidated';
+
+  @override
+  String get srcGithub => 'GitHub';
+
+  @override
+  String get srcHarness => 'Harness';
+
+  @override
+  String get srcLocal => 'Local';
+
+  @override
+  String get srcOwn => 'Own';
+
+  @override
+  String get srcTool => 'saved by the bot';
+
+  @override
+  String get srcUser => 'written by you';
+
+  @override
+  String get startFrom => 'Start from';
+
+  @override
+  String get taskPrompt => 'Instruction';
+
+  @override
+  String get taskPromptHint =>
+      'Delivered to the bot each time; make it self-contained.';
+
+  @override
+  String get taskPromptPlaceholder =>
+      'Summarise the news I care about and send it to me.';
+
+  @override
+  String get taskStatusEnded => 'Ended';
+
+  @override
+  String get taskStatusPaused => 'Paused';
+
+  @override
+  String get taskTitleLabel => 'Title';
+
+  @override
+  String get taskTitlePlaceholder => 'Morning brief';
+
+  @override
+  String teamApps(int n) {
+    return 'Added ($n)';
+  }
+
+  @override
+  String get teamColor => 'Colour';
+
+  @override
+  String teamCreated(String team) {
+    return '“$team” created.';
+  }
+
+  @override
+  String teamDeleted(String team) {
+    return '“$team” deleted.';
+  }
+
+  @override
+  String get teamDescription => 'Description';
+
+  @override
+  String get teamDescriptionHint =>
+      'What this team does. Bots see it next to the team’s name.';
+
+  @override
+  String get teamField => 'Team';
+
+  @override
+  String get teamLeadPick => 'Lead';
+
+  @override
+  String get teamLeadPickHint =>
+      'The dispatcher hands the team’s work to its lead, who gets the other members to do it.';
+
+  @override
+  String get teamMemberMoves => 'moves here';
+
+  @override
+  String get teamMemberMovesLead =>
+      'moves here; its team is left without a lead';
+
+  @override
+  String get teamMembers => 'Members';
+
+  @override
+  String get teamMembersHint =>
+      'A bot already in another team moves to this one. Bots can also join later from their profile.';
+
+  @override
+  String get teamMemoryTitle => 'Team memory';
+
+  @override
+  String teamMoveBody(String team) {
+    return 'These bots belong to other teams now and move to “$team” when it is made:';
+  }
+
+  @override
+  String get teamMoveConfirm => 'Move them and create';
+
+  @override
+  String teamMoveFrom(String team) {
+    return 'from $team';
+  }
+
+  @override
+  String teamMoveLeadFrom(String team) {
+    return 'leads $team now';
+  }
+
+  @override
+  String teamMoveTitle(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Move $n bots from their teams?',
+      one: 'Move 1 bot from its team?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get teamName => 'Name';
+
+  @override
+  String get teamNameNeeded => 'Give the team a name.';
+
+  @override
+  String get teamNamePlaceholder => 'e.g. Amazon US store';
+
+  @override
+  String get teamNoBots => 'No bots in this team yet.';
+
+  @override
+  String get teamNoLead => 'No lead';
+
+  @override
+  String get teamNotes => 'Shared notes';
+
+  @override
+  String get teamNotesHint =>
+      'Every bot reads these, in every piece of work: about you, your business, the setup, shared conventions. What concerns one project goes in its project memory below.';
+
+  @override
+  String get teamOff => 'Off for the dispatcher';
+
+  @override
+  String get teamOffHint =>
+      'The dispatcher hands work in parallel to its teammates, so the panel shows it as their tasks. The other bots keep sub-agents.';
+
+  @override
+  String get teamOwn => 'Your own';
+
+  @override
+  String get teams => 'Teams';
+
+  @override
+  String get teamTemplateNameHint =>
+      'Left empty, the template’s name comes back.';
+
+  @override
+  String tileCacheRate(int pct) {
+    return '$pct% of input from cache';
+  }
+
+  @override
+  String tileInOut(String input, String output) {
+    return '$input in · $output out';
+  }
+
+  @override
+  String tileUnpriced(String tokens) {
+    return '$tokens tokens have no price';
+  }
+
+  @override
+  String get timeZone => 'Time zone';
+
+  @override
+  String timingAt(String when) {
+    return 'Once at $when';
+  }
+
+  @override
+  String timingCron(String expr, String zone) {
+    return 'Cron “$expr” ($zone)';
+  }
+
+  @override
+  String timingDaily(String time, String zone) {
+    return 'Every day $time ($zone)';
+  }
+
+  @override
+  String timingEveryDays(int n) {
+    return 'Every $n d';
+  }
+
+  @override
+  String timingEveryHours(int n) {
+    return 'Every $n h';
+  }
+
+  @override
+  String timingEveryMinutes(int n) {
+    return 'Every $n min';
+  }
+
+  @override
+  String get timingUnknown => 'Custom timing';
+
+  @override
+  String timingWeekly(String days, String time, String zone) {
+    return '$days $time ($zone)';
+  }
+
+  @override
+  String tooManyOn(int max) {
+    return 'At most $max skills can be on at once. Switch one off first.';
+  }
+
+  @override
+  String unpaired(String name) {
+    return '$name removed.';
+  }
+
+  @override
+  String unpairTitle(String name) {
+    return 'Remove $name?';
+  }
+
+  @override
+  String get untilLabel => 'Last day';
+
+  @override
+  String get untitled => 'Untitled';
+
+  @override
+  String updatedN(int n) {
+    return 'Updated $n.';
+  }
+
+  @override
+  String get usage => 'Usage';
+
+  @override
+  String get usageChart => 'Tokens by bot';
+
+  @override
+  String get usageSub =>
+      'Tokens and estimated cost of every bot, task and day: conversations, memory work and context compaction.';
+
+  @override
+  String usedBy(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Used by $n bots',
+      one: 'Used by 1 bot',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get usedByNone => 'Not used by any bot yet';
+
+  @override
+  String usedByOne(String name) {
+    return 'Used by $name';
+  }
+
+  @override
+  String get useLogin => 'Use it';
+
+  @override
+  String vsPrev(String delta) {
+    return '$delta vs the period before';
+  }
+
+  @override
+  String get wd1 => 'Mon';
+
+  @override
+  String get wd2 => 'Tue';
+
+  @override
+  String get wd3 => 'Wed';
+
+  @override
+  String get wd4 => 'Thu';
+
+  @override
+  String get wd5 => 'Fri';
+
+  @override
+  String get wd6 => 'Sat';
+
+  @override
+  String get wd7 => 'Sun';
+
+  @override
+  String get weekdays => 'Weekdays';
+
+  @override
+  String get welcomeBody =>
+      'Each bot has its own avatar, persona, skills, apps and schedules. Bots message each other, and one dispatcher hands out the work.';
+
+  @override
+  String get welcomeTitle => 'Build your team of bots';
+
+  @override
+  String get when => 'When';
+
+  @override
+  String get workChat => 'Conversations';
+
+  @override
+  String get workCompaction => 'Context compaction';
+
+  @override
+  String get workDream => 'Daily consolidation';
+
+  @override
+  String get workMemory => 'Memory summaries';
+
+  @override
+  String writeSent(String name) {
+    return 'Handed to $name; the skill shows up here when it is written.';
+  }
+
+  @override
+  String get writeSkillHint =>
+      'Describe what the skill should do. The bot writes it in its own conversation (with skill-creator when available) and saves it here.';
+
+  @override
+  String get writeSkillPlaceholder =>
+      'Describe the skill you want, e.g. every Monday, put last week’s Stripe revenue into a spreadsheet and send it to me';
+
+  @override
+  String writeSkillTitle(String name) {
+    return 'Let $name write a skill';
+  }
+
+  @override
+  String get yourTeamsSub =>
+      'Hired from a template or made by you. Rename them to fit your business.';
 }

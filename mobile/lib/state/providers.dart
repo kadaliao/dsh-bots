@@ -451,19 +451,24 @@ class BotsNotifier extends Notifier<BotsView> {
 
   /// POSTs [path] on the link in use (an answer to a question, an action on a task); null when it went through, else
   /// why not (empty when the Host gave no reason). The state is read again after.
-  Future<String?> act(String path, Map<String, Object?> body) async {
+  Future<String?> act(String path, Map<String, Object?> body) async => (await post(path, body)).$2;
+
+  /// POSTs [path] on the link in use and gives its answer too: (the answer, null) when it went through, else (what came
+  /// back, why not; empty when the Host gave no reason). [timeout] for a slow one (hiring a team, drawing an avatar).
+  /// The state is read again after one that went through.
+  Future<(Map<String, Object?>, String?)> post(String path, Map<String, Object?> body, {Duration? timeout}) async {
     final link = _for;
-    if (link == null) return '';
+    if (link == null) return (const <String, Object?>{}, '');
     try {
-      final r = await link.api.post(path, body);
-      if (r['ok'] == false) return r['reason'] is String ? r['reason'] as String : '';
+      final r = await link.api.post(path, body, timeout: timeout);
+      if (r['ok'] == false) return (r, r['reason'] is String ? r['reason'] as String : '');
       unawaited(refreshState().then((_) {
         if (ref.mounted) ref.read(busProvider).add(const StateEvent());
       }));
-      return null;
+      return (r, null);
     } on ApiException catch (e) {
       if (e.failure == ApiFailure.unauthorized || e.failure == ApiFailure.forbidden) _fail(link, e);
-      return '';
+      return (const <String, Object?>{}, '');
     }
   }
 

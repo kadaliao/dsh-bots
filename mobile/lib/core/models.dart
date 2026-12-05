@@ -183,13 +183,43 @@ class Bot {
 }
 
 class TeamView {
-  const TeamView({required this.id, required this.nameEn, required this.nameZh, this.color = '', this.custom = false});
+  const TeamView({
+    required this.id,
+    required this.nameEn,
+    required this.nameZh,
+    this.color = '',
+    this.custom = false,
+    this.taglineEn = '',
+    this.taglineZh = '',
+    this.template = '',
+    this.members = const [],
+    this.lead = '',
+  });
 
   final String id;
   final String nameEn;
   final String nameZh;
   final String color;
+
+  /// One of your own, not hired from a template.
   final bool custom;
+  final String taglineEn;
+  final String taglineZh;
+
+  /// The template it was hired from.
+  final String template;
+
+  /// Bot ids, the lead first.
+  final List<String> members;
+
+  /// The lead's id, or empty.
+  final String lead;
+
+  String tagline(String lang) {
+    final zh = taglineZh.isNotEmpty ? taglineZh : taglineEn;
+    final en = taglineEn.isNotEmpty ? taglineEn : taglineZh;
+    return lang == 'zh' ? zh : en;
+  }
 
   String name(String lang) {
     final zh = nameZh.isNotEmpty ? nameZh : nameEn;
@@ -203,7 +233,19 @@ class TeamView {
     final id = _str(m['id']);
     if (id.isEmpty) return null;
     final name = _map(m['name']);
-    return TeamView(id: id, nameEn: _str(name['en']), nameZh: _str(name['zh']), color: _str(m['color']), custom: m['custom'] == true);
+    final tagline = _map(m['tagline']);
+    return TeamView(
+      id: id,
+      nameEn: _str(name['en']),
+      nameZh: _str(name['zh']),
+      color: _str(m['color']),
+      custom: m['custom'] == true,
+      taglineEn: _str(tagline['en']),
+      taglineZh: _str(tagline['zh']),
+      template: _str(m['template']),
+      members: jStrings(m['members']),
+      lead: _str(m['lead']),
+    );
   }
 }
 
@@ -220,9 +262,21 @@ class BotsState {
     this.taskLive = const {},
     this.botMessages = 'line',
     this.at = 0,
+    this.raw = const {},
+    this.apps = const [],
+    this.routerActive = false,
   });
 
   final List<Bot> bots;
+
+  /// Each bot as `state` sent it, by id: what its profile reads (manage.dart's `BotProfile`).
+  final Map<String, Map<String, Object?>> raw;
+
+  /// The team's apps as `state` sent them, keys masked (manage.dart's `TeamApp`).
+  final List<Map<String, Object?>> apps;
+
+  /// Router mode in effect: the dispatcher has a teammate.
+  final bool routerActive;
   final List<TeamView> teams;
 
   /// The store's revision.
@@ -286,6 +340,9 @@ class BotsState {
       taskLive: TaskLive.parseAll(m['taskActivity']),
       botMessages: level == 'short' || level == 'full' ? level : 'line',
       at: jMs(m['at']),
+      raw: {for (final b in _list(m['bots'])) if (b is Map && _str(b['id']).isNotEmpty) _str(b['id']): b.cast<String, Object?>()},
+      apps: [for (final a in _list(m['apps'])) if (a is Map) a.cast<String, Object?>()],
+      routerActive: m['routerActive'] == true,
     );
   }
 
@@ -303,6 +360,9 @@ class BotsState {
       taskLive: live.tasks,
       botMessages: botMessages,
       at: live.at > at ? live.at : at,
+      raw: raw,
+      apps: apps,
+      routerActive: routerActive,
     );
   }
 }

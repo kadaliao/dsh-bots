@@ -15,6 +15,7 @@ import 'avatar.dart';
 import 'chat_widgets.dart';
 import 'composer.dart';
 import 'connect_error.dart';
+import 'profile_page.dart';
 import 'thread_page.dart';
 
 /// Opens a bot's chat.
@@ -189,21 +190,30 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         titleSpacing: 0,
         title: bot == null
             ? null
-            : Row(children: [
-                BotAvatarView(bot: bot, api: api, size: 34),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(bot.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                    Text(
-                      bot.activity != null ? activityLine(l, bot.activity!) : '@${bot.handle}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: bot.running ? cs.primary : cs.outline),
+            // Tapping who it is opens the bot's profile, as a chat app's header does.
+            : InkWell(
+                key: const ValueKey('chat-header'),
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => openProfile(context, bot.id),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(children: [
+                    BotAvatarView(bot: bot, api: api, size: 34),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(bot.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                        Text(
+                          bot.activity != null ? activityLine(l, bot.activity!) : '@${bot.handle}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12, color: bot.running ? cs.primary : cs.outline),
+                        ),
+                      ]),
                     ),
                   ]),
                 ),
-              ]),
+              ),
         actions: [
           IconButton(
             tooltip: l.newTopic,

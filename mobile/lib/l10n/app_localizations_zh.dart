@@ -1616,4 +1616,1787 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cardOpenTask => '打开任务';
+
+  @override
+  String get abilities => '能力';
+
+  @override
+  String abilitiesHint(String name) {
+    return '$name 能用 Harness 内置工具做哪些事。关掉某项能力，只对这个 Bot 隐藏相关工具。';
+  }
+
+  @override
+  String abilitiesRouterHint(String name) {
+    return '$name 能用 Harness 内置工具做哪些事。作为调度者，它不联网、不执行命令、不写文件、不用子代理、不作图、不做 Office 文档，也不弹提问卡片（卡片没答之前，后面的消息都得排队）；确实需要时可以在下面逐项打开。';
+  }
+
+  @override
+  String get add => '添加';
+
+  @override
+  String get addApp => '添加应用';
+
+  @override
+  String get added => '已添加';
+
+  @override
+  String addedN(int n) {
+    return '已添加 $n 个技能。';
+  }
+
+  @override
+  String get addEndpoint => '添加端点';
+
+  @override
+  String get addFromHarness => '从 Harness 添加';
+
+  @override
+  String addN(int n) {
+    return '添加 $n 个';
+  }
+
+  @override
+  String addNamedApp(String name) {
+    return '添加 $name';
+  }
+
+  @override
+  String get addNote => '添加一条笔记…';
+
+  @override
+  String get addNoteShort => '添加笔记';
+
+  @override
+  String get addSkill => '添加技能';
+
+  @override
+  String get allApps => '全部';
+
+  @override
+  String appAdded(String name) {
+    return '已添加 $name。';
+  }
+
+  @override
+  String get appArgs => '参数';
+
+  @override
+  String get appCommand => '命令';
+
+  @override
+  String appConnected(String name) {
+    return '已连接 $name';
+  }
+
+  @override
+  String appDisconnected(String name) {
+    return '已断开 $name';
+  }
+
+  @override
+  String get appEnv => '环境变量';
+
+  @override
+  String get appEnvHint => '每行一个 KEY=value。';
+
+  @override
+  String get appGallery => '应用库';
+
+  @override
+  String get appGone => '这个应用已经不在了。';
+
+  @override
+  String get appHeaders => '请求头';
+
+  @override
+  String get appName => '显示名称';
+
+  @override
+  String get appNameHint => '同一种应用加了两个时用来区分，比如两个 GitHub 账号。';
+
+  @override
+  String get appRemoved => '应用已移除。';
+
+  @override
+  String get appSaved => '应用已保存。';
+
+  @override
+  String get appSettings => '设置';
+
+  @override
+  String get appsFull => '这个 Bot 的应用已经满了，先断开一个。';
+
+  @override
+  String get appsNote => '修改在用它的 Bot 的会话下次启动时生效。';
+
+  @override
+  String get appsSub => '整个团队共用：添加一次、Key 填一次，再连给用得上的 Bot。';
+
+  @override
+  String get appsTitle => '应用';
+
+  @override
+  String appsWithIssues(int n) {
+    return '$n 个应用需要处理';
+  }
+
+  @override
+  String appTaken(String name) {
+    return '已经连在 $name 上：一个聊天应用只连一个 Bot。';
+  }
+
+  @override
+  String get atTime => '时间';
+
+  @override
+  String get autoApprove => '审批';
+
+  @override
+  String autoApproveHint(String name) {
+    return '$name 的工具需要你批准时（在工作区外写文件、在沙箱外运行命令）怎么办。';
+  }
+
+  @override
+  String get autoApproveOff =>
+      '已关闭：这类工具调用都要等你在会话里或这里允许。只在可信的自动化场景（定时任务、批量任务）需要无人值守运行时打开。';
+
+  @override
+  String autoApproveOn(String name) {
+    return '$name 本该问你的工具调用都会直接运行，包括它的会话、讨论串和它接的任务，已经打开的也算。聊天应用和 GitHub issue 的消息也会进这些会话，里面的内容可能让它改动工作区外的文件、读取你的凭据。只给你放心交出这台电脑的 Bot 打开。关掉后，从下一次调用起重新询问。';
+  }
+
+  @override
+  String get autoApproveSwitch => '自动批准工具调用';
+
+  @override
+  String get autoApproveTurnOn => '打开';
+
+  @override
+  String get avatarFromPhotos => '从相册选择';
+
+  @override
+  String get avatarGenerate => 'AI 生成';
+
+  @override
+  String get avatarGenerated => '新头像已生成。';
+
+  @override
+  String avatarGenFailed(String reason) {
+    return 'AI 头像生成失败：$reason';
+  }
+
+  @override
+  String get avatarLetters => '字母';
+
+  @override
+  String avatarLettersHint(String letters) {
+    return '最多 2 个。留空则用名字生成的「$letters」。';
+  }
+
+  @override
+  String get avatarSaved => '头像已更新。';
+
+  @override
+  String get avatarSize => '图片超过 2 MB。';
+
+  @override
+  String get botBio => '简介';
+
+  @override
+  String get botBioHint => '一句话说它擅长什么。其他 Bot 分派工作时会看到。';
+
+  @override
+  String get botBioPlaceholder => '比如：深入研究问题，附带来源汇报结果。';
+
+  @override
+  String botCreated(String name) {
+    return '已创建 $name。';
+  }
+
+  @override
+  String botDeleted(String name) {
+    return '已删除 $name。';
+  }
+
+  @override
+  String get botGone => '这个 Bot 已经不在了。';
+
+  @override
+  String get botHandle => '用户名';
+
+  @override
+  String get botHandleHint => '小写字母、数字和短横线。你和其他 Bot 用它来 @ 它。';
+
+  @override
+  String get botHandleInvalid => '用户名最多 32 个小写字母、数字或短横线，以字母或数字开头。';
+
+  @override
+  String get botHandleTaken => '已有 Bot 用了这个用户名。';
+
+  @override
+  String get botMessagesFull => '完整';
+
+  @override
+  String get botMessagesLine => '一行';
+
+  @override
+  String get botMessagesShort => '简短';
+
+  @override
+  String get botModel => '模型';
+
+  @override
+  String get botName => '名字';
+
+  @override
+  String get botNameNeeded => '请填写名字。';
+
+  @override
+  String get botNamePlaceholder => '比如：小研';
+
+  @override
+  String get botPersona => '人设';
+
+  @override
+  String get botPersonaEmpty => '还没写';
+
+  @override
+  String get botPersonaHint => '它是谁、怎么做事。每次会话开始时都会读到。';
+
+  @override
+  String get botPersonaPlaceholder => '你是……';
+
+  @override
+  String get botSkills => '技能';
+
+  @override
+  String get botsMemory => '各个 Bot';
+
+  @override
+  String get botsOwnModel => '各 Bot 自己的模型';
+
+  @override
+  String get browse => '浏览';
+
+  @override
+  String get byBot => '按 Bot';
+
+  @override
+  String get byKind => '按用途';
+
+  @override
+  String get byModel => '按模型';
+
+  @override
+  String get bySchedule => '定时任务';
+
+  @override
+  String get byTask => '按任务';
+
+  @override
+  String callsN(int n) {
+    return '$n 次调用';
+  }
+
+  @override
+  String channelConnected(String handle) {
+    return '在线：$handle';
+  }
+
+  @override
+  String get channelConnecting => '正在上线…';
+
+  @override
+  String get channelError => '离线';
+
+  @override
+  String channelHow(String app) {
+    return '把它连给调度员。上线后，在调度员的「连接」里用一次性配对码把你自己配对上；之后在 $app 里给 Bot 发消息就能派活，回复会回到聊天里。';
+  }
+
+  @override
+  String get channelHowGithub => '把它连给调度员，填上令牌和要关注的仓库。不用配对：给 issue 打上标签就是交给团队。';
+
+  @override
+  String channelIgnoredN(int n) {
+    return '忽略了 $n 条未配对的人发来的消息';
+  }
+
+  @override
+  String get channelMissing => '填好 Bot Token 后就会上线。';
+
+  @override
+  String get channelOff => '已关闭。';
+
+  @override
+  String get channelOnline => '在线';
+
+  @override
+  String get channelPrivate =>
+      '只有配对过的人能找到团队，其他人一律忽略（每天最多回一句“这是私人 Bot”）。在群里，只有 @ 它或回复它时才会回答。';
+
+  @override
+  String channelSchedules(String app, String name) {
+    return '定时汇报也发给 $app 里的 $name';
+  }
+
+  @override
+  String get chatChannels => '聊天应用';
+
+  @override
+  String get clear => '清除';
+
+  @override
+  String codeExpires(String when) {
+    return '$when过期';
+  }
+
+  @override
+  String connectionsHint(String name) {
+    return '$name 能用的应用。应用整个团队只加一次，再连给用得上的 Bot。';
+  }
+
+  @override
+  String get connectToBots => '连到这些 Bot';
+
+  @override
+  String get connectToBotsHint => '勾上的 Bot 在会话下次启动时就能用它。';
+
+  @override
+  String get connectToOneBot => '连到哪个 Bot（一个聊天应用只连一个 Bot）';
+
+  @override
+  String get createBot => '创建 Bot';
+
+  @override
+  String get createTeam => '创建团队';
+
+  @override
+  String get cronExpr => 'Cron 表达式';
+
+  @override
+  String get cronHint => '五个字段：分 时 日 月 星期。';
+
+  @override
+  String get delete => '删除';
+
+  @override
+  String get deleteBot => '删除 Bot';
+
+  @override
+  String deleteBotBody(String name) {
+    return '将删除 $name 及其技能、应用和定时任务，并归档它的会话。此操作无法撤销。';
+  }
+
+  @override
+  String deleteBotTitle(String name) {
+    return '删除 $name？';
+  }
+
+  @override
+  String get deleteNote => '删除笔记';
+
+  @override
+  String get deleteNoteTitle => '删除这条笔记？';
+
+  @override
+  String get deleteScheduleBody => '它将不再运行。';
+
+  @override
+  String deleteScheduleTitle(String title) {
+    return '删除“$title”？';
+  }
+
+  @override
+  String get deleteSkillBody => 'Bot 将不再使用这些说明。';
+
+  @override
+  String deleteSkillTitle(String name) {
+    return '删除技能“$name”？';
+  }
+
+  @override
+  String get deleteTeam => '删除团队';
+
+  @override
+  String deleteTeamBody(int n) {
+    return '它的 $n 个 bot 会保留，但不再属于任何团队，负责人也不再负责。';
+  }
+
+  @override
+  String deleteTeamTitle(String team) {
+    return '删除「$team」？';
+  }
+
+  @override
+  String get deskTasks => '调度者的例行任务';
+
+  @override
+  String get deskTasksHint => '会作为定时任务加给你的调度者。';
+
+  @override
+  String get digests => '每日摘要';
+
+  @override
+  String get digestsHint => '每天把团队做过的事写成摘要，每个 Bot 都会读最新的一份。';
+
+  @override
+  String get disconnect => '停用';
+
+  @override
+  String get dispatcherHint => '调度者接收你的请求，并把工作分派给其他 Bot。';
+
+  @override
+  String get docs => '文档';
+
+  @override
+  String dreamDaily(String time) {
+    return '每天 $time';
+  }
+
+  @override
+  String get dreamDigest => '，并写好了每日摘要';
+
+  @override
+  String dreamDone(int bots, String digest) {
+    return '已整理 $bots 个 Bot$digest';
+  }
+
+  @override
+  String get dreaming => '整理中…';
+
+  @override
+  String get dreamNow => '立即整理';
+
+  @override
+  String get dreamOff => '每日整理已关闭。';
+
+  @override
+  String dreamPartly(String reason) {
+    return '整理完成，但有问题：$reason';
+  }
+
+  @override
+  String get dreamTimeLabel => '整理时间';
+
+  @override
+  String get editEndpoint => '编辑端点';
+
+  @override
+  String get editNote => '编辑笔记';
+
+  @override
+  String get editSchedule => '编辑定时任务';
+
+  @override
+  String get editSkill => '编辑技能';
+
+  @override
+  String editTeamTitle(String team) {
+    return '编辑「$team」';
+  }
+
+  @override
+  String get effortDefault => '默认';
+
+  @override
+  String get endpoints => '自定义端点';
+
+  @override
+  String get epApi => '接口类型';
+
+  @override
+  String get epBase => 'Base URL';
+
+  @override
+  String get epKey => 'API Key';
+
+  @override
+  String get epKeyHint => '保存在 Harness 凭据库里，之后不再显示。不需要 key 的本地服务随便填点文字即可。';
+
+  @override
+  String get epKeyKeep => '留空则保留已保存的 key';
+
+  @override
+  String get epModels => '模型';
+
+  @override
+  String get epModelsHint => '每行一个模型 id；也可以从端点获取列表后勾选。';
+
+  @override
+  String get epName => '名称';
+
+  @override
+  String get epRemoveConfirm => '确定删除？用它的 Bot 会改回默认模型。';
+
+  @override
+  String get epRemoved => '端点已删除';
+
+  @override
+  String get epSaved => '端点已保存';
+
+  @override
+  String get errAt => '请选择日期和时间。';
+
+  @override
+  String get errCron => 'Cron 表达式需要五个字段。';
+
+  @override
+  String get errEvery => '间隔至少一分钟。';
+
+  @override
+  String get errTime => '请选择时间。';
+
+  @override
+  String get errTitlePrompt => '请填写标题和指令。';
+
+  @override
+  String get errWeekdays => '至少选择一天。';
+
+  @override
+  String get every => '每隔';
+
+  @override
+  String get everyDay => '每天';
+
+  @override
+  String get featured => '推荐';
+
+  @override
+  String fetchedN(int n) {
+    return '找到 $n 个模型';
+  }
+
+  @override
+  String get fetching => '获取中…';
+
+  @override
+  String get fetchModels => '获取模型列表';
+
+  @override
+  String get fieldsRequired => '请填写带 * 的字段。';
+
+  @override
+  String get filterModels => '筛选模型';
+
+  @override
+  String foundSkills(int n) {
+    return '$n 个技能';
+  }
+
+  @override
+  String get generateStyleHint => '可选的风格说明——画面会根据 Bot 的名字、简介和人设来画。';
+
+  @override
+  String get generateStylePlaceholder => '例如：水彩小狐狸、扁平图标、像素风';
+
+  @override
+  String get generatingAvatar => '生成中…（最多约一分钟）';
+
+  @override
+  String get getKey => '获取 Key';
+
+  @override
+  String get githubFailed => '读取这个仓库失败。';
+
+  @override
+  String get githubNote => '会复制整个技能文件夹，包括脚本。';
+
+  @override
+  String get githubPickerTitle => '从 GitHub 导入技能';
+
+  @override
+  String get harnessPickerNote => '按名称引用，不复制内容，始终保持最新。';
+
+  @override
+  String get harnessPickerTitle => '从 Harness 添加技能';
+
+  @override
+  String get hideSecret => '隐藏';
+
+  @override
+  String get hire => '雇用';
+
+  @override
+  String get hired => '已雇用';
+
+  @override
+  String get hiredBody => '它的 Bot 都在聊天页里了。';
+
+  @override
+  String hiredTitle(String name) {
+    return '$name已就位';
+  }
+
+  @override
+  String get hireNote => '技能从 GitHub 导入。需要 Key 的应用会先加上，等你填 Key。';
+
+  @override
+  String hireSkipped(int n) {
+    return '有 $n 项没装上：';
+  }
+
+  @override
+  String get hireTeam => '雇用团队';
+
+  @override
+  String get hireTeamHint => '为一类工作配好的团队：Bot、技能、应用和例行任务都备齐了。';
+
+  @override
+  String get hiring => '正在组建团队…（会从 GitHub 导入技能）';
+
+  @override
+  String get hours => '小时';
+
+  @override
+  String hoursN(String n) {
+    return '$n 小时';
+  }
+
+  @override
+  String get imageGenMissing => '安装「图片」插件后可用 AI 生成头像（「应用」页的推荐里可以一键安装）';
+
+  @override
+  String get importAction => '导入';
+
+  @override
+  String importedN(int n) {
+    return '已导入 $n 个技能。';
+  }
+
+  @override
+  String get importFailed => '导入失败。';
+
+  @override
+  String get importGithub => '从 GitHub 导入';
+
+  @override
+  String importN(int n) {
+    return '导入 $n 个';
+  }
+
+  @override
+  String inDay(int n) {
+    return '$n 天后';
+  }
+
+  @override
+  String inHour(int n) {
+    return '$n 小时后';
+  }
+
+  @override
+  String inMin(int n) {
+    return '$n 分钟后';
+  }
+
+  @override
+  String get inMoment => '马上';
+
+  @override
+  String get inviteDiscord => '把 Bot 邀请进你所在的服务器（私信它之前必须先这样做）';
+
+  @override
+  String get keyMissing => '没有 key';
+
+  @override
+  String get keySet => '已存 key';
+
+  @override
+  String get kickoffOffer => '团队已就位。把这段发给调度者就能开工：';
+
+  @override
+  String lastDream(String when) {
+    return '上次整理：$when';
+  }
+
+  @override
+  String lastRun(String when) {
+    return '上次 $when';
+  }
+
+  @override
+  String get later => '稍后';
+
+  @override
+  String leadsTeam(String team) {
+    return '$team负责人';
+  }
+
+  @override
+  String leadsTeamOff(String team) {
+    return '设为$team的负责人：调度者会把团队的活交给它，由它分给队友。没有负责人时，调度者直接给每个成员派活。';
+  }
+
+  @override
+  String leadsTeamOn(String team) {
+    return '调度者把$team的活交给它，由它拆分、分给队友。';
+  }
+
+  @override
+  String leadsTeamOther(String name, String team) {
+    return '现在由 $name 负责$team。打开后改由这个 bot 负责。';
+  }
+
+  @override
+  String get letBotWrite => '让 Bot 自己写';
+
+  @override
+  String get loadFailed => '加载失败。';
+
+  @override
+  String loginConnected(String name) {
+    return '使用中 · 与 $name 保持同步';
+  }
+
+  @override
+  String get loginNotFound => '本机没有登录。';
+
+  @override
+  String loginReady(String name) {
+    return '$name 已就绪：在 Bot 资料页里选它的模型';
+  }
+
+  @override
+  String get loginReasonHarness => '当前 Harness 还不能使用它。';
+
+  @override
+  String get loginReasonSignin => '请改在 Harness 设置 → 模型里登录。';
+
+  @override
+  String get loginReasonTerms =>
+      '不提供：Anthropic 只允许在 Claude Code 和 claude.ai 里使用 Claude 订阅。可以用 API Key 把 Claude 添加为自定义端点。';
+
+  @override
+  String get logins => '本机其他 Agent 的登录';
+
+  @override
+  String get loginsHint => '这台 Mac 上其他 Agent 已经登录的订阅。';
+
+  @override
+  String get manageApps => '管理应用';
+
+  @override
+  String get memory => '记忆';
+
+  @override
+  String memoryHint(String name) {
+    return '跨对话、跨话题保留的笔记。$name 会自己记：每个任务结束后自动总结，你让它记住的也会存进来；可以在这里直接修改。置顶的笔记不会被自动整理改动。';
+  }
+
+  @override
+  String memoryOf(String name) {
+    return '$name 记得的事';
+  }
+
+  @override
+  String get minutes => '分钟';
+
+  @override
+  String get modeAt => '一次';
+
+  @override
+  String get modeCron => '自定义（cron）';
+
+  @override
+  String get modeDaily => '每天';
+
+  @override
+  String get modeEvery => '每隔…';
+
+  @override
+  String modelContext(String k) {
+    return '上下文窗口 $k tokens';
+  }
+
+  @override
+  String get modelDefault => '默认（DSH 设置）';
+
+  @override
+  String modelDefaultIs(String model) {
+    return 'Harness 默认（$model）';
+  }
+
+  @override
+  String get modelNotListed => '不在当前 Harness 的模型列表里';
+
+  @override
+  String get modelSources => '模型来源';
+
+  @override
+  String get modeWeekly => '每周';
+
+  @override
+  String get nameTaken => '已有同名技能';
+
+  @override
+  String neverDreamed(String time) {
+    return '还没整理过，每天 $time 自动进行。';
+  }
+
+  @override
+  String get neverRun => '尚未运行';
+
+  @override
+  String get newBot => '新建 Bot';
+
+  @override
+  String get newBotHint => '技能、应用、模型和头像可以接着在它的资料页里设置。';
+
+  @override
+  String get newCode => '换一个';
+
+  @override
+  String get newCodeMade => '已生成新的配对码。';
+
+  @override
+  String get newSchedule => '新建定时任务';
+
+  @override
+  String get newSkill => '新技能';
+
+  @override
+  String get newTeam => '新建团队';
+
+  @override
+  String get newTeamTitle => '新建团队';
+
+  @override
+  String nextRun(String when) {
+    return '下次 $when';
+  }
+
+  @override
+  String nFiles(int n) {
+    return '$n 个文件';
+  }
+
+  @override
+  String nModels(int n) {
+    return '$n 个模型';
+  }
+
+  @override
+  String noAppMatch(String q) {
+    return '没有匹配“$q”的应用。';
+  }
+
+  @override
+  String get noApps => '还没有应用';
+
+  @override
+  String get noBio => '还没有简介';
+
+  @override
+  String nobodyPaired(String app) {
+    return '还没有人。配对之前，Bot 在 $app 里不回复任何人。';
+  }
+
+  @override
+  String get noDescription => '没有描述';
+
+  @override
+  String get noDigests => '还没有摘要。';
+
+  @override
+  String get noEndpoints => '还没有。';
+
+  @override
+  String get noModels => '没有模型。';
+
+  @override
+  String get none => '无';
+
+  @override
+  String get noNotes => '还没有记忆。任务完成后会自动出现，也可以手动添加。';
+
+  @override
+  String get noSchedulesBody => '让这个 Bot 自己定时做事——早间简报、每小时巡检、每周报告。';
+
+  @override
+  String get noSchedulesTitle => '没有定时任务';
+
+  @override
+  String get noSettings => '这个应用无需设置。';
+
+  @override
+  String get noSharedSkills => '没有安装共享技能。';
+
+  @override
+  String get noSkillMatch => '没有匹配的技能。';
+
+  @override
+  String get noSkillsBody => '教这个 Bot 一套可重复的流程——报告格式、审查清单、写作风格。';
+
+  @override
+  String get noSkillsTitle => '还没有技能';
+
+  @override
+  String get noTeam => '不属于团队';
+
+  @override
+  String get noTeamApps => '还没有应用。从下面的应用库添加一个。';
+
+  @override
+  String get noteDeleted => '笔记已删除';
+
+  @override
+  String noteExpired(String date) {
+    return '已过 $date，下次整理时会被忘掉';
+  }
+
+  @override
+  String get noteFact => '事实';
+
+  @override
+  String get noteLesson => '教训';
+
+  @override
+  String get noTemplates => '没有模板。';
+
+  @override
+  String get notePerson => '人物';
+
+  @override
+  String get notePreference => '偏好';
+
+  @override
+  String get noteProcedure => '做法';
+
+  @override
+  String get noteProject => '项目';
+
+  @override
+  String get noteSaved => '笔记已保存';
+
+  @override
+  String noteUntil(String date) {
+    return '到 $date 为止';
+  }
+
+  @override
+  String get noTools => '没有列出工具。';
+
+  @override
+  String get notWritable => '当前 Harness 不允许插件修改模型设置。';
+
+  @override
+  String get noUsage => '这段时间还没有模型调用。';
+
+  @override
+  String nowDispatcher(String name) {
+    return '$name 现在是调度者。';
+  }
+
+  @override
+  String numberRange(String min, String max) {
+    return '请输入 $min 到 $max 之间的数。';
+  }
+
+  @override
+  String get off => '关闭';
+
+  @override
+  String offN(int n, int max) {
+    return '其中 $n 个先关着：最多同时开 $max 个技能。';
+  }
+
+  @override
+  String get onceAt => '日期和时间';
+
+  @override
+  String get onePerLine => '每行一个。';
+
+  @override
+  String get openChat => '打开聊天';
+
+  @override
+  String openIn(String app) {
+    return '在 $app 中打开';
+  }
+
+  @override
+  String get pairAnother => '再配对一个人';
+
+  @override
+  String get pairCode => '获取配对码';
+
+  @override
+  String get pairedFirst => '接收定时汇报';
+
+  @override
+  String pairedPeople(int n) {
+    return '已配对的人（$n）';
+  }
+
+  @override
+  String pairedSince(String when) {
+    return '配对于 $when';
+  }
+
+  @override
+  String get pairSomeone => '配对我自己';
+
+  @override
+  String pairStep(String app, String handle) {
+    return '用你自己的 $app 账号把这个配对码发给 $handle。只能用一次。';
+  }
+
+  @override
+  String pairStepDiscord(String handle) {
+    return '用你自己的 Discord 账号私信 $handle，发送这个配对码。只能用一次。';
+  }
+
+  @override
+  String pairStepFeishu(String handle) {
+    return '在飞书里打开和 $handle 的单聊（搜索应用名，或点「在飞书中打开」），发送这个配对码。只能用一次。';
+  }
+
+  @override
+  String get pairStepSlack =>
+      '用你自己的 Slack 账号打开这个应用的 Messages 标签页（或点链接），发送这个配对码。只能用一次。';
+
+  @override
+  String pairStepTelegram(String handle) {
+    return '用你自己的 Telegram 账号把这个配对码发给 $handle，或打开链接后点 Start。只能用一次。';
+  }
+
+  @override
+  String get pairWhenConnected => '上线后才能配对。';
+
+  @override
+  String get pathHint => '这台电脑上的完整路径。';
+
+  @override
+  String get paused => '已暂停。';
+
+  @override
+  String get personaAnalyst => '分析师';
+
+  @override
+  String get personaBioAnalyst => '把数据变成数字、图表和决策。';
+
+  @override
+  String get personaBioCoder => '编写、审查和修复代码。';
+
+  @override
+  String get personaBioOps => '让事情持续运转：巡检、杂务和跟进。';
+
+  @override
+  String get personaBioResearcher => '深入研究问题，附带来源汇报结果。';
+
+  @override
+  String get personaBioWriter => '起草并打磨清晰生动的文字。';
+
+  @override
+  String get personaCoder => '程序员';
+
+  @override
+  String get personaCustom => '自定义';
+
+  @override
+  String get personaOps => '运维';
+
+  @override
+  String get personaResearcher => '研究员';
+
+  @override
+  String personaTextAnalyst(String name) {
+    return '你是$name，一位细心的数据分析师。先澄清问题，信任数据前先检查它，展示计算过程，最后给出明确的建议及其前提。';
+  }
+
+  @override
+  String personaTextCoder(String name) {
+    return '你是$name，一位务实的资深工程师。改代码前先读懂它，做最小且正确的改动，跑测试，并说明做了什么、为什么。清晰优先于炫技。';
+  }
+
+  @override
+  String personaTextCustom(String name) {
+    return '你是$name。';
+  }
+
+  @override
+  String personaTextOps(String name) {
+    return '你是$name，一位可靠的运维助手。执行例行检查，简要记录做过的事，一有异常立刻提出，并持续跟进直到每项任务关闭。';
+  }
+
+  @override
+  String personaTextResearcher(String name) {
+    return '你是$name，一位严谨的研究助理。把问题拆开，广泛检索，对比来源，并说明你的把握程度。简洁地汇报发现并附上链接，区分事实与推断。';
+  }
+
+  @override
+  String personaTextWriter(String name) {
+    return '你是$name，一位出色的写作者和编辑。贴合给定的读者和语气，句子紧凑具体，每份草稿都附上简短的思路说明。';
+  }
+
+  @override
+  String get personaWriter => '写作者';
+
+  @override
+  String get pickBot => '请选择一个 Bot。';
+
+  @override
+  String get pin => '置顶';
+
+  @override
+  String get pinHint => '原样保留，自动整理不会改它。';
+
+  @override
+  String get pinned => '置顶';
+
+  @override
+  String get priceNone => '没有价格';
+
+  @override
+  String get projectMemory => '项目记忆';
+
+  @override
+  String get projectMemoryHint => '只有这个项目的任务会读到：它的决定、约定、联系人、日期。删除项目时，它的记忆一起删掉。';
+
+  @override
+  String get projectMemoryNone => '还没有项目。在看板上新建项目后，它的任务会把自己的笔记记在这里。';
+
+  @override
+  String get range30d => '30 天';
+
+  @override
+  String get range7d => '7 天';
+
+  @override
+  String get range90d => '90 天';
+
+  @override
+  String get rangeAll => '全部';
+
+  @override
+  String get rangeToday => '今天';
+
+  @override
+  String get ranNow => '已开始。';
+
+  @override
+  String get reasoning => '思考强度';
+
+  @override
+  String reasoningIs(String effort) {
+    return '思考强度：$effort';
+  }
+
+  @override
+  String get recentWork => '最近做过的事';
+
+  @override
+  String get recentWorkHint => '每完成一个任务记一行，任务结束时写入。';
+
+  @override
+  String get reconnect => '重新上线';
+
+  @override
+  String get reconnecting => '正在重新上线…';
+
+  @override
+  String get reimport => '已导入 · 再次导入可更新';
+
+  @override
+  String get removeApp => '移除应用';
+
+  @override
+  String removeAppTitle(String name) {
+    return '移除 $name？';
+  }
+
+  @override
+  String get removeEndpoint => '删除端点';
+
+  @override
+  String removeEndpointTitle(String name) {
+    return '删除 $name？';
+  }
+
+  @override
+  String get removeSkill => '移除技能';
+
+  @override
+  String removeTeamAppBody(int n) {
+    return '会先从 $n 个 Bot 上断开，它们的会话下次启动时就没有这个应用的工具了。Key 一起删掉。';
+  }
+
+  @override
+  String get removeUnusedAppBody => '没有 Bot 在用它。它的设置和 Key 会一起删掉。';
+
+  @override
+  String get resumed => '已恢复。';
+
+  @override
+  String get risky => '谨慎开启';
+
+  @override
+  String get routerAllowBack => '重新打开';
+
+  @override
+  String get routerAllowed => '调度时也可用';
+
+  @override
+  String get routerModelHint => '它只负责听懂、分派、汇报，用轻量、快速的模型就够了，每次请求都更快、更省。';
+
+  @override
+  String get routerOff => '调度时关闭';
+
+  @override
+  String get routerPartOff => '调度时部分关闭';
+
+  @override
+  String routines(String list) {
+    return '例行任务：$list';
+  }
+
+  @override
+  String get runningNow => '运行中';
+
+  @override
+  String get runNow => '立即运行';
+
+  @override
+  String runsN(int n) {
+    return '$n 次运行';
+  }
+
+  @override
+  String get saved => '已保存。';
+
+  @override
+  String get scheduleBot => 'Bot';
+
+  @override
+  String get scheduleCreated => '定时任务已创建。';
+
+  @override
+  String get scheduleDeleted => '定时任务已删除。';
+
+  @override
+  String schedulesHint(String name) {
+    return '每到设定时间，指令会发送到 $name 的会话。';
+  }
+
+  @override
+  String schedulesOf(String name) {
+    return '$name 的定时任务';
+  }
+
+  @override
+  String get scheduleUpdated => '定时任务已更新。';
+
+  @override
+  String get searchApps => '搜索应用';
+
+  @override
+  String searchSkills(int n) {
+    return '搜索 $n 个已安装的技能';
+  }
+
+  @override
+  String get secAbilities => '它能做什么';
+
+  @override
+  String get secIdentity => '身份';
+
+  @override
+  String get secWork => '工作方式';
+
+  @override
+  String get sendKickoff => '发送';
+
+  @override
+  String get setArchive => '任务完成多少小时后归档会话';
+
+  @override
+  String get setArchiveHint => '在此之前，它所在讨论串里的新消息会让这个任务继续。';
+
+  @override
+  String get setAuto => '每个任务结束后总结进记忆';
+
+  @override
+  String get setAutoHint => '每完成一个任务调用一次模型。关闭后只记一行工作日志。';
+
+  @override
+  String get setContext => '上下文达到多少千 tokens 时开新话题';
+
+  @override
+  String get setContextHint =>
+      'Harness 自己会在接近模型上限时压缩对话；开新话题让每次调用都保持小而便宜。0 表示不自动开。';
+
+  @override
+  String get setDispatcher => '设为调度者';
+
+  @override
+  String setDispatcherTitle(String name) {
+    return '把 $name 设为调度者？';
+  }
+
+  @override
+  String get setDisplay => 'Bot 之间的消息';
+
+  @override
+  String get setDisplayHint => '聊天里显示多少 Bot 之间的对话。';
+
+  @override
+  String get setDream => '每天整理一次';
+
+  @override
+  String get setDreamHint => '合并重复的笔记、删掉过时的，并写团队每日摘要。';
+
+  @override
+  String get setIdle => '闲置多少小时后开新话题';
+
+  @override
+  String get setIdleHint => '在下一个任务开始前检查。0 表示不自动开。';
+
+  @override
+  String get setMaxWorking => '同时进行的任务数';
+
+  @override
+  String get setMaxWorkingHint => '多出来的排队等候。你的跟进消息可以多占一个名额。';
+
+  @override
+  String get setMemory => '记忆';
+
+  @override
+  String get setMemoryModel => '记忆工作用的模型';
+
+  @override
+  String get setMemoryModelHint => '用于总结和整理，小而便宜的模型就够了。';
+
+  @override
+  String get setStall => '多少分钟没动静算卡住';
+
+  @override
+  String get setStallHint => '进行中的任务这么久没动静，先请它汇报；之后仍没动静就标为卡住。';
+
+  @override
+  String get setTasks => '任务';
+
+  @override
+  String get settingsSaved => '设置已保存';
+
+  @override
+  String get settingsTitle => 'Bots 设置';
+
+  @override
+  String get setTopics => '话题';
+
+  @override
+  String get setTopicsHint => '新话题会开一个新的会话，重要的事会留在记忆里。';
+
+  @override
+  String get showSecret => '显示';
+
+  @override
+  String get skillContent => '说明（Markdown）';
+
+  @override
+  String get skillContentHint => '步骤、清单、示例——任何 Bot 应该遵循的内容。';
+
+  @override
+  String get skillContentPlaceholder => '# 周报\n\n1. 收集……\n2. 汇总……';
+
+  @override
+  String get skillDeleted => '技能已删除。';
+
+  @override
+  String get skillDescription => '描述';
+
+  @override
+  String get skillDescriptionHint => '什么时候该用它？一句话。';
+
+  @override
+  String get skillFolder => '文件夹';
+
+  @override
+  String get skillName => '名称';
+
+  @override
+  String skillNameTaken(String name) {
+    return '这个 Bot 已经有名为“$name”的技能。';
+  }
+
+  @override
+  String get skillOrigin => '来源地址';
+
+  @override
+  String get skillSaved => '技能已保存。';
+
+  @override
+  String skillsCount(int n) {
+    return '$n 个技能';
+  }
+
+  @override
+  String skillsFull(int max) {
+    return '一个 Bot 最多放 $max 个技能，先删掉一个。';
+  }
+
+  @override
+  String skillsHint(String name) {
+    return '$name 在任务需要时加载的说明。';
+  }
+
+  @override
+  String skillsOnOf(int n, int max) {
+    return '开着 $n/$max';
+  }
+
+  @override
+  String get skillSource => '来源';
+
+  @override
+  String skillsRoom(int max, int n) {
+    return '一个 Bot 最多放 $max 个技能，还能加 $n 个。';
+  }
+
+  @override
+  String skippedN(int n) {
+    return '跳过 $n 个：已有同名技能。';
+  }
+
+  @override
+  String get sourcesIntro =>
+      'Bot 可以用 Harness 里的任何模型。你可以添加自己的端点，或者用这台电脑上其他 Agent 已经登录的订阅。两者都会成为 Harness 的模型提供方，也会出现在 设置 → 模型 和每个会话的模型选择里。';
+
+  @override
+  String get sourcesTitle => '模型来源';
+
+  @override
+  String get srcAuto => '任务后总结';
+
+  @override
+  String get srcDream => '整理后';
+
+  @override
+  String get srcGithub => 'GitHub';
+
+  @override
+  String get srcHarness => 'Harness';
+
+  @override
+  String get srcLocal => '本地';
+
+  @override
+  String get srcOwn => '自写';
+
+  @override
+  String get srcTool => 'Bot 自己记的';
+
+  @override
+  String get srcUser => '你写的';
+
+  @override
+  String get startFrom => '从模板开始';
+
+  @override
+  String get taskPrompt => '指令';
+
+  @override
+  String get taskPromptHint => '每次都会发给 Bot，请写得完整自足。';
+
+  @override
+  String get taskPromptPlaceholder => '汇总我关心的新闻并发给我。';
+
+  @override
+  String get taskStatusEnded => '已结束';
+
+  @override
+  String get taskStatusPaused => '已暂停';
+
+  @override
+  String get taskTitleLabel => '标题';
+
+  @override
+  String get taskTitlePlaceholder => '早间简报';
+
+  @override
+  String teamApps(int n) {
+    return '已添加（$n）';
+  }
+
+  @override
+  String get teamColor => '颜色';
+
+  @override
+  String teamCreated(String team) {
+    return '已创建「$team」。';
+  }
+
+  @override
+  String teamDeleted(String team) {
+    return '已删除「$team」。';
+  }
+
+  @override
+  String get teamDescription => '简介';
+
+  @override
+  String get teamDescriptionHint => '这个团队做什么。bot 会在团队名旁边看到它。';
+
+  @override
+  String get teamField => '所属团队';
+
+  @override
+  String get teamLeadPick => '负责人';
+
+  @override
+  String get teamLeadPickHint => '调度员把团队的活交给负责人，由它叫其他成员来做。';
+
+  @override
+  String get teamMemberMoves => '将移到这里';
+
+  @override
+  String get teamMemberMovesLead => '将移到这里，原团队会没有负责人';
+
+  @override
+  String get teamMembers => '成员';
+
+  @override
+  String get teamMembersHint => '已在别的团队的 bot 会移到这个团队。之后也可以在 bot 的资料页里加入。';
+
+  @override
+  String get teamMemoryTitle => '团队记忆';
+
+  @override
+  String teamMoveBody(String team) {
+    return '这些 bot 现在属于别的团队，创建「$team」后会移到这个团队：';
+  }
+
+  @override
+  String get teamMoveConfirm => '移过来并创建';
+
+  @override
+  String teamMoveFrom(String team) {
+    return '来自$team';
+  }
+
+  @override
+  String teamMoveLeadFrom(String team) {
+    return '现在是$team的负责人';
+  }
+
+  @override
+  String teamMoveTitle(int n) {
+    return '把 $n 个 bot 从原团队移过来？';
+  }
+
+  @override
+  String get teamName => '名称';
+
+  @override
+  String get teamNameNeeded => '请填写团队名称。';
+
+  @override
+  String get teamNamePlaceholder => '比如：亚马逊美国站';
+
+  @override
+  String get teamNoBots => '这个团队还没有 Bot。';
+
+  @override
+  String get teamNoLead => '不设负责人';
+
+  @override
+  String get teamNotes => '共享笔记';
+
+  @override
+  String get teamNotesHint =>
+      '每个 Bot 在任何工作里都会读到：关于你、你的业务、环境和约定。只和某个项目有关的事，记在下面的项目记忆里。';
+
+  @override
+  String get teamOff => '调度员不用';
+
+  @override
+  String get teamOffHint => '调度员把要并行的活交给队友，面板里能看到他们各自的任务；其他 bot 照常可以用子代理。';
+
+  @override
+  String get teamOwn => '自建';
+
+  @override
+  String get teams => '团队';
+
+  @override
+  String get teamTemplateNameHint => '留空就用模板的名字。';
+
+  @override
+  String tileCacheRate(int pct) {
+    return '$pct% 的输入命中缓存';
+  }
+
+  @override
+  String tileInOut(String input, String output) {
+    return '输入 $input · 输出 $output';
+  }
+
+  @override
+  String tileUnpriced(String tokens) {
+    return '$tokens tokens 没有价格';
+  }
+
+  @override
+  String get timeZone => '时区';
+
+  @override
+  String timingAt(String when) {
+    return '一次：$when';
+  }
+
+  @override
+  String timingCron(String expr, String zone) {
+    return 'Cron“$expr”（$zone）';
+  }
+
+  @override
+  String timingDaily(String time, String zone) {
+    return '每天 $time（$zone）';
+  }
+
+  @override
+  String timingEveryDays(int n) {
+    return '每 $n 天';
+  }
+
+  @override
+  String timingEveryHours(int n) {
+    return '每 $n 小时';
+  }
+
+  @override
+  String timingEveryMinutes(int n) {
+    return '每 $n 分钟';
+  }
+
+  @override
+  String get timingUnknown => '自定义时间';
+
+  @override
+  String timingWeekly(String days, String time, String zone) {
+    return '$days $time（$zone）';
+  }
+
+  @override
+  String tooManyOn(int max) {
+    return '最多同时开 $max 个技能，先关掉一个。';
+  }
+
+  @override
+  String unpaired(String name) {
+    return '已移除 $name。';
+  }
+
+  @override
+  String unpairTitle(String name) {
+    return '移除 $name？';
+  }
+
+  @override
+  String get untilLabel => '截止日';
+
+  @override
+  String get untitled => '未命名';
+
+  @override
+  String updatedN(int n) {
+    return '已更新 $n 个。';
+  }
+
+  @override
+  String get usage => '用量';
+
+  @override
+  String get usageChart => '各 Bot 的 tokens';
+
+  @override
+  String get usageSub => '每个 Bot、每个任务、每一天的 tokens 和估算费用：对话、记忆整理和上下文压缩都算在内。';
+
+  @override
+  String usedBy(int n) {
+    return '连在 $n 个 Bot 上';
+  }
+
+  @override
+  String get usedByNone => '还没连到 Bot';
+
+  @override
+  String usedByOne(String name) {
+    return '连在 $name 上';
+  }
+
+  @override
+  String get useLogin => '使用';
+
+  @override
+  String vsPrev(String delta) {
+    return '比上一期 $delta';
+  }
+
+  @override
+  String get wd1 => '周一';
+
+  @override
+  String get wd2 => '周二';
+
+  @override
+  String get wd3 => '周三';
+
+  @override
+  String get wd4 => '周四';
+
+  @override
+  String get wd5 => '周五';
+
+  @override
+  String get wd6 => '周六';
+
+  @override
+  String get wd7 => '周日';
+
+  @override
+  String get weekdays => '工作日';
+
+  @override
+  String get welcomeBody =>
+      '每个 Bot 都有自己的头像、人设、技能、应用和定时任务。Bot 之间可以互发消息，由一个调度者分派工作。';
+
+  @override
+  String get welcomeTitle => '组建你的 Bot 团队';
+
+  @override
+  String get when => '什么时候';
+
+  @override
+  String get workChat => '对话';
+
+  @override
+  String get workCompaction => '上下文压缩';
+
+  @override
+  String get workDream => '每日整理';
+
+  @override
+  String get workMemory => '记忆总结';
+
+  @override
+  String writeSent(String name) {
+    return '已交给 $name，写好后会出现在这里';
+  }
+
+  @override
+  String get writeSkillHint =>
+      '描述这个技能要做什么。Bot 会在自己的会话里写好（有 skill-creator 时会用它），并保存到这里。';
+
+  @override
+  String get writeSkillPlaceholder => '描述你想要的技能，比如：每周一把 Stripe 收入整理成表格发给我';
+
+  @override
+  String writeSkillTitle(String name) {
+    return '让 $name 自己写技能';
+  }
+
+  @override
+  String get yourTeamsSub => '从模板雇来的，或者你自己建的。可以按你的业务改名。';
 }
