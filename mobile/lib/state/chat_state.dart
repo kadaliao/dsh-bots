@@ -166,7 +166,9 @@ class ChatNotifier extends Notifier<ChatData> with Reading<ChatData> {
         return;
       }
       final sig = _signature(page.items, page.threads);
-      if (sig == state.sig && !state.failed) return;
+      // Unchanged: nothing to show anew. A chat with nothing in it yet has the empty signature it started with, and is
+      // listed all the same.
+      if (sig == state.sig && !state.failed && state.listed != null) return;
       state = state.copyWith(listed: page.items, threads: page.threads, failed: false, local: _withoutListed(page.items), sig: sig);
     } on ApiException catch (e) {
       reportCallFailure(ref, link, e);

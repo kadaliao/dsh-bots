@@ -79,6 +79,16 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a chat with nothing in it yet says so, instead of loading on and on', (tester) async {
+    final api = await openApp(tester);
+    api.gets['messages'] = () => {'items': [], 'threads': {}};
+    await tester.tap(find.text('Atlas'));
+    await settle(tester);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.text('Say hi to Atlas'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a chat: who said what, a code block, a thread\'s bar; sending; reply opens the thread', (tester) async {
     final api = await openApp(tester);
     api.gets['messages'] = sampleChat;
