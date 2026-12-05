@@ -12,6 +12,7 @@ import 'chat_page.dart';
 import 'computers_page.dart';
 import 'connect_error.dart';
 import 'task_page.dart';
+import 'theme.dart';
 import 'waiting_tab.dart';
 
 const String kAppVersion = '0.1.0';
@@ -78,19 +79,16 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ref.listen(botsProvider.select((v) => v.state?.waiting), (_, n) {
       if (n != null) unawaited(ref.read(nativePushProvider)?.setBadge(n).catchError((_) {}));
     });
+    final titles = [l.tabChat, l.tabWaiting, l.tabBoard, l.tabMore];
     return Scaffold(
       appBar: AppBar(
-        title: InkWell(
-          onTap: () => openComputers(context),
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [Flexible(child: Text(active.name, overflow: TextOverflow.ellipsis)), const Icon(Icons.expand_more)],
-            ),
-          ),
-        ),
+        centerTitle: false,
+        titleSpacing: 20,
+        toolbarHeight: 58,
+        title: Text(titles[_tab], style: Theme.of(context).textTheme.headlineSmall),
+        actions: [
+          Padding(padding: const EdgeInsets.only(right: 12), child: ComputerPill(name: active.name, onTap: () => openComputers(context))),
+        ],
       ),
       body: IndexedStack(
         index: _tab,
@@ -101,22 +99,63 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           const MoreTab(),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() {
-          _tab = i;
-          _seen.add(i);
-        }),
-        destinations: [
-          NavigationDestination(icon: const Icon(Icons.chat_bubble_outline), selectedIcon: const Icon(Icons.chat_bubble), label: l.tabChat),
-          NavigationDestination(
-            icon: Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.inbox_outlined)),
-            selectedIcon: Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.inbox)),
-            label: l.tabWaiting,
-          ),
-          NavigationDestination(icon: const Icon(Icons.view_kanban_outlined), selectedIcon: const Icon(Icons.view_kanban), label: l.tabBoard),
-          NavigationDestination(icon: const Icon(Icons.more_horiz), label: l.tabMore),
-        ],
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant, width: 0.5))),
+        child: NavigationBar(
+          selectedIndex: _tab,
+          onDestinationSelected: (i) => setState(() {
+            _tab = i;
+            _seen.add(i);
+          }),
+          destinations: [
+            NavigationDestination(icon: const Icon(Icons.chat_bubble_outline_rounded), selectedIcon: const Icon(Icons.chat_bubble_rounded), label: l.tabChat),
+            NavigationDestination(
+              icon: Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.inbox_outlined)),
+              selectedIcon: Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.inbox)),
+              label: l.tabWaiting,
+            ),
+            NavigationDestination(icon: const Icon(Icons.view_kanban_outlined), selectedIcon: const Icon(Icons.view_kanban_rounded), label: l.tabBoard),
+            NavigationDestination(icon: const Icon(Icons.more_horiz_rounded), label: l.tabMore),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The computer the app is on, at the top right: a dot for how the link stands (green up, amber connecting, red
+/// down), its name; a tap switches computers.
+class ComputerPill extends ConsumerWidget {
+  const ComputerPill({super.key, required this.name, required this.onTap});
+
+  final String name;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    final conn = ref.watch(connectionProvider);
+    final dot = conn.hasError && !conn.isLoading
+        ? cs.error
+        : (conn.isLoading || conn.value == null ? const Color(0xFFF5A524) : const Color(0xFF30B566));
+    return Material(
+      color: cs.surfaceContainerLowest,
+      shape: StadiumBorder(side: BorderSide(color: cs.outlineVariant)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(width: 8, height: 8, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+            const SizedBox(width: 7),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 150),
+              child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: cs.onSurface)),
+            ),
+            Icon(Icons.unfold_more_rounded, size: 18, color: cs.onSurfaceVariant),
+          ]),
+        ),
       ),
     );
   }
@@ -162,14 +201,46 @@ class MoreTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return ListView(
+      padding: const EdgeInsets.only(top: 8, bottom: 24),
       children: [
-        ListTile(leading: const Icon(Icons.computer), title: Text(l.computers), trailing: const Icon(Icons.chevron_right), onTap: () => openComputers(context)),
-        const Divider(),
+        Group(children: [
+          MoreRow(icon: Icons.computer_rounded, color: const Color(0xFF5B6B85), title: l.computers, onTap: () => openComputers(context)),
+        ]),
         Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(l.appVersion(kAppVersion), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.outline)),
+          padding: const EdgeInsets.all(24),
+          child: Text(l.appVersion(kAppVersion), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.outline)),
         ),
       ],
+    );
+  }
+}
+
+/// A row of the More tab: a coloured square with its icon, as iOS Settings has, the title, a chevron.
+class MoreRow extends StatelessWidget {
+  const MoreRow({super.key, required this.icon, required this.color, required this.title, this.subtitle, this.trailing, this.onTap});
+
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return ListTile(
+      onTap: onTap,
+      contentPadding: const EdgeInsets.only(left: 16, right: 12),
+      leading: Container(
+        width: 30,
+        height: 30,
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(8)),
+        child: Icon(icon, size: 18, color: Colors.white),
+      ),
+      title: Text(title, style: const TextStyle(fontSize: 16)),
+      subtitle: subtitle == null ? null : Text(subtitle!),
+      trailing: trailing ?? Icon(Icons.chevron_right_rounded, color: cs.outlineVariant),
     );
   }
 }

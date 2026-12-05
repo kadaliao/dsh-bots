@@ -1127,6 +1127,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get needNoResults => 'Nothing delivered yet.';
 
   @override
+  String get cardNoTasks => 'No tasks yet.';
+
+  @override
   String needTasks(int n) {
     return 'The tasks behind it ($n)';
   }

@@ -1094,6 +1094,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get needNoResults => '还没有交付。';
 
   @override
+  String get cardNoTasks => '还没有任务。';
+
+  @override
   String needTasks(int n) {
     return '背后的任务（$n）';
   }

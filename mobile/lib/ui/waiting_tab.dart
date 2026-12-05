@@ -10,6 +10,7 @@ import '../state/providers.dart';
 import 'asks.dart';
 import 'avatar.dart';
 import 'chat_widgets.dart';
+import 'theme.dart';
 
 /// What waits for the person: questions and approvals (answered here), then the tasks that need them (failed, stuck,
 /// waiting on an answer), each with what the panel offers for it.
@@ -24,27 +25,33 @@ class WaitingTab extends ConsumerWidget {
     if (s == null) return const Center(child: CircularProgressIndicator());
     final asks = s.askList;
     final rows = s.attentionRows;
-    Widget header(String text) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
-          child: Text(text, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: cs.onSurfaceVariant)),
-        );
+    Widget header(String text) => GroupHeader(text);
     return RefreshIndicator(
       onRefresh: () => ref.read(botsProvider.notifier).refreshState(),
       child: asks.isEmpty && rows.isEmpty
           ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
-              const SizedBox(height: 120),
-              Icon(Icons.inbox_outlined, size: 44, color: cs.outline),
-              const SizedBox(height: 12),
-              Text(l.needsYouEmpty, textAlign: TextAlign.center, style: TextStyle(color: cs.outline)),
+              const SizedBox(height: 140),
+              Center(
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(color: okColor(context).withValues(alpha: 0.12), shape: BoxShape.circle),
+                  child: Icon(Icons.check_rounded, size: 36, color: okColor(context)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(l.needsYouEmpty, textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant)),
             ])
           : ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: 24),
               children: [
                 if (asks.isNotEmpty) header(l.asksSection),
-                for (final a in asks) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: AskCard(key: ValueKey(a.id), ask: a, showTask: true)),
-                if (rows.isNotEmpty) header(l.tasksNeeds),
-                for (final r in rows) TaskRowView(row: r),
+                for (final a in asks) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: AskCard(key: ValueKey(a.id), ask: a, showTask: true)),
+                if (rows.isNotEmpty) ...[
+                  header(l.tasksNeeds),
+                  Group(indent: 64, children: [for (final r in rows) TaskRowView(row: r)]),
+                ],
               ],
             ),
     );

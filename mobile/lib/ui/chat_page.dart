@@ -179,8 +179,13 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         },
       );
     }
+    // A chat reads on white, as messages do.
+    final paper = Theme.of(context).colorScheme.surfaceContainerLowest;
     return Scaffold(
+      backgroundColor: paper,
       appBar: AppBar(
+        backgroundColor: paper,
+        shape: Border(bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant, width: 0.5)),
         titleSpacing: 0,
         title: bot == null
             ? null

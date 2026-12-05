@@ -842,6 +842,7 @@
   "needAutoHint": "Titled with your own words: the dispatcher did not restate it.",
   "needResults": "What was delivered",
   "needNoResults": "Nothing delivered yet.",
+  "cardNoTasks": "No tasks yet.",
   "needTasks": "The tasks behind it ({n})",
   "@needTasks": {
     "placeholders": {

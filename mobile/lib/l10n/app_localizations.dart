@@ -1982,6 +1982,12 @@ abstract class AppLocalizations {
   /// **'Nothing delivered yet.'**
   String get needNoResults;
 
+  /// No description provided for @cardNoTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'No tasks yet.'**
+  String get cardNoTasks;
+
   /// No description provided for @needTasks.
   ///
   /// In en, this message translates to:

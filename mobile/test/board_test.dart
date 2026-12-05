@@ -168,7 +168,10 @@ void main() {
       expect(find.text('Ship the site'), findsOneWidget, reason: 'In progress first');
       expect(find.text('1/3 done'), findsOneWidget);
       expect(find.text('Deploying now'), findsOneWidget);
-      await tester.tap(find.text('OPC · One-person company  3'));
+      // The test font is wider than the row: tap the chip's start.
+      final opc = find.text('OPC · One-person company  3');
+      await tester.ensureVisible(opc);
+      await tester.tapAt(tester.getTopLeft(opc) + const Offset(12, 6));
       await settle(tester);
       // Waiting for you: the question and the card that did not get done.
       final waitingTab = find.descendant(of: find.byType(TabBar), matching: find.text('Waiting for you'));
@@ -176,6 +179,7 @@ void main() {
       await tester.tap(waitingTab);
       await settle(tester);
       expect(find.text('Pick a domain'), findsNothing, reason: 'filtered to OPC');
+      await tester.dragUntilVisible(find.text('All  6'), find.byType(ListView).first, const Offset(200, 0));
       await tester.tap(find.text('All  6'));
       await settle(tester);
       expect(find.text('Pick a domain'), findsOneWidget);

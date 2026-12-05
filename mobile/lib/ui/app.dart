@@ -7,21 +7,17 @@ import '../l10n/app_localizations.dart';
 import '../push/push_state.dart';
 import '../state/providers.dart';
 import 'home.dart';
+import 'theme.dart';
 
 class DshBotsApp extends StatelessWidget {
   const DshBotsApp({super.key});
-
-  static ThemeData _theme(Brightness b) => ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4D6BFE), brightness: b),
-        useMaterial3: true,
-      );
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-      theme: _theme(Brightness.light),
-      darkTheme: _theme(Brightness.dark),
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,

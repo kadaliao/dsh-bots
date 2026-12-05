@@ -9,6 +9,7 @@ import '../state/providers.dart';
 import '../transport/link.dart';
 import 'avatar.dart';
 import 'chat_page.dart';
+import 'theme.dart';
 
 /// The bots of the computer in use, grouped by team as in the panel's rail, with what each does now. A tap opens a
 /// bot's chat.
@@ -28,15 +29,16 @@ class BotsPage extends ConsumerWidget {
     if (s.bots.isEmpty) {
       children.add(Padding(padding: const EdgeInsets.all(32), child: Center(child: Text(l.noBots))));
     } else if (groups == null) {
-      children.addAll(s.bots.map((b) => BotTile(bot: b, api: link.api)));
+      children.add(const SizedBox(height: 8));
+      children.add(Group(indent: 76, children: [for (final b in s.bots) BotTile(bot: b, api: link.api)]));
     } else {
       for (final g in groups) {
         children.add(_GroupHeader(group: g, lang: lang));
-        children.addAll(g.bots.map((b) => BotTile(bot: b, api: link.api)));
+        children.add(Group(indent: 76, children: [for (final b in g.bots) BotTile(bot: b, api: link.api)]));
       }
     }
     children.add(Padding(
-      padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
       child: Text(
         l.botsVersion(link.hello.botsVersion.isNotEmpty ? link.hello.botsVersion : s.botsVersion, link.hello.hostName),
         textAlign: TextAlign.center,
@@ -63,7 +65,7 @@ class _GroupHeader extends StatelessWidget {
     final label = group.isDesk ? l.dispatcher : (group.isOther ? l.otherBots : (group.team?.name(lang) ?? group.id));
     final color = group.team == null ? null : colorOf(group.team!.color, theme.colorScheme.outline);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
+      padding: const EdgeInsets.fromLTRB(32, 20, 24, 6),
       child: Row(
         children: [
           if (color != null) ...[
@@ -71,7 +73,7 @@ class _GroupHeader extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           Expanded(
-            child: Text(label, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: theme.colorScheme.onSurfaceVariant)),
           ),
         ],
       ),
@@ -108,10 +110,13 @@ class BotTile extends StatelessWidget {
             : (bot.bio.isNotEmpty ? bot.bio : statusText);
     return ListTile(
       onTap: () => openChat(context, bot.id),
+      contentPadding: const EdgeInsets.only(left: 16, right: 12),
+      minVerticalPadding: 12,
+      horizontalTitleGap: 14,
       leading: Stack(
         clipBehavior: Clip.none,
         children: [
-          BotAvatarView(bot: bot, api: api),
+          BotAvatarView(bot: bot, api: api, size: 46),
           Positioned(
             right: -1,
             bottom: -1,
@@ -120,7 +125,7 @@ class BotTile extends StatelessWidget {
               child: Container(
                 width: 13,
                 height: 13,
-                decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle, border: Border.all(color: scheme.surface, width: 2)),
+                decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle, border: Border.all(color: scheme.surfaceContainerLowest, width: 2.5)),
               ),
             ),
           ),
@@ -128,13 +133,13 @@ class BotTile extends StatelessWidget {
       ),
       title: Row(
         children: [
-          Flexible(child: Text(bot.name.isNotEmpty ? bot.name : '@${bot.handle}', overflow: TextOverflow.ellipsis)),
+          Flexible(child: Text(bot.name.isNotEmpty ? bot.name : '@${bot.handle}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
           if (bot.lead) ...[
             const SizedBox(width: 6),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-              decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(4)),
-              child: Text(l.teamLead, style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant)),
+              decoration: BoxDecoration(color: scheme.primaryContainer, borderRadius: BorderRadius.circular(99)),
+              child: Text(l.teamLead, style: theme.textTheme.labelSmall?.copyWith(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600)),
             ),
           ],
           const SizedBox(width: 6),
@@ -143,18 +148,21 @@ class BotTile extends StatelessWidget {
           ),
         ],
       ),
-      subtitle: Text(
-        line,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: bot.running ? TextStyle(color: scheme.primary) : null,
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text(
+          line,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 13.5, color: bot.running ? scheme.primary : scheme.onSurfaceVariant),
+        ),
       ),
       trailing: bot.asking > 0
           ? Tooltip(
               message: l.askingBadge(bot.asking),
               child: Badge.count(count: bot.asking, backgroundColor: scheme.error),
             )
-          : null,
+          : Icon(Icons.chevron_right_rounded, color: scheme.outlineVariant),
     );
   }
 }

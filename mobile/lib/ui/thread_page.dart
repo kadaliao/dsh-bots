@@ -112,8 +112,13 @@ class _ThreadPageState extends ConsumerState<ThreadPage> {
         if (!(i == 0 && r is DayRow && root != null && sameDay(r.at, root.at))) ChatRowView(row: r, botId: widget.botId, actions: actions),
       if (facts.running) WorkingRow(label: l.threadRunning, bot: ref.watch(botsProvider.select((v) => v.state?.bot(widget.botId)))),
     ];
+    // A chat reads on white, as messages do.
+    final paper = Theme.of(context).colorScheme.surfaceContainerLowest;
     return Scaffold(
+      backgroundColor: paper,
       appBar: AppBar(
+        backgroundColor: paper,
+        shape: Border(bottom: BorderSide(color: Theme.of(context).colorScheme.outlineVariant, width: 0.5)),
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(l.threadWord, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
           if (root != null) Text(excerpt(root.text, 80), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.outline)),

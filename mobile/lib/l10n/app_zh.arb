@@ -314,6 +314,7 @@
   "needAutoHint": "标题取自你的原话，调度者没有另外转述。",
   "needResults": "交付的结果",
   "needNoResults": "还没有交付。",
+  "cardNoTasks": "还没有任务。",
   "needTasks": "背后的任务（{n}）",
   "needQuestion": "{name} 在问：",
   "needAnswer": "去回答",

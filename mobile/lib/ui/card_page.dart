@@ -227,44 +227,63 @@ class _CardPageState extends ConsumerState<CardPage> {
     final asking = v.asking;
     final waits = row.after;
 
-    Widget section(String title, List<Widget> children, {Widget? right}) => Padding(
-          padding: const EdgeInsets.only(top: 22),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: cs.onSurfaceVariant))),
+    // A heading in grey over a white rounded block, as iOS groups a page.
+    Widget section(String title, List<Widget> children, {Widget? right, bool flush = false}) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 22, 0, 8),
+            child: Row(children: [
+              Expanded(child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant))),
               ?right,
             ]),
-            const SizedBox(height: 8),
-            ...children,
-          ]),
-        );
+          ),
+          Container(
+            padding: flush ? const EdgeInsets.symmetric(vertical: 4) : const EdgeInsets.all(14),
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(color: cs.surfaceContainerLowest, borderRadius: BorderRadius.circular(16)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+          ),
+        ]);
+    // Rows inside a block, a hairline between.
+    List<Widget> rows(List<Widget> items) => [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1)),
+            items[i],
+          ],
+        ];
 
+    final canStart = row.startable && !row.archived;
+    final canClose = (row.open || row.status == 'todo') && !row.archived;
+    final start = FilledButton.icon(
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+      onPressed: _busy || front == null ? null : () => unawaited(_start(v, mates, front)),
+      icon: const Icon(Icons.play_arrow_rounded, size: 22),
+      label: Text(l.cardStart),
+    );
+    final done = OutlinedButton.icon(
+      onPressed: _busy
+          ? null
+          : () async {
+              if (row.open && !await confirmCardDone(context, row)) return;
+              await _run(() => _need.post('done', const {}), l.cardMarkedDone);
+            },
+      icon: Icon(Icons.check_rounded, size: 18, color: okColor(context)),
+      label: Text(l.cardMarkDone),
+    );
+    final drop = OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(foregroundColor: cs.error),
+      onPressed: _busy
+          ? null
+          : () async {
+              if (!await _confirm(l.needDropTitle(row.title), l.needDropBody, l.needDrop, danger: true)) return;
+              await _run(() => _need.post('drop', const {}), l.needDropped);
+            },
+      icon: const Icon(Icons.block_rounded, size: 18),
+      label: Text(l.needDrop),
+    );
     final actions = <Widget>[
-      if (row.startable && !row.archived)
-        FilledButton.icon(onPressed: _busy || front == null ? null : () => unawaited(_start(v, mates, front)), icon: const Icon(Icons.play_arrow, size: 18), label: Text(l.cardStart)),
-      if ((row.open || row.status == 'todo') && !row.archived)
-        OutlinedButton.icon(
-          onPressed: _busy
-              ? null
-              : () async {
-                  if (row.open && !await confirmCardDone(context, row)) return;
-                  await _run(() => _need.post('done', const {}), l.cardMarkedDone);
-                },
-          icon: const Icon(Icons.check, size: 18),
-          label: Text(l.cardMarkDone),
-        ),
-      if ((row.open || row.status == 'todo') && !row.archived)
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(foregroundColor: cs.error),
-          onPressed: _busy
-              ? null
-              : () async {
-                  if (!await _confirm(l.needDropTitle(row.title), l.needDropBody, l.needDrop, danger: true)) return;
-                  await _run(() => _need.post('drop', const {}), l.needDropped);
-                },
-          icon: const Icon(Icons.stop_circle_outlined, size: 18),
-          label: Text(l.needDrop),
-        ),
+      if (canStart) start,
+      if (canStart && canClose) const SizedBox(height: 8),
+      if (canClose) Row(children: [Expanded(child: done), const SizedBox(width: 8), Expanded(child: drop)]),
       if (row.archived)
         OutlinedButton.icon(onPressed: _busy ? null : () => unawaited(_run(() => _need.post('unarchive', const {}), l.cardRestored)), icon: const Icon(Icons.unarchive_outlined, size: 18), label: Text(l.cardRestore)),
     ];
@@ -307,10 +326,10 @@ class _CardPageState extends ConsumerState<CardPage> {
           child: RefreshIndicator(
             onRefresh: () => _need.reload(),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
               children: [
-                Text(taskTitle(l, row.title), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, height: 1.35)),
-                const SizedBox(height: 8),
+                Text(taskTitle(l, row.title), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, height: 1.3, color: cs.onSurface)),
+                const SizedBox(height: 10),
                 Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   NeedChip(row),
                   if (row.archived) Tag(l.cardArchived, color: cs.outline),
@@ -327,15 +346,15 @@ class _CardPageState extends ConsumerState<CardPage> {
                     InkWell(onTap: link.url.isEmpty ? null : () => unawaited(openLink(link.url)), child: Text(link.ref, style: TextStyle(fontSize: 12.5, color: cs.primary))),
                 ]),
                 if (row.auto) Padding(padding: const EdgeInsets.only(top: 6), child: Text(l.needAutoHint, style: faint)),
-                if (actions.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Wrap(spacing: 8, runSpacing: 6, children: actions)),
+                if (actions.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 18), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: actions)),
                 if (asking != null)
                   Container(
-                    margin: const EdgeInsets.only(top: 16),
-                    padding: const EdgeInsets.all(12),
+                    margin: const EdgeInsets.only(top: 18),
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: warnColor(context).withValues(alpha: 0.07),
-                      border: Border.all(color: warnColor(context).withValues(alpha: 0.45)),
-                      borderRadius: BorderRadius.circular(12),
+                      color: warnColor(context).withValues(alpha: 0.09),
+                      border: Border.all(color: warnColor(context).withValues(alpha: 0.35)),
+                      borderRadius: BorderRadius.circular(16),
                     ),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
@@ -387,10 +406,14 @@ class _CardPageState extends ConsumerState<CardPage> {
                     l.cardDescription,
                     [
                       v.description.isNotEmpty
-                          ? Folded(text: v.description, lines: 12, child: MarkdownText(v.description, style: const TextStyle(fontSize: 14)))
+                          ? Folded(text: v.description, lines: 12, child: MarkdownText(v.description, style: const TextStyle(fontSize: 15)))
                           : Text(l.cardNoDescription, style: faint),
                     ],
-                    right: TextButton.icon(onPressed: _busy ? null : () => unawaited(_describe(v)), icon: const Icon(Icons.edit_outlined, size: 16), label: Text(l.edit)),
+                    right: TextButton(
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact, minimumSize: const Size(0, 28), padding: const EdgeInsets.symmetric(horizontal: 8)),
+                      onPressed: _busy ? null : () => unawaited(_describe(v)),
+                      child: Text(l.edit),
+                    ),
                   ),
                 if (v.images.isNotEmpty || v.files.isNotEmpty)
                   section(l.cardAttachments, [
@@ -423,52 +446,45 @@ class _CardPageState extends ConsumerState<CardPage> {
                 if (!(row.via == 'board' && v.yourWords.isEmpty))
                   section(l.needYourWords, [
                     if (v.yourWords.isEmpty) Text('—', style: faint),
-                    for (final a in v.yourWords)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    ...rows([
+                      for (final a in v.yourWords)
+                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(fmtAgo(context, a.at), style: faint),
-                          const SizedBox(height: 3),
-                          Container(
-                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                            decoration: BoxDecoration(color: cs.primary.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(14), border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6))),
-                            child: Folded(text: a.text, lines: 6, child: Text(a.text, style: const TextStyle(fontSize: 14))),
-                          ),
+                          const SizedBox(height: 4),
+                          Folded(text: a.text, lines: 6, child: MarkdownText(a.text, style: const TextStyle(fontSize: 15))),
                         ]),
-                      ),
+                    ]),
                   ]),
                 section(l.needResults, [
                   if (v.results.isEmpty) Text(l.needNoResults, style: faint),
-                  for (final r in v.results)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  ...rows([
+                    for (final r in v.results)
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
-                          PartyAvatar(party: partyOf(l, s, r.botId), size: 16),
-                          const SizedBox(width: 6),
-                          Flexible(child: Text(partyOf(l, s, r.botId).name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+                          PartyAvatar(party: partyOf(l, s, r.botId), size: 20),
+                          const SizedBox(width: 8),
+                          Flexible(child: Text(partyOf(l, s, r.botId).name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600))),
                           const SizedBox(width: 6),
                           Text(fmtAgo(context, r.at), style: faint),
                           const Spacer(),
                           if (r.ticket.isNotEmpty)
                             TextButton(
-                              style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                              style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8), minimumSize: const Size(0, 32)),
                               onPressed: () => openTask(context, r.ticket),
                               child: Text(l.cardOpenTask),
                             ),
                         ]),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                          decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(12), border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6))),
-                          child: Folded(text: r.text, lines: 10, child: MarkdownText(r.text, style: const TextStyle(fontSize: 14))),
-                        ),
+                        const SizedBox(height: 6),
+                        Folded(text: r.text, lines: 10, child: MarkdownText(r.text, style: const TextStyle(fontSize: 15))),
                       ]),
-                    ),
+                  ]),
                 ]),
-                section(l.needTasks(v.tickets.length), [
-                  if (v.tickets.isEmpty) Text('—', style: faint),
-                  for (final t in v.tickets) TaskRowView(row: t),
+                section(l.needTasks(v.tickets.length), flush: true, [
+                  if (v.tickets.isEmpty) Padding(padding: const EdgeInsets.all(10), child: Text(l.cardNoTasks, style: faint)),
+                  for (var i = 0; i < v.tickets.length; i++) ...[
+                    if (i > 0) const Divider(indent: 64, height: 1),
+                    TaskRowView(row: v.tickets[i]),
+                  ],
                 ]),
               ],
             ),

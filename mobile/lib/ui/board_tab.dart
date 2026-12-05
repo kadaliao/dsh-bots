@@ -140,13 +140,28 @@ class _BoardTabState extends ConsumerState<BoardTab> with SingleTickerProviderSt
           ),
         );
 
-    final top = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 4, 0),
-        child: Row(children: [
-          Expanded(
-            child: _searching
-                ? TextField(
+    final menu = PopupMenuButton<String>(
+      tooltip: l.more,
+      icon: const Icon(Icons.more_horiz_rounded),
+      onSelected: _menu,
+      itemBuilder: (_) => [
+        PopupMenuItem(value: 'period', child: ListTile(dense: true, leading: const Icon(Icons.date_range), title: Text(l.boardFiled))),
+        PopupMenuItem(value: 'archived', child: ListTile(dense: true, leading: Icon(f.archived ? Icons.view_kanban_outlined : Icons.inventory_2_outlined), title: Text(f.archived ? l.boardBack : l.boardArchived))),
+        PopupMenuItem(value: 'projects', child: ListTile(dense: true, leading: const Icon(Icons.folder_outlined), title: Text(l.projects))),
+        PopupMenuItem(value: 'tasks', child: ListTile(dense: true, leading: const Icon(Icons.task_alt), title: Text(l.needsAllTasks))),
+      ],
+    );
+
+    // One row: what the board is narrowed to (archive, period, project), then search and the menu; or, searching, the
+    // words.
+    final top = Padding(
+      padding: const EdgeInsets.fromLTRB(0, 2, 4, 2),
+      child: _searching
+          ? Padding(
+              padding: const EdgeInsets.only(left: 16),
+              child: Row(children: [
+                Expanded(
+                  child: TextField(
                     controller: _search,
                     autofocus: f.q.isEmpty,
                     textInputAction: TextInputAction.search,
@@ -156,59 +171,83 @@ class _BoardTabState extends ConsumerState<BoardTab> with SingleTickerProviderSt
                       isDense: true,
                       hintText: l.boardSearch,
                       prefixIcon: const Icon(Icons.search, size: 20),
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () {
-                          _search.clear();
-                          setState(() => _searching = false);
-                          _look(f.copyWith(q: ''));
-                        },
-                      ),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide.none),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide.none),
+                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide.none),
                     ),
-                  )
-                : Text(f.archived ? l.boardArchived : l.needs, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-          ),
-          if (!_searching) IconButton(tooltip: l.boardSearch, icon: const Icon(Icons.search), onPressed: () => setState(() => _searching = true)),
-          PopupMenuButton<String>(
-            tooltip: l.more,
-            onSelected: _menu,
-            itemBuilder: (_) => [
-              PopupMenuItem(value: 'period', child: ListTile(dense: true, leading: const Icon(Icons.date_range), title: Text(l.boardFiled))),
-              PopupMenuItem(value: 'archived', child: ListTile(dense: true, leading: Icon(f.archived ? Icons.view_kanban_outlined : Icons.inventory_2_outlined), title: Text(f.archived ? l.boardBack : l.boardArchived))),
-              PopupMenuItem(value: 'projects', child: ListTile(dense: true, leading: const Icon(Icons.folder_outlined), title: Text(l.projects))),
-              PopupMenuItem(value: 'tasks', child: ListTile(dense: true, leading: const Icon(Icons.task_alt), title: Text(l.needsAllTasks))),
-            ],
-          ),
-        ]),
-      ),
-      if (projects.isNotEmpty || f.filtering)
-        SizedBox(
-          height: 44,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
-            children: [
-              if (f.period != BoardPeriod.any)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: InputChip(
-                    avatar: const Icon(Icons.date_range, size: 16),
-                    label: Text(_periodChip(l, f)),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => unawaited(_pickPeriod()),
-                    onDeleted: () => _look(f.copyWith(period: BoardPeriod.any, clearDates: true)),
                   ),
                 ),
-              if (projects.isNotEmpty) ...[
-                chip('', l.allProjects, all?.length ?? 0),
-                for (final p in projects) chip(p.id, '${p.key} · ${p.name}', all?.where((r) => r.projectId == p.id).length ?? 0),
-                if (unfiled > 0) chip('none', l.noProject, unfiled),
-              ],
-            ],
-          ),
-        ),
-    ]);
+                TextButton(
+                  onPressed: () {
+                    _search.clear();
+                    setState(() => _searching = false);
+                    _look(f.copyWith(q: ''));
+                  },
+                  child: Text(l.cancel),
+                ),
+              ]),
+            )
+          : Row(children: [
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+                    children: [
+                      if (f.archived)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: InputChip(
+                            avatar: const Icon(Icons.inventory_2_outlined, size: 16),
+                            label: Text(l.boardArchived),
+                            selected: true,
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => _look(f.copyWith(archived: false)),
+                            onDeleted: () => _look(f.copyWith(archived: false)),
+                          ),
+                        ),
+                      if (f.period != BoardPeriod.any)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: InputChip(
+                            avatar: const Icon(Icons.date_range, size: 16),
+                            label: Text(_periodChip(l, f)),
+                            selected: true,
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => unawaited(_pickPeriod()),
+                            onDeleted: () => _look(f.copyWith(period: BoardPeriod.any, clearDates: true)),
+                          ),
+                        ),
+                      if (f.q.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: InputChip(
+                            avatar: const Icon(Icons.search, size: 16),
+                            label: Text(f.q),
+                            selected: true,
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => setState(() => _searching = true),
+                            onDeleted: () {
+                              _search.clear();
+                              _look(f.copyWith(q: ''));
+                            },
+                          ),
+                        ),
+                      if (projects.isNotEmpty) ...[
+                        chip('', l.allProjects, all?.length ?? 0),
+                        for (final p in projects) chip(p.id, '${p.key} · ${p.name}', all?.where((r) => r.projectId == p.id).length ?? 0),
+                        if (unfiled > 0) chip('none', l.noProject, unfiled),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              IconButton(tooltip: l.boardSearch, icon: const Icon(Icons.search), onPressed: () => setState(() => _searching = true)),
+              menu,
+            ]),
+    );
 
     Widget body;
     if (all == null) {
@@ -251,11 +290,12 @@ class _BoardTabState extends ConsumerState<BoardTab> with SingleTickerProviderSt
           ? (items.isEmpty ? l.boardNoMatches : l.boardMatches(items.length))
           : (week.n > 0 ? l.needsWeek(week.done, week.n, week.waiting, week.working) : '');
       body = Column(children: [
-        if (note.isNotEmpty) _Note(note),
         TabBar(
           controller: _tabs,
           isScrollable: true,
           tabAlignment: TabAlignment.start,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          indicatorPadding: const EdgeInsets.symmetric(vertical: 7),
           tabs: [
             for (final c in BoardColumn.values)
               Tab(
@@ -267,6 +307,7 @@ class _BoardTabState extends ConsumerState<BoardTab> with SingleTickerProviderSt
               ),
           ],
         ),
+        if (note.isNotEmpty) _Note(note),
         Expanded(
           child: TabBarView(
             controller: _tabs,
@@ -286,7 +327,7 @@ class _BoardTabState extends ConsumerState<BoardTab> with SingleTickerProviderSt
       body: Column(children: [top, Expanded(child: body)]),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'new-card',
-        icon: const Icon(Icons.add),
+        icon: const Icon(Icons.add_rounded),
         label: Text(l.newCard),
         onPressed: () => openNewCard(context, project: project == 'none' ? '' : project),
       ),
@@ -328,8 +369,8 @@ class _Note extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-        child: Text(text, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
+        child: Text(text, style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.outline)),
       );
 }
 
@@ -342,10 +383,15 @@ class _Count extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    // In the tab's colour: on the selected pill and off it alike. Waiting for you, when something waits, in red.
+    final fg = DefaultTextStyle.of(context).style.color ?? cs.onSurfaceVariant;
+    final selected = fg == Theme.of(context).tabBarTheme.labelColor;
+    final bg = warn && !selected ? cs.error : fg.withValues(alpha: 0.16);
     return Container(
+      constraints: const BoxConstraints(minWidth: 20),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-      decoration: BoxDecoration(color: warn ? Theme.of(context).colorScheme.errorContainer : cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(9)),
-      child: Text('$n', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: warn ? cs.onErrorContainer : cs.onSurfaceVariant)),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99)),
+      child: Text('$n', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: warn && !selected ? cs.onError : fg)),
     );
   }
 }

@@ -62,7 +62,7 @@ class NeedChip extends StatelessWidget {
   }
 }
 
-/// A card's reference (`OPC-12`), as a small chip.
+/// A card's reference (`OPC-12`), in the brand's colour.
 class CardRefChip extends StatelessWidget {
   const CardRefChip(this.text, {super.key});
 
@@ -72,11 +72,7 @@ class CardRefChip extends StatelessWidget {
   Widget build(BuildContext context) {
     if (text.isEmpty) return const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-      decoration: BoxDecoration(color: cs.surfaceContainerHigh, border: Border.all(color: cs.outlineVariant), borderRadius: BorderRadius.circular(5)),
-      child: Text(text, style: TextStyle(fontSize: 11.5, fontFamily: 'Menlo', fontFamilyFallback: const ['Courier', 'monospace'], color: cs.onSurfaceVariant)),
-    );
+    return Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.primary, fontFeatures: const [FontFeature.tabularFigures()]));
   }
 }
 
@@ -102,65 +98,90 @@ class BoardCardView extends ConsumerWidget {
     final chip = row.status == 'waiting' || row.status == 'failed' || (row.status == 'working' && row.total > 1);
     final s = ref.watch(botsProvider.select((v) => v.shown));
     final faint = TextStyle(fontSize: 12, color: cs.outline);
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      elevation: 0,
-      color: cs.surfaceContainerLow,
-      shape: RoundedRectangleBorder(side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.7)), borderRadius: BorderRadius.circular(12)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => openCard(context, row.id),
-        onLongPress: () => unawaited(showCardActions(context, ref, row)),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (row.ref.isNotEmpty || chip || row.links.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  if (row.ref.isNotEmpty) CardRefChip(row.ref),
-                  if (chip) NeedChip(row),
-                  for (final link in row.links) Text(link.ref, style: TextStyle(fontSize: 11.5, color: cs.primary)),
+    final progress = row.status == 'working' && row.total > 1;
+    final head = row.ref.isNotEmpty || chip || row.links.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+      child: Material(
+        color: cs.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => openCard(context, row.id),
+          onLongPress: () => unawaited(showCardActions(context, ref, row)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              // Its reference and state over the title, when it has them; the time at the top right either way.
+              if (head) ...[
+                Row(children: [
+                  if (row.ref.isNotEmpty) ...[CardRefChip(row.ref), const SizedBox(width: 8)],
+                  if (chip) ...[NeedChip(row), const SizedBox(width: 6)],
+                  for (final link in row.links) ...[Text(link.ref, style: TextStyle(fontSize: 11.5, color: cs.primary)), const SizedBox(width: 6)],
+                  const Spacer(),
+                  Text(when, style: faint, maxLines: 1, overflow: TextOverflow.ellipsis),
                 ]),
-              ),
-            Text(taskTitle(l, row.title), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5, height: 1.35)),
-            if (latest != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 5),
-                child: Row(children: [
-                  // A delivered card says "done" by its column.
-                  if (row.status != 'done') ...[ReportChip(latest.status), const SizedBox(width: 6)],
-                  Expanded(child: Text(latest.preview, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant))),
-                ]),
-              ),
-            if (row.failed > 0 && row.status != 'failed')
-              Padding(padding: const EdgeInsets.only(top: 4), child: Text(l.needSomeFailed(row.failed), style: TextStyle(fontSize: 12, color: cs.error))),
-            if (row.stalled > 0 && row.status == 'working')
-              Padding(padding: const EdgeInsets.only(top: 4), child: Text(l.needSomeStalled(row.stalled), style: TextStyle(fontSize: 12, color: warnColor(context)))),
-            // A card in To do that waits for others: which, and whether it will start by itself.
-            if (row.status == 'todo' && row.after.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  row.afterError.isNotEmpty
-                      ? l.afterFailed(row.afterError)
-                      : row.afterStuck
-                          ? l.afterStuck(row.after.where((a) => a.stuck).map((a) => a.ref.isNotEmpty ? a.ref : a.title).join(', '))
-                          : l.afterWaiting(row.after.map((a) => a.ref.isNotEmpty ? a.ref : a.title).join(', ')),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: row.afterError.isNotEmpty || row.afterStuck ? warnColor(context) : cs.outline),
+                const SizedBox(height: 6),
+              ],
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Text(taskTitle(l, row.title), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15.5, height: 1.35, color: cs.onSurface)),
                 ),
-              ),
-            const SizedBox(height: 6),
-            Row(children: [
-              for (final b in row.bots.take(4))
-                Padding(padding: const EdgeInsets.only(right: 3), child: PartyAvatar(party: partyOf(l, s, b), size: 18)),
-              if (row.bots.isNotEmpty) const SizedBox(width: 4),
-              Expanded(child: Text(when, style: faint, maxLines: 1, overflow: TextOverflow.ellipsis)),
-              ?trailing,
+                if (!head) Padding(padding: const EdgeInsets.only(left: 8, top: 2), child: Text(when, style: faint, maxLines: 1)),
+              ]),
+              if (latest != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Row(children: [
+                    // A delivered card says "done" by its column.
+                    if (row.status != 'done') ...[ReportChip(latest.status), const SizedBox(width: 6)],
+                    Expanded(child: Text(latest.preview, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant))),
+                  ]),
+                ),
+              if (row.failed > 0 && row.status != 'failed')
+                Padding(padding: const EdgeInsets.only(top: 4), child: Text(l.needSomeFailed(row.failed), style: TextStyle(fontSize: 12.5, color: cs.error))),
+              if (row.stalled > 0 && row.status == 'working')
+                Padding(padding: const EdgeInsets.only(top: 4), child: Text(l.needSomeStalled(row.stalled), style: TextStyle(fontSize: 12.5, color: warnColor(context)))),
+              // A card in To do that waits for others: which, and whether it will start by itself.
+              if (row.status == 'todo' && row.after.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 5),
+                  child: Row(children: [
+                    Icon(Icons.subdirectory_arrow_right_rounded, size: 15, color: row.afterError.isNotEmpty || row.afterStuck ? warnColor(context) : cs.outline),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        row.afterError.isNotEmpty
+                            ? l.afterFailed(row.afterError)
+                            : row.afterStuck
+                                ? l.afterStuck(row.after.where((a) => a.stuck).map((a) => a.ref.isNotEmpty ? a.ref : a.title).join(', '))
+                                : l.afterWaiting(row.after.map((a) => a.ref.isNotEmpty ? a.ref : a.title).join(', ')),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12.5, color: row.afterError.isNotEmpty || row.afterStuck ? warnColor(context) : cs.outline),
+                      ),
+                    ),
+                  ]),
+                ),
+              if (progress)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(value: row.done / row.total, minHeight: 4, color: okColor(context)),
+                  ),
+                ),
+              if (row.bots.isNotEmpty || trailing != null) ...[
+                const SizedBox(height: 10),
+                Row(children: [
+                  for (final b in row.bots.take(4))
+                    Padding(padding: const EdgeInsets.only(right: 4), child: PartyAvatar(party: partyOf(l, s, b), size: 20)),
+                  const Spacer(),
+                  ?trailing,
+                ]),
+              ],
             ]),
-          ]),
+          ),
         ),
       ),
     );

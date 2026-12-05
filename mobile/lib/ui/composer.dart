@@ -303,12 +303,12 @@ class _ComposerState extends ConsumerState<Composer> {
     final s = ref.watch(botsProvider.select((v) => v.state));
     final quote = widget.quote;
     return Material(
-      color: cs.surface,
+      color: cs.surfaceContainerLowest,
       child: SafeArea(
         top: false,
         child: Container(
-          decoration: BoxDecoration(border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.6)))),
-          padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: cs.outlineVariant, width: 0.5))),
+          padding: const EdgeInsets.fromLTRB(6, 8, 10, 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -329,7 +329,7 @@ class _ComposerState extends ConsumerState<Composer> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  IconButton(icon: const Icon(Icons.add_circle_outline), tooltip: l.attachPhotos, onPressed: () => unawaited(_att.pick(context, ref, widget.filesScope))),
+                  IconButton(icon: Icon(Icons.add_circle_outline_rounded, color: cs.onSurfaceVariant), tooltip: l.attachPhotos, onPressed: () => unawaited(_att.pick(context, ref, widget.filesScope))),
                   Expanded(
                     child: TextField(
                       key: const ValueKey('composer-field'),
@@ -342,9 +342,11 @@ class _ComposerState extends ConsumerState<Composer> {
                         hintText: widget.placeholder,
                         isDense: true,
                         filled: true,
-                        fillColor: cs.surfaceContainerHighest.withValues(alpha: 0.6),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+                        fillColor: cs.surfaceContainerHigh,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
+                        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
                       ),
                     ),
                   ),
@@ -352,7 +354,7 @@ class _ComposerState extends ConsumerState<Composer> {
                   IconButton.filled(
                     key: const ValueKey('composer-send'),
                     tooltip: l.send,
-                    icon: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.arrow_upward),
+                    icon: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.arrow_upward_rounded),
                     onPressed: _canSend ? _send : null,
                   ),
                 ],
