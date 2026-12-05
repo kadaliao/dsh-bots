@@ -750,5 +750,445 @@
   "pushError": "Something went wrong; trying again at the next connection",
   "pushTest": "Send a test notification",
   "pushTestSent": "Sent. It should arrive in a few seconds.",
-  "pushTestFailed": "The computer could not send it"
+  "pushTestFailed": "The computer could not send it",
+  "needs": "Requests",
+  "needsYou": "Waiting for you",
+  "needsWorking": "In progress",
+  "needsWorkingEmpty": "Nothing is in progress.",
+  "needsDone": "Done",
+  "needsDoneEmpty": "Nothing delivered yet.",
+  "needsShowStopped": "Show dropped ({n})",
+  "@needsShowStopped": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "needsHideStopped": "Hide dropped",
+  "needsEmptyTitle": "No requests yet",
+  "needsEmptyBody": "File a card with New card, or ask your dispatcher for something in the chat. Each request shows up here as a card, with how far the team got.",
+  "needsUnavailable": "Could not load your requests.",
+  "needsWeek": "This week: {n} requests · {done} done · {working} in progress · {waiting} waiting for you",
+  "@needsWeek": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      },
+      "waiting": {
+        "type": "int"
+      },
+      "working": {
+        "type": "int"
+      }
+    }
+  },
+  "needsAllTasks": "All tasks",
+  "needStatusWaiting": "Waiting for you",
+  "needStatusWorking": "In progress",
+  "needStatusFailed": "Not done",
+  "needStatusDone": "Done",
+  "needStatusStopped": "Dropped",
+  "needStatusTodo": "To do",
+  "needWorkingOf": "{done}/{total} done",
+  "@needWorkingOf": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "needSomeFailed": "{n} of its tasks did not get done",
+  "@needSomeFailed": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "needSomeStalled": "{n} of its tasks got stuck",
+  "@needSomeStalled": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "needDelivered": "delivered {when}",
+  "@needDelivered": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "needAsked": "asked {when}",
+  "@needAsked": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "allNeeds": "All requests",
+  "needMissing": "This request is not available.",
+  "needYourWords": "What you said",
+  "needAutoHint": "Titled with your own words: the dispatcher did not restate it.",
+  "needResults": "What was delivered",
+  "needNoResults": "Nothing delivered yet.",
+  "needTasks": "The tasks behind it ({n})",
+  "@needTasks": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "needQuestion": "{name} asks:",
+  "@needQuestion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "needAnswer": "Answer",
+  "needRename": "Rename",
+  "needRenamed": "Renamed.",
+  "needTitleLabel": "Title",
+  "needDrop": "Drop it",
+  "needDropTitle": "Drop “{title}”?",
+  "@needDropTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "needDropBody": "Its unfinished tasks stop, and it shows as dropped.",
+  "needDropped": "Dropped.",
+  "boardTodo": "To do",
+  "allProjects": "All",
+  "noProject": "No project",
+  "newCard": "New card",
+  "cardTitle": "Title",
+  "cardTitlePlaceholder": "What you want, in a line",
+  "cardDescription": "Description",
+  "cardDescriptionHint": "Details, links, what done looks like. The bot that takes it reads all of it.",
+  "cardAttachments": "Images and files",
+  "cardDescriptionPlaceholder": "Optional",
+  "cardNoDescription": "No description.",
+  "cardProject": "Project",
+  "cardAssignee": "Who takes it",
+  "cardToDispatcher": "{name} (the dispatcher decides)",
+  "@cardToDispatcher": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cardDispatcherHint": "The dispatcher reads the card in its chat and hands it to the teammates who fit; their answers show there and on the card.",
+  "cardDirectHint": "It goes straight to that bot as a task. Its answers show in the dispatcher's chat and on the card.",
+  "cardLater": "Add to To do",
+  "cardStart": "Start",
+  "cardStarted": "Started.",
+  "cardFiled": "Added to To do.",
+  "cardNotStarted": "Filed, but it did not start: {reason}",
+  "@cardNotStarted": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "cardMarkDone": "Mark done",
+  "cardMarkedDone": "Marked done.",
+  "cardDoneTitle": "Mark “{title}” done?",
+  "@cardDoneTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "cardDoneBody": "Its tasks still under way are closed as done, and their work stops.",
+  "cardSaved": "Saved.",
+  "cardMoved": "Moved.",
+  "boardFiled": "Filed",
+  "boardAnyTime": "Any time",
+  "boardPeriodToday": "Today",
+  "boardPeriodWeek": "This week",
+  "boardPeriodMonth": "This month",
+  "boardPeriodLastMonth": "Last month",
+  "boardPeriodCustom": "Custom",
+  "boardSearch": "Search number, title or description",
+  "boardClear": "Clear filters",
+  "boardMatches": "Matching cards: {n}",
+  "@boardMatches": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "boardNoMatches": "No card matches. Try other words or another period.",
+  "boardArchivedCount": "Archived cards: {n}",
+  "@boardArchivedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "boardArchivedEmpty": "Nothing archived yet. A card that is done or dropped can be archived from its page.",
+  "boardShowing": "Showing the {n} most recently changed cards.",
+  "@boardShowing": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "boardLoadMore": "Load more",
+  "boardArchived": "Archived",
+  "boardBack": "Back to the board",
+  "cardArchive": "Archive",
+  "cardArchiveHint": "Take it off the board. It stays under Archived, where you can search for it, open it and restore it.",
+  "cardArchivedToast": "Archived. It is under Archived on the board.",
+  "cardArchived": "Archived",
+  "cardRestore": "Restore",
+  "cardRestored": "Back on the board.",
+  "cardFiledWhen": "filed {when}",
+  "@cardFiledWhen": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "taskForRequest": "Its request",
+  "projectRepo": "GitHub repository",
+  "projectRepoHint": "Issues from it (GitHub Issues app) are filed under this project. owner/repo, or its address (GitHub Enterprise too); leave it empty for none.",
+  "projectRepoPlaceholder": "owner/repo or https://github.example.com/owner/repo",
+  "cardAfter": "Starts after",
+  "cardAfterNone": "Nothing: now, or when I start it",
+  "cardAfterHint": "It waits in To do and starts by itself once that card is done, with what it delivered.",
+  "cardStartAfter": "Start after {ref}",
+  "@cardStartAfter": {
+    "placeholders": {
+      "ref": {
+        "type": "String"
+      }
+    }
+  },
+  "cardQueued": "It starts once {ref} is done.",
+  "@cardQueued": {
+    "placeholders": {
+      "ref": {
+        "type": "String"
+      }
+    }
+  },
+  "afterWaiting": "After {refs}",
+  "@afterWaiting": {
+    "placeholders": {
+      "refs": {
+        "type": "String"
+      }
+    }
+  },
+  "afterStuck": "Waits for {refs}, which will not get done",
+  "@afterStuck": {
+    "placeholders": {
+      "refs": {
+        "type": "String"
+      }
+    }
+  },
+  "afterHint": "It starts by itself once these are done, and reads what they delivered.",
+  "afterStuckHint": "One of them was dropped or did not get done: it will not start by itself. Start it, or wait for others.",
+  "afterFailed": "Did not start: {reason}",
+  "@afterFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "afterFailedHint": "They are done, but it did not start: {reason}. Once that is fixed it starts by itself; or start it now.",
+  "@afterFailedHint": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "afterNoneHint": "Make it start by itself once other cards are done.",
+  "afterAdd": "Wait for a card…",
+  "afterRemove": "Do not wait for it",
+  "afterThenDispatcher": "Then to {name} (the dispatcher)",
+  "@afterThenDispatcher": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "afterThenBot": "Then to {name}",
+  "@afterThenBot": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "projects": "Projects",
+  "projectsIntro": "File cards under a project to number them (OPC-12), and to give their tasks a folder to work in and a brief to read.",
+  "projectsEmpty": "No projects yet.",
+  "projectNew": "New project",
+  "projectEditTitle": "Edit {key}",
+  "@projectEditTitle": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "projectName": "Name",
+  "projectKey": "Key",
+  "projectKeyAuto": "From the name",
+  "projectKeyHint": "Cards are numbered with it: OPC-1, OPC-2… 2–6 capital letters or digits.",
+  "projectDir": "Folder",
+  "projectDirHint": "Its tasks work in this folder (Harness adds it as a workspace). Leave it empty for the Bots workspace.",
+  "projectNoDir": "No folder: its tasks work in the Bots workspace",
+  "projectBrief": "Brief",
+  "projectBriefHint": "Every task of the project reads it: goals, conventions, links.",
+  "projectBriefPlaceholder": "What this project is, and how work on it is done",
+  "projectSaved": "Project saved.",
+  "projectRemove": "Remove project",
+  "projectRemoveTitle": "Remove “{name}”?",
+  "@projectRemoveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "projectRemoveBody": "Its cards stay on the board, under no project, and lose their numbers. Tasks under way go on where they are.",
+  "projectRemoved": "Removed. {n} cards are under no project now.",
+  "@projectRemoved": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "tasks": "Tasks",
+  "tasksSub": "Work your bots have taken on. Each task runs in its own conversation, so several move at once.",
+  "tasksNeedsEmpty": "Nothing needs you right now.",
+  "tasksProgress": "In progress",
+  "tasksProgressEmpty": "Nothing is in progress.",
+  "tasksDone": "Recently done",
+  "tasksDoneEmpty": "Nothing finished yet.",
+  "tasksUnavailable": "Could not load the tasks.",
+  "tasksEmptyTitle": "No tasks yet",
+  "tasksEmptyBotTitle": "No tasks for {name} yet",
+  "@tasksEmptyBotTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tasksEmptyBody": "When the dispatcher hands work to a teammate, it shows up here as a task you can follow, answer and stop.",
+  "allTasks": "All tasks",
+  "taskNoConversation": "It has not started yet.",
+  "taskFactBot": "Bot",
+  "taskFactAsked": "Asked by",
+  "taskFactFrom": "From",
+  "taskFactUpdated": "Last update",
+  "taskRelated": "Related tasks",
+  "taskParent": "Part of",
+  "taskChildren": "Sub-tasks ({n})",
+  "@taskChildren": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "taskUsage": "Usage",
+  "taskNoUsage": "No model calls yet.",
+  "save": "Save",
+  "close": "Close",
+  "allBots": "All bots",
+  "filterBot": "Filter by bot",
+  "removeImage": "Remove this image",
+  "removeFile": "Remove this file",
+  "openConversation": "Open conversation",
+  "tileRuns": "Runs",
+  "tileTokens": "Tokens",
+  "tileCost": "Estimated cost",
+  "tileCalls": "Model calls",
+  "chooseFolder": "Choose folder…",
+  "removedBot": "Removed bot",
+  "boardTodoEmpty": "Cards you file for later wait here. Long-press one to start it.",
+  "cardAttachmentsHint": "Photos from this phone, or files on the computer (from the project's folder, or the dispatcher's without one). They go with the card when it starts.",
+  "boardPeriodPick": "Filed",
+  "boardDates": "{from} – {to}",
+  "@boardDates": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "cardActions": "What to do with it",
+  "needMerge": "Merge into another card",
+  "needMergeHint": "This card's words and tasks join the one you pick, and this card goes away.",
+  "needMergePick": "Merge into which card?",
+  "needMerged": "Merged.",
+  "needMergeTitle": "Merge “{title}” into {target}?",
+  "@needMergeTitle": {
+    "placeholders": {
+      "target": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "needMergeUnsupported": "This needs a newer Bots on the computer: update Bots, then try again.",
+  "needMoveTo": "Move to a project",
+  "projectDirPhone": "Type the folder's full path on the computer (~/ works). Choosing a folder only works in the panel on the computer.",
+  "openConversationPhone": "A task's conversation opens in Harness on the computer, not on the phone.",
+  "taskOfCard": "Its card",
+  "taskCost": "{amount}",
+  "@taskCost": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "taskTokensValue": "{tokens}",
+  "@taskTokensValue": {
+    "placeholders": {
+      "tokens": {
+        "type": "String"
+      }
+    }
+  },
+  "cardOpenTask": "Open the task"
 }

@@ -101,10 +101,36 @@ class TicketView {
     this.running = false,
     this.images = const [],
     this.files = const [],
+    this.parentId = '',
+    this.children = const [],
+    this.need,
+    this.threads = const [],
+    this.runs = const [],
+    this.usage = const TaskUsage(),
+    this.via = '',
+    this.who = '',
   });
 
   final TicketRow row;
   final String text;
+
+  /// The task that opened it, when it is a sub-task.
+  final String parentId;
+  final List<String> children;
+
+  /// The card it counts toward.
+  final TaskNeed? need;
+  final List<TaskThread> threads;
+
+  /// Its turns, oldest first.
+  final List<TaskRun> runs;
+
+  /// Every call made for it (its memory summary included).
+  final TaskUsage usage;
+
+  /// Where it came from: a chat app (`telegram`, …), `schedule`, `github`; '' for the panel.
+  final String via;
+  final String who;
 
   /// Oldest first.
   final List<TaskReport> reports;
@@ -138,7 +164,107 @@ class TicketView {
       running: jTrue(m['running']),
       images: ChatImage.list(m['images']),
       files: FileRef.list(m['files']),
+      parentId: jStr(m['parentId']),
+      children: [
+        for (final c in jList(m['children']))
+          if (c is String && c.isNotEmpty) c else if (jStr(jMap(c)['id']).isNotEmpty) jStr(jMap(c)['id']),
+      ],
+      need: TaskNeed.parse(m['need']),
+      threads: [for (final t in jList(m['threads'])) ?TaskThread.parse(t)],
+      runs: [for (final r in jList(m['runs'])) ?TaskRun.parse(r)],
+      usage: TaskUsage.parse(m['usage'], jList(m['runs'])),
+      via: jStr(jMap(m['origin'])['via']).isNotEmpty ? jStr(jMap(m['origin'])['via']) : jStr(m['via']),
+      who: jStr(jMap(m['origin'])['who']),
     );
+  }
+}
+
+/// The card a task counts toward.
+class TaskNeed {
+  const TaskNeed({required this.id, this.title = '', this.ref = ''});
+
+  final String id;
+  final String title;
+  final String ref;
+
+  static TaskNeed? parse(Object? v) {
+    final m = jMap(v);
+    final id = jStr(m['id']);
+    return id.isEmpty ? null : TaskNeed(id: id, title: jStr(m['title']), ref: jStr(m['ref']));
+  }
+}
+
+/// A chat thread a task is subscribed to.
+class TaskThread {
+  const TaskThread({required this.key, this.kind = '', this.label = ''});
+
+  final String key;
+  final String kind;
+  final String label;
+
+  static TaskThread? parse(Object? v) {
+    if (v is String && v.isNotEmpty) return TaskThread(key: v);
+    final m = jMap(v);
+    final key = jStr(m['key']);
+    return key.isEmpty ? null : TaskThread(key: key, kind: jStr(m['kind']), label: jStr(m['label']));
+  }
+}
+
+/// Costs by currency (`{ USD: 0.12 }`).
+Map<String, double> costOf(Object? v) => {
+      for (final e in jMap(v).entries)
+        if (e.value is num) e.key: (e.value as num).toDouble(),
+    };
+
+/// One turn of a task's conversation.
+class TaskRun {
+  const TaskRun({required this.id, this.trigger = '', this.title = '', this.start = 0, this.end = 0, this.status = '', this.tokens = 0, this.calls = 0, this.cost = const {}});
+
+  final String id;
+  final String trigger;
+  final String title;
+  final int start;
+  final int end;
+  final String status;
+  final int tokens;
+  final int calls;
+  final Map<String, double> cost;
+
+  static TaskRun? parse(Object? v) {
+    if (v is! Map) return null;
+    final m = jMap(v);
+    return TaskRun(
+      id: jStr(m['id']),
+      trigger: jStr(m['trigger']),
+      title: jStr(m['title']),
+      start: jMs(m['start']),
+      end: jMs(m['end']),
+      status: jStr(m['status']),
+      tokens: jInt(m['tokens']),
+      calls: jInt(m['calls']),
+      cost: costOf(m['cost']),
+    );
+  }
+}
+
+/// What a task cost: the Host's totals, else its runs' sum.
+class TaskUsage {
+  const TaskUsage({this.tokens = 0, this.calls = 0, this.cost = const {}});
+
+  final int tokens;
+  final int calls;
+  final Map<String, double> cost;
+
+  bool get none => tokens == 0 && calls == 0;
+
+  static TaskUsage parse(Object? total, List<Object?> runs) {
+    if (total is Map) return TaskUsage(tokens: jInt(total['tokens']), calls: jInt(total['calls']), cost: costOf(total['cost']));
+    final rs = [for (final r in runs) ?TaskRun.parse(r)];
+    final cost = <String, double>{};
+    for (final r in rs) {
+      r.cost.forEach((c, x) => cost[c] = (cost[c] ?? 0) + x);
+    }
+    return TaskUsage(tokens: rs.fold(0, (n, r) => n + r.tokens), calls: rs.fold(0, (n, r) => n + r.calls), cost: cost);
   }
 }
 

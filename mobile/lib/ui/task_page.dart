@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/timeline.dart';
@@ -9,6 +10,7 @@ import '../state/chat_state.dart';
 import '../state/providers.dart';
 import 'asks.dart';
 import 'avatar.dart';
+import 'board_widgets.dart';
 import 'chat_page.dart';
 import 'chat_widgets.dart';
 import 'composer.dart';
@@ -98,7 +100,18 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                   Text(requester, style: faint),
                   Text('·', style: faint),
                   Text(l.taskStarted(fmtAgo(context, row.createdAt)), style: faint),
+                  if (v.via.isNotEmpty) ...[Text('·', style: faint), Text(channelName(l, v.via), style: faint)],
                 ]),
+                // The card it counts toward.
+                if (v.need != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: ActionChip(
+                      avatar: const Icon(Icons.track_changes, size: 16),
+                      label: Text('${l.taskOfCard} · ${v.need!.ref.isNotEmpty ? '${v.need!.ref} ' : ''}${v.need!.title}', overflow: TextOverflow.ellipsis),
+                      onPressed: () => openCard(context, v.need!.id),
+                    ),
+                  ),
                 const SizedBox(height: 10),
                 Wrap(spacing: 8, runSpacing: 6, children: [
                   if (row.canRetry) FilledButton.tonalIcon(onPressed: () => unawaited(runTaskAction(context, ref, row, 'retry')), icon: const Icon(Icons.refresh, size: 18), label: Text(l.taskRetry)),
@@ -110,6 +123,12 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                       icon: const Icon(Icons.stop_circle_outlined, size: 18),
                       label: Text(l.taskStop),
                     ),
+                  // Its conversation is Harness's, on the computer: say so.
+                  TextButton.icon(
+                    onPressed: () => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(v.sessionId.isEmpty ? l.taskNoConversation : l.openConversationPhone))),
+                    icon: const Icon(Icons.forum_outlined, size: 18),
+                    label: Text(l.openConversation),
+                  ),
                 ]),
                 if (live != null) WorkingRow(bot: bot, activity: live),
                 if (row.stage == 'failed' && v.error.isNotEmpty)
@@ -146,6 +165,25 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                       DeliveredCards(files: r.files),
                     ]),
                   ),
+                if (v.parentId.isNotEmpty || v.children.isNotEmpty) ...[
+                  section(l.taskRelated),
+                  if (v.parentId.isNotEmpty) ...[Text(l.taskParent, style: faint), const SizedBox(height: 4), TaskCard(id: v.parentId), const SizedBox(height: 10)],
+                  if (v.children.isNotEmpty) ...[
+                    Text(l.taskChildren(v.children.length), style: faint),
+                    const SizedBox(height: 4),
+                    for (final c in v.children) Padding(padding: const EdgeInsets.only(bottom: 6), child: TaskCard(id: c)),
+                  ],
+                ],
+                section(l.taskUsage),
+                if (v.usage.none && v.runs.isEmpty)
+                  Text(l.taskNoUsage, style: faint)
+                else
+                  Wrap(spacing: 10, runSpacing: 10, children: [
+                    _Tile(label: l.tileRuns, value: '${v.runs.length}'),
+                    _Tile(label: l.tileTokens, value: NumberFormat.compact(locale: langOf(context)).format(v.usage.tokens)),
+                    _Tile(label: l.tileCalls, value: '${v.usage.calls}'),
+                    if (v.usage.cost.isNotEmpty) _Tile(label: l.tileCost, value: fmtCost(v.usage.cost)),
+                  ]),
               ],
             ),
           ),
@@ -160,6 +198,39 @@ class _TaskPageState extends ConsumerState<TaskPage> {
             filesScope: 'ticket=${Uri.encodeQueryComponent(widget.ticketId)}',
             onSend: (text, images, files) => _send(text, images, files, name),
           ),
+      ]),
+    );
+  }
+}
+
+/// Costs by currency, as `$0.12 + ¥0.85`.
+String fmtCost(Map<String, double> cost) => cost.entries.map((e) {
+      final sign = switch (e.key) {
+        'USD' => r'$',
+        'CNY' => '¥',
+        _ => '${e.key} ',
+      };
+      final digits = e.value >= 1 ? 2 : (e.value >= 0.01 ? 3 : 4);
+      return '$sign${e.value.toStringAsFixed(digits)}';
+    }).join(' + ');
+
+class _Tile extends StatelessWidget {
+  const _Tile({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      constraints: const BoxConstraints(minWidth: 96),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(10), border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: TextStyle(fontSize: 11.5, color: cs.outline)),
+        const SizedBox(height: 2),
+        Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       ]),
     );
   }

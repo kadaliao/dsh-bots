@@ -13,7 +13,7 @@ import 'providers.dart';
 /// Reading a page of the Host on and on: at once, again when the event stream says something changed there
 /// ([wants]), on its own pace without the stream ([pollEvery]), and with the stream only while it waits on something
 /// the stream does not tell ([watching], every [watchEvery]). Nothing in the background.
-mixin _Reading<T> on Notifier<T> {
+mixin Reading<T> on Notifier<T> {
   Link? _link;
   Timer? _tick;
   Timer? _soon;
@@ -132,7 +132,7 @@ class SendResult {
 }
 
 /// One bot's chat, as it was said, and what is being sent to it from here.
-class ChatNotifier extends Notifier<ChatData> with _Reading<ChatData> {
+class ChatNotifier extends Notifier<ChatData> with Reading<ChatData> {
   ChatNotifier(this.botId);
 
   final String botId;
@@ -147,11 +147,14 @@ class ChatNotifier extends Notifier<ChatData> with _Reading<ChatData> {
   Duration get pollEvery => chatPoll;
 
   @override
-  bool get watching =>
-      state.threads.values.any((t) => t.running || t.answering) || (state.listed?.any((m) => m.pending) ?? false) || state.local.any((m) => !m.failed);
+  bool get watching => (_threadsBusy && !ref.read(botsProvider.notifier).tellsAnswering) || _pending;
+
+  bool get _threadsBusy => state.threads.values.any((t) => t.running || t.answering);
+  bool get _pending => (state.listed?.any((m) => m.pending) ?? false) || state.local.any((m) => !m.failed);
 
   @override
-  bool wants(BusEvent e) => (e is MessageEvent && e.bots.contains(botId)) || (e is StateEvent && watching);
+  bool wants(BusEvent e) =>
+      (e is MessageEvent && e.bots.contains(botId)) || (e is AnsweringEvent && e.botId == botId) || (e is StateEvent && (_threadsBusy || _pending));
 
   @override
   Future<void> fetch(Link link) async {
@@ -282,7 +285,7 @@ class ThreadData {
 }
 
 /// One thread of a bot's chat: its root and replies (`messages?topic=`), and telling the Host they have been read.
-class ThreadNotifier extends Notifier<ThreadData> with _Reading<ThreadData> {
+class ThreadNotifier extends Notifier<ThreadData> with Reading<ThreadData> {
   ThreadNotifier(this.key);
 
   final (String, String) key;
@@ -300,10 +303,14 @@ class ThreadNotifier extends Notifier<ThreadData> with _Reading<ThreadData> {
   Duration get pollEvery => chatPoll;
 
   @override
-  bool get watching => (state.summary?.running ?? false) || (state.summary?.answering ?? false) || (state.listed?.any((m) => m.pending) ?? false);
+  bool get watching => (_answering && !ref.read(botsProvider.notifier).tellsAnswering) || _pending;
+
+  bool get _answering => (state.summary?.running ?? false) || (state.summary?.answering ?? false);
+  bool get _pending => state.listed?.any((m) => m.pending) ?? false;
 
   @override
-  bool wants(BusEvent e) => (e is MessageEvent && e.inThread(rootId)) || (e is StateEvent && watching);
+  bool wants(BusEvent e) =>
+      (e is MessageEvent && e.inThread(rootId)) || (e is AnsweringEvent && e.botId == botId && e.root == rootId) || (e is StateEvent && (_answering || _pending));
 
   @override
   Future<void> fetch(Link link) async {
@@ -352,7 +359,7 @@ class TicketData {
 }
 
 /// One task (`tickets/<id>`): read again when the state changes, and what the person can do to it.
-class TicketNotifier extends Notifier<TicketData> with _Reading<TicketData> {
+class TicketNotifier extends Notifier<TicketData> with Reading<TicketData> {
   TicketNotifier(this.id);
 
   final String id;

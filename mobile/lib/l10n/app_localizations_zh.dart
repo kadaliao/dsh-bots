@@ -987,4 +987,630 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pushTestFailed => '电脑没能发出去';
+
+  @override
+  String get needs => '需求';
+
+  @override
+  String get needsYou => '等你处理';
+
+  @override
+  String get needsWorking => '进行中';
+
+  @override
+  String get needsWorkingEmpty => '没有进行中的事。';
+
+  @override
+  String get needsDone => '已完成';
+
+  @override
+  String get needsDoneEmpty => '还没有交付的事。';
+
+  @override
+  String needsShowStopped(int n) {
+    return '显示已取消的（$n）';
+  }
+
+  @override
+  String get needsHideStopped => '收起已取消的';
+
+  @override
+  String get needsEmptyTitle => '还没有需求';
+
+  @override
+  String get needsEmptyBody =>
+      '点「新建卡片」，或在聊天里交给调度者一件事，它就会作为一张卡出现在这里，写清要什么、团队做到了哪一步。';
+
+  @override
+  String get needsUnavailable => '没能加载需求。';
+
+  @override
+  String needsWeek(int done, int n, int waiting, int working) {
+    return '本周 $n 个需求 · 完成 $done · 进行中 $working · 等你 $waiting';
+  }
+
+  @override
+  String get needsAllTasks => '全部任务';
+
+  @override
+  String get needStatusWaiting => '等你处理';
+
+  @override
+  String get needStatusWorking => '进行中';
+
+  @override
+  String get needStatusFailed => '没做成';
+
+  @override
+  String get needStatusDone => '已完成';
+
+  @override
+  String get needStatusStopped => '已取消';
+
+  @override
+  String get needStatusTodo => '待办';
+
+  @override
+  String needWorkingOf(int done, int total) {
+    return '完成 $done/$total';
+  }
+
+  @override
+  String needSomeFailed(int n) {
+    return '其中 $n 项没做成';
+  }
+
+  @override
+  String needSomeStalled(int n) {
+    return '其中 $n 项卡住了';
+  }
+
+  @override
+  String needDelivered(String when) {
+    return '$when交付';
+  }
+
+  @override
+  String needAsked(String when) {
+    return '$when提出';
+  }
+
+  @override
+  String get allNeeds => '全部需求';
+
+  @override
+  String get needMissing => '这个需求不可用。';
+
+  @override
+  String get needYourWords => '你的原话';
+
+  @override
+  String get needAutoHint => '标题取自你的原话，调度者没有另外转述。';
+
+  @override
+  String get needResults => '交付的结果';
+
+  @override
+  String get needNoResults => '还没有交付。';
+
+  @override
+  String needTasks(int n) {
+    return '背后的任务（$n）';
+  }
+
+  @override
+  String needQuestion(String name) {
+    return '$name 在问：';
+  }
+
+  @override
+  String get needAnswer => '去回答';
+
+  @override
+  String get needRename => '改标题';
+
+  @override
+  String get needRenamed => '标题已更新。';
+
+  @override
+  String get needTitleLabel => '标题';
+
+  @override
+  String get needDrop => '不用做了';
+
+  @override
+  String needDropTitle(String title) {
+    return '不做「$title」了？';
+  }
+
+  @override
+  String get needDropBody => '它下面还没完成的任务会停下，这件事算作已取消。';
+
+  @override
+  String get needDropped => '已取消。';
+
+  @override
+  String get boardTodo => '待办';
+
+  @override
+  String get allProjects => '全部';
+
+  @override
+  String get noProject => '不归属项目';
+
+  @override
+  String get newCard => '新建卡片';
+
+  @override
+  String get cardTitle => '标题';
+
+  @override
+  String get cardTitlePlaceholder => '一句话说清楚要什么';
+
+  @override
+  String get cardDescription => '描述';
+
+  @override
+  String get cardDescriptionHint => '细节、链接、做到什么程度算完成。接手的 bot 会全部读到。';
+
+  @override
+  String get cardAttachments => '图片和文件';
+
+  @override
+  String get cardDescriptionPlaceholder => '可选';
+
+  @override
+  String get cardNoDescription => '没有描述。';
+
+  @override
+  String get cardProject => '项目';
+
+  @override
+  String get cardAssignee => '交给谁';
+
+  @override
+  String cardToDispatcher(String name) {
+    return '$name（由调度者分派）';
+  }
+
+  @override
+  String get cardDispatcherHint =>
+      '调度者会在它的聊天里收到这张卡，再分派给合适的同事；回复显示在聊天里，也显示在卡片上。';
+
+  @override
+  String get cardDirectHint => '直接作为任务交给这个 bot。它的回复显示在调度者的聊天里，也显示在卡片上。';
+
+  @override
+  String get cardLater => '放进待办';
+
+  @override
+  String get cardStart => '开始';
+
+  @override
+  String get cardStarted => '已开始。';
+
+  @override
+  String get cardFiled => '已放进待办。';
+
+  @override
+  String cardNotStarted(String reason) {
+    return '卡片建好了，但没能开始：$reason';
+  }
+
+  @override
+  String get cardMarkDone => '标记完成';
+
+  @override
+  String get cardMarkedDone => '已标记完成。';
+
+  @override
+  String cardDoneTitle(String title) {
+    return '把「$title」标记为完成？';
+  }
+
+  @override
+  String get cardDoneBody => '它下面还在进行的任务会按完成关闭，工作随即停止。';
+
+  @override
+  String get cardSaved => '已保存。';
+
+  @override
+  String get cardMoved => '已移动。';
+
+  @override
+  String get boardFiled => '创建时间';
+
+  @override
+  String get boardAnyTime => '不限';
+
+  @override
+  String get boardPeriodToday => '今天';
+
+  @override
+  String get boardPeriodWeek => '本周';
+
+  @override
+  String get boardPeriodMonth => '本月';
+
+  @override
+  String get boardPeriodLastMonth => '上月';
+
+  @override
+  String get boardPeriodCustom => '自定义';
+
+  @override
+  String get boardSearch => '搜编号、标题或描述';
+
+  @override
+  String get boardClear => '清除筛选';
+
+  @override
+  String boardMatches(int n) {
+    return '找到 $n 张卡片';
+  }
+
+  @override
+  String get boardNoMatches => '没有符合条件的卡片，换个关键词或时间范围试试。';
+
+  @override
+  String boardArchivedCount(int n) {
+    return '已归档 $n 张卡片';
+  }
+
+  @override
+  String get boardArchivedEmpty => '还没有归档的卡片。已完成或已取消的卡片，可以在卡片页里归档。';
+
+  @override
+  String boardShowing(int n) {
+    return '已显示最近有变化的 $n 张卡片。';
+  }
+
+  @override
+  String get boardLoadMore => '加载更多';
+
+  @override
+  String get boardArchived => '已归档';
+
+  @override
+  String get boardBack => '回到看板';
+
+  @override
+  String get cardArchive => '归档';
+
+  @override
+  String get cardArchiveHint => '从看板上收起来。之后还能在「已归档」里搜到、打开和恢复。';
+
+  @override
+  String get cardArchivedToast => '已归档，在看板的「已归档」里可以找到。';
+
+  @override
+  String get cardArchived => '已归档';
+
+  @override
+  String get cardRestore => '恢复';
+
+  @override
+  String get cardRestored => '已恢复到看板。';
+
+  @override
+  String cardFiledWhen(String when) {
+    return '$when创建';
+  }
+
+  @override
+  String get taskForRequest => '所属需求';
+
+  @override
+  String get projectRepo => 'GitHub 仓库';
+
+  @override
+  String get projectRepoHint =>
+      '这个仓库的 issue（GitHub Issues 应用）会归到这个项目下。写 owner/repo 或仓库地址（GitHub Enterprise 也行）；不需要就留空。';
+
+  @override
+  String get projectRepoPlaceholder =>
+      'owner/repo 或 https://github.example.com/owner/repo';
+
+  @override
+  String get cardAfter => '在这之后开始';
+
+  @override
+  String get cardAfterNone => '无：现在开始，或等我手动开始';
+
+  @override
+  String get cardAfterHint => '它会留在待办里，等那张卡完成后自动开始，并带上那张卡交付的结果。';
+
+  @override
+  String cardStartAfter(String ref) {
+    return '在 $ref 之后开始';
+  }
+
+  @override
+  String cardQueued(String ref) {
+    return '等 $ref 完成后自动开始。';
+  }
+
+  @override
+  String afterWaiting(String refs) {
+    return '在 $refs 之后';
+  }
+
+  @override
+  String afterStuck(String refs) {
+    return '在等 $refs，但它做不成了';
+  }
+
+  @override
+  String get afterHint => '这些卡都完成后，它会自动开始，并读到它们交付的结果。';
+
+  @override
+  String get afterStuckHint => '其中有卡被取消或没做成，它不会自动开始了。可以手动开始，或者改等别的卡。';
+
+  @override
+  String afterFailed(String reason) {
+    return '没能开始：$reason';
+  }
+
+  @override
+  String afterFailedHint(String reason) {
+    return '等的卡都完成了，但它没能开始：$reason。处理好以后它会自动开始，也可以现在手动开始。';
+  }
+
+  @override
+  String get afterNoneHint => '设置成等别的卡完成后自动开始。';
+
+  @override
+  String get afterAdd => '等一张卡……';
+
+  @override
+  String get afterRemove => '不等它了';
+
+  @override
+  String afterThenDispatcher(String name) {
+    return '然后交给 $name（调度者）';
+  }
+
+  @override
+  String afterThenBot(String name) {
+    return '然后交给 $name';
+  }
+
+  @override
+  String get projects => '项目';
+
+  @override
+  String get projectsIntro =>
+      '把卡片归到项目下，卡片就按项目编号（如 OPC-12），它的任务也会在项目目录里工作，并读到项目简介。';
+
+  @override
+  String get projectsEmpty => '还没有项目。';
+
+  @override
+  String get projectNew => '新建项目';
+
+  @override
+  String projectEditTitle(String key) {
+    return '编辑 $key';
+  }
+
+  @override
+  String get projectName => '名称';
+
+  @override
+  String get projectKey => '编号前缀';
+
+  @override
+  String get projectKeyAuto => '按名称生成';
+
+  @override
+  String get projectKeyHint => '卡片用它编号：OPC-1、OPC-2……2 到 6 位大写字母或数字。';
+
+  @override
+  String get projectDir => '目录';
+
+  @override
+  String get projectDirHint => '项目的任务在这个目录里工作（Harness 会把它加为工作区）。留空则用 Bots 工作区。';
+
+  @override
+  String get projectNoDir => '没有目录：任务在 Bots 工作区里工作';
+
+  @override
+  String get projectBrief => '简介';
+
+  @override
+  String get projectBriefHint => '项目的每个任务都会读到：目标、约定、链接。';
+
+  @override
+  String get projectBriefPlaceholder => '这个项目是什么，活怎么干';
+
+  @override
+  String get projectSaved => '项目已保存。';
+
+  @override
+  String get projectRemove => '删除项目';
+
+  @override
+  String projectRemoveTitle(String name) {
+    return '删除「$name」？';
+  }
+
+  @override
+  String get projectRemoveBody => '它的卡片仍留在看板上，变成不归属项目，编号也会去掉。进行中的任务照常在原处继续。';
+
+  @override
+  String projectRemoved(int n) {
+    return '已删除。$n 张卡片现在不归属任何项目。';
+  }
+
+  @override
+  String get tasks => '任务';
+
+  @override
+  String get tasksSub => 'Bot 们接手的工作。每个任务在自己的会话里进行，几件事可以同时推进。';
+
+  @override
+  String get tasksNeedsEmpty => '现在没有需要你处理的。';
+
+  @override
+  String get tasksProgress => '进行中';
+
+  @override
+  String get tasksProgressEmpty => '没有进行中的任务。';
+
+  @override
+  String get tasksDone => '最近完成';
+
+  @override
+  String get tasksDoneEmpty => '还没有完成的任务。';
+
+  @override
+  String get tasksUnavailable => '没能加载任务。';
+
+  @override
+  String get tasksEmptyTitle => '还没有任务';
+
+  @override
+  String tasksEmptyBotTitle(String name) {
+    return '$name 还没有任务';
+  }
+
+  @override
+  String get tasksEmptyBody => '调度者把工作交给队友时，这里会出现一个任务，你可以跟进、回答或叫停。';
+
+  @override
+  String get allTasks => '全部任务';
+
+  @override
+  String get taskNoConversation => '还没开始。';
+
+  @override
+  String get taskFactBot => '执行的 Bot';
+
+  @override
+  String get taskFactAsked => '发起方';
+
+  @override
+  String get taskFactFrom => '来源';
+
+  @override
+  String get taskFactUpdated => '最近更新';
+
+  @override
+  String get taskRelated => '相关任务';
+
+  @override
+  String get taskParent => '所属任务';
+
+  @override
+  String taskChildren(int n) {
+    return '子任务（$n）';
+  }
+
+  @override
+  String get taskUsage => '用量';
+
+  @override
+  String get taskNoUsage => '还没有模型调用。';
+
+  @override
+  String get save => '保存';
+
+  @override
+  String get close => '关闭';
+
+  @override
+  String get allBots => '全部 Bot';
+
+  @override
+  String get filterBot => '按 Bot 筛选';
+
+  @override
+  String get removeImage => '移除这张图片';
+
+  @override
+  String get removeFile => '移除这个文件';
+
+  @override
+  String get openConversation => '打开会话';
+
+  @override
+  String get tileRuns => '回合';
+
+  @override
+  String get tileTokens => 'Tokens';
+
+  @override
+  String get tileCost => '估算费用';
+
+  @override
+  String get tileCalls => '模型调用';
+
+  @override
+  String get chooseFolder => '选择文件夹…';
+
+  @override
+  String get removedBot => '已删除的 Bot';
+
+  @override
+  String get boardTodoEmpty => '先记下、稍后再做的卡片放在这里。长按一张卡就能开始。';
+
+  @override
+  String get cardAttachmentsHint =>
+      '可以加手机里的照片，也可以选电脑上的文件（默认在项目的文件夹里找，没有项目时在调度者的文件夹里找）。卡片开始时一起交出去。';
+
+  @override
+  String get boardPeriodPick => '创建时间';
+
+  @override
+  String boardDates(String from, String to) {
+    return '$from – $to';
+  }
+
+  @override
+  String get cardActions => '对这张卡';
+
+  @override
+  String get needMerge => '合并到另一张卡';
+
+  @override
+  String get needMergeHint => '这张卡的原话和任务会并入你选的那张卡，这张卡随之消失。';
+
+  @override
+  String get needMergePick => '合并到哪张卡？';
+
+  @override
+  String get needMerged => '已合并。';
+
+  @override
+  String needMergeTitle(String target, String title) {
+    return '把「$title」合并到 $target？';
+  }
+
+  @override
+  String get needMergeUnsupported => '这要电脑上的 Bots 更新到新版本才能用。更新 Bots 后再试。';
+
+  @override
+  String get needMoveTo => '归到项目';
+
+  @override
+  String get projectDirPhone => '填电脑上这个文件夹的完整路径（可以用 ~/）。「选择文件夹」只能在电脑上的面板里用。';
+
+  @override
+  String get openConversationPhone => '任务的会话只能在电脑上的 Harness 里打开，手机上打不开。';
+
+  @override
+  String get taskOfCard => '所属卡片';
+
+  @override
+  String taskCost(String amount) {
+    return '$amount';
+  }
+
+  @override
+  String taskTokensValue(String tokens) {
+    return '$tokens';
+  }
+
+  @override
+  String get cardOpenTask => '打开任务';
 }

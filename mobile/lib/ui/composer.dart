@@ -30,9 +30,10 @@ String? imageTypeOf(Uint8List bytes) {
 /// The body of `POST images`.
 Map<String, Object?> imageUploadBody(Uint8List bytes, String mediaType, String name) => {'mediaType': mediaType, 'data': base64Encode(bytes), if (name.isNotEmpty) 'name': name};
 
-/// An image attached to the next message: uploaded as soon as it is picked (`POST images`), so the message only names it.
-class _Attached {
-  _Attached(this.key, this.bytes, this.name);
+/// An image attached to the next message or card: uploaded as soon as it is picked (`POST images`), so what is sent
+/// only names it.
+class Attached {
+  Attached(this.key, this.bytes, this.name);
 
   final String key;
   final Uint8List bytes;
@@ -42,6 +43,178 @@ class _Attached {
   String status = 'uploading';
   ChatImage? image;
   String reason = '';
+}
+
+/// What a message or a card is about to carry: images (uploaded at once) and files of the computer by their path.
+class Attachments extends ChangeNotifier {
+  final List<Attached> images = [];
+  final List<String> files = [];
+  int _keys = 0;
+  bool _disposed = false;
+
+  bool get uploading => images.any((i) => i.status == 'uploading');
+  List<ChatImage> get ready => [for (final i in images) if (i.status == 'ready' && i.image != null) i.image!];
+  bool get isEmpty => images.isEmpty && files.isEmpty;
+
+  void _changed() {
+    if (!_disposed) notifyListeners();
+  }
+
+  void removeImage(Attached a) {
+    images.remove(a);
+    _changed();
+  }
+
+  void removeFile(String path) {
+    files.remove(path);
+    _changed();
+  }
+
+  void clear() {
+    images.clear();
+    files.clear();
+    _changed();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  /// Offers the photos, the camera and the computer's files ([filesScope] is what `GET files` searches), and adds what
+  /// is picked.
+  Future<void> pick(BuildContext context, WidgetRef ref, String filesScope) async {
+    final l = AppLocalizations.of(context);
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.photo_library_outlined), title: Text(l.attachPhotos), onTap: () => Navigator.pop(sheet, 'photos')),
+          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: Text(l.attachCamera), onTap: () => Navigator.pop(sheet, 'camera')),
+          ListTile(
+            leading: const Icon(Icons.description_outlined),
+            title: Text(l.attachFile),
+            subtitle: Text(l.attachFileHint),
+            onTap: () => Navigator.pop(sheet, 'file'),
+          ),
+        ]),
+      ),
+    );
+    if (!context.mounted || choice == null) return;
+    if (choice == 'file') return pickFile(context, filesScope);
+    await pickImages(context, ref, camera: choice == 'camera');
+  }
+
+  Future<void> pickImages(BuildContext context, WidgetRef ref, {required bool camera}) async {
+    final l = AppLocalizations.of(context);
+    void say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
+    final room = kMaxImages - images.length;
+    if (room <= 0) return say(l.tooManyImages);
+    final picker = ImagePicker();
+    List<XFile> picked;
+    try {
+      // Re-encoded at a sane size: a photo of the phone's (HEIC, 48 MP) becomes a JPEG the Host takes.
+      if (camera) {
+        final x = await picker.pickImage(source: ImageSource.camera, maxWidth: 2560, maxHeight: 2560, imageQuality: 85);
+        picked = x == null ? const [] : [x];
+      } else if (room == 1) {
+        final x = await picker.pickImage(source: ImageSource.gallery, maxWidth: 2560, maxHeight: 2560, imageQuality: 85);
+        picked = x == null ? const [] : [x];
+      } else {
+        picked = await picker.pickMultiImage(maxWidth: 2560, maxHeight: 2560, imageQuality: 85, limit: room);
+      }
+    } on PlatformException catch (e) {
+      if (context.mounted) say(e.code.contains('camera') ? l.cameraDenied : l.photosDenied);
+      return;
+    }
+    if (!context.mounted) return;
+    if (picked.length > room) {
+      say(l.tooManyImages);
+      picked = picked.take(room).toList();
+    }
+    final api = ref.read(currentLinkProvider)?.api;
+    for (final x in picked) {
+      final bytes = await x.readAsBytes();
+      if (_disposed) return;
+      final a = Attached('a${_keys++}', bytes, x.name);
+      images.add(a);
+      _changed();
+      unawaited(_upload(a, api, imageUnsupported: l.imageUnsupported, imageFailed: l.imageFailed));
+    }
+  }
+
+  Future<void> _upload(Attached a, BotsApi? api, {required String imageUnsupported, required String imageFailed}) async {
+    void done(String status, {ChatImage? image, String reason = ''}) {
+      a.status = status;
+      a.image = image;
+      a.reason = reason;
+      _changed();
+    }
+
+    final type = imageTypeOf(a.bytes);
+    if (type == null) return done('error', reason: imageUnsupported);
+    if (api == null) return done('error', reason: imageFailed);
+    try {
+      final r = await api.post('images', imageUploadBody(a.bytes, type, a.name), timeout: const Duration(minutes: 3));
+      final image = ChatImage.parse(r['image']);
+      if (r['ok'] == true && image != null) return done('ready', image: image);
+      done('error', reason: r['reason'] is String && (r['reason'] as String).isNotEmpty ? r['reason'] as String : imageFailed);
+    } on ApiException {
+      done('error', reason: imageFailed);
+    }
+  }
+
+  Future<void> pickFile(BuildContext context, String filesScope) async {
+    final l = AppLocalizations.of(context);
+    if (files.length >= kMaxFiles) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(l.tooManyFiles)));
+      return;
+    }
+    final path = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => FilePickerSheet(scope: filesScope),
+    );
+    if (_disposed || path == null || files.contains(path)) return;
+    files.add(path);
+    _changed();
+  }
+}
+
+/// The images and files about to go, each with a way to take it off.
+class AttachmentStrip extends StatelessWidget {
+  const AttachmentStrip({super.key, required this.att});
+
+  final Attachments att;
+
+  @override
+  Widget build(BuildContext context) {
+    if (att.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      height: 64,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(left: 6, bottom: 6, top: 6),
+        children: [
+          for (final a in att.images) _ImageThumb(a: a, onRemove: () => att.removeImage(a)),
+          for (final f in att.files)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: InputChip(
+                avatar: const Icon(Icons.insert_drive_file_outlined, size: 16),
+                label: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 180), child: Text(f.split('/').last, overflow: TextOverflow.ellipsis)),
+                tooltip: f,
+                onDeleted: () => att.removeFile(f),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Sends what the composer holds: its words, the images uploaded, the files referenced. True when it went.
@@ -74,15 +247,14 @@ class Composer extends ConsumerStatefulWidget {
 }
 
 class _ComposerState extends ConsumerState<Composer> {
-  final List<_Attached> _images = [];
-  final List<String> _files = [];
-  int _keys = 0;
+  final _att = Attachments();
   bool _sending = false;
 
   @override
   void initState() {
     super.initState();
     widget.controller.addListener(_changed);
+    _att.addListener(_changed);
   }
 
   @override
@@ -97,130 +269,31 @@ class _ComposerState extends ConsumerState<Composer> {
   @override
   void dispose() {
     widget.controller.removeListener(_changed);
+    _att.dispose();
     super.dispose();
   }
 
-  void _changed() => setState(() {});
+  void _changed() {
+    if (mounted) setState(() {});
+  }
 
-  bool get _uploading => _images.any((i) => i.status == 'uploading');
-  List<ChatImage> get _ready => [for (final i in _images) if (i.status == 'ready' && i.image != null) i.image!];
-  bool get _canSend => !_sending && !_uploading && (widget.controller.text.trim().isNotEmpty || _ready.isNotEmpty || _files.isNotEmpty);
-
-  void _say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
+  bool get _canSend => !_sending && !_att.uploading && (widget.controller.text.trim().isNotEmpty || _att.ready.isNotEmpty || _att.files.isNotEmpty);
 
   Future<void> _send() async {
     if (!_canSend) return;
     final text = widget.controller.text.trim();
-    final images = _ready;
-    final files = [..._files];
+    final images = _att.ready;
+    final files = [..._att.files];
     setState(() {
       _sending = true;
       widget.controller.clear();
-      _images.clear();
-      _files.clear();
     });
+    _att.clear();
     try {
       await widget.onSend(text, images, files);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
-  }
-
-  Future<void> _attach() async {
-    final l = AppLocalizations.of(context);
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.photo_library_outlined), title: Text(l.attachPhotos), onTap: () => Navigator.pop(sheet, 'photos')),
-          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: Text(l.attachCamera), onTap: () => Navigator.pop(sheet, 'camera')),
-          ListTile(
-            leading: const Icon(Icons.description_outlined),
-            title: Text(l.attachFile),
-            subtitle: Text(l.attachFileHint),
-            onTap: () => Navigator.pop(sheet, 'file'),
-          ),
-        ]),
-      ),
-    );
-    if (!mounted || choice == null) return;
-    if (choice == 'file') return _pickFile();
-    await _pickImages(camera: choice == 'camera');
-  }
-
-  Future<void> _pickImages({required bool camera}) async {
-    final l = AppLocalizations.of(context);
-    final room = kMaxImages - _images.length;
-    if (room <= 0) return _say(l.tooManyImages);
-    final picker = ImagePicker();
-    List<XFile> picked;
-    try {
-      // Re-encoded at a sane size: a photo of the phone's (HEIC, 48 MP) becomes a JPEG the Host takes.
-      if (camera) {
-        final x = await picker.pickImage(source: ImageSource.camera, maxWidth: 2560, maxHeight: 2560, imageQuality: 85);
-        picked = x == null ? const [] : [x];
-      } else if (room == 1) {
-        final x = await picker.pickImage(source: ImageSource.gallery, maxWidth: 2560, maxHeight: 2560, imageQuality: 85);
-        picked = x == null ? const [] : [x];
-      } else {
-        picked = await picker.pickMultiImage(maxWidth: 2560, maxHeight: 2560, imageQuality: 85, limit: room);
-      }
-    } on PlatformException catch (e) {
-      if (mounted) _say(e.code.contains('camera') ? l.cameraDenied : l.photosDenied);
-      return;
-    }
-    if (!mounted) return;
-    if (picked.length > room) {
-      _say(l.tooManyImages);
-      picked = picked.take(room).toList();
-    }
-    for (final x in picked) {
-      final bytes = await x.readAsBytes();
-      if (!mounted) return;
-      final a = _Attached('a${_keys++}', bytes, x.name);
-      setState(() => _images.add(a));
-      unawaited(_upload(a));
-    }
-  }
-
-  Future<void> _upload(_Attached a) async {
-    final l = AppLocalizations.of(context);
-    final type = imageTypeOf(a.bytes);
-    final api = ref.read(currentLinkProvider)?.api;
-    void done(String status, {ChatImage? image, String reason = ''}) {
-      if (!mounted) return;
-      setState(() {
-        a.status = status;
-        a.image = image;
-        a.reason = reason;
-      });
-    }
-
-    if (type == null) return done('error', reason: l.imageUnsupported);
-    if (api == null) return done('error', reason: l.imageFailed);
-    try {
-      final r = await api.post('images', imageUploadBody(a.bytes, type, a.name), timeout: const Duration(minutes: 3));
-      final image = ChatImage.parse(r['image']);
-      if (r['ok'] == true && image != null) return done('ready', image: image);
-      done('error', reason: r['reason'] is String && (r['reason'] as String).isNotEmpty ? r['reason'] as String : l.imageFailed);
-    } on ApiException {
-      done('error', reason: l.imageFailed);
-    }
-  }
-
-  Future<void> _pickFile() async {
-    final l = AppLocalizations.of(context);
-    if (_files.length >= kMaxFiles) return _say(l.tooManyFiles);
-    final path = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (_) => FilePickerSheet(scope: widget.filesScope),
-    );
-    if (!mounted || path == null || _files.contains(path)) return;
-    setState(() => _files.add(path));
   }
 
   @override
@@ -252,31 +325,11 @@ class _ComposerState extends ConsumerState<Composer> {
                     IconButton(visualDensity: VisualDensity.compact, iconSize: 18, tooltip: l.cancelReply, icon: const Icon(Icons.close), onPressed: widget.onCancelQuote),
                   ]),
                 ),
-              if (_images.isNotEmpty || _files.isNotEmpty)
-                SizedBox(
-                  height: 64,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.only(left: 6, bottom: 6),
-                    children: [
-                      for (final a in _images) _ImageThumb(a: a, onRemove: () => setState(() => _images.remove(a))),
-                      for (final f in _files)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: InputChip(
-                            avatar: const Icon(Icons.insert_drive_file_outlined, size: 16),
-                            label: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 180), child: Text(f.split('/').last, overflow: TextOverflow.ellipsis)),
-                            tooltip: f,
-                            onDeleted: () => setState(() => _files.remove(f)),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+              AttachmentStrip(att: _att),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  IconButton(icon: const Icon(Icons.add_circle_outline), tooltip: l.attachPhotos, onPressed: _attach),
+                  IconButton(icon: const Icon(Icons.add_circle_outline), tooltip: l.attachPhotos, onPressed: () => unawaited(_att.pick(context, ref, widget.filesScope))),
                   Expanded(
                     child: TextField(
                       key: const ValueKey('composer-field'),
@@ -315,7 +368,7 @@ class _ComposerState extends ConsumerState<Composer> {
 class _ImageThumb extends StatelessWidget {
   const _ImageThumb({required this.a, required this.onRemove});
 
-  final _Attached a;
+  final Attached a;
   final VoidCallback onRemove;
 
   @override

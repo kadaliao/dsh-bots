@@ -319,9 +319,13 @@ class LiveBot {
 
 /// `GET activity`: the live part of `state`, cheap to poll.
 class LiveSnapshot {
-  const LiveSnapshot({required this.bots, required this.tasks, this.at = 0});
+  const LiveSnapshot({required this.bots, required this.tasks, this.at = 0, this.answering});
 
   final Map<String, LiveBot> bots;
+
+  /// The panel threads each bot is answering in now, by root id (Bots 0.24); null from an older Bots, which does not
+  /// say.
+  final Map<String, List<String>>? answering;
 
   /// Open tasks whose Session runs now, by id.
   final Map<String, TaskLive> tasks;
@@ -340,7 +344,28 @@ class LiveSnapshot {
       final status = _str(b['status']);
       bots[id] = LiveBot(status: status.isEmpty ? 'idle' : status, activity: Activity.parse(b['activity']), avatarPending: b['avatarPending'] == true);
     });
-    return LiveSnapshot(bots: bots, tasks: TaskLive.parseAll(m['taskActivity']), at: jMs(m['at']));
+    return LiveSnapshot(
+      bots: bots,
+      tasks: TaskLive.parseAll(m['taskActivity']),
+      at: jMs(m['at']),
+      answering: m['answering'] is Map ? {for (final e in _map(m['answering']).entries) e.key: jStrings(e.value)} : null,
+    );
+  }
+
+  /// The threads that started or stopped being answered between [before] and this, as (bot, root).
+  List<(String, String)> answeringChangesFrom(LiveSnapshot? before) {
+    final now = answering;
+    if (now == null) return const [];
+    final was = before?.answering ?? const <String, List<String>>{};
+    final out = <(String, String)>[];
+    for (final bot in {...now.keys, ...was.keys}) {
+      final a = {...?was[bot]};
+      final b = {...?now[bot]};
+      for (final root in a.difference(b).union(b.difference(a))) {
+        out.add((bot, root));
+      }
+    }
+    return out;
   }
 
   /// Whether going from [before] to this ends something the full state shows (as the panel checks): a bot started or

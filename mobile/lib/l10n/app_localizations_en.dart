@@ -1019,4 +1019,655 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushTestFailed => 'The computer could not send it';
+
+  @override
+  String get needs => 'Requests';
+
+  @override
+  String get needsYou => 'Waiting for you';
+
+  @override
+  String get needsWorking => 'In progress';
+
+  @override
+  String get needsWorkingEmpty => 'Nothing is in progress.';
+
+  @override
+  String get needsDone => 'Done';
+
+  @override
+  String get needsDoneEmpty => 'Nothing delivered yet.';
+
+  @override
+  String needsShowStopped(int n) {
+    return 'Show dropped ($n)';
+  }
+
+  @override
+  String get needsHideStopped => 'Hide dropped';
+
+  @override
+  String get needsEmptyTitle => 'No requests yet';
+
+  @override
+  String get needsEmptyBody =>
+      'File a card with New card, or ask your dispatcher for something in the chat. Each request shows up here as a card, with how far the team got.';
+
+  @override
+  String get needsUnavailable => 'Could not load your requests.';
+
+  @override
+  String needsWeek(int done, int n, int waiting, int working) {
+    return 'This week: $n requests · $done done · $working in progress · $waiting waiting for you';
+  }
+
+  @override
+  String get needsAllTasks => 'All tasks';
+
+  @override
+  String get needStatusWaiting => 'Waiting for you';
+
+  @override
+  String get needStatusWorking => 'In progress';
+
+  @override
+  String get needStatusFailed => 'Not done';
+
+  @override
+  String get needStatusDone => 'Done';
+
+  @override
+  String get needStatusStopped => 'Dropped';
+
+  @override
+  String get needStatusTodo => 'To do';
+
+  @override
+  String needWorkingOf(int done, int total) {
+    return '$done/$total done';
+  }
+
+  @override
+  String needSomeFailed(int n) {
+    return '$n of its tasks did not get done';
+  }
+
+  @override
+  String needSomeStalled(int n) {
+    return '$n of its tasks got stuck';
+  }
+
+  @override
+  String needDelivered(String when) {
+    return 'delivered $when';
+  }
+
+  @override
+  String needAsked(String when) {
+    return 'asked $when';
+  }
+
+  @override
+  String get allNeeds => 'All requests';
+
+  @override
+  String get needMissing => 'This request is not available.';
+
+  @override
+  String get needYourWords => 'What you said';
+
+  @override
+  String get needAutoHint =>
+      'Titled with your own words: the dispatcher did not restate it.';
+
+  @override
+  String get needResults => 'What was delivered';
+
+  @override
+  String get needNoResults => 'Nothing delivered yet.';
+
+  @override
+  String needTasks(int n) {
+    return 'The tasks behind it ($n)';
+  }
+
+  @override
+  String needQuestion(String name) {
+    return '$name asks:';
+  }
+
+  @override
+  String get needAnswer => 'Answer';
+
+  @override
+  String get needRename => 'Rename';
+
+  @override
+  String get needRenamed => 'Renamed.';
+
+  @override
+  String get needTitleLabel => 'Title';
+
+  @override
+  String get needDrop => 'Drop it';
+
+  @override
+  String needDropTitle(String title) {
+    return 'Drop “$title”?';
+  }
+
+  @override
+  String get needDropBody =>
+      'Its unfinished tasks stop, and it shows as dropped.';
+
+  @override
+  String get needDropped => 'Dropped.';
+
+  @override
+  String get boardTodo => 'To do';
+
+  @override
+  String get allProjects => 'All';
+
+  @override
+  String get noProject => 'No project';
+
+  @override
+  String get newCard => 'New card';
+
+  @override
+  String get cardTitle => 'Title';
+
+  @override
+  String get cardTitlePlaceholder => 'What you want, in a line';
+
+  @override
+  String get cardDescription => 'Description';
+
+  @override
+  String get cardDescriptionHint =>
+      'Details, links, what done looks like. The bot that takes it reads all of it.';
+
+  @override
+  String get cardAttachments => 'Images and files';
+
+  @override
+  String get cardDescriptionPlaceholder => 'Optional';
+
+  @override
+  String get cardNoDescription => 'No description.';
+
+  @override
+  String get cardProject => 'Project';
+
+  @override
+  String get cardAssignee => 'Who takes it';
+
+  @override
+  String cardToDispatcher(String name) {
+    return '$name (the dispatcher decides)';
+  }
+
+  @override
+  String get cardDispatcherHint =>
+      'The dispatcher reads the card in its chat and hands it to the teammates who fit; their answers show there and on the card.';
+
+  @override
+  String get cardDirectHint =>
+      'It goes straight to that bot as a task. Its answers show in the dispatcher\'s chat and on the card.';
+
+  @override
+  String get cardLater => 'Add to To do';
+
+  @override
+  String get cardStart => 'Start';
+
+  @override
+  String get cardStarted => 'Started.';
+
+  @override
+  String get cardFiled => 'Added to To do.';
+
+  @override
+  String cardNotStarted(String reason) {
+    return 'Filed, but it did not start: $reason';
+  }
+
+  @override
+  String get cardMarkDone => 'Mark done';
+
+  @override
+  String get cardMarkedDone => 'Marked done.';
+
+  @override
+  String cardDoneTitle(String title) {
+    return 'Mark “$title” done?';
+  }
+
+  @override
+  String get cardDoneBody =>
+      'Its tasks still under way are closed as done, and their work stops.';
+
+  @override
+  String get cardSaved => 'Saved.';
+
+  @override
+  String get cardMoved => 'Moved.';
+
+  @override
+  String get boardFiled => 'Filed';
+
+  @override
+  String get boardAnyTime => 'Any time';
+
+  @override
+  String get boardPeriodToday => 'Today';
+
+  @override
+  String get boardPeriodWeek => 'This week';
+
+  @override
+  String get boardPeriodMonth => 'This month';
+
+  @override
+  String get boardPeriodLastMonth => 'Last month';
+
+  @override
+  String get boardPeriodCustom => 'Custom';
+
+  @override
+  String get boardSearch => 'Search number, title or description';
+
+  @override
+  String get boardClear => 'Clear filters';
+
+  @override
+  String boardMatches(int n) {
+    return 'Matching cards: $n';
+  }
+
+  @override
+  String get boardNoMatches =>
+      'No card matches. Try other words or another period.';
+
+  @override
+  String boardArchivedCount(int n) {
+    return 'Archived cards: $n';
+  }
+
+  @override
+  String get boardArchivedEmpty =>
+      'Nothing archived yet. A card that is done or dropped can be archived from its page.';
+
+  @override
+  String boardShowing(int n) {
+    return 'Showing the $n most recently changed cards.';
+  }
+
+  @override
+  String get boardLoadMore => 'Load more';
+
+  @override
+  String get boardArchived => 'Archived';
+
+  @override
+  String get boardBack => 'Back to the board';
+
+  @override
+  String get cardArchive => 'Archive';
+
+  @override
+  String get cardArchiveHint =>
+      'Take it off the board. It stays under Archived, where you can search for it, open it and restore it.';
+
+  @override
+  String get cardArchivedToast =>
+      'Archived. It is under Archived on the board.';
+
+  @override
+  String get cardArchived => 'Archived';
+
+  @override
+  String get cardRestore => 'Restore';
+
+  @override
+  String get cardRestored => 'Back on the board.';
+
+  @override
+  String cardFiledWhen(String when) {
+    return 'filed $when';
+  }
+
+  @override
+  String get taskForRequest => 'Its request';
+
+  @override
+  String get projectRepo => 'GitHub repository';
+
+  @override
+  String get projectRepoHint =>
+      'Issues from it (GitHub Issues app) are filed under this project. owner/repo, or its address (GitHub Enterprise too); leave it empty for none.';
+
+  @override
+  String get projectRepoPlaceholder =>
+      'owner/repo or https://github.example.com/owner/repo';
+
+  @override
+  String get cardAfter => 'Starts after';
+
+  @override
+  String get cardAfterNone => 'Nothing: now, or when I start it';
+
+  @override
+  String get cardAfterHint =>
+      'It waits in To do and starts by itself once that card is done, with what it delivered.';
+
+  @override
+  String cardStartAfter(String ref) {
+    return 'Start after $ref';
+  }
+
+  @override
+  String cardQueued(String ref) {
+    return 'It starts once $ref is done.';
+  }
+
+  @override
+  String afterWaiting(String refs) {
+    return 'After $refs';
+  }
+
+  @override
+  String afterStuck(String refs) {
+    return 'Waits for $refs, which will not get done';
+  }
+
+  @override
+  String get afterHint =>
+      'It starts by itself once these are done, and reads what they delivered.';
+
+  @override
+  String get afterStuckHint =>
+      'One of them was dropped or did not get done: it will not start by itself. Start it, or wait for others.';
+
+  @override
+  String afterFailed(String reason) {
+    return 'Did not start: $reason';
+  }
+
+  @override
+  String afterFailedHint(String reason) {
+    return 'They are done, but it did not start: $reason. Once that is fixed it starts by itself; or start it now.';
+  }
+
+  @override
+  String get afterNoneHint =>
+      'Make it start by itself once other cards are done.';
+
+  @override
+  String get afterAdd => 'Wait for a card…';
+
+  @override
+  String get afterRemove => 'Do not wait for it';
+
+  @override
+  String afterThenDispatcher(String name) {
+    return 'Then to $name (the dispatcher)';
+  }
+
+  @override
+  String afterThenBot(String name) {
+    return 'Then to $name';
+  }
+
+  @override
+  String get projects => 'Projects';
+
+  @override
+  String get projectsIntro =>
+      'File cards under a project to number them (OPC-12), and to give their tasks a folder to work in and a brief to read.';
+
+  @override
+  String get projectsEmpty => 'No projects yet.';
+
+  @override
+  String get projectNew => 'New project';
+
+  @override
+  String projectEditTitle(String key) {
+    return 'Edit $key';
+  }
+
+  @override
+  String get projectName => 'Name';
+
+  @override
+  String get projectKey => 'Key';
+
+  @override
+  String get projectKeyAuto => 'From the name';
+
+  @override
+  String get projectKeyHint =>
+      'Cards are numbered with it: OPC-1, OPC-2… 2–6 capital letters or digits.';
+
+  @override
+  String get projectDir => 'Folder';
+
+  @override
+  String get projectDirHint =>
+      'Its tasks work in this folder (Harness adds it as a workspace). Leave it empty for the Bots workspace.';
+
+  @override
+  String get projectNoDir => 'No folder: its tasks work in the Bots workspace';
+
+  @override
+  String get projectBrief => 'Brief';
+
+  @override
+  String get projectBriefHint =>
+      'Every task of the project reads it: goals, conventions, links.';
+
+  @override
+  String get projectBriefPlaceholder =>
+      'What this project is, and how work on it is done';
+
+  @override
+  String get projectSaved => 'Project saved.';
+
+  @override
+  String get projectRemove => 'Remove project';
+
+  @override
+  String projectRemoveTitle(String name) {
+    return 'Remove “$name”?';
+  }
+
+  @override
+  String get projectRemoveBody =>
+      'Its cards stay on the board, under no project, and lose their numbers. Tasks under way go on where they are.';
+
+  @override
+  String projectRemoved(int n) {
+    return 'Removed. $n cards are under no project now.';
+  }
+
+  @override
+  String get tasks => 'Tasks';
+
+  @override
+  String get tasksSub =>
+      'Work your bots have taken on. Each task runs in its own conversation, so several move at once.';
+
+  @override
+  String get tasksNeedsEmpty => 'Nothing needs you right now.';
+
+  @override
+  String get tasksProgress => 'In progress';
+
+  @override
+  String get tasksProgressEmpty => 'Nothing is in progress.';
+
+  @override
+  String get tasksDone => 'Recently done';
+
+  @override
+  String get tasksDoneEmpty => 'Nothing finished yet.';
+
+  @override
+  String get tasksUnavailable => 'Could not load the tasks.';
+
+  @override
+  String get tasksEmptyTitle => 'No tasks yet';
+
+  @override
+  String tasksEmptyBotTitle(String name) {
+    return 'No tasks for $name yet';
+  }
+
+  @override
+  String get tasksEmptyBody =>
+      'When the dispatcher hands work to a teammate, it shows up here as a task you can follow, answer and stop.';
+
+  @override
+  String get allTasks => 'All tasks';
+
+  @override
+  String get taskNoConversation => 'It has not started yet.';
+
+  @override
+  String get taskFactBot => 'Bot';
+
+  @override
+  String get taskFactAsked => 'Asked by';
+
+  @override
+  String get taskFactFrom => 'From';
+
+  @override
+  String get taskFactUpdated => 'Last update';
+
+  @override
+  String get taskRelated => 'Related tasks';
+
+  @override
+  String get taskParent => 'Part of';
+
+  @override
+  String taskChildren(int n) {
+    return 'Sub-tasks ($n)';
+  }
+
+  @override
+  String get taskUsage => 'Usage';
+
+  @override
+  String get taskNoUsage => 'No model calls yet.';
+
+  @override
+  String get save => 'Save';
+
+  @override
+  String get close => 'Close';
+
+  @override
+  String get allBots => 'All bots';
+
+  @override
+  String get filterBot => 'Filter by bot';
+
+  @override
+  String get removeImage => 'Remove this image';
+
+  @override
+  String get removeFile => 'Remove this file';
+
+  @override
+  String get openConversation => 'Open conversation';
+
+  @override
+  String get tileRuns => 'Runs';
+
+  @override
+  String get tileTokens => 'Tokens';
+
+  @override
+  String get tileCost => 'Estimated cost';
+
+  @override
+  String get tileCalls => 'Model calls';
+
+  @override
+  String get chooseFolder => 'Choose folder…';
+
+  @override
+  String get removedBot => 'Removed bot';
+
+  @override
+  String get boardTodoEmpty =>
+      'Cards you file for later wait here. Long-press one to start it.';
+
+  @override
+  String get cardAttachmentsHint =>
+      'Photos from this phone, or files on the computer (from the project\'s folder, or the dispatcher\'s without one). They go with the card when it starts.';
+
+  @override
+  String get boardPeriodPick => 'Filed';
+
+  @override
+  String boardDates(String from, String to) {
+    return '$from – $to';
+  }
+
+  @override
+  String get cardActions => 'What to do with it';
+
+  @override
+  String get needMerge => 'Merge into another card';
+
+  @override
+  String get needMergeHint =>
+      'This card\'s words and tasks join the one you pick, and this card goes away.';
+
+  @override
+  String get needMergePick => 'Merge into which card?';
+
+  @override
+  String get needMerged => 'Merged.';
+
+  @override
+  String needMergeTitle(String target, String title) {
+    return 'Merge “$title” into $target?';
+  }
+
+  @override
+  String get needMergeUnsupported =>
+      'This needs a newer Bots on the computer: update Bots, then try again.';
+
+  @override
+  String get needMoveTo => 'Move to a project';
+
+  @override
+  String get projectDirPhone =>
+      'Type the folder\'s full path on the computer (~/ works). Choosing a folder only works in the panel on the computer.';
+
+  @override
+  String get openConversationPhone =>
+      'A task\'s conversation opens in Harness on the computer, not on the phone.';
+
+  @override
+  String get taskOfCard => 'Its card';
+
+  @override
+  String taskCost(String amount) {
+    return '$amount';
+  }
+
+  @override
+  String taskTokensValue(String tokens) {
+    return '$tokens';
+  }
+
+  @override
+  String get cardOpenTask => 'Open the task';
 }

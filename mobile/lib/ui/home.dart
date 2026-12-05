@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../push/push_state.dart';
 import '../state/providers.dart';
+import 'board_tab.dart';
 import 'bots_page.dart';
 import 'chat_page.dart';
 import 'computers_page.dart';
@@ -16,7 +17,7 @@ import 'waiting_tab.dart';
 const String kAppVersion = '0.1.0';
 
 /// Four tabs as the plan has them: Chat (the bots, then a chat), Waiting (questions and tasks that need the person),
-/// the board (phase 2) and More.
+/// the board (cards by project, and the tasks behind them) and More.
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
@@ -26,6 +27,9 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeShellState extends ConsumerState<HomeShell> {
   int _tab = 0;
+
+  /// Tabs opened so far: the board reads its cards only once it has been looked at.
+  final Set<int> _seen = {0};
   StreamSubscription<Map<String, String>>? _taps;
 
   @override
@@ -93,13 +97,16 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         children: [
           const ChatTab(),
           const ConnectedTab(child: WaitingTab()),
-          _Later(title: l.tabBoard),
+          _seen.contains(2) ? const ConnectedTab(child: BoardTab()) : const SizedBox.shrink(),
           const MoreTab(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: (i) => setState(() {
+          _tab = i;
+          _seen.add(i);
+        }),
         destinations: [
           NavigationDestination(icon: const Icon(Icons.chat_bubble_outline), selectedIcon: const Icon(Icons.chat_bubble), label: l.tabChat),
           NavigationDestination(
@@ -145,27 +152,6 @@ class ConnectedTab extends ConsumerWidget {
       );
     }
     return child;
-  }
-}
-
-class _Later extends StatelessWidget {
-  const _Later({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(title, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Text(AppLocalizations.of(context).comingSoon, style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.outline)),
-        ],
-      ),
-    );
   }
 }
 

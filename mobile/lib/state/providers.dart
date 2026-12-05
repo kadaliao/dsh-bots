@@ -220,6 +220,15 @@ class StateEvent extends BusEvent {
   const StateEvent();
 }
 
+/// A bot started or stopped answering in one of its panel threads (`activity.answering`, Bots 0.24): its chat and that
+/// thread read again, with no polling meanwhile.
+class AnsweringEvent extends BusEvent {
+  const AnsweringEvent({required this.botId, required this.root});
+
+  final String botId;
+  final String root;
+}
+
 final busProvider = Provider<StreamController<BusEvent>>((ref) {
   final c = StreamController<BusEvent>.broadcast();
   ref.onDispose(c.close);
@@ -409,10 +418,17 @@ class BotsNotifier extends Notifier<BotsView> {
   }
 
   void _applyLive(LiveSnapshot live) {
-    final before = _last.live ?? _liveOf(_last.state);
+    final was = _last.live;
+    final before = was ?? _liveOf(_last.state);
     _emit(_last.copyWith(live: live, skew: _skewOf(live.at)));
     if (before != null && live.endsSomethingOf(before)) unawaited(refreshState());
+    for (final (bot, root) in live.answeringChangesFrom(was)) {
+      ref.read(busProvider).add(AnsweringEvent(botId: bot, root: root));
+    }
   }
+
+  /// Whether the Host says which threads its bots answer in (Bots 0.24): then a chat need not poll for them.
+  bool get tellsAnswering => _last.live?.answering != null;
 
   Future<void> refreshLive() async {
     final link = _for;

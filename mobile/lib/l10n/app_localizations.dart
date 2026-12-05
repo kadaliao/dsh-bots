@@ -1801,6 +1801,1110 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The computer could not send it'**
   String get pushTestFailed;
+
+  /// No description provided for @needs.
+  ///
+  /// In en, this message translates to:
+  /// **'Requests'**
+  String get needs;
+
+  /// No description provided for @needsYou.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for you'**
+  String get needsYou;
+
+  /// No description provided for @needsWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get needsWorking;
+
+  /// No description provided for @needsWorkingEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is in progress.'**
+  String get needsWorkingEmpty;
+
+  /// No description provided for @needsDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get needsDone;
+
+  /// No description provided for @needsDoneEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing delivered yet.'**
+  String get needsDoneEmpty;
+
+  /// No description provided for @needsShowStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Show dropped ({n})'**
+  String needsShowStopped(int n);
+
+  /// No description provided for @needsHideStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide dropped'**
+  String get needsHideStopped;
+
+  /// No description provided for @needsEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No requests yet'**
+  String get needsEmptyTitle;
+
+  /// No description provided for @needsEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'File a card with New card, or ask your dispatcher for something in the chat. Each request shows up here as a card, with how far the team got.'**
+  String get needsEmptyBody;
+
+  /// No description provided for @needsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your requests.'**
+  String get needsUnavailable;
+
+  /// No description provided for @needsWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This week: {n} requests · {done} done · {working} in progress · {waiting} waiting for you'**
+  String needsWeek(int done, int n, int waiting, int working);
+
+  /// No description provided for @needsAllTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'All tasks'**
+  String get needsAllTasks;
+
+  /// No description provided for @needStatusWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for you'**
+  String get needStatusWaiting;
+
+  /// No description provided for @needStatusWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get needStatusWorking;
+
+  /// No description provided for @needStatusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Not done'**
+  String get needStatusFailed;
+
+  /// No description provided for @needStatusDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get needStatusDone;
+
+  /// No description provided for @needStatusStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Dropped'**
+  String get needStatusStopped;
+
+  /// No description provided for @needStatusTodo.
+  ///
+  /// In en, this message translates to:
+  /// **'To do'**
+  String get needStatusTodo;
+
+  /// No description provided for @needWorkingOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{done}/{total} done'**
+  String needWorkingOf(int done, int total);
+
+  /// No description provided for @needSomeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} of its tasks did not get done'**
+  String needSomeFailed(int n);
+
+  /// No description provided for @needSomeStalled.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} of its tasks got stuck'**
+  String needSomeStalled(int n);
+
+  /// No description provided for @needDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'delivered {when}'**
+  String needDelivered(String when);
+
+  /// No description provided for @needAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'asked {when}'**
+  String needAsked(String when);
+
+  /// No description provided for @allNeeds.
+  ///
+  /// In en, this message translates to:
+  /// **'All requests'**
+  String get allNeeds;
+
+  /// No description provided for @needMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'This request is not available.'**
+  String get needMissing;
+
+  /// No description provided for @needYourWords.
+  ///
+  /// In en, this message translates to:
+  /// **'What you said'**
+  String get needYourWords;
+
+  /// No description provided for @needAutoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Titled with your own words: the dispatcher did not restate it.'**
+  String get needAutoHint;
+
+  /// No description provided for @needResults.
+  ///
+  /// In en, this message translates to:
+  /// **'What was delivered'**
+  String get needResults;
+
+  /// No description provided for @needNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing delivered yet.'**
+  String get needNoResults;
+
+  /// No description provided for @needTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'The tasks behind it ({n})'**
+  String needTasks(int n);
+
+  /// No description provided for @needQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} asks:'**
+  String needQuestion(String name);
+
+  /// No description provided for @needAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer'**
+  String get needAnswer;
+
+  /// No description provided for @needRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get needRename;
+
+  /// No description provided for @needRenamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Renamed.'**
+  String get needRenamed;
+
+  /// No description provided for @needTitleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get needTitleLabel;
+
+  /// No description provided for @needDrop.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop it'**
+  String get needDrop;
+
+  /// No description provided for @needDropTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop “{title}”?'**
+  String needDropTitle(String title);
+
+  /// No description provided for @needDropBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Its unfinished tasks stop, and it shows as dropped.'**
+  String get needDropBody;
+
+  /// No description provided for @needDropped.
+  ///
+  /// In en, this message translates to:
+  /// **'Dropped.'**
+  String get needDropped;
+
+  /// No description provided for @boardTodo.
+  ///
+  /// In en, this message translates to:
+  /// **'To do'**
+  String get boardTodo;
+
+  /// No description provided for @allProjects.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get allProjects;
+
+  /// No description provided for @noProject.
+  ///
+  /// In en, this message translates to:
+  /// **'No project'**
+  String get noProject;
+
+  /// No description provided for @newCard.
+  ///
+  /// In en, this message translates to:
+  /// **'New card'**
+  String get newCard;
+
+  /// No description provided for @cardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get cardTitle;
+
+  /// No description provided for @cardTitlePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'What you want, in a line'**
+  String get cardTitlePlaceholder;
+
+  /// No description provided for @cardDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get cardDescription;
+
+  /// No description provided for @cardDescriptionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Details, links, what done looks like. The bot that takes it reads all of it.'**
+  String get cardDescriptionHint;
+
+  /// No description provided for @cardAttachments.
+  ///
+  /// In en, this message translates to:
+  /// **'Images and files'**
+  String get cardAttachments;
+
+  /// No description provided for @cardDescriptionPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional'**
+  String get cardDescriptionPlaceholder;
+
+  /// No description provided for @cardNoDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'No description.'**
+  String get cardNoDescription;
+
+  /// No description provided for @cardProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Project'**
+  String get cardProject;
+
+  /// No description provided for @cardAssignee.
+  ///
+  /// In en, this message translates to:
+  /// **'Who takes it'**
+  String get cardAssignee;
+
+  /// No description provided for @cardToDispatcher.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (the dispatcher decides)'**
+  String cardToDispatcher(String name);
+
+  /// No description provided for @cardDispatcherHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The dispatcher reads the card in its chat and hands it to the teammates who fit; their answers show there and on the card.'**
+  String get cardDispatcherHint;
+
+  /// No description provided for @cardDirectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'It goes straight to that bot as a task. Its answers show in the dispatcher\'s chat and on the card.'**
+  String get cardDirectHint;
+
+  /// No description provided for @cardLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to To do'**
+  String get cardLater;
+
+  /// No description provided for @cardStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get cardStart;
+
+  /// No description provided for @cardStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Started.'**
+  String get cardStarted;
+
+  /// No description provided for @cardFiled.
+  ///
+  /// In en, this message translates to:
+  /// **'Added to To do.'**
+  String get cardFiled;
+
+  /// No description provided for @cardNotStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Filed, but it did not start: {reason}'**
+  String cardNotStarted(String reason);
+
+  /// No description provided for @cardMarkDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark done'**
+  String get cardMarkDone;
+
+  /// No description provided for @cardMarkedDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked done.'**
+  String get cardMarkedDone;
+
+  /// No description provided for @cardDoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark “{title}” done?'**
+  String cardDoneTitle(String title);
+
+  /// No description provided for @cardDoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Its tasks still under way are closed as done, and their work stops.'**
+  String get cardDoneBody;
+
+  /// No description provided for @cardSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved.'**
+  String get cardSaved;
+
+  /// No description provided for @cardMoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved.'**
+  String get cardMoved;
+
+  /// No description provided for @boardFiled.
+  ///
+  /// In en, this message translates to:
+  /// **'Filed'**
+  String get boardFiled;
+
+  /// No description provided for @boardAnyTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Any time'**
+  String get boardAnyTime;
+
+  /// No description provided for @boardPeriodToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get boardPeriodToday;
+
+  /// No description provided for @boardPeriodWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'This week'**
+  String get boardPeriodWeek;
+
+  /// No description provided for @boardPeriodMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'This month'**
+  String get boardPeriodMonth;
+
+  /// No description provided for @boardPeriodLastMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Last month'**
+  String get boardPeriodLastMonth;
+
+  /// No description provided for @boardPeriodCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get boardPeriodCustom;
+
+  /// No description provided for @boardSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search number, title or description'**
+  String get boardSearch;
+
+  /// No description provided for @boardClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get boardClear;
+
+  /// No description provided for @boardMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'Matching cards: {n}'**
+  String boardMatches(int n);
+
+  /// No description provided for @boardNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No card matches. Try other words or another period.'**
+  String get boardNoMatches;
+
+  /// No description provided for @boardArchivedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived cards: {n}'**
+  String boardArchivedCount(int n);
+
+  /// No description provided for @boardArchivedEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing archived yet. A card that is done or dropped can be archived from its page.'**
+  String get boardArchivedEmpty;
+
+  /// No description provided for @boardShowing.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the {n} most recently changed cards.'**
+  String boardShowing(int n);
+
+  /// No description provided for @boardLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get boardLoadMore;
+
+  /// No description provided for @boardArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived'**
+  String get boardArchived;
+
+  /// No description provided for @boardBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the board'**
+  String get boardBack;
+
+  /// No description provided for @cardArchive.
+  ///
+  /// In en, this message translates to:
+  /// **'Archive'**
+  String get cardArchive;
+
+  /// No description provided for @cardArchiveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Take it off the board. It stays under Archived, where you can search for it, open it and restore it.'**
+  String get cardArchiveHint;
+
+  /// No description provided for @cardArchivedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived. It is under Archived on the board.'**
+  String get cardArchivedToast;
+
+  /// No description provided for @cardArchived.
+  ///
+  /// In en, this message translates to:
+  /// **'Archived'**
+  String get cardArchived;
+
+  /// No description provided for @cardRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get cardRestore;
+
+  /// No description provided for @cardRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Back on the board.'**
+  String get cardRestored;
+
+  /// No description provided for @cardFiledWhen.
+  ///
+  /// In en, this message translates to:
+  /// **'filed {when}'**
+  String cardFiledWhen(String when);
+
+  /// No description provided for @taskForRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Its request'**
+  String get taskForRequest;
+
+  /// No description provided for @projectRepo.
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub repository'**
+  String get projectRepo;
+
+  /// No description provided for @projectRepoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Issues from it (GitHub Issues app) are filed under this project. owner/repo, or its address (GitHub Enterprise too); leave it empty for none.'**
+  String get projectRepoHint;
+
+  /// No description provided for @projectRepoPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'owner/repo or https://github.example.com/owner/repo'**
+  String get projectRepoPlaceholder;
+
+  /// No description provided for @cardAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts after'**
+  String get cardAfter;
+
+  /// No description provided for @cardAfterNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing: now, or when I start it'**
+  String get cardAfterNone;
+
+  /// No description provided for @cardAfterHint.
+  ///
+  /// In en, this message translates to:
+  /// **'It waits in To do and starts by itself once that card is done, with what it delivered.'**
+  String get cardAfterHint;
+
+  /// No description provided for @cardStartAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'Start after {ref}'**
+  String cardStartAfter(String ref);
+
+  /// No description provided for @cardQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'It starts once {ref} is done.'**
+  String cardQueued(String ref);
+
+  /// No description provided for @afterWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'After {refs}'**
+  String afterWaiting(String refs);
+
+  /// No description provided for @afterStuck.
+  ///
+  /// In en, this message translates to:
+  /// **'Waits for {refs}, which will not get done'**
+  String afterStuck(String refs);
+
+  /// No description provided for @afterHint.
+  ///
+  /// In en, this message translates to:
+  /// **'It starts by itself once these are done, and reads what they delivered.'**
+  String get afterHint;
+
+  /// No description provided for @afterStuckHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One of them was dropped or did not get done: it will not start by itself. Start it, or wait for others.'**
+  String get afterStuckHint;
+
+  /// No description provided for @afterFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Did not start: {reason}'**
+  String afterFailed(String reason);
+
+  /// No description provided for @afterFailedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'They are done, but it did not start: {reason}. Once that is fixed it starts by itself; or start it now.'**
+  String afterFailedHint(String reason);
+
+  /// No description provided for @afterNoneHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Make it start by itself once other cards are done.'**
+  String get afterNoneHint;
+
+  /// No description provided for @afterAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait for a card…'**
+  String get afterAdd;
+
+  /// No description provided for @afterRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Do not wait for it'**
+  String get afterRemove;
+
+  /// No description provided for @afterThenDispatcher.
+  ///
+  /// In en, this message translates to:
+  /// **'Then to {name} (the dispatcher)'**
+  String afterThenDispatcher(String name);
+
+  /// No description provided for @afterThenBot.
+  ///
+  /// In en, this message translates to:
+  /// **'Then to {name}'**
+  String afterThenBot(String name);
+
+  /// No description provided for @projects.
+  ///
+  /// In en, this message translates to:
+  /// **'Projects'**
+  String get projects;
+
+  /// No description provided for @projectsIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'File cards under a project to number them (OPC-12), and to give their tasks a folder to work in and a brief to read.'**
+  String get projectsIntro;
+
+  /// No description provided for @projectsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No projects yet.'**
+  String get projectsEmpty;
+
+  /// No description provided for @projectNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New project'**
+  String get projectNew;
+
+  /// No description provided for @projectEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit {key}'**
+  String projectEditTitle(String key);
+
+  /// No description provided for @projectName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get projectName;
+
+  /// No description provided for @projectKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Key'**
+  String get projectKey;
+
+  /// No description provided for @projectKeyAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'From the name'**
+  String get projectKeyAuto;
+
+  /// No description provided for @projectKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Cards are numbered with it: OPC-1, OPC-2… 2–6 capital letters or digits.'**
+  String get projectKeyHint;
+
+  /// No description provided for @projectDir.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder'**
+  String get projectDir;
+
+  /// No description provided for @projectDirHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Its tasks work in this folder (Harness adds it as a workspace). Leave it empty for the Bots workspace.'**
+  String get projectDirHint;
+
+  /// No description provided for @projectNoDir.
+  ///
+  /// In en, this message translates to:
+  /// **'No folder: its tasks work in the Bots workspace'**
+  String get projectNoDir;
+
+  /// No description provided for @projectBrief.
+  ///
+  /// In en, this message translates to:
+  /// **'Brief'**
+  String get projectBrief;
+
+  /// No description provided for @projectBriefHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Every task of the project reads it: goals, conventions, links.'**
+  String get projectBriefHint;
+
+  /// No description provided for @projectBriefPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'What this project is, and how work on it is done'**
+  String get projectBriefPlaceholder;
+
+  /// No description provided for @projectSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Project saved.'**
+  String get projectSaved;
+
+  /// No description provided for @projectRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove project'**
+  String get projectRemove;
+
+  /// No description provided for @projectRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove “{name}”?'**
+  String projectRemoveTitle(String name);
+
+  /// No description provided for @projectRemoveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Its cards stay on the board, under no project, and lose their numbers. Tasks under way go on where they are.'**
+  String get projectRemoveBody;
+
+  /// No description provided for @projectRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed. {n} cards are under no project now.'**
+  String projectRemoved(int n);
+
+  /// No description provided for @tasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get tasks;
+
+  /// No description provided for @tasksSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Work your bots have taken on. Each task runs in its own conversation, so several move at once.'**
+  String get tasksSub;
+
+  /// No description provided for @tasksNeedsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing needs you right now.'**
+  String get tasksNeedsEmpty;
+
+  /// No description provided for @tasksProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get tasksProgress;
+
+  /// No description provided for @tasksProgressEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is in progress.'**
+  String get tasksProgressEmpty;
+
+  /// No description provided for @tasksDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Recently done'**
+  String get tasksDone;
+
+  /// No description provided for @tasksDoneEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing finished yet.'**
+  String get tasksDoneEmpty;
+
+  /// No description provided for @tasksUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the tasks.'**
+  String get tasksUnavailable;
+
+  /// No description provided for @tasksEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No tasks yet'**
+  String get tasksEmptyTitle;
+
+  /// No description provided for @tasksEmptyBotTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No tasks for {name} yet'**
+  String tasksEmptyBotTitle(String name);
+
+  /// No description provided for @tasksEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'When the dispatcher hands work to a teammate, it shows up here as a task you can follow, answer and stop.'**
+  String get tasksEmptyBody;
+
+  /// No description provided for @allTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'All tasks'**
+  String get allTasks;
+
+  /// No description provided for @taskNoConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'It has not started yet.'**
+  String get taskNoConversation;
+
+  /// No description provided for @taskFactBot.
+  ///
+  /// In en, this message translates to:
+  /// **'Bot'**
+  String get taskFactBot;
+
+  /// No description provided for @taskFactAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked by'**
+  String get taskFactAsked;
+
+  /// No description provided for @taskFactFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get taskFactFrom;
+
+  /// No description provided for @taskFactUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Last update'**
+  String get taskFactUpdated;
+
+  /// No description provided for @taskRelated.
+  ///
+  /// In en, this message translates to:
+  /// **'Related tasks'**
+  String get taskRelated;
+
+  /// No description provided for @taskParent.
+  ///
+  /// In en, this message translates to:
+  /// **'Part of'**
+  String get taskParent;
+
+  /// No description provided for @taskChildren.
+  ///
+  /// In en, this message translates to:
+  /// **'Sub-tasks ({n})'**
+  String taskChildren(int n);
+
+  /// No description provided for @taskUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get taskUsage;
+
+  /// No description provided for @taskNoUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'No model calls yet.'**
+  String get taskNoUsage;
+
+  /// No description provided for @save.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get save;
+
+  /// No description provided for @close.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get close;
+
+  /// No description provided for @allBots.
+  ///
+  /// In en, this message translates to:
+  /// **'All bots'**
+  String get allBots;
+
+  /// No description provided for @filterBot.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by bot'**
+  String get filterBot;
+
+  /// No description provided for @removeImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this image'**
+  String get removeImage;
+
+  /// No description provided for @removeFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this file'**
+  String get removeFile;
+
+  /// No description provided for @openConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Open conversation'**
+  String get openConversation;
+
+  /// No description provided for @tileRuns.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs'**
+  String get tileRuns;
+
+  /// No description provided for @tileTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens'**
+  String get tileTokens;
+
+  /// No description provided for @tileCost.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated cost'**
+  String get tileCost;
+
+  /// No description provided for @tileCalls.
+  ///
+  /// In en, this message translates to:
+  /// **'Model calls'**
+  String get tileCalls;
+
+  /// No description provided for @chooseFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose folder…'**
+  String get chooseFolder;
+
+  /// No description provided for @removedBot.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed bot'**
+  String get removedBot;
+
+  /// No description provided for @boardTodoEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Cards you file for later wait here. Long-press one to start it.'**
+  String get boardTodoEmpty;
+
+  /// No description provided for @cardAttachmentsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Photos from this phone, or files on the computer (from the project\'s folder, or the dispatcher\'s without one). They go with the card when it starts.'**
+  String get cardAttachmentsHint;
+
+  /// No description provided for @boardPeriodPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Filed'**
+  String get boardPeriodPick;
+
+  /// No description provided for @boardDates.
+  ///
+  /// In en, this message translates to:
+  /// **'{from} – {to}'**
+  String boardDates(String from, String to);
+
+  /// No description provided for @cardActions.
+  ///
+  /// In en, this message translates to:
+  /// **'What to do with it'**
+  String get cardActions;
+
+  /// No description provided for @needMerge.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge into another card'**
+  String get needMerge;
+
+  /// No description provided for @needMergeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This card\'s words and tasks join the one you pick, and this card goes away.'**
+  String get needMergeHint;
+
+  /// No description provided for @needMergePick.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge into which card?'**
+  String get needMergePick;
+
+  /// No description provided for @needMerged.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged.'**
+  String get needMerged;
+
+  /// No description provided for @needMergeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge “{title}” into {target}?'**
+  String needMergeTitle(String target, String title);
+
+  /// No description provided for @needMergeUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This needs a newer Bots on the computer: update Bots, then try again.'**
+  String get needMergeUnsupported;
+
+  /// No description provided for @needMoveTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to a project'**
+  String get needMoveTo;
+
+  /// No description provided for @projectDirPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Type the folder\'s full path on the computer (~/ works). Choosing a folder only works in the panel on the computer.'**
+  String get projectDirPhone;
+
+  /// No description provided for @openConversationPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'A task\'s conversation opens in Harness on the computer, not on the phone.'**
+  String get openConversationPhone;
+
+  /// No description provided for @taskOfCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Its card'**
+  String get taskOfCard;
+
+  /// No description provided for @taskCost.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount}'**
+  String taskCost(String amount);
+
+  /// No description provided for @taskTokensValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{tokens}'**
+  String taskTokensValue(String tokens);
+
+  /// No description provided for @cardOpenTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the task'**
+  String get cardOpenTask;
 }
 
 class _AppLocalizationsDelegate
