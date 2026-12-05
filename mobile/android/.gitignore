@@ -12,3 +12,8 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# The Firebase project's values (android/firebase_values.py): kept out of the repo; without them the app simply has
+# no notifications on Android.
+app/src/main/res/values/firebase.xml
+google-services.json

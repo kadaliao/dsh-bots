@@ -32,6 +32,7 @@ Bots 插件的手机客户端，Flutter 写的，iOS 和 Android 一套代码。
 - Android：`PushService.kt` 收 FCM 的 data 消息，用 App 私有存储里的密钥解密后自己显示，分「提问与审批」「任务」「Bot 的回复」三个通知渠道。
   Firebase 不用 google-services 插件：`python3 android/firebase_values.py google-services.json` 把项目参数写进 `android/app/src/main/res/values/firebase.xml`
   （`google_app_id`、`google_api_key`、`gcm_defaultSenderId`、`project_id`）就会启用。没有这个文件时，Android 上不注册推送，其他功能照常。
+  这个文件不进仓库（`android/.gitignore`），发版构建前在本机生成；Firebase 项目是 `dsh-bots-420d5`。
 - Dart 一侧：`lib/push/`。每次连上电脑，先到中转登记一次（之后只在令牌变了时更新），再在电脑上订阅（`mobile/push/subscribe`）。
   每台电脑可以单独关通知、选通知种类，在「电脑」页每台电脑的菜单里。删除电脑时注销登记。
 
