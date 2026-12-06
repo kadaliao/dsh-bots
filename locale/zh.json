@@ -4,6 +4,15 @@
     "description": "Grok 风格的 bot：每个 bot 有自己的头像、人设、模型、技能、定时任务和记忆，连着团队共用的应用；bot 之间私信协作，主 bot 负责分派与调度，用量页按 bot、任务、日期统计 tokens。",
     "detail": "README.md"
   },
+  "previewHere": "在对话旁预览",
+  "previewInSession": "在来源会话中打开",
+  "previewUnsupported": "暂不支持在对话旁预览这种文件。",
+  "previewTooLarge": "文件太大，无法在对话旁预览。",
+  "previewFailed": "无法读取文件进行预览。",
+  "previewFolderLabel": "工作目录",
+  "previewFolderUp": "返回上级目录",
+  "previewFolderEmpty": "没有可显示的文件或文件夹",
+  "previewFolderTruncated": "仅显示此目录中的部分内容",
   "apps": {
     "keenable": {
       "name": "Keenable 搜索",

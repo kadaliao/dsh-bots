@@ -4,6 +4,15 @@
     "description": "Grok-style bots: each with its own avatar, persona, model, skills, scheduled tasks and memory, connected to apps the team adds once. Bots message each other, a dispatcher hands out the work, and a usage view counts tokens by bot, task and day.",
     "detail": "README.md"
   },
+  "previewHere": "Preview beside chat",
+  "previewInSession": "Open in the source conversation",
+  "previewUnsupported": "No inline preview for this file type.",
+  "previewTooLarge": "This file is too large to preview here.",
+  "previewFailed": "Could not read this file for preview.",
+  "previewFolderLabel": "Workspace files",
+  "previewFolderUp": "Go up one folder",
+  "previewFolderEmpty": "No files or folders to show",
+  "previewFolderTruncated": "Only part of this folder is shown",
   "apps": {
     "keenable": {
       "name": "Keenable Search",
