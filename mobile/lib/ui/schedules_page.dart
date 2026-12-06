@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/clock.dart';
 import '../core/json.dart';
 import '../core/manage.dart';
 import '../core/models.dart';
@@ -69,7 +70,7 @@ String describeTiming(BuildContext context, Map<String, Object?> t, String fallb
 /// When something will happen, as the panel's `fmtAgo` says it ahead.
 String fmtIn(BuildContext context, int at) {
   final l = AppLocalizations.of(context);
-  final a = at - DateTime.now().millisecondsSinceEpoch;
+  final a = at - appNow().millisecondsSinceEpoch;
   if (a <= 45000) return l.inMoment;
   if ((a / 60000).round() < 60) return l.inMin((a / 60000).round());
   if ((a / 3600000).round() < 24) return l.inHour((a / 3600000).round());
@@ -315,7 +316,7 @@ class _ScheduleFormState extends ConsumerState<ScheduleForm> {
   }
 
   Future<void> _pickAt(TimingForm f) async {
-    final now = DateTime.now();
+    final now = appNow();
     final d = await showDatePicker(context: context, initialDate: f.at.isBefore(now) ? now : f.at, firstDate: DateTime(now.year, now.month, now.day), lastDate: now.add(const Duration(days: 730)));
     if (d == null || !mounted) return;
     final t = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(f.at));

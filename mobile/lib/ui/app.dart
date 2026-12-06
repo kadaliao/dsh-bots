@@ -15,6 +15,8 @@ class DshBotsApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      // Off: the screenshots for the stores are taken from debug runs on the simulator.
+      debugShowCheckedModeBanner: false,
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
       theme: appTheme(Brightness.light),
       darkTheme: appTheme(Brightness.dark),

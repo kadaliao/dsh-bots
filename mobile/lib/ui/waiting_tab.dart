@@ -133,11 +133,14 @@ class TaskRowView extends ConsumerWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(child: Text(taskTitle(l, row.title), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5))),
-                  const SizedBox(width: 6),
-                  TaskChip(row),
-                ]),
+                // The chip takes at most half the line, so a long label cannot push the title out.
+                LayoutBuilder(
+                  builder: (context, c) => Row(children: [
+                    Expanded(child: Text(taskTitle(l, row.title), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5))),
+                    const SizedBox(width: 6),
+                    ConstrainedBox(constraints: BoxConstraints(maxWidth: c.maxWidth / 2), child: TaskChip(row)),
+                  ]),
+                ),
                 if (!compact) Padding(padding: const EdgeInsets.only(top: 2), child: Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: cs.outline))),
                 if (last.isNotEmpty)
                   Padding(

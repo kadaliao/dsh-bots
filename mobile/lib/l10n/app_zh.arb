@@ -254,7 +254,7 @@
   "taskStopBody": "{name} 会马上停下这件事，之后可以重试。",
   "taskCloseTitle": "把“{title}”标为完成？",
   "taskCloseBody": "{name} 会停下这件事，任务算作完成。",
-  "taskStarted": "开始于{when}",
+  "taskStarted": "{when}开始",
   "taskReports": "汇报",
   "taskNoReports": "还没有汇报。{name} 完成、卡住或有问题时会汇报。",
   "taskAsked": "交代的内容",
@@ -276,7 +276,7 @@
   "pushLater": "下次连上这台电脑时开启",
   "pushPermission": "系统设置里关掉了 DSH Bots 的通知",
   "pushOpenSettings": "打开设置",
-  "pushToken": "这台手机没拿到推送令牌。Android 上，这个版本的 App 还收不了通知。",
+  "pushToken": "这台手机没拿到推送令牌。检查一下网络，下次连接时会再试。",
   "pushRelay": "连不上推送中转，下次连接时再试",
   "pushComputer": "电脑没有接受这台手机的订阅，下次连接时再试",
   "pushUnsupported": "这台电脑上的 Bots 插件还没有通知功能，请升级到 0.24 或更新的版本",
@@ -978,5 +978,11 @@
   "writeSkillHint": "描述这个技能要做什么。Bot 会在自己的会话里写好（有 skill-creator 时会用它），并保存到这里。",
   "writeSkillPlaceholder": "描述你想要的技能，比如：每周一把 Stripe 收入整理成表格发给我",
   "writeSkillTitle": "让 {name} 自己写技能",
-  "yourTeamsSub": "从模板雇来的，或者你自己建的。可以按你的业务改名。"
+  "yourTeamsSub": "从模板雇来的，或者你自己建的。可以按你的业务改名。",
+  "tryDemo": "先看看演示",
+  "tryDemoHint": "一个虚构的团队正在干活。不用连电脑，在里面的改动不会保存。",
+  "demoComputer": "演示电脑",
+  "demoComputerHint": "虚构的数据，由这台手机自己回答",
+  "pushNoGms": "这台手机没有谷歌服务，收不到系统推送（国内多数安卓手机都是这样）。可以把 Bots 接到飞书：提问、审批和汇报会发到飞书里，飞书在各家手机上都能及时提醒。",
+  "pushUseFeishu": "接到飞书"
 }

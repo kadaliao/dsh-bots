@@ -1,6 +1,7 @@
 // What the phone reads for managing the team (API.md: Bots, Teams, Skills, Abilities, Apps, Models, Memory, Usage,
 // Schedules, Settings, Chat channels). Parsing is lenient, as in models.dart: a missing field reads as empty.
 
+import 'clock.dart';
 import 'json.dart';
 
 /// The mask every stored secret reads as; saving it back keeps the stored value.
@@ -470,7 +471,7 @@ class TimingForm {
     List<int>? weekdays,
     this.cron = '0 9 * * 1-5',
     this.zone = '',
-  })  : at = at ?? DateTime.now().add(const Duration(hours: 1)),
+  })  : at = at ?? appNow().add(const Duration(hours: 1)),
         weekdays = weekdays ?? [1, 2, 3, 4, 5];
 
   /// `at`, `every`, `daily`, `weekly` or `cron`.

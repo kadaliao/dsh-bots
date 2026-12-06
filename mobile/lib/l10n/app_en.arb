@@ -743,7 +743,7 @@
   "pushLater": "On from the next connection to this computer",
   "pushPermission": "Notifications for DSH Bots are off in Settings",
   "pushOpenSettings": "Open Settings",
-  "pushToken": "This phone got no push token. On Android, this build of the app cannot receive notifications.",
+  "pushToken": "This phone got no push token. Check the network; it is tried again on the next connection.",
   "pushRelay": "Could not reach the push relay; trying again at the next connection",
   "pushComputer": "The computer did not accept this phone; trying again at the next connection",
   "pushUnsupported": "The Bots plugin on this computer has no notifications yet: update it to 0.24 or later",
@@ -2594,5 +2594,18 @@
       }
     }
   },
-  "yourTeamsSub": "Hired from a template or made by you. Rename them to fit your business."
+  "yourTeamsSub": "Hired from a template or made by you. Rename them to fit your business.",
+  "tryDemo": "Try the demo",
+  "@tryDemo": {},
+  "tryDemoHint": "A made-up team at work. No computer needed; nothing you change there is saved.",
+  "@tryDemoHint": {},
+  "demoComputer": "Demo computer",
+  "@demoComputer": {},
+  "demoComputerHint": "Made-up data, answered by this phone",
+  "@demoComputerHint": {},
+  "pushNoGms": "This phone has no Google Play services, so system notifications cannot reach it (as on most Android phones sold in China). Connect Bots to Feishu instead: questions, approvals and reports go to Feishu, which notifies on any phone.",
+  "@pushNoGms": {},
+  "pushUseFeishu": "Use Feishu",
+  "@pushUseFeishu": {},
+  "@pushToken": {}
 }

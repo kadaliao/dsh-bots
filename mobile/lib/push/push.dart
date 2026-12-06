@@ -134,7 +134,7 @@ class PushRegistration {
 class PushException implements Exception {
   const PushException(this.code, [this.detail = '']);
 
-  /// `permission`, `token`, `relay`, `computer`.
+  /// `permission`, `token`, `nogms` (Android without Google Play services), `relay`, `computer`.
   final String code;
   final String detail;
 

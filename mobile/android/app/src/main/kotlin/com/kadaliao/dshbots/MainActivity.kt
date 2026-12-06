@@ -8,6 +8,8 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailabilityLight
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.embedding.android.FlutterActivity
@@ -96,6 +98,10 @@ class MainActivity : FlutterActivity() {
     private fun token(store: PushStore, result: MethodChannel.Result) {
         // No Firebase project configured (res/values/firebase.xml): no notifications on Android.
         if (FirebaseApp.getApps(this).isEmpty()) return result.success(null)
+        // No Google Play services (most phones sold in China): FCM cannot deliver anything here.
+        if (GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(this) != ConnectionResult.SUCCESS) {
+            return result.success(mapOf("missing" to "gms"))
+        }
         FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
             val t = if (task.isSuccessful) task.result else store.token
             if (t != null) store.token = t

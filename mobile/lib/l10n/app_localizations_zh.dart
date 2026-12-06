@@ -892,7 +892,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String taskStarted(String when) {
-    return '开始于$when';
+    return '$when开始';
   }
 
   @override
@@ -965,7 +965,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pushOpenSettings => '打开设置';
 
   @override
-  String get pushToken => '这台手机没拿到推送令牌。Android 上，这个版本的 App 还收不了通知。';
+  String get pushToken => '这台手机没拿到推送令牌。检查一下网络，下次连接时会再试。';
 
   @override
   String get pushRelay => '连不上推送中转，下次连接时再试';
@@ -3399,4 +3399,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get yourTeamsSub => '从模板雇来的，或者你自己建的。可以按你的业务改名。';
+
+  @override
+  String get tryDemo => '先看看演示';
+
+  @override
+  String get tryDemoHint => '一个虚构的团队正在干活。不用连电脑，在里面的改动不会保存。';
+
+  @override
+  String get demoComputer => '演示电脑';
+
+  @override
+  String get demoComputerHint => '虚构的数据，由这台手机自己回答';
+
+  @override
+  String get pushNoGms =>
+      '这台手机没有谷歌服务，收不到系统推送（国内多数安卓手机都是这样）。可以把 Bots 接到飞书：提问、审批和汇报会发到飞书里，飞书在各家手机上都能及时提醒。';
+
+  @override
+  String get pushUseFeishu => '接到飞书';
 }

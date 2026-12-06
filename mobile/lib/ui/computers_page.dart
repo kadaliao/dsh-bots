@@ -10,7 +10,7 @@ import 'pair_page.dart';
 
 void openComputers(BuildContext context) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ComputersPage()));
 
-/// The two ways to add a computer, as cards.
+/// The two ways to add a computer, as cards, and the demo.
 List<Widget> addComputerChoices(BuildContext context) {
   final l = AppLocalizations.of(context);
   return [
@@ -30,7 +30,31 @@ List<Widget> addComputerChoices(BuildContext context) {
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PairPage())),
       ),
     ),
+    const TryDemoCard(),
   ];
+}
+
+/// Opens the demo computer (lib/demo), added the first time; hidden once it is in the list.
+class TryDemoCard extends ConsumerWidget {
+  const TryDemoCard({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final list = ref.watch(computersProvider).value?.list ?? const <Computer>[];
+    if (list.any((c) => c.kind == ComputerKind.demo)) return const SizedBox.shrink();
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.auto_awesome_outlined),
+        title: Text(l.tryDemo),
+        subtitle: Text(l.tryDemoHint),
+        onTap: () async {
+          await ref.read(computersProvider.notifier).add(Computer(id: newComputerId(), name: l.demoComputer, kind: ComputerKind.demo));
+          if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+        },
+      ),
+    );
+  }
 }
 
 class ComputersPage extends ConsumerWidget {
@@ -49,9 +73,17 @@ class ComputersPage extends ConsumerWidget {
         children: [
           for (final c in list)
             ListTile(
-              leading: Icon(c.kind == ComputerKind.ssh ? Icons.terminal : Icons.lan_outlined),
+              leading: Icon(switch (c.kind) {
+                ComputerKind.ssh => Icons.terminal,
+                ComputerKind.tailscale => Icons.lan_outlined,
+                ComputerKind.demo => Icons.auto_awesome_outlined,
+              }),
               title: Text(c.name),
-              subtitle: Text(c.kind == ComputerKind.ssh ? '${c.user}@${c.host}${c.port == 22 ? '' : ':${c.port}'}' : '${c.host} · ${l.addViaTailscale}'),
+              subtitle: Text(switch (c.kind) {
+                ComputerKind.ssh => '${c.user}@${c.host}${c.port == 22 ? '' : ':${c.port}'}',
+                ComputerKind.tailscale => '${c.host} · ${l.addViaTailscale}',
+                ComputerKind.demo => l.demoComputerHint,
+              }),
               selected: c.id == activeId,
               onTap: () async {
                 await ref.read(computersProvider.notifier).use(c.id);
@@ -78,7 +110,7 @@ class ComputersPage extends ConsumerWidget {
                   }
                 },
                 itemBuilder: (_) => [
-                  PopupMenuItem(value: 'notifications', child: Text(l.notifications)),
+                  if (c.kind != ComputerKind.demo) PopupMenuItem(value: 'notifications', child: Text(l.notifications)),
                   if (c.kind == ComputerKind.ssh) PopupMenuItem(value: 'edit', child: Text(l.edit)),
                   PopupMenuItem(value: 'remove', child: Text(l.remove)),
                 ],

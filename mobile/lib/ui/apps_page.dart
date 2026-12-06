@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/clock.dart';
 import '../core/json.dart';
 import '../core/manage.dart';
 import '../core/models.dart';
@@ -487,7 +488,7 @@ class _ChannelPageState extends ConsumerState<ChannelPage> {
       'slack' => l.pairStepSlack,
       _ => l.pairStep(appName, handle),
     };
-    final codeLive = c.code.isNotEmpty && c.codeExpiresAt > DateTime.now().millisecondsSinceEpoch;
+    final codeLive = c.code.isNotEmpty && c.codeExpiresAt > appNow().millisecondsSinceEpoch;
     return Scaffold(
       appBar: AppBar(title: Text(app?.name ?? appName)),
       body: ManageList(children: [

@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/clock.dart';
 import '../core/json.dart';
 import '../core/manage.dart';
 import '../l10n/app_localizations.dart';
@@ -173,7 +174,7 @@ class _SkillEditPageState extends ConsumerState<SkillEditPage> {
     final off = prev == null && p.skills.where((x) => x.enabled).length >= kSkillsOn;
     final item = SkillRow(raw: {
       ...?prev?.raw,
-      'id': prev?.id.isNotEmpty == true ? prev!.id : 'skill-${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}',
+      'id': prev?.id.isNotEmpty == true ? prev!.id : 'skill-${appNow().microsecondsSinceEpoch.toRadixString(36)}',
       'name': name,
       'source': prev?.source.isNotEmpty == true ? prev!.source : 'own',
       'description': _description.text.trim(),

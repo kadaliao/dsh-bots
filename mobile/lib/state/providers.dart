@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api.dart';
+import '../core/clock.dart';
 import '../core/computer.dart';
 import '../core/json.dart';
 import '../core/models.dart';
 import '../core/sse.dart';
 import '../core/stores.dart';
+import '../demo/demo_api.dart';
 import '../transport/link.dart';
 import '../transport/ssh_link.dart';
 import '../transport/tailscale_link.dart';
@@ -90,6 +93,7 @@ Future<Link> openLink(Computer c, Map<String, String?> secrets) async {
     return v == null || v.isEmpty ? null : v;
   }
 
+  if (c.kind == ComputerKind.demo) return DemoLink.open(zh: PlatformDispatcher.instance.locale.languageCode == 'zh');
   if (c.kind == ComputerKind.tailscale) {
     final token = s('token');
     if (token == null) throw const ConnectError(ConnectStep.unauthorizedDevice);
@@ -141,8 +145,8 @@ class ConnectionNotifier extends AsyncNotifier<Link?> {
       return null;
     }
     _link = link;
-    // Notifications from this computer (lib/push): registered and subscribed after each connection.
-    unawaited(ref.read(pushProvider.notifier).sync(c.id, link.api));
+    // Notifications from this computer (lib/push): registered and subscribed after each connection. The demo has none.
+    if (c.kind != ComputerKind.demo) unawaited(ref.read(pushProvider.notifier).sync(c.id, link.api));
     // Trust on first use: remember the host key seen the first time.
     if (link is SshLink && c.fingerprint.isEmpty && link.fingerprint.isNotEmpty) {
       unawaited(ref.read(computersProvider.notifier).replace(c.copyWith(fingerprint: link.fingerprint)));
@@ -163,7 +167,7 @@ class ConnectionNotifier extends AsyncNotifier<Link?> {
     final l = _link;
     _link = null;
     unawaited(l?.close());
-    final now = DateTime.now();
+    final now = appNow();
     const quiet = {ConnectStep.dropped, ConnectStep.unauthorizedSsh, ConnectStep.other};
     if (l is SshLink && quiet.contains(e.step) && (_quietRetryAt == null || now.difference(_quietRetryAt!) > const Duration(seconds: 30))) {
       _quietRetryAt = now;
@@ -253,7 +257,7 @@ class BotsView {
   bool get streaming => mode == LiveMode.streaming;
 
   /// The Host's clock now, as far as the phone can tell.
-  int get hostNow => DateTime.now().millisecondsSinceEpoch + skew;
+  int get hostNow => appNow().millisecondsSinceEpoch + skew;
 
   BotsView copyWith({BotsState? state, LiveSnapshot? live, bool dropLive = false, LiveMode? mode, int? skew}) =>
       BotsView(state: state ?? this.state, live: dropLive ? null : (live ?? this.live), mode: mode ?? this.mode, skew: skew ?? this.skew);
@@ -378,7 +382,7 @@ class BotsNotifier extends Notifier<BotsView> {
     if (ref.mounted) state = v;
   }
 
-  int _skewOf(int at) => at > 0 ? at - DateTime.now().millisecondsSinceEpoch : _last.skew;
+  int _skewOf(int at) => at > 0 ? at - appNow().millisecondsSinceEpoch : _last.skew;
 
   void _fail(Link link, Object e) {
     if (!identical(link, _for)) return;

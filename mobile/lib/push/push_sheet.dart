@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/computer.dart';
 import '../l10n/app_localizations.dart';
+import '../state/manage_state.dart';
 import '../state/providers.dart';
+import '../ui/apps_page.dart';
 import 'push.dart';
 import 'push_state.dart';
 
@@ -46,6 +50,7 @@ class _PushSheetState extends ConsumerState<PushSheet> {
     'later' => l.pushLater,
     'permission' => l.pushPermission,
     'token' => l.pushToken,
+    'nogms' => l.pushNoGms,
     'relay' => l.pushRelay,
     'computer' => l.pushComputer,
     'unsupported' => l.pushUnsupported,
@@ -80,6 +85,21 @@ class _PushSheetState extends ConsumerState<PushSheet> {
               value: s.on,
               onChanged: _busy ? null : (v) => _run(() => push.setOn(_id, v)),
             ),
+            // Feishu reaches the phones FCM cannot: once Bots is connected to it, questions and reports go there.
+            if (s.on && s.outcome == 'nogms' && connected)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () {
+                      final app = ref.read(teamAppsProvider).where((a) => a.template == 'feishu-chat').firstOrNull;
+                      unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => app == null ? const AppEditPage(template: 'feishu-chat') : AppEditPage(appId: app.id))));
+                    },
+                    child: Text(l.pushUseFeishu),
+                  ),
+                ),
+              ),
             if (s.on && s.outcome == 'permission')
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),

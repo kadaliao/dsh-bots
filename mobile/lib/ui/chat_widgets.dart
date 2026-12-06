@@ -16,6 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/chat_logic.dart';
+import '../core/clock.dart';
 import '../core/display.dart';
 import '../core/models.dart';
 import '../core/tasks.dart';
@@ -39,7 +40,7 @@ String fmtClock(BuildContext context, int ms) => ms <= 0 ? '' : DateFormat.Hm(_l
 /// A day as a chat's divider says it: today, else its weekday and date.
 String fmtDay(BuildContext context, int ms) {
   final d = DateTime.fromMillisecondsSinceEpoch(ms);
-  final now = DateTime.now();
+  final now = appNow();
   if (d.year == now.year && d.month == now.month && d.day == now.day) return AppLocalizations.of(context).today;
   return DateFormat.MMMEd(_locale(context)).format(d);
 }
@@ -48,7 +49,7 @@ String fmtDay(BuildContext context, int ms) {
 String fmtAgo(BuildContext context, int at, [int? now]) {
   if (at <= 0) return '';
   final l = AppLocalizations.of(context);
-  final a = ((now ?? DateTime.now().millisecondsSinceEpoch) - at).abs();
+  final a = ((now ?? appNow().millisecondsSinceEpoch) - at).abs();
   if (a < 45000) return l.justNow;
   if ((a / 60000).round() < 60) return l.agoMin((a / 60000).round());
   if ((a / 3600000).round() < 24) return l.agoHour((a / 3600000).round());
@@ -71,6 +72,8 @@ String channelName(AppLocalizations l, String kind) => switch (kind) {
       'slack' => 'Slack',
       'feishu' => l.feishu,
       'github' => 'GitHub',
+      'schedule' => l.scheduler,
+      'board' => l.tabBoard,
       _ => kind,
     };
 
@@ -677,7 +680,7 @@ class WorkingRow extends ConsumerWidget {
     return Ticking(builder: (context) {
       final now = ref.read(botsProvider).hostNow;
       final a = activity;
-      final dots = '.' * (1 + (DateTime.now().second % 3));
+      final dots = '.' * (1 + (appNow().second % 3));
       final words = label ?? (a == null ? l.workingPlain : '${activityLine(l, a)} · ${fmtElapsed(l, now - (a.stepAt > 0 ? a.stepAt : now))}');
       final total = a != null && (a.steps > 1 || a.stepAt - a.startedAt > 2000) ? l.liveTotal(a.steps < 1 ? 1 : a.steps, fmtElapsed(l, now - (a.startedAt > 0 ? a.startedAt : now))) : '';
       return Padding(
@@ -690,7 +693,10 @@ class WorkingRow extends ConsumerWidget {
             Expanded(
               child: Text('$words $dots', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: cs.primary)),
             ),
-            if (total.isNotEmpty) Text(total, style: TextStyle(fontSize: 11.5, color: cs.outline, fontFeatures: const [FontFeature.tabularFigures()])),
+            if (total.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Text(total, style: TextStyle(fontSize: 11.5, color: cs.outline, fontFeatures: const [FontFeature.tabularFigures()])),
+            ],
           ],
         ),
       );

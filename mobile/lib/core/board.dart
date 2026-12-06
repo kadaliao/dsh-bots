@@ -1,3 +1,4 @@
+import 'clock.dart';
 import 'json.dart';
 import 'tasks.dart';
 import 'timeline.dart';
@@ -334,7 +335,7 @@ enum BoardPeriod { any, today, week, month, lastMonth, custom }
 /// whole; 0 leaves that end open. A week starts on Monday. `custom` takes [customFrom] and [customTo] (either may be
 /// null; the wrong way round, they are swapped). As the panel's `periodRange`.
 (int, int) periodRange(BoardPeriod period, {DateTime? customFrom, DateTime? customTo, DateTime? now}) {
-  final at = now ?? DateTime.now();
+  final at = now ?? appNow();
   int day(int y, int m, int d) => DateTime(y, m, d).millisecondsSinceEpoch;
   switch (period) {
     case BoardPeriod.any:
@@ -418,7 +419,7 @@ int byNewest(NeedRow a, NeedRow b) => b.updatedAt.compareTo(a.updatedAt);
 
 /// This week as the person counts it: what they asked for since, and where it stands.
 ({int n, int done, int working, int waiting}) weekOf(List<NeedRow> rows, {DateTime? now}) {
-  final since = (now ?? DateTime.now()).millisecondsSinceEpoch - 7 * 86400000;
+  final since = (now ?? appNow()).millisecondsSinceEpoch - 7 * 86400000;
   final week = [for (final r in rows) if (r.createdAt >= since) r];
   return (
     n: week.length,

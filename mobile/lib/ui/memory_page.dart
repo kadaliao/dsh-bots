@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/clock.dart';
 import '../core/json.dart';
 import '../core/manage.dart';
 import '../core/models.dart';
@@ -264,7 +265,7 @@ class _NoteFormState extends ConsumerState<NoteForm> {
   }
 
   Future<void> _pickUntil() async {
-    final now = DateTime.now();
+    final now = appNow();
     final init = DateTime.tryParse(_until) ?? now.add(const Duration(days: 7));
     final d = await showDatePicker(context: context, initialDate: init.isBefore(now) ? now : init, firstDate: DateTime(now.year, now.month, now.day), lastDate: now.add(const Duration(days: 3650)));
     if (d != null) setState(() => _until = DateFormat('yyyy-MM-dd').format(d));

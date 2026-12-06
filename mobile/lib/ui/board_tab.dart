@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/board.dart';
+import '../core/clock.dart';
 import '../l10n/app_localizations.dart';
 import '../state/board_state.dart';
 import 'board_widgets.dart';
@@ -77,7 +78,7 @@ class _BoardTabState extends ConsumerState<BoardTab> with SingleTickerProviderSt
     );
     if (!mounted || picked == null) return;
     if (picked != BoardPeriod.custom) return _look(f.copyWith(period: picked, clearDates: true));
-    final now = DateTime.now();
+    final now = appNow();
     final range = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2024),

@@ -993,7 +993,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushToken =>
-      'This phone got no push token. On Android, this build of the app cannot receive notifications.';
+      'This phone got no push token. Check the network; it is tried again on the next connection.';
 
   @override
   String get pushRelay =>
@@ -3618,4 +3618,24 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get yourTeamsSub =>
       'Hired from a template or made by you. Rename them to fit your business.';
+
+  @override
+  String get tryDemo => 'Try the demo';
+
+  @override
+  String get tryDemoHint =>
+      'A made-up team at work. No computer needed; nothing you change there is saved.';
+
+  @override
+  String get demoComputer => 'Demo computer';
+
+  @override
+  String get demoComputerHint => 'Made-up data, answered by this phone';
+
+  @override
+  String get pushNoGms =>
+      'This phone has no Google Play services, so system notifications cannot reach it (as on most Android phones sold in China). Connect Bots to Feishu instead: questions, approvals and reports go to Feishu, which notifies on any phone.';
+
+  @override
+  String get pushUseFeishu => 'Use Feishu';
 }

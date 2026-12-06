@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api.dart';
 import '../core/chat_logic.dart';
+import '../core/clock.dart';
 import '../core/tasks.dart';
 import '../core/timeline.dart';
 import '../transport/link.dart';
@@ -51,7 +52,7 @@ mixin Reading<T> on Notifier<T> {
     if (!ref.mounted || !ref.read(foregroundProvider)) return;
     final streaming = ref.read(botsProvider).streaming;
     final every = streaming ? (watching ? watchEvery : null) : pollEvery;
-    if (every != null && DateTime.now().millisecondsSinceEpoch - _loadedAt >= every.inMilliseconds) unawaited(reload());
+    if (every != null && appNow().millisecondsSinceEpoch - _loadedAt >= every.inMilliseconds) unawaited(reload());
   }
 
   /// Read again in a moment (several events at once make one read).
@@ -68,7 +69,7 @@ mixin Reading<T> on Notifier<T> {
       return;
     }
     _busy = true;
-    _loadedAt = DateTime.now().millisecondsSinceEpoch;
+    _loadedAt = appNow().millisecondsSinceEpoch;
     try {
       await fetch(link);
     } finally {
@@ -192,7 +193,7 @@ class ChatNotifier extends Notifier<ChatData> with Reading<ChatData> {
   /// once as queued, the Host's copy replaces it, and a failure stays with a way to send it again.
   Future<SendResult> send(String text, {String replyTo = '', String root = '', List<ChatImage> images = const [], List<String> files = const [], String again = ''}) async {
     final link = this.link;
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final now = appNow().millisecondsSinceEpoch;
     final id = again.isNotEmpty ? again : 'local-${now.toRadixString(36)}${Random().nextInt(1 << 20).toRadixString(36)}';
     final index = threadIndex(state.items ?? const [], state.threads);
     final target = replyTo.isNotEmpty ? index.byId[replyTo] : null;

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api.dart';
+import '../core/clock.dart';
 import '../core/manage.dart';
 import '../core/models.dart';
 import 'providers.dart';
@@ -51,7 +52,7 @@ Future<String?> saveBot(WidgetRef ref, String id, Map<String, Object?> fields) =
     });
 
 /// The time zone as `minutes east of UTC`, as `usage` and `memory` take it.
-String tzQuery() => 'tz=${DateTime.now().timeZoneOffset.inMinutes}';
+String tzQuery() => 'tz=${appNow().timeZoneOffset.inMinutes}';
 
 /// A short language code for routes that take one (`teams/hire`).
 String langCode(String lang) => lang == 'zh' ? 'zh' : 'en';

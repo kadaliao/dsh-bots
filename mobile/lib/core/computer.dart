@@ -1,6 +1,7 @@
 import 'discovery.dart';
 
-enum ComputerKind { ssh, tailscale }
+/// `demo`: the made-up computer the app answers itself (lib/demo), to try the app without one.
+enum ComputerKind { ssh, tailscale, demo }
 
 /// How an SSH computer is signed in to.
 enum SshAuth {

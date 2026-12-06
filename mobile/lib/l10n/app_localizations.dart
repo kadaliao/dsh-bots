@@ -1757,7 +1757,7 @@ abstract class AppLocalizations {
   /// No description provided for @pushToken.
   ///
   /// In en, this message translates to:
-  /// **'This phone got no push token. On Android, this build of the app cannot receive notifications.'**
+  /// **'This phone got no push token. Check the network; it is tried again on the next connection.'**
   String get pushToken;
 
   /// No description provided for @pushRelay.
@@ -5971,6 +5971,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hired from a template or made by you. Rename them to fit your business.'**
   String get yourTeamsSub;
+
+  /// No description provided for @tryDemo.
+  ///
+  /// In en, this message translates to:
+  /// **'Try the demo'**
+  String get tryDemo;
+
+  /// No description provided for @tryDemoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A made-up team at work. No computer needed; nothing you change there is saved.'**
+  String get tryDemoHint;
+
+  /// No description provided for @demoComputer.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo computer'**
+  String get demoComputer;
+
+  /// No description provided for @demoComputerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Made-up data, answered by this phone'**
+  String get demoComputerHint;
+
+  /// No description provided for @pushNoGms.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone has no Google Play services, so system notifications cannot reach it (as on most Android phones sold in China). Connect Bots to Feishu instead: questions, approvals and reports go to Feishu, which notifies on any phone.'**
+  String get pushNoGms;
+
+  /// No description provided for @pushUseFeishu.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Feishu'**
+  String get pushUseFeishu;
 }
 
 class _AppLocalizationsDelegate

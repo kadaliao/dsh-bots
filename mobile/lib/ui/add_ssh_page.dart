@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/clock.dart';
 import '../core/computer.dart';
 import '../core/discovery.dart';
 import '../core/ssh_keys.dart';
@@ -16,7 +17,7 @@ import 'connect_error.dart';
 
 String newComputerId() {
   final r = Random.secure();
-  return '${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}-${List.generate(6, (_) => r.nextInt(36).toRadixString(36)).join()}';
+  return '${appNow().millisecondsSinceEpoch.toRadixString(36)}-${List.generate(6, (_) => r.nextInt(36).toRadixString(36)).join()}';
 }
 
 /// This phone's name for the panel and key comments: the host name when the system gives one.

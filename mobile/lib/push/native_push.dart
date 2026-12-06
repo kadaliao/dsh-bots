@@ -33,6 +33,8 @@ class ChannelNativePush implements NativePush {
   Future<({String token, String env})?> token() async {
     try {
       final r = await _channel.invokeMapMethod<String, Object?>('token');
+      // An Android phone without Google Play services: no notifications can reach it.
+      if (r?['missing'] == 'gms') throw const PushException('nogms');
       final t = r?['token'], env = r?['env'];
       return t is String && env is String ? (token: t, env: env) : null;
     } on PlatformException {

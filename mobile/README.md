@@ -3,7 +3,7 @@
 Bots 插件的手机客户端，Flutter 写的，iOS 和 Android 一套代码。它连的是你自己电脑上运行着的 DeepSeek Harness，
 方案和分阶段见 [docs/plans/mobile-client.md](../docs/plans/mobile-client.md)。
 
-现在是第 0 阶段：能添加电脑、连上去、看到 bot 列表和每个 bot 正在做什么。聊天、待处理、看板还是占位页。
+面板上能做的事手机上都能做：聊天、待处理、看板和任务、团队和 bot 资料、应用、定时任务、记忆、用量、设置，加上锁屏通知。还没上架。
 
 - 包名：iOS 和 Android 都是 `com.kadaliao.dshbots`，显示名「DSH Bots」。
 - 最低系统：iOS 16、Android 8（API 26）。
@@ -35,8 +35,23 @@ Bots 插件的手机客户端，Flutter 写的，iOS 和 Android 一套代码。
   这个文件不进仓库（`android/.gitignore`），发版构建前在本机生成；Firebase 项目是 `dsh-bots-420d5`。
 - Dart 一侧：`lib/push/`。每次连上电脑，先到中转登记一次（之后只在令牌变了时更新），再在电脑上订阅（`mobile/push/subscribe`）。
   每台电脑可以单独关通知、选通知种类，在「电脑」页每台电脑的菜单里。删除电脑时注销登记。
+- 没有 Google 服务的安卓手机（国内多数）收不到 FCM。App 发现这种情况，在通知设置里说明，并给一个「接到飞书」按钮：Bots 接上飞书后，提问、审批和汇报发到飞书。
 
 Xcode 工程里的扩展 target 是 `ios/add_push_target.rb` 加的（只需运行一次，留着备查）。
+
+## 演示模式
+
+首屏的「先看看演示」加一台「演示电脑」：它不连任何电脑，所有接口由手机自己回答（`lib/demo/`），讲的是一个虚构团队在做「豆记 2.0」的发布。
+里面的改动不保存。给还没装 Bots 的人试用，也给苹果审核用（审核说明见 `store/listing.md`）。
+新页面读了演示没回答的接口时，`test/demo_test.dart` 会失败（`DemoApi.unknown`），在 `demo_api.dart` 里补上回答。
+
+商店截图在演示电脑上截，每个主要页面一张：
+
+```sh
+flutter test integration_test/demo_tour_test.dart -d <模拟器> --dart-define=CLOCK=09:41
+```
+
+`CLOCK` 把 App 里的「现在」挪到今天 9:41，和模拟器状态栏一致（`lib/core/clock.dart`）。截图的握手见 `integration_test/ssh_connect.dart` 的 `shot`。
 
 ## 开发
 
