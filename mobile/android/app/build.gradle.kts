@@ -47,6 +47,12 @@ android {
         }
     }
 
+    // Lint's release check crashes inside image_picker_android (a NoSuchMethodError in lint's own Java parser),
+    // which fails every release build; the app's own code is checked by `flutter analyze`.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName(if (uploadKey.isEmpty) "debug" else "upload")
