@@ -228,7 +228,7 @@ test('memory holds for the topic (the prompt cache keeps working); a panel edit 
   // Read when the topic's first task began, before anything was remembered.
   assert.match(section.text(), /\(nothing yet\)/);
   // What the bot saves or learns within the topic is in its conversation already: the prompt stays.
-  await call('memory_save', { text: 'Kada lives in Singapore.' }, atlas().sessionId);
+  await call('bots_memory_save', { text: 'Kada lives in Singapore.' }, atlas().sessionId);
   await h.runTask(atlas().sessionId, { text: 'Thanks' });
   assert.doesNotMatch(section.text(), /Singapore/);
   // An edit in the panel is read at the next task, never mid-task.
@@ -257,26 +257,26 @@ test('memory holds for the topic (the prompt cache keeps working); a panel edit 
 
 test('memory tools: save to self or team, replace, forget, search', async () => {
   const sid = atlas().sessionId;
-  const saved = await call('memory_save', { text: 'Invoices are due on the 5th.', scope: 'team', kind: 'fact' }, sid);
+  const saved = await call('bots_memory_save', { text: 'Invoices are due on the 5th.', scope: 'team', kind: 'fact' }, sid);
   assert.equal(saved.scope, 'team');
-  const replaced = await call('memory_save', { text: 'Invoices are due on the 10th.', scope: 'team', replace_id: saved.note.id }, sid);
+  const replaced = await call('bots_memory_save', { text: 'Invoices are due on the 10th.', scope: 'team', replace_id: saved.note.id }, sid);
   assert.equal(replaced.note.id, saved.note.id);
   assert.equal(api.memory.notes('team').find((n) => n.id === saved.note.id).text, 'Invoices are due on the 10th.');
-  const again = await call('memory_save', { text: 'invoices are due on the 10th', scope: 'team' }, sid);
+  const again = await call('bots_memory_save', { text: 'invoices are due on the 10th', scope: 'team' }, sid);
   assert.match(again.text, /Already remembered/);
-  await assert.rejects(call('memory_save', { text: 'my key is sk-abcdefghijklmnopqrstu' }, sid), /secret/);
-  await assert.rejects(call('memory_save', { text: 'x' }), /only a bot/);
-  const found = await call('memory_search', { query: 'launch post' }, sid);
+  await assert.rejects(call('bots_memory_save', { text: 'my key is sk-abcdefghijklmnopqrstu' }, sid), /secret/);
+  await assert.rejects(call('bots_memory_save', { text: 'x' }), /only a bot/);
+  const found = await call('bots_memory_search', { query: 'launch post' }, sid);
   assert.match(found.text, /Wrote the Acme launch post/);
-  const forgot = await call('memory_forget', { id: saved.note.id }, sid);
+  const forgot = await call('bots_memory_forget', { id: saved.note.id }, sid);
   assert.match(forgot.text, /Forgot/);
   // A note the user pinned stays: the bot can neither rewrite nor forget it.
   const pinned = route('memory/put', { scope: atlas().id, note: { text: 'Never post on Sundays.', pinned: true } }).note;
-  await assert.rejects(call('memory_save', { text: 'Post on Sundays too.', replace_id: pinned.id }, sid), /pinned/);
-  await assert.rejects(call('memory_forget', { id: pinned.id }, sid), /pinned/);
+  await assert.rejects(call('bots_memory_save', { text: 'Post on Sundays too.', replace_id: pinned.id }, sid), /pinned/);
+  await assert.rejects(call('bots_memory_forget', { id: pinned.id }, sid), /pinned/);
   assert.equal(api.memory.notes(atlas().id).find((n) => n.id === pinned.id).text, 'Never post on Sundays.');
   route('memory/delete', { scope: atlas().id, id: pinned.id });
-  await assert.rejects(call('memory_forget', { id: 'n-nope' }, sid), /no note/);
+  await assert.rejects(call('bots_memory_forget', { id: 'n-nope' }, sid), /no note/);
 });
 
 test('/new starts a new topic: fresh session, schedules move, old one archived, timeline marked', async () => {
@@ -455,11 +455,11 @@ test('0.16: a consolidation forgets notes past their day, and moves a team note 
   assert.ok(api.memory.notes('team').some((n) => n.text === 'Invoices go out monthly.'), 'the other edits go in');
   // A note corrected with replace_id takes the last day given, or none.
   const sid = atlas().sessionId;
-  const offer = await call('memory_save', { text: 'The offer ends on 11/20.', scope: 'team', until: '2999-11-20' }, sid);
+  const offer = await call('bots_memory_save', { text: 'The offer ends on 11/20.', scope: 'team', until: '2999-11-20' }, sid);
   assert.equal(offer.note.until, '2999-11-20');
-  const fixed = await call('memory_save', { text: 'The offer is permanent now.', scope: 'team', replace_id: offer.note.id }, sid);
+  const fixed = await call('bots_memory_save', { text: 'The offer is permanent now.', scope: 'team', replace_id: offer.note.id }, sid);
   assert.equal(fixed.note.until, undefined);
-  const moved = await call('memory_save', { text: 'The offer ends on 12/1.', scope: 'team', replace_id: offer.note.id, until: '2999-12-01' }, sid);
+  const moved = await call('bots_memory_save', { text: 'The offer ends on 12/1.', scope: 'team', replace_id: offer.note.id, until: '2999-12-01' }, sid);
   assert.equal(moved.note.until, '2999-12-01');
   reply = { summary: 'ok', notes: [], team: [] };
 });

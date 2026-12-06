@@ -1150,12 +1150,16 @@ references or ids, comma-separated, empty for none; `start_with`: `@handle`). Re
 
 ### Memory tools
 
-- `memory_save { text, scope?: 'self' | 'team' | 'project', project?, until?, kind?, replace_id? }` — `project`: a key
+Bots registers these tools with the `bots_` prefix so other plugins can register `memory_save`, `memory_forget` and
+`memory_search` in the same profile. Add `bots_` to each of those names in custom prompts and automations that call Bots.
+Existing notes and their IDs need no migration.
+
+- `bots_memory_save { text, scope?: 'self' | 'team' | 'project', project?, until?, kind?, replace_id? }` — `project`: a key
   (default the task's project, else refused: `this conversation works on no project …`); `until`: `YYYY-MM-DD`, else
   refused. With `replace_id` the note takes the `until` given, or none.
-- `memory_forget { id, scope? }` — scope defaults to what the id says (`t-` team, `p-` a project, `n-` the bot's own);
+- `bots_memory_forget { id, scope? }` — scope defaults to what the id says (`t-` team, `p-` a project, `n-` the bot's own);
   a `p-` id is found in whichever project holds it.
-- `memory_search { query }` — notes, journal lines and digests with every word, and tasks: every word in the title,
+- `bots_memory_search { query }` — notes, journal lines and digests with every word, and tasks: every word in the title,
   else in one of its reports (most recently changed first, ≤ 10). A project note reads `(project KEY)`. From a task
   Session: only its task, parent and sub-tasks, and only their journal lines; no digests; its project's notes
   (elsewhere every project's). Result `+= { tickets: string[] }`.

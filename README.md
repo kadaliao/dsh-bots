@@ -386,9 +386,10 @@ bot 知道的事靠记忆延续。下面几种情况会开新话题：
 - **笔记不记工作进度**（做完了、交付了、在等谁）、文件放在哪、团队里有谁：这些由工作日志、看板和名册记着。
 - **有日期的事**（活动、截止日、报价）的笔记带**截止日**：过了这天就不再读到，下次整理时删掉。自动整理会给这类笔记加上截止日，
   你也可以在面板里设置或清除。置顶的笔记不会过期。
-- **bot 自己**也会记：你让它记住什么时它用 `memory_save` 保存（范围 `self`、`team` 或 `project`，截止日用 `until`），
-  用 `memory_forget` 删除，用 `memory_search` 查笔记、团队工作日志、每日摘要和任务（标题和汇报）。在任务的会话里，
+- **bot 自己**也会记：你让它记住什么时它用 `bots_memory_save` 保存（范围 `self`、`team` 或 `project`，截止日用 `until`），
+  用 `bots_memory_forget` 删除，用 `bots_memory_search` 查笔记、团队工作日志、每日摘要和任务（标题和汇报）。在任务的会话里，
   除了自己的笔记和共享笔记，只查得到所属项目的笔记，以及这个任务、它的所属任务和子任务的工作日志与任务，查不到每日摘要。
+  如果自定义提示词或自动化用 `memory_save`、`memory_forget` 或 `memory_search` 调用 Bots，升级后请给这些工具名加上 `bots_` 前缀。旧名留给其他记忆插件，已有笔记无需迁移。
 - **每天夜里**（默认 03:00）**整理**一次：先删掉过了截止日的笔记；再结合最近的工作日志，合并、更正、精简每个 bot 的笔记、
   共享笔记和各项目的记忆（只关于某个项目的共享笔记会挪进那个项目），并把当天的工作写成团队的**每日摘要**。**立即整理** 可以马上运行。笔记和摘要用你和 bot 说话的语言写（看你最近的
   消息判断），写成别的语言的笔记会被改写过来。
@@ -571,7 +572,7 @@ Slack 走 Socket Mode：由 Harness 主动连到 Slack，电脑不需要公网�
 - bot 没话可说时（比如发完汇报之后）回复 `NO_REPLY`，这句话不显示、也不发到聊天应用。Harness 把内容为空的回复当成调用失败
   （`returned a completed response with no content`），所以 bot 不能真的什么都不说；万一模型还是回了空，任务也不会因此判失败。
 - 所有会话都能用 `bot_list`、`bot_create`、`bot_update`、`bot_delete`、`bot_send_message`、`bot_reply`、`bot_recall`、
-  `bot_ticket`、`bot_need`、`bot_schedule` 管理 bot 和任务，以及 `memory_save`、`memory_forget`、`memory_search`。
+  `bot_ticket`、`bot_need`、`bot_schedule` 管理 bot 和任务，以及 `bots_memory_save`、`bots_memory_forget`、`bots_memory_search`。
   `bot_reply` 把答复发到指定的聊天；`bot_recall` 分页读取任务、任务的汇报或会话，以及聊天讨论串，让 bot 去查而不是猜；
   `bot_ticket` 停止、关闭或重试自己发起的任务，或者请它汇报进度；`bot_need` 让调度员给你的需求改标题、合并、取消、标记完成或归到项目（用需求 id 或卡片编号 `OPC-12` 都行）。参数见 [API.md](https://github.com/kadaliao/dsh-bots/blob/main/API.md)。
   在 bot 或任务的会话里启动的子代理，以那个 bot 或任务的身份使用这些工具；追溯不到来源（启动它的会话已经不在）的子代理会被拒绝。
