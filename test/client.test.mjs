@@ -3572,6 +3572,19 @@ test('live status: the working row, the list, the tasks and a delegation say wha
   );
 });
 
+test('live status recognizes memory tools in new and older sessions', async () => {
+  for (const prefix of ['bots_', '']) {
+    for (const [name, label] of [['memory_search', 'act_memory'], ['memory_save', 'act_remember'], ['memory_forget', 'act_remember']]) {
+      const tool = prefix + name;
+      await withLive({ bots: [{ status: 'running', activity: { kind: 'tool', tool, detail: 'review day' } }] }, async () => {
+        const v = await openTab('chat', 'bot-a');
+        assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-act'] === label).length, tool);
+        v.hooks.runCleanups();
+      });
+    }
+  }
+});
+
 test('live words: each kind of tool reads as what it does, in English and Chinese', async () => {
   const { exports } = await loadClient();
   const { ctx, seen } = fakeContext();
