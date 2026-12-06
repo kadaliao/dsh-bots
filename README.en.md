@@ -128,8 +128,12 @@ bot answers in that message's **thread**.
   not tell a page where a dropped file is) the picker opens searching its name, and one click references it.
 - **Files a bot hands you show as cards.** When a bot hands finished files over with Harness's `present` (the **Hand
   over files** ability), each shows as a card under its answer, or on its own when it says nothing. Click a card to
-  preview the file in Harness: the conversation that made it opens, with the file in Harness's right sidebar. The
-  card's buttons open it in its own app on this computer (when Harness can) or download it. Nothing is copied, so you
+  preview beside the current chat (below it on narrow screens) and keep writing. **Workspace files** lets you browse
+  the producing session's folder: for a project task, its project folder, even when the dispatcher forwarded the card.
+  Static HTML, Markdown, text, common source files and images preview inline. HTML runs no scripts and loads no external
+  assets. For PDFs, Office documents and other unsupported or oversized files, you can open the source conversation.
+  Older hosts without workspace file reads keep the previous opening behavior. The card's buttons still open the file
+  in its default app (when Harness can) or download it. Nothing is copied, so you
   open the file as it is now; one that was moved or deleted says so. Files a task's bot hands over go with its report,
   where you asked, and show on the task's reports too; a report that goes to the dispatcher first brings them along
   in its answer. When one turn involves several topics or chats, the bot says with `bot_reply` where each file goes;
@@ -508,11 +512,13 @@ How notes are written and kept:
 - **A note about something with a date** (an event, a deadline, an offer) has a **last day**. After it, the note is
   no longer read, and the next consolidation removes it. The passes give one to dated notes; you can set or clear it
   in the panel. Pinned notes never run out.
-- **The bot itself** saves notes with `memory_save` (scope `self`, `team` or `project`, with `until` for a last day)
-  when you tell it to remember something, removes them with `memory_forget`, and looks through notes, the team
-  journal, digests and tasks (their titles and reports) with `memory_search`. In a task's conversation it finds,
+- **The bot itself** saves notes with `bots_memory_save` (scope `self`, `team` or `project`, with `until` for a last day)
+  when you tell it to remember something, removes them with `bots_memory_forget`, and looks through notes, the team
+  journal, digests and tasks (their titles and reports) with `bots_memory_search`. In a task's conversation it finds,
   besides its own and the shared notes, only its project's notes, the journal lines and tasks of that task, the task
   that asked for it and its sub-tasks, and no digests.
+  If your custom prompts or automations call Bots using `memory_save`, `memory_forget` or `memory_search`, add the `bots_`
+  prefix to those names when upgrading. Other memory plugins can use the old names. Your existing notes need no migration.
 - **Every night** (03:00 by default) memory is **consolidated**: notes past their last day go first; each bot's
   notes are merged, corrected and trimmed with its recent journal, the shared notes and the projects' memory too (a
   shared note about one project moves into that project), and the day's work is written up as the team's **daily
@@ -754,8 +760,8 @@ and the team takes it:
   content`), so a bot cannot just say nothing; should a model still answer with nothing, its task does not fail
   for it.
 - Every conversation gets `bot_list`, `bot_create`, `bot_update`, `bot_delete`, `bot_send_message`,
-  `bot_reply`, `bot_recall`, `bot_ticket`, `bot_need` and `bot_schedule` to manage bots and tasks, and `memory_save`,
-  `memory_forget` and `memory_search`. `bot_reply` sends an answer to a named chat; `bot_recall` reads a
+  `bot_reply`, `bot_recall`, `bot_ticket`, `bot_need` and `bot_schedule` to manage bots and tasks, and `bots_memory_save`,
+  `bots_memory_forget` and `bots_memory_search`. `bot_reply` sends an answer to a named chat; `bot_recall` reads a
   task, its reports or its conversation, or a chat thread, a page at a time, so a bot looks things up
   instead of guessing; `bot_ticket` stops, closes or retries a task the bot asked for, or asks it for a
   status report; `bot_need` lets the dispatcher rename, merge, drop, finish or file one of your requests (by its id or its card, `OPC-12`). [API.md](https://github.com/kadaliao/dsh-bots/blob/main/API.md) lists their parameters. A sub-agent started in a bot's or a task's
@@ -815,7 +821,8 @@ Connections tab turns it back on.
 - A file you reference is not copied: the message and the tasks it leads to keep its full path (in the timeline and
   `tickets.json`), and the bot's model sees what the bot reads of it.
 - Nor is a file a bot hands you: messages and task reports keep its full path and where Harness recorded the hand-over
-  (Session, event, index); preview, open and download find it by that, and only a file Harness recorded is served.
+  (Session, event, index). Harness reads previews with that session's file permissions and lists its workspace. Default-app
+  opening and downloads still require a recorded delivery.
 - Custom endpoints and a borrowed Codex login are written to Harness's own model settings (`llm-pi-ai`) and
   credential store. With the Codex login in use, tokens Harness refreshes are written back to
   `~/.codex/auth.json`.

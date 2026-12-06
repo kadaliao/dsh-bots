@@ -9,6 +9,7 @@ test('a tool call reads as what it works on: a command, a file, a search, a page
   assert.deepEqual(summarizeCall('read', { path: '/Users/me/src/app.ts' }), { tool: 'read', detail: 'app.ts' });
   assert.deepEqual(summarizeCall('edit', { file_path: 'C:\\work\\notes.md' }), { tool: 'edit', detail: 'notes.md' });
   assert.deepEqual(summarizeCall('web_search', { query: 'parks for kids in Beijing' }), { tool: 'web_search', detail: 'parks for kids in Beijing' });
+  for (const tool of ['bots_memory_search', 'memory_search']) assert.deepEqual(summarizeCall(tool, { query: 'review day' }), { tool, detail: 'review day' });
   assert.deepEqual(summarizeCall('web_fetch', { url: 'https://example.com/a/b?token=1#x' }), { tool: 'web_fetch', detail: 'example.com/a/b' });
   assert.deepEqual(summarizeCall('mcp__tavily__tavily_search', { query: 'q' }), { tool: 'mcp__tavily__tavily_search', detail: 'q' });
   assert.deepEqual(summarizeCall('bot_send_message', { to: 'Forge', text: 'Build it' }, { handleOf: (ref) => (ref === 'Forge' ? '@forge' : '') }), { tool: 'bot_send_message', detail: '@forge' });

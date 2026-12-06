@@ -101,7 +101,11 @@ function fakeHarness({ services: extra = {} } = {}) {
   };
   const ctx = {
     tools: {
-      register: (t) => (tools.set(t.name, t), () => tools.delete(t.name)),
+      register(t) {
+        if (tools.has(t.name)) throw new Error(`tool "${t.name}" is already registered`);
+        tools.set(t.name, t);
+        return () => tools.delete(t.name);
+      },
       definitions: () => ['bash', 'write', 'edit', 'read', 'web_search', 'job_output', 'skill'].map((name) => ({ name, description: `${name}.` })),
     },
     effect(fn) {
@@ -1099,14 +1103,14 @@ test('bot_recall: a task conversation reads its task, parent, sub-tasks and Thre
   assert.match(transcript.text, /Looking at the cookie code\./);
   assert.match((await read(`ticket/${p.id}/text`, sid)).text, /Fix the cookie bug\./);
   await assert.rejects(read('nonsense', sid), /unknown ref/);
-  // memory_search finds tasks by title and report, with the ref to read them.
-  const found = await call('memory_search', { query: 'cookie' }, sid);
+  // bots_memory_search finds tasks by title and report, with the ref to read them.
+  const found = await call('bots_memory_search', { query: 'cookie' }, sid);
   assert.ok(found.tickets.includes(p.id));
   assert.match(found.text, new RegExp(`Task ${p.id} \\(@forge, working\\): Fix the cookie bug\\. \\[bot_recall "ticket/${p.id}"\\]`));
   await call('bot_send_message', { status: 'progress', text: 'SameSite=None needs Secure on Safari.' }, s.sessionId);
-  const byReport = await call('memory_search', { query: 'samesite secure' }, sid);
+  const byReport = await call('bots_memory_search', { query: 'samesite secure' }, sid);
   assert.match(byReport.text, new RegExp(`Task ${s.id} .* progress report: .*SameSite=None`));
-  const scoped = await call('memory_search', { query: 'safari' }, c.sessionId);
+  const scoped = await call('bots_memory_search', { query: 'safari' }, c.sessionId);
   assert.ok(!scoped.tickets.includes(s.id), 'a task conversation finds only what it may read');
   f.dispose();
 });
@@ -1367,7 +1371,7 @@ test('a Harness helper (subagent) acts as the task or home it descends from; one
   for (const s of ['session-sub-b', 'session-sub-b2']) {
     await assert.rejects(call('bot_recall', { ref: `ticket/${tA}/text` }, s), /outside this task/, s);
     await assert.rejects(call('bot_ticket', { id: tA, action: 'retry' }, s), /only on the sub-tasks it opened/, s);
-    assert.deepEqual((await call('memory_search', { query: 'project' }, s)).tickets, [tB.id], s);
+    assert.deepEqual((await call('bots_memory_search', { query: 'project' }, s)).tickets, [tB.id], s);
   }
   const rep = await call('bot_send_message', { status: 'progress', text: 'Half way.' }, 'session-sub-b2');
   assert.match(rep.text, new RegExp(`Recorded on task ${tB.id}`));
@@ -1426,7 +1430,28 @@ test('ended tasks stay quiet: a sub-task reporting to a finished parent wakes no
   env.dispose();
 });
 
-test('memory_search in a task conversation finds the journal of its own tasks only, and no digests', async () => {
+test('Bots activates alongside another plugin that registers the unprefixed memory tools', async (t) => {
+  const external = ['memory_save', 'memory_forget', 'memory_search'].map((name) => ({ name }));
+  const { h, api, call, dispose } = boot({
+    pre(h) {
+      for (const tool of external) h.ctx.tools.register(tool);
+      h.ctx.tools.definitions = () => [...h.tools.values()];
+    },
+  });
+  t.after(dispose);
+  for (const tool of external) assert.equal(h.tools.get(tool.name), tool);
+  const catalog = await api.routes.catalog.get();
+  assert.deepEqual(catalog.tools.map((tool) => tool.name), external.map((tool) => tool.name).sort());
+
+  const sid = await api.userSend(api.store.find('atlas'), 'Remember the review day.');
+  const saved = await call('bots_memory_save', { text: 'Reviews take place on Fridays.' }, sid);
+  const search = () => call('bots_memory_search', { query: 'reviews' }, sid);
+  assert.match((await search()).text, /Reviews take place on Fridays\./);
+  await call('bots_memory_forget', { id: saved.note.id }, sid);
+  assert.match((await search()).text, /Nothing in memory matches/);
+});
+
+test('bots_memory_search in a task conversation finds the journal of its own tasks only, and no digests', async () => {
   const f = await family();
   const { call, api, sid, p, c, s } = f;
   const forge = api.store.find('forge');
@@ -1434,10 +1459,10 @@ test('memory_search in a task conversation finds the journal of its own tasks on
   api.memory.addJournal({ bot: forge.id, task: 'x2', trigger: 'ticket', ticket: s.id, title: 'Cookie research', summary: 'Cookie notes for S.' });
   api.memory.addJournal({ bot: forge.id, task: 'x3', trigger: 'user', title: 'Cookie chat', summary: 'Cookie talk with the user.' });
   api.memory.addDigest({ date: '2026-11-16', text: 'Cookie day for everyone.' });
-  const inTask = (await call('memory_search', { query: 'cookie' }, c.sessionId)).text;
+  const inTask = (await call('bots_memory_search', { query: 'cookie' }, c.sessionId)).text;
   assert.match(inTask, /Cookie flags for P\./);
   assert.doesNotMatch(inTask, /Cookie notes for S\.|Cookie talk with the user\.|Digest/);
-  const fromRouter = (await call('memory_search', { query: 'cookie' }, sid)).text;
+  const fromRouter = (await call('bots_memory_search', { query: 'cookie' }, sid)).text;
   for (const x of [/Cookie flags for P\./, /Cookie notes for S\./, /Cookie talk with the user\./, /Digest 2026-11-16/]) assert.match(fromRouter, x);
   f.dispose();
 });
@@ -2434,14 +2459,14 @@ test('board: projects are kept through their routes; a card filed for the dispat
   assert.doesNotMatch(promptOf(worker), /The old launch date/);
   assert.doesNotMatch(promptOf(router), /Project memory/, 'the dispatcher works on no project');
   // The task saves to its project's memory without naming it; the dispatcher has to name one.
-  const saved = await env.call('memory_save', { text: 'The FAQ has 6 questions.', scope: 'project' }, t.sessionId);
+  const saved = await env.call('bots_memory_save', { text: 'The FAQ has 6 questions.', scope: 'project' }, t.sessionId);
   assert.deepEqual([saved.scope, saved.project], ['project', 'OPC']);
-  await assert.rejects(env.call('memory_save', { text: 'x', scope: 'project' }, sid), /works on no project/);
-  await assert.rejects(env.call('memory_save', { text: 'x', scope: 'project', until: 'Friday' }, t.sessionId), /until is a day as YYYY-MM-DD/);
-  assert.match((await env.call('memory_search', { query: 'faq questions' }, sid)).text, /\(project OPC\) The FAQ has 6 questions\./);
+  await assert.rejects(env.call('bots_memory_save', { text: 'x', scope: 'project' }, sid), /works on no project/);
+  await assert.rejects(env.call('bots_memory_save', { text: 'x', scope: 'project', until: 'Friday' }, t.sessionId), /until is a day as YYYY-MM-DD/);
+  assert.match((await env.call('bots_memory_search', { query: 'faq questions' }, sid)).text, /\(project OPC\) The FAQ has 6 questions\./);
   assert.deepEqual((await api.request('GET', `/memory?bot=${project.id}`)).notes.map((n) => n.text).sort(), ['Pricing is in USD only.', 'The FAQ has 6 questions.', 'The old launch date.'].sort());
   assert.deepEqual((await api.request('GET', '/memory?bot=team')).projects.map((x) => [x.key, x.count]), [['OPC', 3]]);
-  await env.call('memory_forget', { id: saved.note.id }, t.sessionId);
+  await env.call('bots_memory_forget', { id: saved.note.id }, t.sessionId);
   assert.equal(api.memory.notes(project.id).length, 2);
   assert.match(promptOf(worker), new RegExp(`## The project\nThis task is part of project OPC \\(One-person company\\)\\. This conversation works in the project's folder, ${folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\.\n\nShip small, weekly\\.\nNever deploy on Fridays\\.`));
   // A sub-task works in the same project.

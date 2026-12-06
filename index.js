@@ -125,7 +125,7 @@ const AVATAR_ATTEMPTS = 3;
 /** Errors from a gateway or the network rather than from the request itself. */
 export const TRANSIENT = /\b(408|409|429|500|502|503|504|520|522|524)\b|connection (lost|reset|closed)|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|fetch failed|could not reach|did not answer within|overloaded|temporarily/i;
 
-export const TOOL_NAMES = ['bot_list', 'bot_create', 'bot_update', 'bot_delete', 'bot_send_message', 'bot_reply', 'bot_recall', 'bot_ticket', 'bot_need', 'bot_schedule', 'memory_save', 'memory_forget', 'memory_search'];
+export const TOOL_NAMES = ['bot_list', 'bot_create', 'bot_update', 'bot_delete', 'bot_send_message', 'bot_reply', 'bot_recall', 'bot_ticket', 'bot_need', 'bot_schedule', 'bots_memory_save', 'bots_memory_forget', 'bots_memory_search'];
 /** Message ids of the plugin's own deliveries start with this, so a retry can tell it already delivered one. */
 const MESSAGE_PREFIX = 'bots:';
 /** The largest request body a route takes; an image upload (base64, Bots 0.17) may be larger. */
@@ -5354,7 +5354,7 @@ export function apply(ctx, config, deps = {}) {
       },
     }),
     defineTool({
-      name: 'memory_save',
+      name: 'bots_memory_save',
       description:
         "Save a note to long-term memory, which outlasts this conversation and every new topic. Use it when the user asks you to remember something, or you learn a lasting fact, preference, decision or lesson. scope 'self' is your own memory; 'team' is read by every bot (only for what all of them should know in every piece of work: the user, the business, the setup); 'project' is read by every task of one project (what concerns that work only). One self-contained sentence; never secrets, never the state of work or where a file is.",
       parameters: {
@@ -5394,7 +5394,7 @@ export function apply(ctx, config, deps = {}) {
       },
     }),
     defineTool({
-      name: 'memory_forget',
+      name: 'bots_memory_forget',
       description: 'Remove a note from long-term memory that is wrong or no longer true, by its id (shown in brackets in your memory).',
       parameters: { id: { type: 'string', required: true }, scope: { type: 'string', enum: ['self', 'team', 'project'], description: 'Default: as the id says (t- team, p- a project, n- yours).' } },
       output: { schema: anyValue, render: (_a, v) => text(v.text) },
@@ -5413,7 +5413,7 @@ export function apply(ctx, config, deps = {}) {
       },
     }),
     defineTool({
-      name: 'memory_search',
+      name: 'bots_memory_search',
       description:
         "Search long-term memory, the team's work journal (what every bot did, task by task), daily digests, and tasks (their titles and reports), for words in the query. Use it when the user refers to earlier work that is not in this conversation; a task it finds can be read with bot_recall (ticket/<id>).",
       parameters: { query: { type: 'string', required: true, description: 'Words that should all appear.' } },

@@ -865,6 +865,13 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
 .dshb-fileref{display:inline-flex;align-items:center;align-self:center;gap:5px;max-width:260px;min-width:0;padding:3px 8px;border-radius:8px;border:1px solid ${C.border1};background:${C.layer2};color:${C.primary};font-size:12px;line-height:1.5}
 .dshb-fileref-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dshb-fileref-x{display:inline-flex;align-items:center;padding:0;border:none;background:transparent;color:${C.muted};cursor:pointer;flex:none}
+.dshb-preview-layout,.dshb-preview-main{display:flex;flex:1;min-height:0;min-width:0}
+.dshb-preview-main,.dshb-preview{flex-direction:column}
+.dshb-preview{display:flex;flex:0 0 44%;min-width:0;min-height:0;border-left:1px solid ${C.border};background:${C.base};overflow:hidden}
+.dshb-preview-head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid ${C.border1};color:${C.muted}}
+.dshb-preview-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:${TINY};color:${C.muted}}
+.dshb-preview-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:16px;font:inherit;line-height:1.65}
+@container dshb-content (max-width: 680px){.dshb-preview-layout{flex-direction:column}.dshb-preview{border-left:none;border-top:1px solid ${C.border}}}
 .dshb-dfiles{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 .dshb-dfile{position:relative;display:flex;align-items:center;gap:10px;width:min(360px,100%);min-width:0;padding:10px 10px 10px 14px;border-radius:12px;border:1px solid ${C.border};background:${C.base};color:${C.primary};box-sizing:border-box}
 .dshb-dfile:hover{background:${C.layer1}}
@@ -1518,7 +1525,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
      * (a chat as it was said), a message with a thread gets a link to it under it (`fold`: `{index, onOpen}`).
      * `quoteOf(m, prev)`: the message `m` quotes, shown on top of it (null for none); `onQuote(m)` opens it.
      */
-    function MessageList({ t, items, botId, empty, fold = null, onReply, onRetry, movedIn, quoteOf, onQuote }) {
+    function MessageList({ t, items, botId, empty, onPreview, fold = null, onReply, onRetry, movedIn, quoteOf, onQuote }) {
       const count = items.length;
       if (count === 0) return empty;
       const names = threadNamesOf(items);
@@ -1567,14 +1574,14 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         const quote = quoteOf ? quoteOf(m, prev) : null;
         // Answers to two chats of one turn keep their own headers (where each went), and so do two tasks; a quoted reply starts a run.
         const grouped = !quote && !prevBar && prev && !isTraffic(prev) && prev.from === m.from && prev.to === m.to && prev.kind === m.kind && prev.via === m.via && prev.thread === m.thread && messageTicket(prev) === messageTicket(m) && at - toMs(prev.at) < 5 * 60_000;
-        rows.push(h(MessageRow, { key: m.id ?? i, t, m, botId, grouped, names, onReply, onRetry, moved: movedIn ? movedIn(m) : false, quote, onQuote }));
+        rows.push(h(MessageRow, { key: m.id ?? i, t, m, botId, grouped, names, onReply, onRetry, onPreview, moved: movedIn ? movedIn(m) : false, quote, onQuote }));
         if (fold && threadBarShows(fold, m.id)) rows.push(h(ThreadBar, { key: `tb${m.id}`, t, m, fold }));
       });
       const level = botMessagesLevel();
       return h(
         'div',
         { style: { display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 0', maxWidth: 880, margin: '0 auto' } },
-        rows.map((r) => (r && r.traffic ? h(BotTraffic, { key: r.key, t, items: r.items, level }) : r)),
+        rows.map((r) => (r && r.traffic ? h(BotTraffic, { key: r.key, t, items: r.items, level, onPreview }) : r)),
       );
     }
     /** Whether a message shows its thread's link: it is answering there, or its replies are not all right under it. */
@@ -1663,7 +1670,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       return [...s].length > 160 ? `${[...s].slice(0, 159).join('').trimEnd()}…` : s;
     }
     /** Consecutive messages between bots, as one quiet group at the chosen level of detail. */
-    function BotTraffic({ t, items, level }) {
+    function BotTraffic({ t, items, level, onPreview }) {
       let lastTime = '';
       return h(
         'div',
@@ -1674,7 +1681,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           // A time shows once for a run of messages in the same minute.
           const showTime = time !== lastTime;
           lastTime = time;
-          return h(TrafficItem, { key: m.id ?? i, t, m, level, time: showTime ? time : '' });
+          return h(TrafficItem, { key: m.id ?? i, t, m, level, onPreview, time: showTime ? time : '' });
         }),
       );
     }
@@ -1685,7 +1692,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
      * `short`: that and two lines of the text. `full`: the whole text, and a delegation's task card.
      * A message added to a task opened earlier (`added`) shows its own words and says it was added.
      */
-    function TrafficItem({ t, m, level, time }) {
+    function TrafficItem({ t, m, level, time, onPreview }) {
       const [open, setOpen] = useState(false);
       const from = party(t, m.from);
       const to = party(t, m.to);
@@ -1747,7 +1754,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             h(Clamp, { t, text: m.text, lines: 6, style: { fontSize: SMALL } }),
             h(MessageImages, { t, images: imagesOf(m), max: 96 }),
             h(MessageFiles, { files: filesOf(m) }),
-            h(DeliveredFiles, { t, files: deliveredOf(m) }),
+            h(DeliveredFiles, { t, files: deliveredOf(m), onPreview }),
             h(LinkCards, { t, text: m.text }),
           ),
         );
@@ -1782,7 +1789,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         level !== 'line' && imagesOf(m).length ? h('div', { className: 'dshb-tbody' }, h(MessageImages, { t, images: imagesOf(m), max: 56 })) : null,
         level !== 'line' && filesOf(m).length ? h('div', { className: 'dshb-tbody' }, h(MessageFiles, { files: filesOf(m) })) : null,
         // The files a worker handed over with its report (Bots 0.22).
-        level !== 'line' && deliveredOf(m).length ? h('div', { className: 'dshb-tbody' }, h(DeliveredFiles, { t, files: deliveredOf(m) })) : null,
+        level !== 'line' && deliveredOf(m).length ? h('div', { className: 'dshb-tbody' }, h(DeliveredFiles, { t, files: deliveredOf(m), onPreview })) : null,
       );
     }
 
@@ -1820,7 +1827,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       return null;
     }
 
-    function MessageRow({ t, m, botId, grouped, names, onReply, onRetry, moved = false, quote = null, onQuote }) {
+    function MessageRow({ t, m, botId, onPreview, grouped, names, onReply, onRetry, moved = false, quote = null, onQuote }) {
       if (m.kind === 'topic') {
         const at = toMs(m.at);
         return h(
@@ -1843,7 +1850,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const ticketId = messageTicket(m);
       const report = messageReport(m);
       const notice = messageNotice(m);
-      if (between || m.kind === 'system') return h(BotTraffic, { t, items: [m], level: botMessagesLevel() });
+      if (between || m.kind === 'system') return h(BotTraffic, { t, items: [m], onPreview, level: botMessagesLevel() });
       if (mine) {
         const state = m.pending || m.failed ? h(SendState, { t, m, onRetry }) : null;
         // Images sent with it (Bots 0.17) go above its words, as a chat app shows them; a message may be images alone.
@@ -1949,7 +1956,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               : null,
           h(MessageImages, { t, images: imagesOf(m) }),
           unsent ? h('div', { 'data-dsh-bots-files-not-sent': handed.length, style: { fontSize: TINY, color: C.muted } }, t('deliveredNotSent')) : null,
-          h(DeliveredFiles, { t, files: handed }),
+          h(DeliveredFiles, { t, files: handed, onPreview }),
           choices.length
             ? h(
                 'div',
@@ -2088,7 +2095,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     }
 
     /** Inline Markdown: code, links, bold, italic, strike, bare URLs. */
-    function mdInline(text, kb) {
+    function mdInline(text, kb, staticFile = false) {
       const s = str(text);
       const re = /(`+)([\s\S]*?[^`])\1(?!`)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|(?<![\w*])\*(?!\s)([^*\n]+?)\*(?!\w)|(?<![\w_])_(?!\s)([^_\n]+?)_(?!\w)|(https?:\/\/[^\s<>()"'`\]]*[^\s<>()"'`\].,;:!?。，；：！？、）】》」』])/g;
       const out = [];
@@ -2098,12 +2105,12 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         if (m.index > at) out.push(s.slice(at, m.index));
         const key = `${kb}.${i++}`;
         if (m[2] !== undefined) out.push(h('code', { key }, m[2].trim() || m[2]));
-        else if (m[4] !== undefined) out.push(safeHref(m[4]) ? h('img', { key, src: m[4], alt: m[3], referrerPolicy: 'no-referrer', loading: 'lazy', style: { maxWidth: '100%', borderRadius: 8 } }) : m[0]);
-        else if (m[6] !== undefined) out.push(safeHref(m[6]) ? h('a', { key, href: m[6], target: '_blank', rel: 'noreferrer noopener' }, mdInline(m[5], key)) : m[5]);
-        else if (m[7] !== undefined || m[8] !== undefined) out.push(h('strong', { key }, mdInline(m[7] ?? m[8], key)));
-        else if (m[9] !== undefined) out.push(h('del', { key }, mdInline(m[9], key)));
-        else if (m[10] !== undefined || m[11] !== undefined) out.push(h('em', { key }, mdInline(m[10] ?? m[11], key)));
-        else if (m[12] !== undefined) out.push(h('a', { key, href: m[12], target: '_blank', rel: 'noreferrer noopener' }, m[12]));
+        else if (m[4] !== undefined) out.push(staticFile ? m[3] || m[4] : safeHref(m[4]) ? h('img', { key, src: m[4], alt: m[3], referrerPolicy: 'no-referrer', loading: 'lazy', style: { maxWidth: '100%', borderRadius: 8 } }) : m[0]);
+        else if (m[6] !== undefined) out.push(staticFile ? m[5] : safeHref(m[6]) ? h('a', { key, href: m[6], target: '_blank', rel: 'noreferrer noopener' }, mdInline(m[5], key)) : m[5]);
+        else if (m[7] !== undefined || m[8] !== undefined) out.push(h('strong', { key }, mdInline(m[7] ?? m[8], key, staticFile)));
+        else if (m[9] !== undefined) out.push(h('del', { key }, mdInline(m[9], key, staticFile)));
+        else if (m[10] !== undefined || m[11] !== undefined) out.push(h('em', { key }, mdInline(m[10] ?? m[11], key, staticFile)));
+        else if (m[12] !== undefined) out.push(staticFile ? m[12] : h('a', { key, href: m[12], target: '_blank', rel: 'noreferrer noopener' }, m[12]));
         at = m.index + m[0].length;
       }
       if (at < s.length) out.push(s.slice(at));
@@ -2119,7 +2126,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     const LIST_RE = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/;
 
     /** A small block-level Markdown renderer: the fallback when the shell's renderer is absent. */
-    function miniMarkdown(text) {
+    function miniMarkdown(text, staticFile = false, depth = 0) {
+      if (depth >= 24) return text;
+      const inline = (line, key) => mdInline(line, key, staticFile);
       const lines = str(text).replace(/\r\n?/g, '\n').split('\n');
       const blocks = [];
       let i = 0;
@@ -2131,7 +2140,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         const kids = [];
         para.forEach((l, j) => {
           if (j) kids.push(h('br', { key: `${key}b${j}` }));
-          kids.push(...mdInline(l, `${key}.${j}`));
+          kids.push(...inline(l, `${key}.${j}`));
         });
         blocks.push(h('p', { key }, kids));
         para.length = 0;
@@ -2163,8 +2172,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               h(
                 'table',
                 null,
-                h('thead', null, h('tr', null, head.map((c, j) => h('th', { key: j, style: { textAlign: aligns[j] } }, mdInline(c, `${key}h${j}`))))),
-                h('tbody', null, rows.map((r, ri) => h('tr', { key: ri }, head.map((_, j) => h('td', { key: j, style: { textAlign: aligns[j] } }, mdInline(r[j] ?? '', `${key}r${ri}.${j}`)))))),
+                h('thead', null, h('tr', null, head.map((c, j) => h('th', { key: j, style: { textAlign: aligns[j] } }, inline(c, `${key}h${j}`))))),
+                h('tbody', null, rows.map((r, ri) => h('tr', { key: ri }, head.map((_, j) => h('td', { key: j, style: { textAlign: aligns[j] } }, inline(r[j] ?? '', `${key}r${ri}.${j}`)))))),
               ),
             ),
           );
@@ -2174,7 +2183,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         if (heading) {
           flush();
           const key = `h${k++}`;
-          blocks.push(h(`h${Math.min(6, heading[1].length + 2)}`, { key }, mdInline(heading[2], key)));
+          blocks.push(h(`h${Math.min(6, heading[1].length + 2)}`, { key }, inline(heading[2], key)));
           i += 1;
           continue;
         }
@@ -2188,7 +2197,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           flush();
           const body = [];
           while (i < lines.length && /^\s{0,3}>/.test(lines[i])) body.push(lines[i++].replace(/^\s{0,3}>\s?/, ''));
-          blocks.push(h('blockquote', { key: `q${k++}` }, miniMarkdown(body.join('\n'))));
+          blocks.push(h('blockquote', { key: `q${k++}` }, miniMarkdown(body.join('\n'), staticFile, depth + 1)));
           continue;
         }
         const li = LIST_RE.exec(line);
@@ -2198,7 +2207,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           const items = [];
           while (i < lines.length) {
             const m = LIST_RE.exec(lines[i]);
-            if (m && /\d/.test(m[2]) === ordered && m[1].length < 2) {
+            if (m && /\d/.test(m[2]) === ordered && (!items.length || m[1].length < 2)) {
               items.push([m[3]]);
               i += 1;
             } else if (items.length && lines[i].trim() && /^\s{2,}/.test(lines[i])) {
@@ -2220,8 +2229,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                   'li',
                   { key: j, className: task ? 'dshb-mdf-task' : undefined },
                   task ? h('input', { type: 'checkbox', checked: task[1] !== ' ', readOnly: true, disabled: true }) : null,
-                  mdInline(first, `${key}.${j}`),
-                  rest ? miniMarkdown(rest) : null,
+                  inline(first, `${key}.${j}`),
+                  rest ? miniMarkdown(rest, staticFile, depth + 1) : null,
                 );
               }),
             ),
@@ -3012,7 +3021,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               items === null
                 ? h('div', { style: { padding: 24, color: C.faint, fontSize: SMALL, textAlign: 'center' } }, failed ? t('unavailable') : t('loading'))
                 : h(MessageList, {
-                    t,
+                    t, onPreview: env.previewHere,
                     items,
                     botId: bot.id,
                     fold,
@@ -3185,7 +3194,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           h(
             'div',
             { ref: stick.content },
-            root ? h(MessageList, { t, items: [root], botId: bot.id, onReply: pick, onRetry, empty: null }) : null,
+            root ? h(MessageList, { t, onPreview: env.previewHere, items: [root], botId: bot.id, onReply: pick, onRetry, empty: null }) : null,
             h(
               'div',
               { className: 'dshb-threaddiv', 'data-dsh-bots-thread-count': count },
@@ -3195,7 +3204,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             ),
             replies.length
               ? h(MessageList, {
-                  t,
+                  t, onPreview: env.previewHere,
                   items: replies,
                   botId: bot.id,
                   onReply: pick,
@@ -3387,8 +3396,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       [/^(write|write_file|create_file)$/, 'write'],
       [/^(grep|glob|ls|find|search_files|list_files|list_directory|ripgrep)$/, 'find'],
       [/^bot_send_message$/, 'send'],
-      [/^memory_search$/, 'memory'],
-      [/^memory_(save|forget)$/, 'remember'],
+      [/^(?:bots_)?memory_search$/, 'memory'],
+      [/^(?:bots_)?memory_(save|forget)$/, 'remember'],
       [/(^|_)search$|^websearch$/, 'search'],
       [/^(web_fetch|fetch|webfetch|browse|open_url)$/, 'fetch'],
       [/^ask_user_question$/, 'ask'],
@@ -4811,7 +4820,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                           h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.faint } }, h(ReportChip, { t, status: r.status }), h('span', { title: fmtDate(toMs(r.at)) }, fmtClock(toMs(r.at)))),
                           h('div', { style: { padding: '8px 12px', borderRadius: '4px 14px 14px 14px', background: C.layer2, border: `1px solid ${C.border1}`, fontSize: FONT, minWidth: 0 } }, h(Clamp, { t, text: r.text, lines: 14 })),
                           // The files the worker handed over with it (Bots 0.22).
-                          h(DeliveredFiles, { t, files: r.files }),
+                          h(DeliveredFiles, { t, files: r.files, onPreview: env.previewHere }),
                         ),
                       ),
                     ),
@@ -5331,6 +5340,101 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
+    /** The listing supplies single names. Build every path from the directory we requested. */
+    function previewFolderEntries(entries) {
+      const seen = new Set();
+      return entries.filter((entry) => {
+        const name = entry?.name;
+        if (entry?.type !== 'directory' && entry?.type !== 'file') return false;
+        if (typeof name !== 'string' || ['', '.', '..', '~'].includes(name.trim())) return false;
+        if (/[\\/\x00-\x1f\x7f]/.test(name) || /^[a-z]:/i.test(name) || seen.has(name)) return false;
+        seen.add(name);
+        return true;
+      });
+    }
+
+    function PreviewFolder({ t, files, sessionId, onSelect }) {
+      const [folder, setFolder] = useState(null);
+      const request = useRef(null);
+      useEffect(() => () => {
+        const active = request.current;
+        if (active && active.files === files && active.sessionId === sessionId) active.controller.abort();
+      }, [files, sessionId]);
+      if (typeof files?.list !== 'function' || typeof sessionId !== 'string' || !sessionId.trim() || typeof onSelect !== 'function') return null;
+
+      const current = folder?.files === files && folder.sessionId === sessionId && !folder.controller.signal.aborted ? folder : null;
+      const close = () => {
+        request.current?.controller.abort();
+        setFolder(null);
+      };
+      const browse = async (path) => {
+        request.current?.controller.abort();
+        const controller = new AbortController();
+        const pending = { files, sessionId, path, controller };
+        request.current = pending;
+        setFolder(pending);
+        let entries = null;
+        let truncated = false;
+        try {
+          const result = await files.list(sessionId, path, controller.signal);
+          if (controller.signal.aborted) return;
+          if (result?.ok === true && Array.isArray(result.value?.entries)) {
+            entries = previewFolderEntries(result.value.entries);
+            truncated = result.value.truncated === true;
+          }
+        } catch {
+          // The folder may have moved while its parent was on screen.
+        }
+        if (!controller.signal.aborted) setFolder({ ...pending, entries, truncated });
+      };
+      const button = { type: 'button', className: 'dshb-filepick-row' };
+      const rowStyle = { alignItems: 'center' };
+      const ellipsis = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' };
+      const noteStyle = { color: C.muted, fontSize: TINY, padding: '3px 6px' };
+      const entryButton = ({ name, type }) => {
+        const path = current.path === '.' ? name : `${current.path}/${name}`;
+        const directory = type === 'directory';
+        const select = () => {
+          close();
+          onSelect(path);
+        };
+        return h(
+          'button',
+          { ...button, key: name, 'data-dsh-bots-preview-folder-entry': path, 'data-kind': type, title: path, style: rowStyle, onClick: directory ? () => browse(path) : select },
+          directory ? Icon.folder(13) : Icon.file(13),
+          h('span', { style: ellipsis }, directory ? `${name}/` : name),
+        );
+      };
+      let status;
+      if (current && !current.entries?.length) {
+        if (current.entries === undefined) status = t('loading');
+        else status = t(current.entries === null ? 'filePickerFailed' : 'previewFolderEmpty');
+      }
+      return h(
+        'div',
+        { 'data-dsh-bots-preview-folder': true, style: { flex: 'none', minWidth: 0, padding: '4px 10px', borderBottom: `1px solid ${C.border1}` } },
+        h(
+          'button',
+          { ...button, 'data-dsh-bots-preview-folder-toggle': true, 'aria-expanded': !!current, onClick: current ? close : () => browse('.'), style: { ...rowStyle, width: '100%' } },
+          Icon.folder(14), t('previewFolderLabel'),
+          h('span', { style: { display: 'inline-flex', marginLeft: 'auto', transform: current ? undefined : 'rotate(-90deg)' } }, Icon.chevron(12)),
+        ),
+        current && h(
+          'div',
+          { 'data-dsh-bots-preview-folder-path': current.path },
+          current.path !== '.' && h(
+            'button',
+            { ...button, 'data-dsh-bots-preview-folder-up': true, title: t('previewFolderUp'), 'aria-label': t('previewFolderUp'),
+              style: { ...rowStyle, maxWidth: '100%', color: C.muted }, onClick: () => browse(current.path.split('/').slice(0, -1).join('/') || '.') },
+            Icon.back(12), h('span', { style: ellipsis }, current.path),
+          ),
+          status && h('div', { role: 'status', style: noteStyle }, status),
+          h('div', { className: 'dshb-filepick-list' }, current.entries?.map(entryButton)),
+          current.truncated && h('div', { style: noteStyle }, t('previewFolderTruncated')),
+        ),
+      );
+    }
+
     // --- files a bot handed over (Bots 0.22) ----------------------------------------------------
     /** Whether the Host can open a file on its desktop (Harness's `present.host`): asked once, again after a failure. */
     let deliveredHost = null;
@@ -5344,15 +5448,15 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         }));
     /**
      * The files a bot handed over with its words (`present`), a card each: a click previews it in
-     * Harness, beside the conversation it was made in; the buttons open it in its own app on this
+     * Bots (in Harness on older hosts); the buttons open it in its own app on this
      * computer (when Harness can) and download it. Each is reached by where Harness recorded it.
      */
-    function DeliveredFiles({ t, files, align }) {
+    function DeliveredFiles({ t, files, align, onPreview }) {
       const list = (Array.isArray(files) ? files : []).filter((f) => f && typeof f.path === 'string' && f.path !== '' && typeof f.sessionId === 'string' && Number.isSafeInteger(f.seq) && Number.isSafeInteger(f.index));
       if (!list.length) return null;
-      return h('div', { className: 'dshb-dfiles', 'data-dsh-bots-delivered': list.length, style: align ? { justifyContent: align } : undefined }, list.map((f) => h(DeliveredCard, { key: `${f.sessionId}:${f.seq}:${f.index}`, t, f })));
+      return h('div', { className: 'dshb-dfiles', 'data-dsh-bots-delivered': list.length, style: align ? { justifyContent: align } : undefined }, list.map((f) => h(DeliveredCard, { key: `${f.sessionId}:${f.seq}:${f.index}`, t, f, onPreview })));
     }
-    function DeliveredCard({ t, f }) {
+    function DeliveredCard({ t, f, onPreview }) {
       const [state, setState] = useState(f.missing ? 'gone' : '');
       const [host, setHost] = useState(null);
       useEffect(() => {
@@ -5370,7 +5474,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const name = str(f.name) || baseName(f.path);
       const gone = state === 'gone';
       const canOpen = !gone && host?.available === true;
-      const canPreview = !gone && Boolean(hostEnv?.canPreview?.());
+      const canPreview = !gone && (onPreview || hostEnv?.canPreview?.());
+      const previewHint = onPreview ? 'previewHere' : 'deliveredPreview';
       const coords = new URLSearchParams({ sessionId: f.sessionId, seq: String(f.seq), index: String(f.index) }).toString();
       const download = `${R}delivered/${encodeURIComponent(f.sessionId)}/${f.seq}/${f.index}`;
       // A failure says so on the card for a moment; a file that is gone stays so.
@@ -5400,6 +5505,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           .catch(() => fail('saveFailed'));
       const main = () => {
         if (gone) return;
+        if (onPreview) return onPreview(f, () => setState('gone'));
         if (canPreview && hostEnv.previewFile(f)) return;
         if (canOpen) open();
         else void save();
@@ -5412,7 +5518,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             ? t('deliveredOpenFailed')
             : state === 'saveFailed'
               ? t('deliveredSaveFailed')
-              : str(f.description).trim() || t(canPreview ? 'deliveredPreview' : canOpen ? 'deliveredOpenHint' : 'deliveredSaveHint');
+              : str(f.description).trim() || t(canPreview ? previewHint : canOpen ? 'deliveredOpenHint' : 'deliveredSaveHint');
       const action = (attr, title, icon, onClick, disabled) =>
         h(
           'button',
@@ -5432,8 +5538,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         );
       return h(
         'div',
-        { className: 'dshb-dfile', 'data-dsh-bots-delivered-file': name, 'data-missing': gone || undefined, title: `${f.path}${canPreview ? `\n${t('deliveredPreview')}` : ''}` },
-        h('button', { type: 'button', className: 'dshb-dfile-main', 'data-dsh-bots-delivered-preview': name, 'aria-label': `${t(canPreview ? 'deliveredPreview' : canOpen ? 'deliveredOpen' : 'deliveredSave')}: ${name}`, disabled: gone, onClick: main }),
+        { className: 'dshb-dfile', 'data-dsh-bots-delivered-file': name, 'data-missing': gone || undefined, title: `${f.path}${canPreview ? `\n${t(previewHint)}` : ''}` },
+        h('button', { type: 'button', className: 'dshb-dfile-main', 'data-dsh-bots-delivered-preview': name, 'aria-label': `${t(canPreview ? previewHint : canOpen ? 'deliveredOpen' : 'deliveredSave')}: ${name}`, disabled: gone, onClick: main }),
         h('span', { style: { display: 'inline-flex', flex: 'none', color: gone ? C.faint : C.muted, pointerEvents: 'none' } }, Icon.file(20)),
         h(
           'div',
@@ -5444,6 +5550,76 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         canOpen ? action('data-dsh-bots-delivered-open', t('deliveredOpen'), Icon.open(15), open, state === 'opening') : null,
         action('data-dsh-bots-delivered-save', t('deliveredSave'), Icon.download(15), () => void save(), gone),
       );
+    }
+
+    // The workspace API brings back bytes, never a navigable page on the Harness origin.
+    function previewKind(path) {
+      const ext = baseName(path).toLowerCase().split('.').pop();
+      if (['html', 'htm'].includes(ext)) return 'html';
+      if (['md', 'markdown'].includes(ext)) return 'markdown';
+      if (['png', 'jpeg', 'jpg', 'gif', 'webp'].includes(ext)) return `image/${ext === 'jpg' ? 'jpeg' : ext}`;
+      return /^(txt|log|csv|tsv|json|ya?ml|toml|xml|css|[cm]?[jt]sx?|py|sh|sql|go|rs|java|[ch](pp)?)$/.test(ext) ? 'text' : '';
+    }
+    function staticHtml(text) {
+      // A template is inert while we discard navigation and nested documents. The actual boundary is
+      // the scriptless, opaque-origin iframe and its deny-by-default CSP, before any file content.
+      const template = document.createElement('template');
+      template.innerHTML = text;
+      for (const el of template.content.querySelectorAll('base,meta,link,script,iframe,frame,object,embed')) el.remove();
+      for (const el of template.content.querySelectorAll('a,area')) el.replaceWith(...el.childNodes);
+      return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">${template.innerHTML}`;
+    }
+    function FilePreview({ t, preview, files, onSelect, onClose, env }) {
+      const { f, path } = preview;
+      const name = baseName(path);
+      return h('aside', { className: 'dshb-preview', 'data-dsh-bots-preview-pane': name, 'aria-label': `${t('previewHere')}: ${name}` },
+        h('div', { className: 'dshb-preview-head' }, Icon.file(20),
+          h('div', { style: { flex: 1, minWidth: 0 } },
+            h('div', { className: 'dshb-dfile-name', style: { color: C.primary } }, name),
+            h('div', { className: 'dshb-preview-path', title: path }, path)),
+          h('button', { type: 'button', className: 'dshb-dfile-act', title: t('close'), 'aria-label': t('close'), 'data-dsh-bots-preview-close': true, onClick: onClose }, Icon.close(16))),
+        typeof files.list === 'function' ? h(PreviewFolder, { t, files, sessionId: f.sessionId, onSelect }) : null,
+        h(PreviewBody, { key: path, t, files, sessionId: f.sessionId, path, onGone: path === f.path ? preview.onGone : null, env }),
+      );
+    }
+    function PreviewBody({ t, files, sessionId, path, onGone, env }) {
+      const kind = previewKind(path);
+      const [body, setBody] = useState(null);
+      useEffect(() => {
+        if (!kind) return;
+        const request = new AbortController();
+        let url;
+        const load = async () => {
+          const image = kind.startsWith('image/');
+          const length = image ? 2 * 1024 * 1024 : 256 * 1024;
+          const result = await files.readBytes(sessionId, path, { range: { length } }, request.signal);
+          if (request.signal.aborted) return;
+          if (!result.ok) {
+            const code = result.error?.code;
+            if (code === 'workspace-file/not-found') onGone?.();
+            return setBody({ status: code === 'workspace-file/not-found' ? 'deliveredGone' : code === 'workspace-file/too-large' ? 'previewTooLarge' : 'previewFailed' });
+          }
+          const { data, eof } = result.value;
+          if (!eof || data.byteLength > length) return setBody({ status: 'previewTooLarge' });
+          if (image) {
+            url = URL.createObjectURL(new Blob([data], { type: kind }));
+            return setBody({ url });
+          }
+          const text = new TextDecoder('utf-8', { fatal: true }).decode(data);
+          if (text.includes('\0')) return setBody({ status: 'previewUnsupported' });
+          setBody(kind === 'html' ? { html: staticHtml(text) } : kind === 'markdown' ? { markdown: miniMarkdown(text, true) } : { text });
+        };
+        void load().catch(() => { if (!request.signal.aborted) setBody({ status: 'previewFailed' }); });
+        return () => { request.abort(); dropUrl(url); };
+      }, [files, sessionId, path]);
+      const status = !kind ? 'previewUnsupported' : body?.status ?? (!body ? 'loading' : '');
+      if (status) return h('div', { role: 'status', style: { padding: 16, color: C.muted, fontSize: SMALL } }, t(status),
+        status !== 'loading' && status !== 'deliveredGone' && env.canPreview?.() ? h('div', { style: { marginTop: 8 } }, h('button', { type: 'button', className: 'dshb-link', onClick: () => env.previewFile({ sessionId, path }) }, t('previewInSession'))) : null);
+      if (kind === 'html') return h('iframe', { title: baseName(path), sandbox: '', referrerPolicy: 'no-referrer', srcDoc: body.html, style: { flex: 1, minHeight: 0, width: '100%', border: 0, background: '#fff' } });
+      return h('div', { className: 'dshb-scroll', style: { flex: 1 } },
+        body.url ? h('img', { src: body.url, alt: baseName(path), onError: () => setBody({ status: 'previewFailed' }), style: { maxWidth: '100%', display: 'block', margin: '12px auto' } })
+          : kind === 'markdown' ? h('div', { className: 'dshb-rich dshb-mdf', style: { padding: 16 } }, body.markdown)
+            : h('pre', { className: 'dshb-preview-text' }, body.text));
     }
 
     /** A message's file references: a chip each, with the file's name (its full path as the tooltip). */
@@ -10178,6 +10354,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [hire, setHire] = useState(null); // {team, phase: confirm|start|busy|done|error, primary, result?}
       const [teamEdit, setTeamEdit] = useState(null); // {id} a team whose name, description and colour are edited; {} a new one (Bots 0.17)
       const [settings, setSettings] = useState(false);
+      const [preview, setPreview] = useState(null);
       const [ticketId, setTicketId] = useState(null); // the task shown in the Tasks view
       const [needId, setNeedId] = useState(null); // the request shown in the Requests view
       const [tasksBot, setTasksBot] = useState(''); // the Tasks view's bot filter when another view asked for it
@@ -10208,6 +10385,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       }, [s.nav.tick]);
       const current = bots.find((b) => b.id === selected) ?? bots.find((b) => b.id === primaryId) ?? bots[0] ?? null;
       const shownView = view ?? (s.state && bots.length <= 1 && !bots.some((b) => b.team) ? 'hero' : 'bot');
+      useEffect(() => setPreview(null), [shownView, current?.id, tab, ticketId]);
       /** Start hiring: straight away on an empty roster or from the details, else confirm. */
       const startHire = (team, fromDetail = false) => {
         setDetail(null);
@@ -10224,8 +10402,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         setView('apps');
         setFocusApp(appId ?? null);
       };
+      const workspaceFiles = env.workspaceFiles?.();
       const env2 = {
         ...env,
+        previewHere: workspaceFiles ? (f, onGone) => setPreview({ f, path: f.path, onGone }) : null,
         openBot: (bot) =>
           Promise.resolve(env.openBot(bot)).then((ok) => {
             if (ok === false) showToast(t('openFailed'), 'error');
@@ -10299,7 +10479,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         }),
         h(
           'div',
-          { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 } },
+          { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0, container: 'dshb-content / inline-size' } },
           hostVersion(s.state) && hostVersion(s.state) !== BOTS_VERSION ? h(VersionBanner, { t, server: hostVersion(s.state) }) : null,
           !noticeGone && routerNotice.pending(s.state)
             ? h(RouterNoticeBanner, {
@@ -10338,7 +10518,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 toast: showToast,
               })
             : null,
-          main,
+          h('div', { className: 'dshb-preview-layout' },
+            h('div', { className: 'dshb-preview-main' }, main),
+            preview && workspaceFiles ? h(FilePreview, { key: `${preview.f.sessionId}:${preview.f.seq}:${preview.f.index}`, t, files: workspaceFiles, preview, onSelect: (path) => setPreview({ ...preview, path }), onClose: () => setPreview(null), env }) : null,
+          ),
         ),
         creating
           ? h(NewBotModal, {
@@ -10789,6 +10972,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         filePickerEmpty: 'No file matches',
         filePickerMore: 'More files match: type more of the name',
         filePickerFailed: 'The files could not be listed',
+        previewFolderLabel: 'Workspace files',
+        previewFolderUp: 'Go up one folder',
+        previewFolderEmpty: 'No files or folders to show',
+        previewFolderTruncated: 'Only part of this folder is shown',
         dropPickFile: 'The panel can\'t tell where "{name}" is: click it in the list to reference it.',
         openImage: 'Open the image',
         openImageNew: 'Open in a new window',
@@ -11376,6 +11563,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         notSent: 'Not sent',
         notSentChats: 'Not sent to any chat: this turn involved several ({chats}).',
         deliveredNotSent: 'Not sent to a topic',
+        previewHere: 'Preview beside chat',
+        previewInSession: 'Open in the source conversation',
+        previewUnsupported: 'No inline preview for this file type.',
+        previewTooLarge: 'This file is too large to preview here.',
+        previewFailed: 'Could not read this file for preview.',
         deliveredPreview: 'Preview in Harness',
         deliveredOpen: 'Open in its app',
         deliveredOpenHint: 'Click to open it on this computer',
@@ -12034,6 +12226,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         filePickerEmpty: '没有匹配的文件',
         filePickerMore: '还有更多匹配的文件，多输入几个字缩小范围',
         filePickerFailed: '读取文件列表失败',
+        previewFolderLabel: '工作目录',
+        previewFolderUp: '返回上级目录',
+        previewFolderEmpty: '没有可显示的文件或文件夹',
+        previewFolderTruncated: '仅显示此目录中的部分内容',
         dropPickFile: '面板拿不到「{name}」所在的位置，请在列表里点它来引用。',
         openImage: '查看大图',
         openImageNew: '在新窗口打开',
@@ -12610,6 +12806,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         notSent: '未发出',
         notSentChats: '没有发到任何聊天：这一轮涉及多个聊天（{chats}）。',
         deliveredNotSent: '未发送到话题',
+        previewHere: '在对话旁预览',
+        previewInSession: '在来源会话中打开',
+        previewUnsupported: '暂不支持在对话旁预览这种文件。',
+        previewTooLarge: '文件太大，无法在对话旁预览。',
+        previewFailed: '无法读取文件进行预览。',
         deliveredPreview: '在 Harness 中预览',
         deliveredOpen: '用默认应用打开',
         deliveredOpenHint: '点击用默认应用打开',
@@ -14073,7 +14274,15 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           const ws = service('uiWorkspace');
           return typeof ws?.pickDirectory === 'function' ? () => ws.pickDirectory() : null;
         };
+        // Optional on older hosts. A file read/list is scoped to its source session even in a global panel.
+        let workspaceFiles = null;
+        ctx.inject?.(['remote', 'remote.workspaceFiles'], (scope) => scope.effect(() => {
+          const files = scope.remote?.workspaceFiles;
+          if (typeof files?.readBytes === 'function') workspaceFiles = files;
+          return () => { workspaceFiles = null; };
+        }));
         const env = {
+          workspaceFiles: () => workspaceFiles,
           // Asked at use: the workspace service may come up after this client does.
           canPickDirectory: () => directoryPicker() !== null,
           pickDirectory: () => (directoryPicker() ?? (() => null))(),

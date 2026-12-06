@@ -99,6 +99,7 @@ function fakeContext({ services = {} } = {}) {
     inject(names, callback) {
       seen.injected = [...(seen.injected ?? []), ...names];
       callback({
+        ...services,
         effect: (fn) => fn(),
         commandUi: {
           decorate(decoration) {
@@ -444,7 +445,7 @@ test('the client registers its tool views, the panel, the badges and /bots', asy
   assert.equal(icon.component({ size: 20, active: true }).props.width, 20);
   assert.equal(seen.locale.ns, 'bots');
   assert.deepEqual(Object.keys(seen.locale.dict.zh).sort(), Object.keys(seen.locale.dict.en).sort());
-  assert.deepEqual(seen.injected, ['remote', 'remote.pluginManager', 'remoteAccess', 'layout', 'commandUi']);
+  assert.deepEqual(seen.injected, ['remote', 'remote.pluginManager', 'remoteAccess', 'layout', 'remote', 'remote.workspaceFiles', 'commandUi']);
   const [decoration] = seen.decorations;
   assert.equal(decoration.name, 'bots');
   assert.equal(decoration.available(), true);
@@ -1023,9 +1024,9 @@ test('no emoji in the client source', () => {
 });
 
 /** Render the panel, pick a bot and open a tab. */
-async function openTab(id, botId = 'bot-b') {
+async function openTab(id, botId = 'bot-b', services = {}) {
   const { exports, hooks } = await loadClient();
-  const { ctx, seen } = fakeContext();
+  const { ctx, seen } = fakeContext({ services });
   exports.apply(ctx);
   const posts = mockFetch();
   const panel = seen.slots.find((s) => s.options.name === 'main').component;
@@ -3572,6 +3573,19 @@ test('live status: the working row, the list, the tasks and a delegation say wha
   );
 });
 
+test('live status recognizes memory tools in new and older sessions', async () => {
+  for (const prefix of ['bots_', '']) {
+    for (const [name, label] of [['memory_search', 'act_memory'], ['memory_save', 'act_remember'], ['memory_forget', 'act_remember']]) {
+      const tool = prefix + name;
+      await withLive({ bots: [{ status: 'running', activity: { kind: 'tool', tool, detail: 'review day' } }] }, async () => {
+        const v = await openTab('chat', 'bot-a');
+        assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-act'] === label).length, tool);
+        v.hooks.runCleanups();
+      });
+    }
+  }
+});
+
 test('live words: each kind of tool reads as what it does, in English and Chinese', async () => {
   const { exports } = await loadClient();
   const { ctx, seen } = fakeContext();
@@ -4451,7 +4465,44 @@ test('channels: GitHub Issues pairs nobody: it shows the repositories it watches
   });
 });
 
-test('chat: files a bot handed over show as cards; a click previews one in Harness beside its conversation, a button opens it, one gone says so (0.22)', async () => {
+test('chat: a relayed file previews beside the draft and uses the producing task, not the displayed bot', async () => {
+  const sessionId = 'ticket-release';
+  const paths = ['/project/notes.txt', '/project/moved.md', '/project/report.docx', '/project/large.html', '/project/checklist.md'];
+  const opened = [], reads = [];
+  const files = { readBytes: async (sid, path, options, signal) => {
+    reads.push([sid, path]);
+    assert.ok(signal instanceof AbortSignal);
+    assert.deepEqual(options, { range: { length: 256 * 1024 } });
+    if (path === paths[1]) return { ok: false, error: { code: 'workspace-file/not-found' } };
+    const text = path === paths[4] ? '## Review\n  - ![draft screenshot](./draft.png)' : 'Ready to ship';
+    return { ok: true, value: { data: new TextEncoder().encode(text), eof: path !== paths[3] } };
+  } };
+  await withFixtures(() => MESSAGES.push({ id: 'relayed', at: Date.now(), kind: 'reply', from: 'bot-a', to: 'user', text: 'Ready', delivered: paths.map((path, index) => ({ path, sessionId, seq: 17, index })) }), async () => {
+    const v = await openTab('chat', 'bot-a', { remote: { workspaceFiles: files }, uiWorkspace: { openSession: (sid) => opened.push(sid) } });
+    const pane = () => findAll(v.tree, (n) => n.props['data-dsh-bots-preview-pane'])[0];
+    const composer = () => findAll(v.tree, (n) => n.props['data-dsh-bots-composer'])[0];
+    composer().props.onChange({ target: { value: 'Keep this draft' } });
+    await v.rerender();
+    for (const [i, expected] of [/Ready to ship/, /moved or deleted/, /No inline preview/, /too large/i, /draft screenshot/].entries()) {
+      click(v.tree, 'data-dsh-bots-delivered-preview', paths[i].split('/').pop());
+      await v.rerender();
+      assert.ok(pane(), 'opens a Bots preview');
+      assert.match(collect(pane()).join(' '), expected);
+      assert.equal(composer().props.value, 'Keep this draft');
+    }
+    assert.equal(findAll(pane(), (n) => n.type === 'li').length, 1);
+    assert.equal(findAll(pane(), (n) => n.type === 'img').length, 0, 'document images are not fetched');
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-delivered-file'] === 'moved.md')[0].props['data-missing'], true);
+    assert.deepEqual(reads, [paths[0], paths[1], paths[3], paths[4]].map((p) => [sessionId, p]));
+    click(v.tree, 'data-dsh-bots-preview-close');
+    await v.rerender();
+    assert.equal(pane(), undefined);
+    assert.equal(composer().props.value, 'Keep this draft');
+    assert.deepEqual(opened, []);
+  });
+});
+
+test('chat: hosts without workspace file reads keep the native preview, open and download actions (0.22)', async () => {
   const now = Date.now();
   const plan = { path: '/work/发布清单.md', name: '发布清单.md', sessionId: 'sess-a', seq: 12, index: 0 };
   const notes = { path: '/tmp/notes.txt', name: 'notes.txt', description: 'what I checked', sessionId: 'sess-a', seq: 12, index: 1, missing: true };
@@ -4530,4 +4581,90 @@ test('chat: files a bot handed over show as cards; a click previews one in Harne
     assert.deepEqual(asked, [['POST', 'api/present.open?sessionId=sess-a&seq=12&index=0']]);
     hooks.runCleanups();
   });
+});
+
+// Ada relays a file from a task whose session works in the project folder.
+async function openWorkspacePreview(list) {
+  const sessionId = 'ticket-tworking1';
+  const cwd = PROJECTS[0].dir;
+  const file = { name: 'result.md', path: `${cwd}/result.md`, sessionId, seq: 12, index: 0 };
+  const reads = [];
+  const readBytes = async (id, path) => {
+    reads.push([id, path]);
+    return { ok: true, value: { data: new TextEncoder().encode(path), eof: true } };
+  };
+  const v = await threadsChat({
+    items: [{ ...mainItems()[2], delivered: [file] }],
+    services: {
+      sessions: { list: { getSnapshot: () => ({ byId: { [sessionId]: { cwd } } }) } },
+      remote: { workspaceFiles: { list, readBytes } },
+    },
+  });
+  click(v.tree, 'data-dsh-bots-delivered-preview', file.name);
+  await v.rerender();
+  const pane = () => findAll(v.tree, (n) => n.props['data-dsh-bots-preview-pane'] !== undefined)[0];
+  assert.ok(pane(), 'the file card opens the preview pane');
+  const folderClick = async (attr, path) => {
+    click(pane(), `data-dsh-bots-preview-folder-${attr}`, path);
+    await v.rerender();
+  };
+  const entries = () => attrs(pane(), 'data-dsh-bots-preview-folder-entry');
+  return { sessionId, pane, folderClick, entries, reads, rerender: v.rerender };
+}
+
+const folderListing = (path, entries, truncated = false) => ({ ok: true, value: { path, entries, truncated } });
+
+test('preview folder browses the source task’s workspace from a delivered card and selects a nested file', async () => {
+  const calls = [];
+  const v = await openWorkspacePreview(async (sessionId, path, signal) => {
+    calls.push([sessionId, path, signal]);
+    if (path !== '.') return folderListing(path, [{ name: '设计 说明.md', type: 'file' }]);
+    return folderListing('.', [
+      { name: 'docs', type: 'directory' }, { name: '.gitignore', type: 'file' }, { name: 'link', type: 'other' },
+      null, { name: '..', type: 'directory' }, { name: '/tmp', type: 'directory' }, { name: 'a/b', type: 'file' },
+      { name: '..\\outside', type: 'file' }, { name: 'C:outside', type: 'directory' }, { name: 'a\0b', type: 'file' },
+    ], true);
+  });
+  const expanded = () => findAll(v.pane(), (n) => n.props['data-dsh-bots-preview-folder-toggle'])[0].props['aria-expanded'];
+  assert.equal(expanded(), false);
+  assert.deepEqual(calls, []);
+  await v.folderClick('toggle');
+  assert.equal(expanded(), true);
+  assert.deepEqual(v.entries().sort(), ['.gitignore', 'docs']);
+  assert.match(collect(v.pane()).join(' '), /Only part of this folder is shown/);
+  await v.folderClick('entry', 'docs');
+  assert.deepEqual(v.entries(), ['docs/设计 说明.md']);
+  await v.folderClick('up');
+  assert.deepEqual(v.entries().sort(), ['.gitignore', 'docs']);
+  await v.folderClick('entry', 'docs');
+  await v.folderClick('entry', 'docs/设计 说明.md');
+  assert.equal(expanded(), false);
+  assert.deepEqual(v.entries(), []);
+  assert.deepEqual(v.reads.at(-1), [v.sessionId, 'docs/设计 说明.md']);
+  assert.deepEqual(calls.map(([id, path]) => [id, path]), ['.', 'docs', '.', 'docs'].map((path) => [v.sessionId, path]));
+  assert.ok(calls.every(([, , signal]) => signal instanceof AbortSignal));
+});
+
+test('preview folder cancels a collapsed request and ignores its late response after reopening', async () => {
+  let finish, firstSignal;
+  let calls = 0;
+  const v = await openWorkspacePreview((_sessionId, path, signal) => {
+    if (++calls > 1) return folderListing(path, [{ name: 'current.txt', type: 'file' }]);
+    firstSignal = signal;
+    return new Promise((resolve) => { finish = resolve; });
+  });
+  await v.folderClick('toggle');
+  await v.folderClick('toggle');
+  assert.equal(firstSignal.aborted, true);
+  await v.folderClick('toggle');
+  finish(folderListing('.', [{ name: 'old.txt', type: 'file' }]));
+  await v.rerender();
+  assert.deepEqual(v.entries(), ['current.txt']);
+  assert.equal(calls, 2);
+});
+
+test('preview folder stays hidden on a host that can read files but cannot list them', async () => {
+  const v = await openWorkspacePreview();
+  assert.deepEqual(attrs(v.pane(), 'data-dsh-bots-preview-folder-toggle'), []);
+  assert.ok(v.reads.some(([id]) => id === v.sessionId));
 });

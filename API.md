@@ -1153,12 +1153,16 @@ references or ids, comma-separated, empty for none; `start_with`: `@handle`). Re
 
 ### Memory tools
 
-- `memory_save { text, scope?: 'self' | 'team' | 'project', project?, until?, kind?, replace_id? }` — `project`: a key
+Bots registers these tools with the `bots_` prefix so other plugins can register `memory_save`, `memory_forget` and
+`memory_search` in the same profile. Add `bots_` to each of those names in custom prompts and automations that call Bots.
+Existing notes and their IDs need no migration.
+
+- `bots_memory_save { text, scope?: 'self' | 'team' | 'project', project?, until?, kind?, replace_id? }` — `project`: a key
   (default the task's project, else refused: `this conversation works on no project …`); `until`: `YYYY-MM-DD`, else
   refused. With `replace_id` the note takes the `until` given, or none.
-- `memory_forget { id, scope? }` — scope defaults to what the id says (`t-` team, `p-` a project, `n-` the bot's own);
+- `bots_memory_forget { id, scope? }` — scope defaults to what the id says (`t-` team, `p-` a project, `n-` the bot's own);
   a `p-` id is found in whichever project holds it.
-- `memory_search { query }` — notes, journal lines and digests with every word, and tasks: every word in the title,
+- `bots_memory_search { query }` — notes, journal lines and digests with every word, and tasks: every word in the title,
   else in one of its reports (most recently changed first, ≤ 10). A project note reads `(project KEY)`. From a task
   Session: only its task, parent and sub-tasks, and only their journal lines; no digests; its project's notes
   (elsewhere every project's). Result `+= { tickets: string[] }`.
@@ -1380,8 +1384,15 @@ Delivered = { path /* full */, name /* its file name */, description?, sessionId
   `progress` report leaves them for the next one), kept on the report (`files`) and on the messages that show it: the
   reply where the task came from, or the `dm` to its requester. A requester passing a report on carries its files with
   its words (they are not shown on their own); a parent task carries a sub-task's on with its own next report.
-- **Opening.** A click on a card previews the file in Harness: the panel opens the conversation it was made in and
-  the file in Harness's right sidebar (`dsh-resource://file/session/<sessionId>/<path>`, as its chat does). **Open**
+- **Opening.** Clicking a card opens a Bots pane beside the current chat or task (below it in a narrow panel), without
+  changing sessions. `remote.workspaceFiles.readBytes` reads the recorded path in the **producing** session, even for
+  a forwarded card. **Workspace files** uses `remote.workspaceFiles.list` from `.` in that same session: for project
+  work this is the task's project folder. Selecting an entry only changes the preview. No new Bots file-serving route.
+  Static HTML, Markdown, UTF-8 text and common source files are limited to 256 KiB; PNG, JPEG, GIF and WebP to 2 MiB.
+  HTML uses a scriptless, opaque-origin sandbox with a deny-by-default CSP; Markdown does not fetch linked images.
+  When a format or size cannot be shown, opening the source conversation is an explicit action if available. Hosts
+  without `workspaceFiles.readBytes` keep the native `dsh-resource://file/session/<sessionId>/<path>` preview
+  in the producing conversation (or the existing default-app/download fallback). **Open**
   (when Harness's `GET api/present.host` says its desktop is `available`) asks Harness to open it in its default app,
   `POST api/present.open?sessionId=&seq=&index=`: Harness checks the event itself. **Download** reads it from Bots:
 
@@ -1390,7 +1401,8 @@ Delivered = { path /* full */, name /* its file name */, description?, sessionId
 | GET, HEAD | `delivered/<sessionId>/<seq>/<index>` | the file, `content-disposition: attachment` (never shown as a page), `x-content-type-options: nosniff`, `cache-control: no-store`; 404 unless a timeline message or a task's report recorded that delivery and the file is there now |
 
 - Panel: cards `data-dsh-bots-delivered-file` (`data-missing` when gone) in `data-dsh-bots-delivered`, the preview
-  `data-dsh-bots-delivered-preview`, **Open** `data-dsh-bots-delivered-open`, **Download**
+  button `data-dsh-bots-delivered-preview`, pane `data-dsh-bots-preview-pane` and close button `data-dsh-bots-preview-close`,
+  **Open** `data-dsh-bots-delivered-open`, **Download**
   `data-dsh-bots-delivered-save`; files sent to no topic are marked `data-dsh-bots-files-not-sent`. A card shows the
   file's description, else what a click does; a failed open or download says so for a moment, and a file that is gone
   says so for good.

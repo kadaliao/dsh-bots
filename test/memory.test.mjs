@@ -166,7 +166,8 @@ test('the memory store keeps bot and team notes, a journal, digests and finds th
 test('memory text stays within budget and says how many notes are hidden', () => {
   const notes = Array.from({ length: 200 }, (_, i) => ({ id: `n-${i}`, text: `note number ${i} `.repeat(4), updated: i }));
   const text = memoryText({ bot: {}, notes, team: [], journal: [], digest: null });
-  assert.match(text, /newest \d+ of 200/);
+  for (const tool of ['bots_memory_save', 'bots_memory_forget', 'bots_memory_search']) assert.ok(text.includes(`\`${tool}\``), tool);
+  assert.match(text, /newest \d+ of 200; bots_memory_search finds the rest/);
   assert.ok(text.length < 9000);
 });
 
