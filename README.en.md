@@ -552,6 +552,35 @@ tokens only.
 
 ![Usage](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/en-usage.png)
 
+## Bots on your phone
+
+With the **DSH Bots** app (for iPhone on the [App Store](https://apps.apple.com/app/id6843223617), for Android the APK
+on the [releases page](https://github.com/kadaliao/dsh-bots/releases)), the phone does what the panel does: chat with
+each bot, send pictures, carry on in threads; answer questions and approve tools; the board, cards and tasks; teams,
+bot profiles, scheduled tasks, memory, usage and apps. There is no account to sign up for. Tap **Try the demo** on the
+first screen to watch a made-up team at work before connecting a computer.
+
+A phone reaches Bots on your computer in one of two ways, both explained under **Settings → Phone** in the panel:
+
+- **Over SSH**: any way the phone can SSH to this computer will do: the local network, Tailscale, a jump host (on a
+  Mac, turn on System Settings → General → Sharing → Remote Login). In the app, add the computer with SSH and fill in
+  its address and your user name. The app can make a key that only reaches Bots and gives you the line to add to
+  `~/.ssh/authorized_keys`: that key opens no shell and forwards only to the port Bots opens for phones
+  (`127.0.0.1:7878` by default). A password or your own key works too, but then the phone holds your whole account.
+- **Tailscale, direct**: with the phone and the computer in the same tailnet, turn it on under **Settings → Phone** and
+  scan the QR code in the panel with the app. Each phone pairs once and can be revoked on its own. No Remote Login
+  needed.
+
+One app holds several computers; switching computers switches everything with it.
+
+**Notifications**: once you turn them on in the app, your phone hears when a bot asks you something, wants a tool
+approved, a task fails or stalls, or a bot answers you in the panel's chat. Nothing is sent while you are at the
+computer using the panel. Each one is encrypted on your computer and goes through the push relay `dshbots.cclsp.top`
+and Apple or Google; only your phone can read it ([privacy policy](https://dshbots.cclsp.top/privacy)).
+**Settings → Phone** lists the phones that get notifications and sends a test. Android phones without Google services
+(most phones sold in mainland China) get no system notifications; the app suggests connecting Bots to
+[Feishu](#feishu--lark) instead, which then brings the questions, approvals and reports.
+
 ## Message your team from Feishu, Telegram, Slack or Discord
 
 Add **Feishu / Lark**, **Telegram**, **Slack** or **Discord** under **Apps** and connect it to a bot (normally the dispatcher), and you can hand out
@@ -813,7 +842,10 @@ Connections tab turns it back on.
   kept 400 days), `topics.json`, `discussions.json` (threads, where each message sits in its conversation, threads
   you have read), `needs.json` (your requests: the cards on the board, with your words and descriptions) and
   `projects.json` (projects, with their folders and briefs), both readable by your user only, `settings.json`
-  (with your own teams' names), `images.json` (which images messages and tasks carry, by id), `price-catalog.json`. If `tickets.json` cannot be read
+  (with your own teams' names), `images.json` (which images messages and tasks carry, by id), `price-catalog.json`, and for phones `mobile.json`
+  (the phone port and its token, removed when Harness quits), `devices.json` (phones paired for Tailscale direct, as
+  hashes of their tokens), `push.json` (the phones that get notifications: their push addresses and encryption keys)
+  and `push-key.pem` (the key this computer signs notifications with), those four readable by your user only. If `tickets.json` cannot be read
   (permissions, say), Bots does not start and says why in the Harness log, so the file is never written over;
   a damaged one is kept as `tickets.json.corrupt-<time>` and tasks start empty.
 - Images you send are stored by Harness's own attachment store (`~/.dsh/attachments/`), as images pasted into a
@@ -833,8 +865,13 @@ Connections tab turns it back on.
   people, typing indicators, and the one-line note to strangers; Feishu is also asked for the messages a paired
   person's message replies to, the topic it is in, or the chat history they forwarded to the bot; those may be other
   people's words, unpaired ones too, and they go to the bots' model with the request and are kept with its task,
-  and for the images in a paired person's message to the bot), and the GitHub API with GitHub Issues (reading the
-  watched repositories' labelled issues and comments, and posting the bots' answers as comments).
+  and for the images in a paired person's message to the bot), the GitHub API with GitHub Issues (reading the
+  watched repositories' labelled issues and comments, and posting the bots' answers as comments), and, with phone
+  notifications on, the push relay `dshbots.cclsp.top`, which hands the encrypted notifications to Apple or Google
+  (the relay and they see only ciphertext).
+- The port for phones (`127.0.0.1:7878` by default) listens on the loopback address only, so a phone reaches it
+  forwarded over SSH; with Tailscale direct on, it also listens on this computer's Tailscale address, for paired
+  phones only.
 
 ## Install
 

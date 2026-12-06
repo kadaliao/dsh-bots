@@ -3,7 +3,8 @@
 Bots 插件的手机客户端，Flutter 写的，iOS 和 Android 一套代码。它连的是你自己电脑上运行着的 DeepSeek Harness，
 方案和分阶段见 [docs/plans/mobile-client.md](../docs/plans/mobile-client.md)。
 
-面板上能做的事手机上都能做：聊天、待处理、看板和任务、团队和 bot 资料、应用、定时任务、记忆、用量、设置，加上锁屏通知。还没上架。
+面板上能做的事手机上都能做：聊天、待处理、看板和任务、团队和 bot 资料、应用、定时任务、记忆、用量、设置，加上锁屏通知。
+iPhone 版在 App Store（[DSH Bots](https://apps.apple.com/app/id6843223617)），安卓版在[发布页](https://github.com/kadaliao/dsh-bots/releases)下载 APK（不上 Google Play 和国内商店）。
 
 - 包名：iOS 和 Android 都是 `com.kadaliao.dshbots`，显示名「DSH Bots」。
 - 最低系统：iOS 16、Android 8（API 26）。
@@ -78,7 +79,18 @@ flutter build ios --simulator --debug   # 模拟器
 flutter build apk --debug               # 需要 Android SDK 和 JDK
 ```
 
-真机调试用你的开发者团队签名（`ios/Runner.xcodeproj` 里已经设好团队）。代码结构：
+真机调试用你的开发者团队签名（`ios/Runner.xcodeproj` 里已经设好团队）。
+
+发版：
+
+- **iOS**：`flutter build ipa --release --build-number=<构建号>` 打出 App Store 用的包（自动签名，要能用登录钥匙串里的发布证书），
+  再用 App Store Connect API key 上传：`xcrun altool --upload-app -f build/ios/ipa/*.ipa -t ios --apiKey <key id> --apiIssuer <issuer>`。
+  版本号取 `pubspec.yaml` 的 `version`，要和 App Store Connect 里的版本一致。`Info.plist` 已写明 `ITSAppUsesNonExemptEncryption = NO`
+  （只用标准加密算法，不在法国上架），上传后不用再答出口合规。只上 iPhone。
+- **Android**：`flutter build apk --release`，放到发布页。签名密钥由 `android/key.properties` 指定（`storeFile`、`storePassword`、`keyAlias`、`keyPassword`，
+  不进仓库）；没有它时用调试密钥签名，那样的包不能发。之后每一版都要用同一把密钥签，换了密钥，已装的用户就没法覆盖升级。
+
+代码结构：
 
 - `lib/core/`：接口模型、配对链接、发现文件、密钥、和面板一样的分组和状态文字。
 - `lib/transport/`：SSH（`ssh_link.dart`，含本地转发 `local_forward.dart`）和 Tailscale 两种连接，以及每一步的失败原因。

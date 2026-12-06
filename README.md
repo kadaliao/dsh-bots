@@ -418,6 +418,27 @@ bot 知道的事靠记忆延续。下面几种情况会开新话题：
 
 ![用量](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/usage.png)
 
+## 在手机上用 Bots
+
+装上 **DSH Bots** App（iPhone 版在 [App Store](https://apps.apple.com/app/id6843223617)，安卓版在[发布页](https://github.com/kadaliao/dsh-bots/releases)下载 APK），
+面板上能做的事，手机上都能做：和每个 bot 聊天、发图片、在讨论串里接着聊；回答提问、批准工具；看板、卡片和任务；
+团队、bot 资料、定时任务、记忆、用量和应用。App 不用注册账号。首屏点「先看看演示」，不连电脑也能先看一个虚构的团队怎么干活。
+
+手机有两种方式连到电脑上的 Bots，面板「设置 → 手机」里都有说明：
+
+- **经 SSH**：手机能 SSH 到这台电脑就行，局域网、Tailscale、跳板机都可以（Mac 上要打开「系统设置 → 通用 → 共享 → 远程登录」）。
+  在 App 里添加电脑时选 SSH，填地址和用户名。App 可以生成一把只能连 Bots 的密钥，并给出要加进 `~/.ssh/authorized_keys` 的那一行：
+  这把密钥开不了终端，只能转发到 Bots 给手机开的端口（默认 `127.0.0.1:7878`）。也可以用密码或你自己的密钥，但那样手机拿到的是整个账户的权限。
+- **Tailscale 直连**：手机和电脑在同一个 tailnet 里时，在「设置 → 手机」里打开它，用 App 扫面板上的二维码。每台手机配对一次，可以逐个撤销。
+  这种方式不用开远程登录。
+
+一个 App 可以加好几台电脑，切换电脑时整套内容跟着切换。
+
+**通知**：在 App 里打开通知后，这几种情况会通知到手机：bot 向你提问、要你批准工具、任务失败或卡住、bot 在面板对话里回复你。
+你正在电脑前用面板时不推。通知在你的电脑上加密，经推送中转 `dshbots.cclsp.top` 交给苹果或 Google 送达，只有你的手机能解开
+（[隐私政策](https://dshbots.cclsp.top/privacy)）。「设置 → 手机」里列着收通知的手机，可以发一条测试。
+没有 Google 服务的安卓手机（国内大多如此）收不到系统推送，App 会建议把 Bots 接到[飞书](#飞书)，提问、审批和汇报由飞书提醒。
+
 ## 在飞书、Telegram、Slack 或 Discord 里给团队发消息
 
 在「应用」里添加**飞书**、**Telegram**、**Slack** 或 **Discord**，连给一个 bot（一般是调度员），就能用手机派活：你发给聊天 Bot 的话，
@@ -611,7 +632,8 @@ Slack 走 Socket Mode：由 Harness 主动连到 Slack，电脑不需要公网�
   它们来自的聊天讨论串，以及开出任务的那条聊天消息和一起读到的聊天上下文；已归档的任务保留最新的 500 个）、`avatars/`、`skills/`（从 GitHub 导入的技能）、
   `memory/`（笔记——每个 bot 的、共享的和每个项目的——、工作日志、每日摘要）、`usage.jsonl` 和 `tasks.jsonl`（每次调用和每个回合的 tokens，保留 400 天）、
   `topics.json`、`discussions.json`（讨论串、每条消息在会话里的位置、看过的讨论串）、`needs.json`（你的需求，也就是看板上的卡片，
-  含你的原话和描述）和 `projects.json`（项目，含目录和简介），这两个只有你自己的账户能读，`settings.json`（含你给团队起的名字）、`images.json`（哪些消息和任务带了哪些图片，只记 id）、`price-catalog.json`。`tickets.json` 读不出来（比如权限不对）时，Bots 不会启动，
+  含你的原话和描述）和 `projects.json`（项目，含目录和简介），这两个只有你自己的账户能读，`settings.json`（含你给团队起的名字）、`images.json`（哪些消息和任务带了哪些图片，只记 id）、`price-catalog.json`，以及手机用的 `mobile.json`（手机端口和它的 token，Harness 退出时删除）、
+  `devices.json`（Tailscale 直连配对过的手机，只存 token 的哈希）、`push.json`（收通知的手机：推送地址和手机的加密公钥）和 `push-key.pem`（这台电脑给通知签名的密钥），这四个只有你自己的账户能读。`tickets.json` 读不出来（比如权限不对）时，Bots 不会启动，
   并在 Harness 日志里说明原因，这样文件不会被覆盖；文件损坏时，会改名保存为 `tickets.json.corrupt-<时间>`，任务从空白开始。
 - 你发的图片和在 Harness 对话里粘贴的图片一样，存进 Harness 自己的附件库（`~/.dsh/attachments/`），随消息发给 bot 的模型；
   图片本身由 Harness 保存，Bots 只记 id。
@@ -622,7 +644,10 @@ Slack 走 Socket Mode：由 Harness 主动连到 Slack，电脑不需要公网�
   Harness 刷新得到的令牌会写回 `~/.codex/auth.json`。
 - 除了 bot 自身会话（你配置的模型）、记忆整理（把回合或任务的过程和 bot 的笔记发给 bot 的模型或记忆模型）、LiteLLM 价格表（每周从 GitHub 下载一次）、你连接的应用、生成头像时的图片模型、导入技能时访问 GitHub，
   以及连接聊天应用后访问飞书 / Lark、Telegram、Slack、Discord 的 API（给配对者的回复、正在输入提示、给陌生人的那一句提示；飞书还会被问到配对者的消息所回复的那条、所在的话题，或转发给 bot 的聊天记录；其中可能有别人的话，包括没配对的人，它们会随请求发给 bot 的模型，并和任务一起保存；配对者发给 bot 的消息里有图片时，也会去飞书取图），
-  和使用 GitHub Issues 时访问 GitHub API（读取所关注仓库里带标签的 issue 和评论，把 bot 的回复发成评论），不向外发送任何内容。
+  使用 GitHub Issues 时访问 GitHub API（读取所关注仓库里带标签的 issue 和评论，把 bot 的回复发成评论），
+  以及打开手机通知后，经推送中转 `dshbots.cclsp.top` 把加密的通知交给苹果或 Google（中转和它们都只看到密文），不向外发送任何内容。
+- 给手机开的端口（默认 `127.0.0.1:7878`）只监听本机回环地址，手机要经 SSH 转发才连得上；打开 Tailscale 直连后，
+  它也监听这台电脑的 Tailscale 地址，那里只认配对过的手机。
 
 ## 安装
 

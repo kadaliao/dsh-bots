@@ -68,3 +68,10 @@ Notifications go through our relay (dshbots.cclsp.top) end-to-end encrypted: the
 
 - 隐私政策：https://dshbots.cclsp.top/privacy
 - App Privacy 问卷：不收集数据（Data Not Collected）。推送令牌只用来送通知，交给用户自己的电脑和推送中转，中转不保存通知内容，也看不到内容。
+
+## 已在 App Store Connect 里定下的（2026-12-07）
+
+- 价格免费；上架 173 个国家和地区，不上中国大陆（要 AI 生成内容声明、安全评估和 ICP 备案）和法国（要交加密申报）。
+- 年龄分级 4+；内容版权：不含第三方内容；App Privacy：不收集数据（已发布）。
+- 出口合规：只用标准加密算法、不在法国上架，所以不用交文件；`Info.plist` 里写了 `ITSAppUsesNonExemptEncryption = NO`。
+- 只上 iPhone，手动发布（审核通过后要自己点发布）。

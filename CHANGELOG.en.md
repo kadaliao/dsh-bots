@@ -5,6 +5,33 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.24.0 — 2026-12-07
+
+- **Bots on your phone: the DSH Bots app.** For iPhone, [DSH Bots](https://apps.apple.com/app/id6843223617) on the App
+  Store; for Android, the APK on the [releases page](https://github.com/kadaliao/dsh-bots/releases). What the panel does,
+  the phone does: chat with each bot, send pictures, carry on in threads; answer questions and approve tools; the board,
+  cards and tasks; teams, bot profiles, scheduled tasks, memory, usage and apps. The phone reaches this computer over
+  SSH, or straight over Tailscale when both are in the same tailnet. **Settings** in the panel has a new **Phone**
+  section that explains how to connect, with the pairing QR code and the paired phones. See
+  [Bots on your phone](README.en.md#bots-on-your-phone).
+- **Bots opens a port for phones.** `127.0.0.1:7878` by default, which only this computer can reach: a phone gets to it
+  forwarded over SSH. With Tailscale direct on, the same port is also open on this computer's Tailscale address, for
+  paired phones only. The port can be changed under **Settings → Phone**.
+- **Notifications on the phone.** Once you turn them on in the app, your phone hears when a bot asks you something,
+  wants a tool approved, a task fails or stalls, or a bot answers you in the panel's chat. Nothing is sent while you
+  are at the computer using the panel. Each notification is encrypted on this computer and reaches the phone through
+  the push relay `dshbots.cclsp.top` and Apple or Google; only your phone can read it. **Settings → Phone** lists the
+  phones that get notifications, where you can send a test or remove one.
+- **Delivered files preview beside the conversation** ([#27](https://github.com/kadaliao/dsh-bots/pull/27)). Click a
+  file card to preview it to the right of the conversation (below it on a narrow screen) while you keep writing.
+  **Workspace** in the sidebar browses the folder of the session that made the file; for a project task, that is the
+  project's folder. Static HTML, Markdown, text, common code and images show directly; pages run no scripts and load
+  nothing from outside. Other formats can be viewed in the source session, opened in the default app or downloaded.
+- **The memory tools are now `bots_memory_save`, `bots_memory_forget` and `bots_memory_search`**
+  ([#26](https://github.com/kadaliao/dsh-bots/pull/26)). The old `memory_*` names clashed with other memory plugins.
+  Existing notes need nothing; if your own prompts or automations call `memory_save`, `memory_forget` or
+  `memory_search` by name, add the `bots_` prefix after upgrading.
+
 ## 0.23.0 — 2026-12-03
 
 - **Apps belong to the whole team: add one and fill in its key once, then connect it to the bots that use it.** The
