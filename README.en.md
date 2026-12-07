@@ -571,6 +571,24 @@ A phone reaches Bots on your computer in one of two ways, both explained under *
   scan the QR code in the panel with the app. Each phone pairs once and can be revoked on its own. No Remote Login
   needed.
 
+**From outside, with frp**: if the computer has no public address and the phone doesn't run Tailscale, a tunnel such
+as [frp](https://github.com/fatedier/frp) does it. Forward the computer's **SSH port** (22) to a server with a public
+address, then add the computer over SSH as above: the server's domain or IP as the address, the forwarded port as the
+SSH port. For example, in frpc's config:
+
+```toml
+[[proxies]]
+name = "mac-ssh"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 22
+remotePort = 6022
+```
+
+In the app, the address is `frp.example.com` and the SSH port `6022`. Anyone can try that SSH port now, so log in with
+the key the app makes, not a password. Don't forward Bots' phone port (7878) itself: it speaks plain HTTP, and the app
+has no way to connect to it like that.
+
 One app holds several computers; switching computers switches everything with it.
 
 **Notifications**: once you turn them on in the app, your phone hears when a bot asks you something, wants a tool

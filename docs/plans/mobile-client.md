@@ -28,7 +28,7 @@
 
 | 方式 | 手机怎么连 | 凭据 | 适合 |
 |---|---|---|---|
-| **SSH** | SSH 登录电脑，转发到 `127.0.0.1:<手机端口>` | SSH 密钥或密码；连上后读 `~/.dsh/cache/bots/mobile.json` 里的端口和 token | 能 SSH 到这台电脑的情况：Tailscale、局域网、公网跳板，以及云服务器上用 `dsh web` 跑的 Harness |
+| **SSH** | SSH 登录电脑，转发到 `127.0.0.1:<手机端口>` | SSH 密钥或密码；连上后读 `~/.dsh/cache/bots/mobile.json` 里的端口和 token | 能 SSH 到这台电脑的情况：Tailscale、局域网、公网跳板、frp 这类内网穿透（转发电脑的 SSH 端口），以及云服务器上用 `dsh web` 跑的 Harness |
 | **Tailscale 直连** | 直接连电脑 Tailscale IP（100.x）上的手机端口 | 在面板上扫码配对，每台手机一个 token | 手机装了 Tailscale，电脑却没开远程登录 |
 
 SSH 是主要方式：不用在面板上配对，Harness 重启了也不用重新设置。Tailscale 直连给不想开远程登录的人用。
