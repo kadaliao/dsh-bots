@@ -5,6 +5,15 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.24.1 — 2026-12-07
+
+- **A file handed over twice is one card.** When a file is handed over more than once (presented again in the same
+  turn, or by a sub-task and again by the bot passing it on), it shows as one card, where it first came, with the
+  latest description. Messages already saved show it once too.
+- **The phone keeps files it downloaded.** The DSH Bots app keeps a handed-over file once downloaded; tapped again, it
+  asks the computer whether the file changed and downloads it only if it did, and uses its copy when the computer is
+  out of reach. Needs this Bots and the new app.
+
 ## 0.24.0 — 2026-12-07
 
 - **Bots on your phone: the DSH Bots app.** For iPhone, [DSH Bots](https://apps.apple.com/app/id6843223617) on the App

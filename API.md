@@ -1367,7 +1367,9 @@ FileRef = { path: string /* the real, absolute path */, name: string /* for show
 A bot hands files over with Harness's `present` tool (the **Hand over files** ability). Harness records them in the
 bot's Session as a `deliverables/presented` event (`{ turn, callId, files: { path, description? }[] }`, full paths);
 Bots keeps each file by where Harness recorded it and shows it as a card on the message it came with. Nothing of a
-file is copied: it is opened where it is now (`lib/delivered.mjs`).
+file is copied: it is opened where it is now (`lib/delivered.mjs`). A file is known by its path: handed over more than
+once (presented again in a turn, or by a task and again by the bot passing it on), it is one card, where it first came,
+as it was last recorded (Bots 0.24.1).
 
 ```ts
 Delivered = { path /* full */, name /* its file name */, description?, sessionId, seq /* the event's */, index /* in its files */, missing?: true /* GET only: no file there now */ }
@@ -1398,7 +1400,7 @@ Delivered = { path /* full */, name /* its file name */, description?, sessionId
 
 | Method | Path | Answer |
 |---|---|---|
-| GET, HEAD | `delivered/<sessionId>/<seq>/<index>` | the file, `content-disposition: attachment` (never shown as a page), `x-content-type-options: nosniff`, `cache-control: no-store`; 404 unless a timeline message or a task's report recorded that delivery and the file is there now |
+| GET, HEAD | `delivered/<sessionId>/<seq>/<index>` | the file, `content-disposition: attachment` (never shown as a page), `x-content-type-options: nosniff`, `cache-control: private, no-cache`, an `etag` (its size and time of change; `if-none-match` with it answers 304 with no body, Bots 0.24.1); 404 unless a timeline message or a task's report recorded that delivery and the file is there now |
 
 - Panel: cards `data-dsh-bots-delivered-file` (`data-missing` when gone) in `data-dsh-bots-delivered`, the preview
   button `data-dsh-bots-delivered-preview`, pane `data-dsh-bots-preview-pane` and close button `data-dsh-bots-preview-close`,
