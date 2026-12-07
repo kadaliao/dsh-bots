@@ -7306,12 +7306,15 @@ export function apply(ctx, config, deps = {}) {
   /**
    * `${R}/delivered/<session>/<seq>/<index>`: a file a bot handed over (Bots 0.22), downloaded from where
    * it is now. Only a file the timeline or a task's report recorded from Harness's `deliverables/presented`
-   * event, by where Harness recorded it, is served; one that is gone (or no file now) is a 404.
+   * event, by where Harness recorded it, is served; one that is gone (or no file now) is a 404. Its ETag is
+   * its size and time of change: the phone keeps a file it downloaded, and asks with `If-None-Match` before
+   * downloading it again (Bots 0.24.1); a 304 says its copy is the file as it is now.
    */
   function serveDelivered(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost');
     let found;
     let size = 0;
+    let etag = '';
     try {
       const [sid, seq, index, ...rest] = url.pathname.slice(`${R}/delivered/`.length).split('/').map((p) => decodeURIComponent(p));
       if (rest.length || !/^\d{1,15}$/.test(seq ?? '') || !/^\d{1,6}$/.test(index ?? '')) throw new Error('bad address');
@@ -7319,18 +7322,26 @@ export function apply(ctx, config, deps = {}) {
       const st = found ? statSync(found.path) : null;
       if (!st?.isFile()) throw new Error('no such file');
       size = st.size;
+      etag = `"${st.size.toString(36)}-${Math.trunc(st.mtimeMs).toString(36)}"`;
     } catch {
       res.statusCode = 404;
       res.end();
       return;
+    }
+    res.setHeader('etag', etag);
+    // Kept, then asked about each time: the file can change where it is.
+    res.setHeader('cache-control', 'private, no-cache');
+    res.setHeader('x-content-type-options', 'nosniff');
+    const asked = String(req.headers?.['if-none-match'] ?? '').split(',').map((t) => t.trim().replace(/^W\//, ''));
+    if (asked.includes(etag) || asked.includes('*')) {
+      res.statusCode = 304;
+      return void res.end();
     }
     res.statusCode = 200;
     res.setHeader('content-type', 'application/octet-stream');
     res.setHeader('content-length', String(size));
     // Always a download: the file is never shown as a page of this origin.
     res.setHeader('content-disposition', attachmentHeader(found.name));
-    res.setHeader('cache-control', 'no-store');
-    res.setHeader('x-content-type-options', 'nosniff');
     if (req.method === 'HEAD') return void res.end();
     const stream = createReadStream(found.path);
     stream.on('error', () => res.destroy());

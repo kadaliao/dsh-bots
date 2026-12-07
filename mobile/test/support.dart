@@ -62,7 +62,7 @@ class FakeApi extends BotsApi {
   }
 
   @override
-  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*'}) async {
+  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*', Map<String, String> extra = const {}}) async {
     calls.add(path);
     final e = events;
     if (path != 'events' || e == null) return StreamedAnswer(status: 404, headers: const {}, body: Stream<List<int>>.empty());

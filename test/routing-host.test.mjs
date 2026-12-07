@@ -3016,7 +3016,7 @@ function madeFiles() {
   return { dir, plan, notes };
 }
 /** What a raw route of the plugin (a download) answers: status, headers, body. */
-async function fetchRaw(handler, path, method = 'GET') {
+async function fetchRaw(handler, path, method = 'GET', reqHeaders = {}) {
   const { Writable } = await import('node:stream');
   return new Promise((resolve) => {
     const chunks = [];
@@ -3032,7 +3032,7 @@ async function fetchRaw(handler, path, method = 'GET') {
       headers[k.toLowerCase()] = v;
     };
     res.on('finish', () => resolve({ status: res.statusCode, headers, body: Buffer.concat(chunks).toString('utf8') }));
-    handler({ url: path, method }, res);
+    handler({ url: path, method, headers: reqHeaders }, res);
   });
 }
 const shownFiles = (m) => (m.delivered ?? []).map((f) => f.name);
@@ -3067,6 +3067,14 @@ test('0.22: files a bot hands over show as cards on its answer, on their own whe
   assert.equal(got.headers['content-disposition'], `attachment; filename="____.md"; filename*=UTF-8''${encodeURIComponent('发布清单.md')}`);
   assert.equal(got.headers['x-content-type-options'], 'nosniff');
   assert.equal((await fetchRaw(api.serveDelivered, url, 'HEAD')).body, '');
+  // The phone keeps what it downloaded and asks before downloading it again: unchanged, a 304 with nothing in it.
+  assert.match(got.headers.etag, /^"[0-9a-z]+-[0-9a-z]+"$/);
+  const again = await fetchRaw(api.serveDelivered, url, 'GET', { 'if-none-match': got.headers.etag });
+  assert.deepEqual([again.status, again.body, again.headers.etag], [304, '', got.headers.etag]);
+  writeFileSync(plan, '# Release checklist, longer\n');
+  const changed = await fetchRaw(api.serveDelivered, url, 'GET', { 'if-none-match': got.headers.etag });
+  assert.deepEqual([changed.status, changed.body], [200, '# Release checklist, longer\n']);
+  assert.notEqual(changed.headers.etag, got.headers.etag);
   for (const bad of [`/__dsh_bots/delivered/${encodeURIComponent(sid)}/${card.seq}/5`, `/__dsh_bots/delivered/other/${card.seq}/0`, `/__dsh_bots/delivered/${encodeURIComponent(sid)}/x/0`, `/__dsh_bots/delivered/${encodeURIComponent(sid)}/${card.seq}/0/..`]) {
     assert.equal((await fetchRaw(api.serveDelivered, bad)).status, 404, bad);
   }

@@ -37,7 +37,7 @@ class FakeApi extends BotsApi {
   }
 
   @override
-  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*'}) => throw UnimplementedError();
+  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*', Map<String, String> extra = const {}}) => throw UnimplementedError();
 
   @override
   void close() {}

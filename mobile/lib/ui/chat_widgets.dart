@@ -486,23 +486,42 @@ String safeFileName(String name) {
   return n.isEmpty ? 'file' : n;
 }
 
-/// Downloads a handed-over file into this phone's temporary folder, telling [progress] how far it got.
-Future<File> downloadDelivered(BotsApi api, Delivered f, {void Function(int got, int total)? progress}) async {
-  final answer = await api.open(f.route);
+/// A handed-over file, kept on this phone once downloaded (in its temporary folder, which the system may clear). Tapped
+/// again, the computer is asked whether the file changed since (`If-None-Match` with the copy's ETag): it is sent again
+/// only if it did. With the computer out of reach, the copy here is used. [progress] says how far a download got.
+Future<File> downloadDelivered(BotsApi api, Delivered f, {void Function(int got, int total)? progress, Directory? root}) async {
+  final base = root ?? await getTemporaryDirectory();
+  final dir = Directory('${base.path}/delivered/${Uri.encodeComponent(f.sessionId)}-${f.seq}-${f.index}');
+  final file = File('${dir.path}/${safeFileName(f.name)}');
+  // The ETag of the copy, written once it is whole (a file name never starts with a dot).
+  final tag = File('${dir.path}/.etag');
+  final kept = await file.exists() && await tag.exists() ? (await tag.readAsString()).trim() : '';
+  StreamedAnswer answer;
+  try {
+    answer = await api.open(f.route, extra: {if (kept.isNotEmpty) 'if-none-match': kept});
+  } on ApiException catch (e) {
+    if (kept.isNotEmpty && e.failure == ApiFailure.unreachable) return file;
+    rethrow;
+  }
+  void drain() => unawaited(answer.body.drain<void>().then((_) {}, onError: (Object _) {}));
+  if (answer.status == 304 && kept.isNotEmpty) {
+    drain();
+    return file;
+  }
   if (answer.status == 404) {
-    unawaited(answer.body.drain<void>().then((_) {}, onError: (Object _) {}));
+    drain();
+    if (await dir.exists()) await dir.delete(recursive: true).then((_) {}, onError: (Object _) {});
     throw const DeliveredGone();
   }
   if (answer.status != 200) {
-    unawaited(answer.body.drain<void>().then((_) {}, onError: (Object _) {}));
+    drain();
     throw ApiException(ApiFailure.badResponse, 'HTTP ${answer.status}', answer.status);
   }
-  final tmp = await getTemporaryDirectory();
-  final dir = Directory('${tmp.path}/delivered/${f.seq}-${f.index}-${f.sessionId.hashCode.toUnsigned(32)}');
   await dir.create(recursive: true);
-  final file = File('${dir.path}/${safeFileName(f.name)}');
+  if (await tag.exists()) await tag.delete();
+  final part = File('${file.path}.part');
   final total = int.tryParse(answer.headers['content-length'] ?? '') ?? 0;
-  final sink = file.openWrite();
+  final sink = part.openWrite();
   var got = 0;
   try {
     await for (final chunk in answer.body) {
@@ -510,9 +529,16 @@ Future<File> downloadDelivered(BotsApi api, Delivered f, {void Function(int got,
       got += chunk.length;
       progress?.call(got, total);
     }
-  } finally {
     await sink.close();
+  } catch (_) {
+    await sink.close().then((_) {}, onError: (Object _) {});
+    await part.delete().then((_) {}, onError: (Object _) {});
+    rethrow;
   }
+  await part.rename(file.path);
+  // A Bots before 0.24.1 sends no ETag: its files are downloaded each time.
+  final etag = answer.headers['etag']?.trim() ?? '';
+  if (etag.isNotEmpty) await tag.writeAsString(etag);
   return file;
 }
 

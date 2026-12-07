@@ -395,7 +395,7 @@ class DemoApi extends BotsApi {
   }
 
   @override
-  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*'}) async {
+  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*', Map<String, String> extra = const {}}) async {
     if (path != 'events') return StreamedAnswer(status: 404, headers: const {}, body: const Stream<List<int>>.empty());
     final out = StreamController<List<int>>();
     final sub = _changes.stream.listen((s) => out.add(utf8.encode(s)));

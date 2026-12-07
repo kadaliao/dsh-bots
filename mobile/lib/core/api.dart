@@ -53,8 +53,9 @@ abstract class BotsApi {
   Future<Map<String, Object?>> post(String path, Map<String, Object?> body, {Duration? timeout});
 
   /// GET `/__dsh_bots/<path>` as it comes (an event stream, a file): its status and headers once they arrive, then the
-  /// body. Completing [abort] ends it. 401 and 403 throw as [get] does; any other status is the caller's to read.
-  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*'});
+  /// body. Completing [abort] ends it; [extra] are headers of its own (`if-none-match`). 401 and 403 throw as [get]
+  /// does; any other status is the caller's to read.
+  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*', Map<String, String> extra = const {}});
 
   /// An absolute URL for a path from the root, such as an avatar's.
   Uri resolve(String rootPath) => baseUrl.resolve(rootPath);
@@ -116,8 +117,8 @@ class HttpBotsApi extends BotsApi {
   }
 
   @override
-  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*'}) async {
-    final req = http.AbortableRequest('GET', _url(path), abortTrigger: abort)..headers.addAll({...headers, 'accept': accept});
+  Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*', Map<String, String> extra = const {}}) async {
+    final req = http.AbortableRequest('GET', _url(path), abortTrigger: abort)..headers.addAll({...extra, ...headers, 'accept': accept});
     http.StreamedResponse res;
     try {
       res = await _client.send(req).timeout(timeout);
