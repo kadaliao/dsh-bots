@@ -3590,7 +3590,8 @@ export function apply(ctx, config, deps = {}) {
   /**
    * Per home or thread Session, the files its turn handed over so far (Harness's `present`), and
    * those a report passed on to it brought along (`relayed`: shown only with words that pass the
-   * report on); `shown`, those a reply of the turn carries. Dropped at the turn's end.
+   * report on); `shown`, those a reply of the turn carries. A file is known by its path: handed
+   * over again in the turn, it is one file, as last recorded, shown once. Dropped at the turn's end.
    */
   const turnFiles = new Map();
   /** Per task, the files its worker handed over that no report carried yet: its next report does. */
@@ -3603,10 +3604,12 @@ export function apply(ctx, config, deps = {}) {
     if (!files?.length) return;
     const tf = turnFiles.get(sessionId) ?? { files: [], relayed: new Set(), shown: new Set() };
     for (const f of files) {
-      const key = deliveredKey(f);
-      if (tf.files.some((x) => deliveredKey(x) === key)) continue;
-      tf.files.push(f);
-      if (relayed) tf.relayed.add(key);
+      const i = tf.files.findIndex((x) => x.path === f.path);
+      if (i < 0) tf.files.push(f);
+      else tf.files[i] = f;
+      // Presented by the bot itself, a file a report brought along is its own to show.
+      if (relayed && i < 0) tf.relayed.add(f.path);
+      else if (!relayed) tf.relayed.delete(f.path);
     }
     turnFiles.set(sessionId, tf);
   }
@@ -3614,8 +3617,8 @@ export function apply(ctx, config, deps = {}) {
   function unshownFiles(sessionId, { own = false } = {}) {
     const tf = turnFiles.get(sessionId);
     if (!tf) return [];
-    const out = deliveredRefs(tf.files.filter((f) => !tf.shown.has(deliveredKey(f)) && !(own && tf.relayed.has(deliveredKey(f)))));
-    for (const f of out) tf.shown.add(deliveredKey(f));
+    const out = deliveredRefs(tf.files.filter((f) => !tf.shown.has(f.path) && !(own && tf.relayed.has(f.path))));
+    for (const f of out) tf.shown.add(f.path);
     return out;
   }
   /** The files that came with the report a relay passes on (its message `bots:report:<task>:<n>:<at>`), or none. */
@@ -5138,7 +5141,7 @@ export function apply(ctx, config, deps = {}) {
           const st = turnState.get(sessionId);
           if (st) (st.replied ??= new Set()).add(target.threadKey);
           const tf = turnFiles.get(sessionId);
-          if (tf) for (const f of files) tf.shown.add(deliveredKey(f));
+          if (tf) for (const f of files) tf.shown.add(f.path);
         };
         const withFiles = files.length ? ` with ${files.length === 1 ? 'the file' : `${files.length} files`} (${files.map((f) => f.name).join(', ')})` : '';
         if (target.kind === 'panel') {

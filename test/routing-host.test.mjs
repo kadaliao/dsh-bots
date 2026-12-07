@@ -3079,6 +3079,33 @@ test('0.22: files a bot hands over show as cards on its answer, on their own whe
   env.dispose();
 });
 
+test('0.24: a file handed over twice is one card: presented again in a turn, or by a task and again by the bot passing it on', async () => {
+  const env = boot();
+  const { h, api } = env;
+  const { plan, notes } = madeFiles();
+  const forge = api.store.save({ name: 'Forge' });
+  const sid = await api.userSend(forge, 'Write the release checklist');
+  await h.step(sid, { present: [[{ path: plan, description: 'Draft' }], [{ path: plan, description: 'Final' }, { path: notes }]], answer: 'The checklist is ready.' });
+  await settle();
+  const [reply] = api.store.messages({ bot: forge.id }).filter((m) => m.kind === 'reply');
+  assert.deepEqual(reply.delivered.map((f) => [f.name, f.description ?? null]), [['发布清单.md', 'Final'], ['notes.txt', null]]);
+  // A task's report brings the file, and the bot that asked presents it again with its answer.
+  api.store.save({ name: 'Pixel' });
+  const atlas = api.store.find('atlas');
+  const asid = await api.userSend(atlas, 'Get Pixel to write the checklist');
+  const [r] = await h.step(asid, { calls: [{ name: 'bot_send_message', args: { to: '@pixel', text: 'Write the release checklist.', report_to: 'me' } }] });
+  await settle();
+  const t = api.tickets.get(r.ticket.id);
+  await h.step(t.sessionId, { present: [[{ path: plan }], [{ path: plan, description: 'Checked' }]], calls: [{ name: 'bot_send_message', args: { status: 'done', text: 'Done.' } }] });
+  await settle();
+  assert.deepEqual(api.tickets.get(t.id).reports.at(-1).files.map((f) => [f.name, f.description ?? null]), [['发布清单.md', 'Checked']]);
+  await h.step(asid, { present: [[{ path: plan, description: 'Release checklist' }]], answer: 'Pixel wrote the checklist.' });
+  await settle();
+  const passed = api.store.messages({ bot: atlas.id }).filter((m) => m.kind === 'reply').at(-1);
+  assert.deepEqual([passed.text, passed.delivered.map((f) => [f.name, f.description ?? null, f.sessionId])], ['Pixel wrote the checklist.', [['发布清单.md', 'Release checklist', asid]]]);
+  env.dispose();
+});
+
 test('0.22: in a turn of two chats, bot_reply names where each file goes; the rest show in the main chat as sent to no topic', async () => {
   const env = boot();
   const { h, api, call } = env;

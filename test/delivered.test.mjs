@@ -10,6 +10,11 @@ test('a delivery is what Harness recorded: a full path, and the Session, event a
   for (const bad of [null, at('docs/plan.md'), at(''), at('/a\nb'), { ...at('/a'), sessionId: '' }, { ...at('/a'), sessionId: 'a/b' }, { ...at('/a'), seq: -1 }, { ...at('/a'), index: 1.5 }]) assert.equal(cleanDelivered(bad), null);
   // The same place twice is one; ten at most.
   assert.equal(deliveredRefs([at('/a'), at('/a'), at('/b', 1)]).length, 2);
+  // The same file handed over twice (by a task, then by the bot passing it on) is one card, where it first came, as last recorded.
+  assert.deepEqual(
+    deliveredRefs([at('/w/cover.png', 0, { description: 'Cover' }), at('/b', 1), { ...at('/w/cover.png'), sessionId: 'sess-2', seq: 9, description: 'Poster cover' }]).map((f) => [f.path, f.sessionId, f.description]),
+    [['/w/cover.png', 'sess-2', 'Poster cover'], ['/b', 'sess-1', undefined]],
+  );
   assert.equal(deliveredRefs(Array.from({ length: 12 }, (_, i) => at(`/f${i}`, i))).length, MAX_DELIVERED);
 });
 
