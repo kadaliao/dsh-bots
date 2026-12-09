@@ -3,6 +3,7 @@ import test from 'node:test';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ABILITIES } from '../lib/abilities.mjs';
 
 process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'bots-home-'));
 const { apply, mcpConfigOf, templates } = await import('../index.js');
@@ -52,6 +53,10 @@ function fakeHarness() {
     return agent;
   };
   const services = {
+    llm: {
+      listProviders: () => [{ id: 'local' }, { id: 'other' }],
+      listModels: async (provider) => provider === 'local' ? [{ id: 'chat::small' }] : [{ id: 'large' }],
+    },
     agents: { get: (id) => agentsById.get(id), list: () => [...agentsById.values()] },
     sessionController: {
       async create({ sessionId }) {
@@ -128,6 +133,55 @@ test('bot_create makes a bot with a unique handle and skills', async () => {
   assert.equal(again.bot.handle, 'researcher-2');
   await call('bot_delete', { bot: '@researcher-2' });
   assert.equal(api.store.find('researcher').skills[0].name, 'Deep dive');
+});
+
+test('bot_create saves the selected model and built-in ability groups independently', async () => {
+  const model = 'local::chat::small';
+  const selection = { provider: 'local', model: 'chat::small' };
+  const capabilities = ['web', 'files'];
+  const others = ABILITIES.filter((a) => !capabilities.includes(a.id)).flatMap((a) => a.tools);
+  for (const [args, expectedModel, expectedDeny] of [
+    [{}, null, []],
+    [{ model }, selection, []],
+    [{ capabilities }, null, others],
+    [{ model, capabilities }, selection, others],
+    [{ capabilities: [] }, null, ABILITIES.flatMap((a) => a.tools)],
+  ]) {
+    const { bot } = await call('bot_create', { name: 'Specialist', ...args });
+    const saved = api.store.find(bot.id);
+    assert.deepEqual(saved.model, expectedModel);
+    assert.deepEqual(saved.tools, { deny: expectedDeny });
+    await call('bot_delete', { bot: bot.id });
+  }
+});
+
+test('bot_create rejects invalid models and capabilities before saving a bot', async () => {
+  const before = api.store.list();
+  for (const [args, error] of [
+    [{ model: 'local' }, /provider::model/],
+    [{ model: '::large' }, /provider::model/],
+    [{ model: 'local::' }, /provider::model/],
+    [{ model: null }, /provider::model/],
+    [{ model: `local::${'a'.repeat(201)}` }, /200/],
+    [{ model: 'missing::large' }, /provider.*missing/i],
+    [{ model: 'local::large', capabilities: ['web'] }, /model.*large/i],
+    [{ model: 'local::chat::small', capabilities: ['web', 'typo'] }, /capabilit.*typo/i],
+    [{ capabilities: 'web' }, /capabilities.*array/i],
+    [{ capabilities: [42] }, /capabilit/i],
+  ]) {
+    await assert.rejects(call('bot_create', { name: 'Specialist', ...args }), error);
+    assert.deepEqual(api.store.list(), before);
+  }
+});
+
+test('bot_create needs the model catalog only when a model is requested', async (t) => {
+  const get = h.ctx.get;
+  t.mock.method(h.ctx, 'get', (name) => name === 'llm' ? undefined : get(name));
+  await assert.rejects(call('bot_create', { name: 'Offline', model: 'local::chat::small' }), /model catalog is unavailable/);
+  assert.ok(!api.store.find('offline'));
+  const { bot } = await call('bot_create', { name: 'Offline', capabilities: ['web'] });
+  assert.equal(api.store.find(bot.id).model, null);
+  await call('bot_delete', { bot: bot.id });
 });
 
 test('a DM creates the target conversation, applies the persona and lands in its inbox', async () => {

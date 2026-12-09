@@ -40,7 +40,7 @@ import { createStore, initialsOf, slugify, SKILL_RE, PALETTE, MAX_SKILLS, MAX_SK
 import { catalog as appCatalog, CATEGORIES, IMAGES_PLUGIN, mcpConfigFor } from './lib/apps.mjs';
 import { botsUsing, connectedApps, createAppStore, isChannelApp, MAX_CONNECTIONS, maskApp, unmaskApp } from './lib/app-store.mjs';
 import { planAppsMigration } from './lib/apps-migration.mjs';
-import { ABILITIES } from './lib/abilities.mjs';
+import { ABILITIES, denyFor } from './lib/abilities.mjs';
 import { SKILL_SOURCES, importGithubSkill, importUrlSkill, inMagpieLibrary, linkLocalSkill, listGithubSkills, listLocalSkills, listMagpieSkills, magpieLibraryDir, mergeImported, parseGithub, readLinkedSkill, resolveLocalPath } from './lib/skills.mjs';
 import { ADDED_LEADS, OLD_LEADS, TEAMS, namesBot, ownTeamView, teamIdFor, teamTiming, teamView } from './lib/teams.mjs';
 import { deskTasksOfLead, planLeadMigration, planTeamMigration } from './lib/team-migration.mjs';
@@ -4818,6 +4818,26 @@ export function apply(ctx, config, deps = {}) {
     type: 'array',
     items: { type: 'object', additionalProperties: false, properties: { name: { type: 'string', required: true }, description: { type: 'string' }, content: { type: 'string', description: 'Markdown instructions the bot loads when the skill applies.' } } },
   };
+  const abilityIds = ABILITIES.map((a) => a.id);
+  function toolsForCapabilities(capabilities) {
+    if (!Array.isArray(capabilities)) throw new Error('capabilities must be an array of built-in ability IDs');
+    for (const id of capabilities) {
+      if (!abilityIds.includes(id)) throw new Error(`unknown capability ${JSON.stringify(id)}; choose from ${abilityIds.join(', ')}`);
+    }
+    return { deny: denyFor(abilityIds.filter((id) => !capabilities.includes(id))) };
+  }
+  async function modelArg(value) {
+    const [provider, ...rest] = typeof value === 'string' ? value.split('::') : [];
+    const model = rest.join('::');
+    if (!provider?.trim() || !model.trim()) throw new Error('model must be a provider::model string');
+    if (provider.length > 200 || model.length > 200) throw new Error('provider and model IDs must each fit in 200 characters');
+    const llm = service(ctx, 'llm');
+    if (!llm?.listProviders || !llm.listModels) throw new Error('the Harness model catalog is unavailable');
+    if (!llm.listProviders().some((p) => p.id === provider)) throw new Error(`unknown model provider "${provider}"`);
+    const models = await llm.listModels(provider);
+    if (!models.some((m) => m.id === model)) throw new Error(`unknown model "${model}" for provider "${provider}"`);
+    return { provider, model };
+  }
   const card = (bot) => `@${bot.handle} — ${bot.name}${bot.role === 'primary' ? ' (dispatcher)' : ''}`;
   const tooManySkills = (n) => {
     if (n > MAX_SKILLS) throw new Error(`a bot keeps at most ${MAX_SKILLS} skills (this would make ${n}); remove some first`);
@@ -4869,6 +4889,8 @@ export function apply(ctx, config, deps = {}) {
         color: { type: 'string', description: 'Avatar background colour, CSS hex.' },
         ...AVATAR_PARAMS,
         skills: { ...skillInput, description: 'Skills to give it.' },
+        model: { type: 'string', description: 'A provider::model from the Harness model catalog. Omit to use the Harness default.' },
+        capabilities: { type: 'array', items: { type: 'string', enum: abilityIds }, description: 'Built-in ability groups to enable. All other groups are switched off. Omit for the defaults, or pass [] to switch off every group.' },
         team: { type: 'string', description: 'A team it joins (its id or name, as bot_list shows them: a hired one or one the person made); leave it out for none. Its work then comes through the team\'s lead, if it has one.' },
       },
       output: { schema: anyValue, render: (_a, v) => text(v.text), presentationMeta: (_a, v) => lossless({ bot: v.bot }) },
@@ -4876,6 +4898,8 @@ export function apply(ctx, config, deps = {}) {
         const caller = actor(exec);
         const by = caller.bot;
         tooManySkills((args.skills ?? []).length);
+        const tools = args.capabilities === undefined ? undefined : toolsForCapabilities(args.capabilities);
+        const model = args.model === undefined ? undefined : await modelArg(args.model);
         const team = teamArg(args.team);
         const bot = store.save(
           {
@@ -4885,6 +4909,8 @@ export function apply(ctx, config, deps = {}) {
             persona: args.persona ?? '',
             avatar: { kind: 'initials', ...(args.initials ? { text: args.initials } : {}), ...(args.color ? { color: args.color } : {}) },
             skills: (args.skills ?? []).map((s) => ({ ...s, enabled: true })),
+            ...(tools ? { tools } : {}),
+            ...(model ? { model } : {}),
             ...(team ? { team } : {}),
           },
           { createdBy: by?.id ?? 'user' },
