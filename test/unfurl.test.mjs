@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { unfurl, youtubeOf, xOf, isPrivateAddress, parseMeta, createUnfurler } from '../lib/unfurl.mjs';
+import http from 'node:http';
+import { gzipSync } from 'node:zlib';
+import { unfurl, youtubeOf, xOf, isPrivateAddress, parseMeta, createUnfurler, checkedLookup, createPageFetch } from '../lib/unfurl.mjs';
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers({ 'content-type': 'application/json' }), json: async () => body });
 const html = (body, headers = {}) => ({ ok: true, status: 200, headers: new Headers({ 'content-type': 'text/html; charset=utf-8', ...headers }), arrayBuffer: async () => new TextEncoder().encode(body).buffer });
@@ -43,16 +45,115 @@ test('an address hidden in another IPv6 spelling is refused too; only global uni
 
 test('a page whose link spells a private address another way is never fetched', async () => {
   let calls = 0;
-  const fetchImpl = async () => (calls++, html('<title>x</title>'));
+  const fetchPage = async () => (calls++, html('<title>x</title>'));
   const lookup = async () => {
     throw new Error('IP literals are not looked up');
   };
   for (const raw of ['http://[::ffff:127.0.0.1]/', 'http://[::ffff:7f00:1]/', 'http://[::ffff:a9fe:a9fe]/latest/meta-data/', 'http://[64:ff9b::169.254.169.254]/', 'http://[::127.0.0.1]/', 'http://[2001:db8::1]/', 'http://0x7f.1/', 'http://2130706433/', 'http://192.0.0.192/']) {
-    const r = await unfurl(raw, { fetchImpl, lookup });
+    const r = await unfurl(raw, { fetchPage, lookup });
     assert.equal(r.ok, false, raw);
     assert.match(r.reason, /public/, raw);
   }
   assert.equal(calls, 0);
+});
+
+/** A server on 127.0.0.1 that counts the requests it gets. */
+async function localServer(handler) {
+  const hits = [];
+  const server = http.createServer((req, res) => {
+    hits.push(req.url);
+    handler(req, res);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { hits, port: server.address().port, close: () => new Promise((r) => (server.closeAllConnections(), server.close(r))) };
+}
+
+test('the connection checks the address it is given, not only the first lookup', async () => {
+  const ask = (lookup, options) => new Promise((resolve) => checkedLookup(lookup)('a.example', options, (error, ...rest) => resolve({ error, rest })));
+  assert.deepEqual((await ask(publicDns, {})).rest, ['93.184.216.34', 4]);
+  assert.deepEqual((await ask(async () => [{ address: '2606:4700::1111', family: 6 }, { address: '93.184.216.34', family: 4 }], { all: true })).rest, [[{ address: '2606:4700::1111', family: 6 }, { address: '93.184.216.34', family: 4 }]]);
+  for (const answer of [[{ address: '127.0.0.1' }], [{ address: '93.184.216.34' }, { address: '::ffff:7f00:1' }], []]) {
+    const { error } = await ask(async () => answer, { all: true });
+    assert.ok(error, JSON.stringify(answer));
+  }
+});
+
+test('a name that answers public to the check and private to the connection is never fetched (DNS rebinding)', async () => {
+  const server = await localServer((req, res) => res.end('<title>secret</title>'));
+  try {
+    // Straight to the page fetcher, on the server's port: the connection itself refuses 127.0.0.1.
+    const fetchPage = createPageFetch({ lookup: async () => [{ address: '127.0.0.1', family: 4 }] });
+    await assert.rejects(fetchPage(`http://rebind.example:${server.port}/`), /not a public address/);
+    await assert.rejects(fetchPage(`http://127.0.0.1:${server.port}/`), /not a public address/);
+    // Through unfurl: the first answer passes the check, the second is the one the socket would use.
+    let n = 0;
+    const lookup = async () => [{ address: n++ === 0 ? '93.184.216.34' : '127.0.0.1', family: 4 }];
+    const r = await unfurl('http://rebind.example/', { lookup });
+    assert.equal(r.ok, false);
+    assert.match(r.reason, /not a public address/);
+    assert.ok(n >= 2, 'the connection looked the name up again');
+    assert.deepEqual(server.hits, []);
+  } finally {
+    await server.close();
+  }
+});
+
+test('the page fetcher decodes compressed pages and leaves redirects to the caller', async () => {
+  const server = await localServer((req, res) => {
+    if (req.url === '/go') {
+      res.writeHead(302, { location: '/there' });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip' });
+    res.end(gzipSync('<title>压缩的页面</title>'));
+  });
+  try {
+    const fetchPage = createPageFetch({ lookup: async () => [{ address: '127.0.0.1', family: 4 }], allow: () => true });
+    const moved = await fetchPage(`http://local.example:${server.port}/go`);
+    assert.equal(moved.status, 302);
+    assert.equal(moved.headers.get('location'), '/there');
+    await moved.body?.cancel();
+    const page = await fetchPage(`http://local.example:${server.port}/page`, { signal: AbortSignal.timeout(5000), headers: { 'user-agent': 'test' } });
+    assert.equal(page.ok, true);
+    assert.equal(page.headers.get('content-encoding'), null);
+    assert.equal(await page.text(), '<title>压缩的页面</title>');
+    assert.deepEqual(server.hits, ['/go', '/page']);
+  } finally {
+    await server.close();
+  }
+});
+
+test('a page body cancelled part way, or cut off by the time limit, ends quietly', async () => {
+  const server = await localServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' });
+    if (req.url === '/big') {
+      const chunk = Buffer.alloc(64 * 1024, 'a');
+      let left = 40;
+      const more = () => {
+        while (left > 0) {
+          left -= 1;
+          if (!res.write(chunk)) return res.once('drain', more);
+        }
+        res.end();
+      };
+      res.on('error', () => {});
+      more();
+    } else res.write('<title>slow'); // never ends
+  });
+  try {
+    const fetchPage = createPageFetch({ lookup: async () => [{ address: '127.0.0.1', family: 4 }], allow: () => true });
+    const big = await fetchPage(`http://local.example:${server.port}/big`);
+    const reader = big.body.getReader();
+    assert.ok((await reader.read()).value.length > 0);
+    await reader.cancel();
+    const slow = await fetchPage(`http://local.example:${server.port}/slow`, { signal: AbortSignal.timeout(150) });
+    await assert.rejects(slow.text());
+    // Let the sockets close: an exception thrown on close would fail this test as uncaught.
+    await new Promise((r) => setTimeout(r, 100));
+  } finally {
+    await server.close();
+  }
 });
 
 test('a page card comes from OpenGraph meta, resolved against the page', async () => {
@@ -60,7 +161,7 @@ test('a page card comes from OpenGraph meta, resolved against the page', async (
     <meta property="og:title" content="Hello &quot;world&quot;"><meta name="description" content="A page.">
     <meta property="og:image" content="/img/card.png"><meta name="twitter:card" content="summary_large_image">
     <link rel="icon" href="/fav.svg"></head><body></body></html>`;
-  const card = await unfurl('https://example.com/post', { fetchImpl: async () => html(page), lookup: publicDns });
+  const card = await unfurl('https://example.com/post', { fetchPage: async () => html(page), lookup: publicDns });
   assert.equal(card.ok, true);
   assert.equal(card.kind, 'page');
   assert.equal(card.title, 'Hello "world"');
@@ -73,12 +174,12 @@ test('a page card comes from OpenGraph meta, resolved against the page', async (
 
 test('pages on private hosts are never fetched, redirects included', async () => {
   let calls = 0;
-  const fetchImpl = async () => (calls++, html('<title>x</title>'));
-  assert.equal((await unfurl('http://localhost/', { fetchImpl, lookup: publicDns })).ok, false);
-  assert.equal((await unfurl('https://intranet.example/', { fetchImpl, lookup: async () => [{ address: '10.0.0.5' }] })).ok, false);
+  const fetchPage = async () => (calls++, html('<title>x</title>'));
+  assert.equal((await unfurl('http://localhost/', { fetchPage, lookup: publicDns })).ok, false);
+  assert.equal((await unfurl('https://intranet.example/', { fetchPage, lookup: async () => [{ address: '10.0.0.5' }] })).ok, false);
   assert.equal(calls, 0);
   const redirect = async () => ({ ok: false, status: 302, headers: new Headers({ location: 'http://169.254.169.254/latest' }), body: null });
-  const r = await unfurl('https://example.com/go', { fetchImpl: redirect, lookup: async (host) => [{ address: host === '169.254.169.254' ? host : '93.184.216.34' }] });
+  const r = await unfurl('https://example.com/go', { fetchPage: redirect, lookup: async (host) => [{ address: host === '169.254.169.254' ? host : '93.184.216.34' }] });
   assert.equal(r.ok, false);
   assert.match(r.reason, /public/);
 });
