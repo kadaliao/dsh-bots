@@ -2884,18 +2884,82 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
+    function ComposerLinkPreview({ t, text }) {
+      const url = linksIn(useDebounced(text, 400))[0];
+      return url ? h('div', { 'data-dsh-bots-composer-preview': url, style: { marginBottom: 8, maxHeight: 260, overflow: 'auto' } }, h(LinkCard, { t, url })) : null;
+    }
+
+    /** Keep draft updates, including IME preedit, out of the message list and task reports. */
+    function MessageComposer({ t, env, toast, kind, id = true, scope, placeholder, input, draftRef, quote, onCancelQuote, sending, onSend }) {
+      const [text, setText] = useState('');
+      const att = useAttachments(t, toast);
+      const dropper = useImageDrop(att);
+      // The suggestions in an empty chat can fill the draft from outside the composer.
+      useEffect(() => {
+        if (!draftRef) return;
+        draftRef.current = setText;
+        return () => { draftRef.current = null; };
+      }, [draftRef]);
+      const chat = kind === 'chat';
+      const thread = kind === 'thread';
+      const prefix = chat ? 'data-dsh-bots-' : `data-dsh-bots-${kind}-`;
+      const size = thread ? 32 : 34;
+      const body = text.trim();
+      const canSend = (body !== '' || att.images.length > 0 || att.files.length > 0) && !att.busy && !sending;
+      // Chat and thread sends clear at once; a task keeps the draft until the Host accepts it.
+      const clear = () => {
+        setText('');
+        att.clear();
+      };
+      const send = () => {
+        if (canSend) onSend(body, att.images, att.files, clear);
+      };
+      const box = h(
+        'div',
+        { className: 'dshb-composer', 'data-dsh-bots-composer-box': chat || undefined, ...dropper.box },
+        quote ? h(QuoteBar, { t, m: quote, onCancel: onCancelQuote, attr: `${prefix}quote` }) : null,
+        h(AttachStrip, { t, att }),
+        h(FilePicker, { t, att, env, scope, attr: kind }),
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'flex-end', gap: 8 } },
+          h(AttachButton, { t, att, attr: kind, size }),
+          h(FileButton, { t, att, attr: kind, size }),
+          h('textarea', {
+            [`${prefix}composer`]: id,
+            ref: input,
+            value: text,
+            rows: Math.min(chat ? 8 : 6, text.split('\n').length),
+            'aria-label': kind === 'ticket' ? t('taskMessageLabel') : undefined,
+            placeholder,
+            onChange: (e) => setText(e.target.value),
+            onPaste: dropper.onPaste,
+            onKeyDown: (e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.nativeEvent?.isComposing) {
+                e.preventDefault();
+                send();
+              } else if (e.key === 'Escape' && quote) {
+                e.stopPropagation?.();
+                onCancelQuote();
+              }
+            },
+            style: { flex: 1, minWidth: kind === 'ticket' ? undefined : 0, minHeight: thread ? 30 : 32, maxHeight: chat ? 200 : 160, resize: 'none', border: 'none', outline: 'none', background: 'transparent', color: C.primary, font: 'inherit', fontSize: FONT, lineHeight: 1.5, padding: thread ? '5px 8px' : '6px 8px' },
+          }),
+          h(Btn, { kind: 'primary', icon: Icon.send(thread ? 14 : 15), title: t('send'), disabled: !canSend, onClick: send, [`${prefix}send`]: id, style: { borderRadius: thread ? 9 : 10, width: size, height: size } }),
+        ),
+      );
+      return chat ? h(React.Fragment, null, h(ComposerLinkPreview, { t, text }), box) : box;
+    }
+
     function ChatTab({ t, bot, env, toast }) {
       const { items: listed, threads, failed, reload } = useMessages(bot.id);
-      const [text, setText] = useState('');
+      const draftRef = useRef(null);
       // Messages sent from here: shown at once (queued), then the Host's own copy; a failed one stays to be sent again.
       const [local, setLocal] = useState([]);
       // The thread open beside the chat; the message the next one replies to (quoted above the composer).
       const [open, setOpen] = useState('');
       const [quote, setQuote] = useState(null);
       const input = useRef(null);
-      // Images attached to the next message (Bots 0.17): picked, pasted or dropped.
-      const att = useAttachments(t, toast);
-      const dropper = useImageDrop(att);
       // The quick poll may know before the state does that it started or stopped.
       const live = liveBot(bot);
       const running = live.status === 'running' || Boolean(live.activity);
@@ -2984,21 +3048,13 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         // A message sent from here keeps its files as they were picked: a path in the conversation's folder, or a full one.
         void sendText(str(m.text), root ? str(m.replyTo) || root : '', m.id, root, imagesOf(m), filesOf(m).map((f) => f.name));
       };
-      const canSend = (text.trim() !== '' || att.images.length > 0 || att.files.length > 0) && !att.busy;
-      const send = () => {
-        const body = text.trim();
-        if (!canSend) return;
-        const imgs = att.images;
-        const files = att.files;
+      const send = (body, imgs, files, clear) => {
         const to = quote?.id ?? '';
-        setText('');
+        clear();
         setQuote(null);
-        att.clear();
         thread.stick();
         void sendText(body, to, '', '', imgs, files).then(() => thread.stick());
       };
-      // A pasted link previews above the composer, as it will in the thread.
-      const previewUrl = linksIn(useDebounced(text, 400))[0] ?? '';
       const fold = { index, onOpen: openThread };
       return h(
         'div',
@@ -3029,7 +3085,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                     onRetry: retry,
                     quoteOf: (m, prev) => chatQuote(m, prev, index),
                     onQuote: (m) => openThread(threadOfMsg(m) || m.id),
-                    empty: h(ChatEmpty, { t, bot, onPick: setText }),
+                    empty: h(ChatEmpty, { t, bot, onPick: (value) => draftRef.current?.(value) }),
                   }),
               running || answering || ownWork ? h('div', { style: { maxWidth: 880, margin: '0 auto' } }, h(WorkingRow, { t, bot, a: running ? live.activity : ownWork, attr: bot.id })) : null,
             ),
@@ -3042,40 +3098,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               { style: { maxWidth: 880, margin: '0 auto' } },
               // Questions of its own conversation; a task's wait in the task.
               h(AskCards, { t, sessionId: bot.sessionId, env, onAnswered: () => void reload() }),
-              previewUrl ? h('div', { 'data-dsh-bots-composer-preview': previewUrl, style: { marginBottom: 8, maxHeight: 260, overflow: 'auto' } }, h(LinkCard, { t, url: previewUrl })) : null,
-              h(
-                'div',
-                { className: 'dshb-composer', 'data-dsh-bots-composer-box': true, ...dropper.box },
-                quote ? h(QuoteBar, { t, m: quote, onCancel: () => setQuote(null) }) : null,
-                h(AttachStrip, { t, att }),
-                h(FilePicker, { t, att, env, scope: `bot=${encodeURIComponent(bot.id)}`, attr: 'chat' }),
-                h(
-                  'div',
-                  { style: { display: 'flex', alignItems: 'flex-end', gap: 8 } },
-                  h(AttachButton, { t, att, attr: 'chat' }),
-                  h(FileButton, { t, att, attr: 'chat' }),
-                  h('textarea', {
-                    'data-dsh-bots-composer': true,
-                    ref: input,
-                    value: text,
-                    rows: Math.min(8, Math.max(1, text.split('\n').length)),
-                    placeholder: t('composer', { handle: bot.handle }),
-                    onChange: (e) => setText(e.target.value),
-                    onPaste: dropper.onPaste,
-                    onKeyDown: (e) => {
-                      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.nativeEvent?.isComposing) {
-                        e.preventDefault();
-                        send();
-                      } else if (e.key === 'Escape' && quote) {
-                        e.stopPropagation?.();
-                        setQuote(null);
-                      }
-                    },
-                    style: { flex: 1, minWidth: 0, minHeight: 32, maxHeight: 200, resize: 'none', border: 'none', outline: 'none', background: 'transparent', color: C.primary, font: 'inherit', fontSize: FONT, lineHeight: 1.5, padding: '6px 8px' },
-                  }),
-                  h(Btn, { kind: 'primary', icon: Icon.send(15), title: t('send'), disabled: !canSend, onClick: send, 'data-dsh-bots-send': true, style: { borderRadius: 10, width: 34, height: 34 } }),
-                ),
-              ),
+              h(MessageComposer, {
+                t, env, toast, kind: 'chat', scope: `bot=${encodeURIComponent(bot.id)}`, placeholder: t('composer', { handle: bot.handle }),
+                input, draftRef, quote, onCancelQuote: () => setQuote(null), onSend: send,
+              }),
               h(
                 'div',
                 { style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, fontSize: TINY, color: C.faint, flexWrap: 'wrap' } },
@@ -3118,10 +3144,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
      */
     function ThreadPane({ t, bot, rootId, base, local, onClose, onSend, onRetry, onSeen, onListed, toast, env }) {
       const { items, threads, reload } = useMessages(bot.id, true, rootId);
-      const [text, setText] = useState('');
       const [quote, setQuote] = useState(null);
-      const att = useAttachments(t, toast);
-      const dropper = useImageDrop(att);
       const seenAsked = useRef('');
       const known = base.roots.get(rootId);
       const fromBase = [base.byId.get(rootId), ...(known?.replies ?? [])].filter(Boolean);
@@ -3148,16 +3171,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           onSeen?.();
         });
       }, [seenKey, items === null]);
-      const canSend = (text.trim() !== '' || att.images.length > 0 || att.files.length > 0) && !att.busy;
-      const send = () => {
-        const body = text.trim();
-        if (!canSend) return;
-        const imgs = att.images;
-        const files = att.files;
+      const send = (body, imgs, files, clear) => {
         const replyTo = quote?.id ?? rootId;
-        setText('');
+        clear();
         setQuote(null);
-        att.clear();
         stick.stick();
         void onSend(body, replyTo, '', rootId, imgs, files).then(() => {
           stick.stick();
@@ -3227,38 +3244,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         h(
           'div',
           { style: { padding: '8px 12px 12px', borderTop: `1px solid ${C.border1}` } },
-          h(
-            'div',
-            { className: 'dshb-composer', ...dropper.box },
-            quote ? h(QuoteBar, { t, m: quote, onCancel: () => setQuote(null), attr: 'data-dsh-bots-thread-quote' }) : null,
-            h(AttachStrip, { t, att }),
-            h(FilePicker, { t, att, env, scope: `bot=${encodeURIComponent(bot.id)}`, attr: 'thread' }),
-            h(
-              'div',
-              { style: { display: 'flex', alignItems: 'flex-end', gap: 8 } },
-              h(AttachButton, { t, att, attr: 'thread', size: 32 }),
-              h(FileButton, { t, att, attr: 'thread', size: 32 }),
-              h('textarea', {
-                'data-dsh-bots-thread-composer': rootId,
-                value: text,
-                rows: Math.min(6, Math.max(1, text.split('\n').length)),
-                placeholder: t('threadComposer'),
-                onChange: (e) => setText(e.target.value),
-                onPaste: dropper.onPaste,
-                onKeyDown: (e) => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.nativeEvent?.isComposing) {
-                    e.preventDefault();
-                    send();
-                  } else if (e.key === 'Escape' && quote) {
-                    e.stopPropagation?.();
-                    setQuote(null);
-                  }
-                },
-                style: { flex: 1, minWidth: 0, minHeight: 30, maxHeight: 160, resize: 'none', border: 'none', outline: 'none', background: 'transparent', color: C.primary, font: 'inherit', fontSize: FONT, lineHeight: 1.5, padding: '5px 8px' },
-              }),
-              h(Btn, { kind: 'primary', icon: Icon.send(14), title: t('send'), disabled: !canSend, onClick: send, 'data-dsh-bots-thread-send': rootId, style: { borderRadius: 9, width: 32, height: 32 } }),
-            ),
-          ),
+          h(MessageComposer, {
+            t, env, toast, kind: 'thread', id: rootId, scope: `bot=${encodeURIComponent(bot.id)}`, placeholder: t('threadComposer'),
+            quote, onCancelQuote: () => setQuote(null), onSend: send,
+          }),
         ),
       );
     }
@@ -4654,10 +4643,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const { data, failed, reload } = useJson(`tickets/${encodeURIComponent(id)}`, STATE_POLL_MS);
       const [confirm, setConfirm] = useState(null);
       const [busy, setBusy] = useState('');
-      const [text, setText] = useState('');
       const [sending, setSending] = useState(false);
-      const att = useAttachments(t, toast);
-      const dropper = useImageDrop(att);
       const v = ticketViewOf(data);
       const back = h('button', { type: 'button', className: 'dshb-link', 'data-dsh-bots-tasks-back': true, onClick: onBack, style: { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: SMALL } }, Icon.back(12), t('allTasks'));
       if (!v) {
@@ -4692,19 +4678,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           .then((r) => void after(r, t(`taskDid_${action}`)))
           .finally(() => setBusy(''));
       };
-      const canSend = (text.trim() !== '' || att.images.length > 0 || att.files.length > 0) && !att.busy && !sending;
-      const send = () => {
-        const body = text.trim();
-        if (!canSend) return;
-        const imgs = att.images;
-        const files = att.files;
+      const send = (body, imgs, files, clear) => {
         setSending(true);
         postJson(`tickets/${encodeURIComponent(id)}/message`, { text: body, ...(imgs.length ? { images: imgs.map((i) => i.id) } : {}), ...(files.length ? { files } : {}) })
           .then((r) => {
-            if (after(r, t('taskMessageSent', { name }))) {
-              setText('');
-              att.clear();
-            }
+            if (after(r, t('taskMessageSent', { name }))) clear();
           })
           .finally(() => setSending(false));
       };
@@ -4858,35 +4836,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 'div',
                 { style: { maxWidth: 820 } },
                 h(AskCards, { t, sessionId: v.sessionId, env, onAnswered: () => void reload() }),
-                h(
-                  'div',
-                  { className: 'dshb-composer', ...dropper.box },
-                  h(AttachStrip, { t, att }),
-                  h(FilePicker, { t, att, env, scope: `ticket=${encodeURIComponent(id)}`, attr: 'ticket' }),
-                  h(
-                  'div',
-                  { style: { display: 'flex', alignItems: 'flex-end', gap: 8 } },
-                  h(AttachButton, { t, att, attr: 'ticket' }),
-                  h(FileButton, { t, att, attr: 'ticket' }),
-                  h('textarea', {
-                    'data-dsh-bots-ticket-composer': id,
-                    value: text,
-                    rows: Math.min(6, Math.max(1, text.split('\n').length)),
-                    'aria-label': t('taskMessageLabel'),
-                    placeholder: stage === 'question' ? t('taskAnswerPlaceholder', { name }) : t('taskMessagePlaceholder'),
-                    onChange: (e) => setText(e.target.value),
-                    onPaste: dropper.onPaste,
-                    onKeyDown: (e) => {
-                      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.nativeEvent?.isComposing) {
-                        e.preventDefault();
-                        send();
-                      }
-                    },
-                    style: { flex: 1, minHeight: 32, maxHeight: 160, resize: 'none', border: 'none', outline: 'none', background: 'transparent', color: C.primary, font: 'inherit', fontSize: FONT, lineHeight: 1.5, padding: '6px 8px' },
-                  }),
-                  h(Btn, { kind: 'primary', icon: Icon.send(15), title: t('send'), disabled: !canSend, onClick: send, 'data-dsh-bots-ticket-send': id, style: { borderRadius: 10, width: 34, height: 34 } }),
-                  ),
-                ),
+                h(MessageComposer, {
+                  t, env, toast, kind: 'ticket', id, scope: `ticket=${encodeURIComponent(id)}`,
+                  placeholder: stage === 'question' ? t('taskAnswerPlaceholder', { name }) : t('taskMessagePlaceholder'), sending, onSend: send,
+                }),
                 h('div', { style: { marginTop: 7, fontSize: TINY, color: C.faint } }, t('taskMessageHint', { name })),
               ),
             ),
