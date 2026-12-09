@@ -1,5 +1,5 @@
 # 已移到 README.md
 
-中文版现在是 [README.md](README.md)，英文版是 [README.en.md](README.en.md)。关于在 Bot 对话旁预览文件和浏览项目目录，见[聊天与文件卡](README.md#聊天回复一条消息就开一个讨论串)。
+中文版现在是 [README.md](README.md)，英文版是 [README.en.md](README.en.md)。关于中文输入法选词与发送，以及在 Bot 对话旁预览文件和浏览项目目录，见[聊天与文件卡](README.md#聊天回复一条消息就开一个讨论串)。
 
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).

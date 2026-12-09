@@ -16,6 +16,7 @@ afterEach(() => {
 function fakeReact() {
   let slots = [];
   let cursor = 0;
+  let component;
   const hooks = {
     reset() {
       slots = [];
@@ -32,8 +33,11 @@ function fakeReact() {
     useState(initial) {
       const index = cursor++;
       if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial;
+      const owner = component;
+      const state = slots;
       const set = (value) => {
-        slots[index] = typeof value === 'function' ? value(slots[index]) : value;
+        hooks.onStateChange?.(owner);
+        state[index] = typeof value === 'function' ? value(state[index]) : value;
       };
       return [slots[index], set];
     },
@@ -53,13 +57,23 @@ function fakeReact() {
   const createElement = (type, props, ...children) => {
     const kids = children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false);
     if (typeof type === 'function') {
-      // A different component (or key) at this position is a remount: drop the stale hook slots after it.
+      // Each mounted component owns its hooks; a sibling's list growing must not shift the draft's state.
       const index = cursor++;
-      const mark = { type, key: props?.key };
+      const parentSlots = slots;
+      const parent = component;
       const last = slots[index];
-      if (last && (last.type !== type || last.key !== mark.key)) slots.length = index;
-      slots[index] = mark;
-      return type({ ...(props ?? {}), ...(kids.length ? { children: kids.length === 1 ? kids[0] : kids } : {}) });
+      if (last?.type !== type || last.key !== props?.key) slots[index] = { type, key: props?.key, slots: [] };
+      slots = slots[index].slots;
+      cursor = 0;
+      component = type.name;
+      try {
+        return type({ ...(props ?? {}), ...(kids.length ? { children: kids.length === 1 ? kids[0] : kids } : {}) });
+      } finally {
+        slots.length = cursor;
+        component = parent;
+        slots = parentSlots;
+        cursor = index + 1;
+      }
     }
     return { type, props: props ?? {}, children: kids };
   };
@@ -3847,6 +3861,92 @@ async function threadsChat({ items = mainItems(), replies = { pbeijing1: beijing
 const attrs = (tree, attr) => findAll(tree, (n) => n.props[attr] !== undefined).map((n) => n.props[attr]);
 const pane = (tree) => findAll(tree, (n) => n.props['data-dsh-bots-thread-pane'] !== undefined)[0];
 const mainOf = (tree) => findAll(tree, (n) => n.props['data-dsh-bots-thread'] === 'bot-a')[0];
+
+for (const area of ['chat', 'thread', 'ticket']) {
+  test(`IME in ${area}: editing only updates the composer and Enter sends the committed text once`, async () => {
+    const v = await threadsChat();
+    if (area === 'ticket') {
+      click(v.tree, 'data-dsh-bots-tasks-entry');
+      await v.rerender();
+      click(v.tree, 'data-dsh-bots-task', 'tquestion');
+    } else if (area === 'thread') {
+      click(v.tree, 'data-dsh-bots-thread-bar', 'pbeijing1');
+    }
+    await v.rerender();
+    const prefix = area === 'chat' ? 'data-dsh-bots-' : `data-dsh-bots-${area}-`;
+    const box = () => findAll(v.tree, (n) => n.props[`${prefix}composer`])[0].props;
+    const sends = () => v.posts.filter((p) => p.path.endsWith(area === 'ticket' ? '/message' : '/send'));
+    const updates = [];
+    for (const value of ['n', 'ni', 'nihao']) {
+      v.hooks.onStateChange = (owner) => updates.push(owner);
+      box().onChange({ target: { value } });
+      delete v.hooks.onStateChange;
+      await v.rerender(1);
+      assert.equal(box().value, value);
+    }
+    assert.ok(updates.length > 0);
+    assert.deepEqual(updates.filter((owner) => ['ChatTab', 'ThreadPane', 'TicketDetail'].includes(owner)), []);
+    const nativeEnter = { key: 'Enter', preventDefault: () => assert.fail('the browser handles this Enter') };
+    box().onKeyDown({ ...nativeEnter, nativeEvent: { isComposing: true } });
+    box().onKeyDown({ ...nativeEnter, isComposing: true });
+    box().onChange({ target: { value: '你好' } });
+    await v.rerender(1);
+    box().onKeyDown({ ...nativeEnter, shiftKey: true });
+    assert.equal(sends().length, 0);
+    box().onChange({ target: { value: '你好\n世界' } });
+    await v.rerender(1);
+    assert.equal(box().rows, 2);
+    box().onKeyDown({ key: 'Enter', preventDefault() {} });
+    await v.rerender();
+    assert.deepEqual(sends().map((p) => p.body.text), ['你好\n世界']);
+    assert.equal(box().value, '');
+    assert.equal(box().rows, 1);
+  });
+}
+
+test('a file-only thread reply leaves the draft in the main chat alone', async () => {
+  const v = await threadsChat();
+  const chat = () => findAll(v.tree, (n) => n.props['data-dsh-bots-composer'])[0].props;
+  chat().onChange({ target: { value: '稍后发送' } });
+  click(v.tree, 'data-dsh-bots-thread-bar', 'pbeijing1');
+  await v.rerender();
+  const file = { name: 'notes.txt', path: '/tmp/notes.txt', type: 'text/plain' };
+  findAll(pane(v.tree), (n) => n.props.className === 'dshb-composer')[0].props.onDrop({ dataTransfer: { types: ['Files'], files: [file] } });
+  await v.rerender(1);
+  click(v.tree, 'data-dsh-bots-thread-send', 'pbeijing1');
+  await v.rerender();
+  assert.deepEqual(v.posts.filter((p) => p.path.endsWith('/send')).map((p) => p.body), [{ to: 'bot-a', replyTo: 'pbeijing1', text: '', files: ['/tmp/notes.txt'] }]);
+  assert.equal(chat().value, '稍后发送');
+});
+
+test('a task keeps the draft until the host accepts the message', async () => {
+  const v = await threadsChat();
+  click(v.tree, 'data-dsh-bots-tasks-entry');
+  await v.rerender();
+  click(v.tree, 'data-dsh-bots-task', 'tquestion');
+  await v.rerender();
+  const box = () => findAll(v.tree, (n) => n.props['data-dsh-bots-ticket-composer'])[0].props;
+  const send = () => findAll(v.tree, (n) => n.props['data-dsh-bots-ticket-send'])[0].props;
+  const base = globalThis.fetch;
+  let reply;
+  const pending = new Promise((resolve) => { reply = resolve; });
+  globalThis.fetch = (url, init) => String(url).endsWith('/message') ? pending : base(url, init);
+  box().onChange({ target: { value: '选蓝色' } });
+  await v.rerender(1);
+  send().onClick();
+  await v.rerender(1);
+  assert.equal(send().disabled, true);
+  assert.equal(box().value, '选蓝色');
+  reply({ ok: true, json: async () => ({ ok: false, reason: 'Not sent' }) });
+  await v.rerender();
+  assert.equal(send().disabled, false);
+  assert.equal(box().value, '选蓝色');
+  globalThis.fetch = base;
+  send().onClick();
+  await v.rerender();
+  assert.deepEqual(v.posts.find((p) => p.path.endsWith('/message')).body, { text: '选蓝色' });
+  assert.equal(box().value, '');
+});
 
 test('threads: the chat lists a reply where it was said, quoting what it answers unless that is just above; a message with a thread gets a link', async () => {
   // Bob's answer later in the thread, after the chat moved on: it quotes again.

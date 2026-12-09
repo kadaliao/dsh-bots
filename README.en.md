@@ -109,6 +109,7 @@ bot answers in that message's **thread**.
 
 <!-- screenshot: a quoted reply in the chat -->
 
+- In chats, threads and task details, composing with an input method does not redraw the message or report list on each keystroke. Enter can confirm a candidate without sending it; after composition, Enter sends and Shift+Enter starts a new line.
 - **What you send shows at once**, marked **Queued** until the bot takes it.
 - **Send images.** Click the image button, paste a screenshot, or drop images on the box (PNG, JPEG, WebP or GIF, up
   to ten a message; images alone are a message too). The bot sees them, when its model reads images, and the chat
