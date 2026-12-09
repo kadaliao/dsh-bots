@@ -9063,26 +9063,33 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
-    /** One project's notes (Bots 0.16): only its tasks read them. */
-    function ProjectNotes({ t, project, toast, onChanged }) {
-      const { data, reload } = useJson(`memory?bot=${encodeURIComponent(project.id)}`, 20_000);
-      const again = () => Promise.resolve(reload()).then(() => onChanged?.());
-      return data ? h(NotesEditor, { t, scope: project.id, notes: data.notes ?? [], today: data.today, reload: again, toast }) : h('div', { style: { fontSize: SMALL, color: C.faint } }, t('loading'));
+    function ScopedNotes({ t, scope, toast, onChanged }) {
+      const { data, failed, reload } = useJson(`memory?bot=${encodeURIComponent(scope)}`, 20_000);
+      if (data?.scope === scope) {
+        const refresh = () => Promise.all([reload(), onChanged()]);
+        return h(NotesEditor, { t, scope, notes: data.notes, today: data.today, reload: refresh, toast });
+      }
+      return h('div', { style: { fontSize: SMALL, color: C.faint } }, t(failed || data ? 'notesUnavailable' : 'loading'));
     }
-    /** The projects' memory (Bots 0.16): pick a project, see and edit its notes. */
-    function ProjectMemory({ t, projects, toast, onChanged }) {
-      const [pid, setPid] = useState(() => (projects.find((p) => p.count > 0) ?? projects[0])?.id ?? '');
-      const current = projects.find((p) => p.id === pid) ?? projects[0];
-      if (!current) return h('div', { 'data-dsh-bots-project-memory': 0, style: { fontSize: SMALL, color: C.faint } }, t('projectMemoryNone'));
+    function ScopedMemory({ t, kind, entries, toast, onChanged }) {
+      const items = Array.isArray(entries) ? entries : [];
+      const [selected, setSelected] = useState(() => (items.find((item) => item.count > 0) ?? items[0])?.id);
+      const current = items.find((item) => item.id === selected) ?? items[0];
+      const attr = `data-dsh-bots-${kind}-memory`;
+      if (!current) return h('div', { [attr]: 0, style: { fontSize: SMALL, color: C.faint } }, t(`${kind}MemoryNone`));
+      const scope = kind === 'squad' ? `squad:${current.id}` : current.id;
+      const lang = langOf(t);
+      const nameOf = (item) => kind === 'squad' ? pick(item.name, lang) || item.id : `${item.key} · ${item.name}`;
+      const scopeToast = (message, tone) => toast(`${nameOf(current)} · ${message}`, tone);
       return h(
         'div',
-        { 'data-dsh-bots-project-memory': projects.length, style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+        { [attr]: items.length, style: { display: 'flex', flexDirection: 'column', gap: 10 } },
         h(
           'select',
-          { className: 'dshb-input', value: current.id, onChange: (e) => setPid(e.target.value), 'data-dsh-bots-project-memory-pick': true, style: { maxWidth: 360 } },
-          projects.map((p) => h('option', { key: p.id, value: p.id }, `${p.key} · ${p.name}${p.count ? ` (${p.count})` : ''}`)),
+          { className: 'dshb-input', value: current.id, onChange: (e) => setSelected(e.target.value), 'aria-label': t(`${kind}Memory`), [`${attr}-pick`]: true, style: { maxWidth: 360 } },
+          items.map((item) => h('option', { key: item.id, value: item.id }, `${nameOf(item)}${item.count ? ` (${item.count})` : ''}`)),
         ),
-        h(ProjectNotes, { key: current.id, t, project: current, toast, onChanged }),
+        h(ScopedNotes, { key: scope, t, scope, toast: scopeToast, onChanged }),
       );
     }
 
@@ -9126,7 +9133,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             'div',
             { style: { maxWidth: 860, display: 'flex', flexDirection: 'column', gap: 26 } },
             h(Section, { title: t('teamNotes'), hint: t('teamNotesHint') }, data ? h(NotesEditor, { t, scope: 'team', notes: data.notes, today: data.today, reload, toast }) : h('div', { style: { fontSize: SMALL, color: C.faint } }, t('loading'))),
-            h(Section, { title: t('projectMemory'), hint: t('projectMemoryHint') }, data ? h(ProjectMemory, { t, projects: Array.isArray(data.projects) ? data.projects : [], toast, onChanged: reload }) : null),
+            h(Section, { title: t('squadMemory'), hint: t('squadMemoryHint') }, data ? h(ScopedMemory, { t, kind: 'squad', entries: data.squads, toast, onChanged: reload }) : null),
+            h(Section, { title: t('projectMemory'), hint: t('projectMemoryHint') }, data ? h(ScopedMemory, { t, kind: 'project', entries: data.projects, toast, onChanged: reload }) : null),
             h(
               Section,
               { title: t('digests'), hint: t('digestsHint') },
@@ -10807,7 +10815,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         createTeam: 'Create team',
         deleteTeam: 'Delete team',
         deleteTeamTitle: 'Delete {team}?',
-        deleteTeamBody: 'Its bots ({n}) stay, in no team, and its lead no longer leads.',
+        deleteTeamBody: 'The team’s squad notes will be deleted. Its bots ({n}) stay, in no team, and its lead no longer leads.',
         teamCreated: 'Created {team}.',
         teamDeleted: 'Deleted {team}.',
         yourTeams: 'Your teams',
@@ -11946,8 +11954,12 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         kind_topic: 'New topic',
         teamMemoryTitle: 'Team memory',
         teamMemoryHint: '{n} shared notes · daily digest',
-        teamNotes: 'Shared notes',
-        teamNotesHint: 'Every bot reads these, in every piece of work: about you, your business, the setup, shared conventions. What concerns one project goes in its project memory below.',
+        teamNotes: 'Global shared notes',
+        teamNotesHint: 'Every bot reads these notes, whatever squad or project it works on.',
+        squadMemory: 'Squad memory',
+        squadMemoryHint: 'Only members of the selected squad read these notes. Keep the squad’s working agreements and handoff details here.',
+        squadMemoryNone: 'Hire a team or create one to start keeping squad notes.',
+        notesUnavailable: 'Could not load these notes.',
         projectMemory: 'Project memory',
         projectMemoryHint: 'Only the tasks of that project read these: its decisions, conventions, contacts, dates. Removing a project removes its memory.',
         projectMemoryNone: 'No projects yet. Make one on the board; its tasks then keep their own notes here.',
@@ -12061,7 +12073,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         createTeam: '创建团队',
         deleteTeam: '删除团队',
         deleteTeamTitle: '删除「{team}」？',
-        deleteTeamBody: '它的 {n} 个 bot 会保留，但不再属于任何团队，负责人也不再负责。',
+        deleteTeamBody: '这个团队的小队笔记会一并删除。它的 {n} 个 bot 会保留，但不再属于任何团队，负责人也不再负责。',
         teamCreated: '已创建「{team}」。',
         teamDeleted: '已删除「{team}」。',
         yourTeams: '你的团队',
@@ -13189,8 +13201,12 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         kind_topic: '新话题',
         teamMemoryTitle: '团队记忆',
         teamMemoryHint: '{n} 条共享笔记 · 每日摘要',
-        teamNotes: '共享笔记',
-        teamNotesHint: '每个 Bot 在任何工作里都会读到：关于你、你的业务、环境和约定。只和某个项目有关的事，记在下面的项目记忆里。',
+        teamNotes: '全局共享笔记',
+        teamNotesHint: '所有 Bot 都会读到这些笔记，无论属于哪个小队、在哪个项目工作。',
+        squadMemory: '小队记忆',
+        squadMemoryHint: '只有所选小队的成员会读到这些笔记，适合记录队内约定和交接事项。',
+        squadMemoryNone: '雇用一个模板团队或新建团队后，就能在这里写小队笔记。',
+        notesUnavailable: '暂时无法加载这些笔记。',
         projectMemory: '项目记忆',
         projectMemoryHint: '只有这个项目的任务会读到：它的决定、约定、联系人、日期。删除项目时，它的记忆一起删掉。',
         projectMemoryNone: '还没有项目。在看板上新建项目后，它的任务会把自己的笔记记在这里。',

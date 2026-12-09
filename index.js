@@ -59,7 +59,7 @@ import { CARD_REF_RE, createProjects, PROJECT_ID_RE } from './lib/projects.mjs';
 import { assignmentText, clip, discussionNoteText, failedNoticeText, followUpNoticeText, NEWS_MESSAGES, nudgeText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText } from './lib/cards.mjs';
 import { checkTickets, isEmptyResponse, isTransient, requesterReminders, retryDelay } from './lib/watchdog.mjs';
 import { isLiveSubscriber, isPanelThread, isTopicThread, panelThreadKey, panelTopicOf, parseThreadKey, threadLabel, toThreadKey } from './lib/threads.mjs';
-import { cleanDay, createMemory, dreamBotPrompt, dreamTeamPrompt, isProjectScope, KINDS as MEMORY_KINDS, languageOf, looksSecret, parseJsonReply, reflectionPrompt, searchTickets } from './lib/memory.mjs';
+import { cleanDay, createMemory, dreamBotPrompt, dreamSquadPrompt, dreamTeamPrompt, isProjectScope, KINDS as MEMORY_KINDS, languageOf, looksSecret, parseJsonReply, reflectionPrompt, searchTickets, squadOf, squadScope } from './lib/memory.mjs';
 import { createTopics, rotationReason } from './lib/topics.mjs';
 import { createMobileGateway } from './lib/mobile.mjs';
 import { qrSvg } from './lib/qr.mjs';
@@ -857,20 +857,26 @@ export function apply(ctx, config, deps = {}) {
       else memoText.delete(id);
     }
   };
+  // The writer already saw the change in its conversation; its squadmates need it on their next run.
+  function staleSquadMemory(squad, writer) {
+    for (const [sid, cached] of memoText) if (cached.squad === squad && sid !== writer) staleMemory(sid);
+  }
   function memoryTextFor(sessionId) {
-    let text = memoText.get(sessionId);
-    if (text === undefined) {
-      const bot = botOfSession(sessionId);
-      try {
-        // A task filed under a project reads that project's notes too (Bots 0.16).
-        const t = ticketOf(sessionId);
-        const p = t?.projectId ? projects.get(t.projectId) : undefined;
-        text = bot ? memory.promptFor(bot, { tz: tzMinutes(), ...(p ? { project: { id: p.id, key: p.key, name: p.name } } : {}) }) : '';
-      } catch {
-        text = '';
-      }
-      memoText.set(sessionId, text);
+    const bot = botOfSession(sessionId);
+    const squad = squadOf(bot);
+    const cached = memoText.get(sessionId);
+    // A member changing squads must not keep reading the old squad's notes in a live conversation.
+    if (cached && cached.squad === squad) return cached.text;
+    let text;
+    try {
+      // A task filed under a project reads that project's notes too (Bots 0.16).
+      const t = ticketOf(sessionId);
+      const p = t?.projectId ? projects.get(t.projectId) : undefined;
+      text = bot ? memory.promptFor(bot, { tz: tzMinutes(), ...(p ? { project: { id: p.id, key: p.key, name: p.name } } : {}) }) : '';
+    } catch {
+      text = '';
     }
+    memoText.set(sessionId, { text, squad });
     return text;
   }
   const firstLine = (s, max = 100) => {
@@ -902,6 +908,7 @@ export function apply(ctx, config, deps = {}) {
       id: `task-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       b: bot.id,
       s: sessionId,
+      squad: squadOf(bot),
       ...(ticket ? { t: ticket.id } : {}),
       trigger: kind === 'schedule' ? 'schedule' : kind === 'agent-message' ? 'dm' : via ? 'chat' : 'user',
       ...(via ? { via: via.kind } : {}),
@@ -951,24 +958,26 @@ export function apply(ctx, config, deps = {}) {
     openTasks.delete(task.s);
     if (memoStale.delete(task.s)) memoText.delete(task.s);
     const bot = store.get(task.b);
-    const { log, size, replied, ...row } = task;
+    const { log, size, replied, squad, ...row } = task;
     row.end = Date.now();
     row.status = status ?? (task.status === 'running' ? 'done' : task.status);
     ledger.finishTask(row);
     if (task.t) {
       // A run of a ticket: its transcript waits for the ticket's end, which is summarized once.
-      keepTicketLog(task.t, log);
+      keepTicketLog(task.t, log, squad, task.start);
       const t = tickets.get(task.t);
       if (t?.ended) reflectTicket(t);
       return;
     }
     if (!discussions.bySession(task.s)) topics.noteTask(task.b, task.s, task.title);
-    if (bot) queueReflection(bot, { ...row, log });
+    if (bot) queueReflection(bot, { ...row, log, squad });
   }
   /** ticketId → transcript lines of its finished runs, for the summary written when it ends. */
   const ticketLogs = new Map();
-  function keepTicketLog(ticketId, lines) {
-    const rec = ticketLogs.get(ticketId) ?? { log: [], size: 0 };
+  function keepTicketLog(ticketId, lines, squad, start) {
+    const rec = ticketLogs.get(ticketId) ?? { log: [], size: 0, squad, start };
+    // Work spanning a transfer cannot reliably be attributed to either squad.
+    if (rec.squad !== squad) rec.squad = '';
     for (const line of lines ?? []) logLine(rec, line);
     ticketLogs.set(ticketId, rec);
   }
@@ -985,7 +994,7 @@ export function apply(ctx, config, deps = {}) {
     }
     const bot = store.get(t.botId);
     if (!bot || !rec?.log.length) return;
-    queueReflection(bot, { id: t.id, ticket: t.id, b: bot.id, s: t.sessionId, trigger: 'ticket', from: t.requester?.botId ?? 'user', title: t.title, log: rec.log });
+    queueReflection(bot, { id: t.id, ticket: t.id, b: bot.id, s: t.sessionId, trigger: 'ticket', from: t.requester?.botId ?? 'user', title: t.title, log: rec.log, squad: rec.squad, start: rec.start });
   }
 
   // --- memory ----------------------------------------------------------------------------------
@@ -1036,6 +1045,8 @@ export function apply(ctx, config, deps = {}) {
     // A short exchange (an acknowledgement, a one-line answer to a teammate) gets a journal line, not a model call.
     const big = transcript.length >= (task.trigger === 'dm' && task.from !== 'user' ? 1200 : 300);
     const sel = settings.get().memory.auto && worth && big ? memoryModelOf(bot) : null;
+    // Never attribute queued work to a new squad, even if a deleted squad's id has been reused.
+    const sameSquad = () => task.squad && squadOf(store.get(bot.id)) === task.squad && task.start >= squadCreatedAt(task.squad);
     let summary = '';
     if (sel) {
       try {
@@ -1043,13 +1054,18 @@ export function apply(ctx, config, deps = {}) {
         const ticket = task.ticket ? tickets.get(task.ticket) : undefined;
         const proj = ticket?.projectId ? projects.get(ticket.projectId) : undefined;
         const today = memory.dayOf(Date.now(), tzMinutes());
-        const p = reflectionPrompt({ bot, notes: memory.notes(bot.id), team: memory.notes('team'), transcript, trigger: triggerWords(task), language: userLanguage([transcript]), today, ...(proj ? { project: { key: proj.key, name: proj.name, notes: memory.notes(proj.id) } } : {}) });
+        const squad = sameSquad() ? { id: task.squad, name: teamNamesNow()[task.squad], notes: memory.notes(squadScope(task.squad)) } : undefined;
+        const p = reflectionPrompt({ bot, notes: memory.notes(bot.id), team: memory.notes('team'), squad, transcript, trigger: triggerWords(task), language: userLanguage([transcript]), today, ...(proj ? { project: { key: proj.key, name: proj.name, notes: memory.notes(proj.id) } } : {}) });
         const r = await complete(sel, p.system, p.user, { purpose: 'bots-memory', sessionId: task.s });
         ledger.record(usageRow({ botId: bot.id, sessionId: task.s, taskId: task.id, ticketId: task.ticket, kind: 'memory', provider: sel.provider, model: sel.model, usage: r.usage }));
         const parsed = parseJsonReply(r.text) ?? {};
         summary = String(parsed.summary ?? '').trim();
         if (Array.isArray(parsed.notes) && parsed.notes.length) memory.edit(bot.id, parsed.notes, { source: 'auto' });
         if (Array.isArray(parsed.team) && parsed.team.length) memory.edit('team', parsed.team, { source: 'auto' });
+        if (squad && sameSquad() && Array.isArray(parsed.squad) && parsed.squad.length) {
+          memory.edit(squadScope(squad.id), parsed.squad, { source: 'auto' });
+          staleSquadMemory(squad.id, task.s);
+        }
         if (proj && Array.isArray(parsed.project) && parsed.project.length) memory.edit(proj.id, parsed.project, { source: 'auto' });
       } catch (error) {
         ctx.logger?.warn?.(`bots: summarizing a task of @${bot.handle} failed: ${error?.message ?? error}`);
@@ -1058,7 +1074,7 @@ export function apply(ctx, config, deps = {}) {
     // A short exchange keeps what was said and answered ("I merged it myself" → "noted, PR #1 is done"):
     // its title alone loses the answer, and with it what the person settled.
     const fallback = big ? task.title : exchangeLine(task.log) || task.title;
-    if (worth || summary) memory.addJournal({ bot: bot.id, task: task.id, trigger: task.trigger, ...(task.ticket ? { ticket: task.ticket } : {}), title: task.title, summary: summary || fallback });
+    if (worth || summary) memory.addJournal({ bot: bot.id, ...(sameSquad() ? { squad: task.squad } : {}), task: task.id, trigger: task.trigger, ...(task.ticket ? { ticket: task.ticket } : {}), title: task.title, summary: summary || fallback });
     // The bot started a new topic before this summary was written: that topic reads its memory again.
     const now = store.get(bot.id)?.sessionId;
     if (now && now !== task.s) staleMemory(now);
@@ -1103,6 +1119,27 @@ export function apply(ctx, config, deps = {}) {
         }
       }
       const journal = memory.journal({ since, limit: 2000 });
+      // Give each squad its own pass: neither another squad's notes nor its journal can become edits here.
+      for (const { id, name, lead, members } of teamsHere()) {
+        const created = squadCreatedAt(id);
+        const own = journal.filter((j) => j.squad === id && j.at >= created);
+        const key = squadScope(id);
+        const notes = memory.notes(key);
+        if (!own.length && !notes.length) continue;
+        const bot = store.get(lead ?? members[0]) ?? store.primary();
+        const sel = bot ? memoryModelOf(bot) : settings.get().memory.model;
+        if (!sel) continue;
+        try {
+          const p = dreamSquadPrompt({ squad: { id, name: name.en, notes }, journal: own, date: today, tz, language, today });
+          const r = await complete(sel, p.system, p.user, { purpose: 'bots-dream', sessionId: `bots-dream-squad-${id}`, maxTokens: DREAM_TOKENS, timeoutMs: 180_000 });
+          ledger.record(usageRow({ botId: bot?.id ?? 'team', kind: 'dream', provider: sel.provider, model: sel.model, usage: r.usage }));
+          const parsed = parseJsonReply(r.text);
+          if (!Array.isArray(parsed?.notes)) throw new Error('the model did not return squad note edits');
+          if (squadCreatedAt(id) === created) (result.squads ??= {})[id] = memory.edit(key, parsed.notes, { source: 'dream' });
+        } catch (error) {
+          result.errors.push({ bot: key, reason: error?.message ?? String(error) });
+        }
+      }
       if (journal.length > 0) {
         const lead = store.primary() ?? bots[0];
         const sel = lead ? memoryModelOf(lead) : settings.get().memory.model;
@@ -1134,8 +1171,7 @@ export function apply(ctx, config, deps = {}) {
         }
       }
       // A day whose every step failed is tried again from the same point tomorrow.
-      const tried = result.bots.length + result.errors.length + (result.digest || result.team ? 1 : 0);
-      const advanced = tried === 0 || result.bots.length > 0 || Boolean(result.digest || result.team);
+      const advanced = !result.errors.length || result.bots.length > 0 || Boolean(result.squads || result.digest || result.team);
       memory.setDreamState({ lastDate: memory.dayOf(now, tz), lastAt: advanced ? now : (before.lastAt ?? null), result });
       staleMemory();
       return result;
@@ -4766,6 +4802,11 @@ export function apply(ctx, config, deps = {}) {
 
   // --- the model's tools ------------------------------------------------------------------
   const callerBot = (exec) => actor(exec).bot;
+  function ownSquadScope(bot) {
+    const id = squadOf(bot);
+    if (!id) throw new Error('only a member of a squad can use squad memory');
+    return squadScope(id);
+  }
   const resolve = (ref, what = 'bot') => {
     const bot = store.find(ref);
     if (!bot) throw new Error(`no ${what} "${ref}". Known bots: ${store.list().map((b) => `@${b.handle}`).join(', ') || 'none'}`);
@@ -5359,10 +5400,10 @@ export function apply(ctx, config, deps = {}) {
     defineTool({
       name: 'bots_memory_save',
       description:
-        "Save a note to long-term memory, which outlasts this conversation and every new topic. Use it when the user asks you to remember something, or you learn a lasting fact, preference, decision or lesson. scope 'self' is your own memory; 'team' is read by every bot (only for what all of them should know in every piece of work: the user, the business, the setup); 'project' is read by every task of one project (what concerns that work only). One self-contained sentence; never secrets, never the state of work or where a file is.",
+        "Save a note to long-term memory, which outlasts this conversation and every new topic. Use it when the user asks you to remember something, or you learn a lasting fact, preference, decision or lesson. scope 'self' is your own memory; 'squad' is shared only by your current squad across projects; 'team' is read by every bot (only for what all of them should know in every piece of work: the user, the business, the setup); 'project' is read by every task of one project (what concerns that work only). One self-contained sentence; never secrets, never the state of work or where a file is.",
       parameters: {
         text: { type: 'string', required: true, description: 'The note: one sentence, in the language the user uses.' },
-        scope: { type: 'string', enum: ['self', 'team', 'project'], description: "Default 'self'." },
+        scope: { type: 'string', enum: ['self', 'team', 'squad', 'project'], description: "Default 'self'." },
         project: { type: 'string', description: "With scope 'project': the project's key (like OPC); left out, the project this task is filed under." },
         until: { type: 'string', description: 'For a note about something with a date (an event, a deadline, an offer): its last day, YYYY-MM-DD. After that day it is forgotten. With replace_id, give it again when the note still has a last day.' },
         kind: { type: 'string', enum: MEMORY_KINDS },
@@ -5371,7 +5412,7 @@ export function apply(ctx, config, deps = {}) {
       output: { schema: anyValue, render: (_a, v) => text(v.text), presentationMeta: (_a, v) => lossless({ note: v.note, scope: v.scope }) },
       execute: async (args, exec) => {
         const { sessionId, bot: me } = actor(exec);
-        const scope = args.scope === 'team' ? 'team' : args.scope === 'project' || args.project ? 'project' : 'self';
+        const scope = args.scope === 'team' || args.scope === 'squad' ? args.scope : args.scope === 'project' || args.project ? 'project' : 'self';
         if (scope === 'self' && !me) throw new Error("only a bot has its own memory; use scope 'team' to save a note every bot reads");
         // A project's memory (Bots 0.16): the one named, else the project this task is filed under.
         let proj;
@@ -5380,8 +5421,8 @@ export function apply(ctx, config, deps = {}) {
           proj = args.project ? projectByRef(args.project) : own ? projects.get(own) : undefined;
           if (!proj) throw new Error("this conversation works on no project: name one with `project` (its key, like OPC), or save the note with scope 'team' or 'self'");
         }
-        const key = scope === 'team' ? 'team' : scope === 'project' ? proj.id : me.id;
-        const where = scope === 'team' ? 'team memory' : scope === 'project' ? `project ${proj.key} memory` : 'your memory';
+        const key = scope === 'squad' ? ownSquadScope(me) : scope === 'team' ? 'team' : scope === 'project' ? proj.id : me.id;
+        const where = scope === 'squad' ? 'your squad memory' : scope === 'team' ? 'team memory' : scope === 'project' ? `project ${proj.key} memory` : 'your memory';
         const until = String(args.until ?? '').trim();
         if (until && !cleanDay(until)) throw new Error(`until is a day as YYYY-MM-DD, not "${until}"`);
         // A note restated with replace_id takes the last day given, or none: a corrected note never runs out on the old one's day.
@@ -5393,25 +5434,27 @@ export function apply(ctx, config, deps = {}) {
           if (args.replace_id) throw new Error(`note ${args.replace_id} is pinned by the user; it stays as it is (ask the user to change it)`);
           throw new Error(looksSecret(args.text) ? 'not saved: it looks like a secret (keys, passwords and tokens are never stored)' : String(args.text ?? '').trim() ? 'not saved: memory is full of pinned notes; ask the user to unpin some' : 'not saved: the note is empty');
         }
+        if (scope === 'squad') staleSquadMemory(me.team, sessionId);
         return { ok: true, scope, ...(proj ? { project: proj.key } : {}), note, text: `${r.added ? 'Saved' : args.replace_id ? 'Updated' : 'Already remembered'} (${where}${note ? `, id ${note.id}` : ''}${note?.until ? `, until ${note.until}` : ''}).` };
       },
     }),
     defineTool({
       name: 'bots_memory_forget',
       description: 'Remove a note from long-term memory that is wrong or no longer true, by its id (shown in brackets in your memory).',
-      parameters: { id: { type: 'string', required: true }, scope: { type: 'string', enum: ['self', 'team', 'project'], description: 'Default: as the id says (t- team, p- a project, n- yours).' } },
+      parameters: { id: { type: 'string', required: true }, scope: { type: 'string', enum: ['self', 'team', 'squad', 'project'], description: 'Default: as the id says (t- global, s- your squad, p- a project, n- yours).' } },
       output: { schema: anyValue, render: (_a, v) => text(v.text) },
       execute: async (args, exec) => {
-        const me = callerBot(exec);
+        const { bot: me, sessionId } = actor(exec);
         const id = String(args.id);
-        const scope = args.scope === 'team' || id.startsWith('t-') ? 'team' : args.scope === 'project' || id.startsWith('p-') ? 'project' : 'self';
+        const scope = args.scope ?? (id.startsWith('t-') ? 'team' : id.startsWith('s-') ? 'squad' : id.startsWith('p-') ? 'project' : 'self');
         if (scope === 'self' && !me) throw new Error('only a bot has its own memory');
         // A project note (Bots 0.16) is found in whichever project holds it.
-        const key = scope === 'team' ? 'team' : scope === 'project' ? memory.projectIds().find((pid) => memory.notes(pid).some((n) => n.id === id)) ?? '' : me.id;
+        const key = scope === 'squad' ? ownSquadScope(me) : scope === 'team' ? 'team' : scope === 'project' ? memory.projectIds().find((pid) => memory.notes(pid).some((n) => n.id === id)) ?? '' : me.id;
         const target = key ? memory.notes(key).find((n) => n.id === id) : undefined;
-        if (!target) throw new Error(`no note ${args.id} in ${scope === 'team' ? 'team' : scope === 'project' ? 'any project\'s' : 'your'} memory`);
+        if (!target) throw new Error(`no note ${args.id} in ${scope === 'squad' ? 'your squad' : scope === 'team' ? 'team' : scope === 'project' ? 'any project\'s' : 'your'} memory`);
         if (target.pinned) throw new Error(`note ${args.id} is pinned by the user; ask the user before removing it`);
-        memory.remove(key, String(args.id));
+        memory.remove(key, id);
+        if (scope === 'squad') staleSquadMemory(me.team, sessionId);
         return { ok: true, text: `Forgot ${args.id}.` };
       },
     }),
@@ -5428,7 +5471,7 @@ export function apply(ctx, config, deps = {}) {
         // journal lines of those tasks, none of other work (lines without a task, digests of everyone's day);
         // of the projects' notes (Bots 0.16), its own project's. Elsewhere every project's.
         const mine = ticketOf(sessionId);
-        const r = memory.search(args.query, { bot: me?.id ?? '', projects: mine ? (mine.projectId ? [mine.projectId] : []) : memory.projectIds() });
+        const r = memory.search(args.query, { bot: me?.id ?? '', squad: squadOf(me), projects: mine ? (mine.projectId ? [mine.projectId] : []) : memory.projectIds() });
         const tz = tzMinutes();
         const when = (ms) => new Date(ms + tz * 60_000).toISOString().slice(0, 16).replace('T', ' ');
         const scope = mine ? new Set([mine.id, mine.parentId, ...tickets.children(mine.id).map((c) => c.id)].filter(Boolean)) : null;
@@ -5436,7 +5479,7 @@ export function apply(ctx, config, deps = {}) {
         const journal = scope ? r.journal.filter((j) => j.ticket && scope.has(j.ticket)) : r.journal;
         const digests = scope ? [] : r.digests;
         const lines = [
-          ...r.notes.map((n) => `[${n.id}] (${n.scope === 'team' ? 'team' : n.scope === 'project' ? `project ${projects.get(n.project)?.key ?? '?'}` : 'yours'}) ${n.text}${n.until ? ` (until ${n.until})` : ''}`),
+          ...r.notes.map((n) => `[${n.id}] (${n.scope === 'squad' ? 'your squad' : n.scope === 'team' ? 'team' : n.scope === 'project' ? `project ${projects.get(n.project)?.key ?? '?'}` : 'yours'}) ${n.text}${n.until ? ` (until ${n.until})` : ''}`),
           ...journal.map((j) => `${when(j.at)} @${store.get(j.bot)?.handle ?? 'removed'}: ${j.summary || j.title}${j.ticket ? ` (task ${j.ticket})` : ''}`),
           ...digests.map((d) => `Digest ${d.date}: ${d.text.slice(0, 600)}`),
           ...found.map((f) => `Task ${f.ticket.id} (${handleOf(f.ticket.botId)}, ${stageOf(f.ticket)}): ${f.ticket.title}${f.where === 'report' ? ` — ${f.status} report: ${f.snippet}` : ''} [bot_recall "ticket/${f.ticket.id}"]`),
@@ -5867,10 +5910,11 @@ export function apply(ctx, config, deps = {}) {
       models: [...seen].map(([model, provider]) => ({ model, provider, price: priceOf(model, overrides, catalog) })).sort((a, b) => a.model.localeCompare(b.model)),
     };
   }
-  /** A memory scope the page names: 'team', a project's id (Bots 0.16) or a bot's id; undefined for none of those. */
+  /** Resolve a panel scope; an old tab cannot write notes for a team or project that is gone. */
   const memoryScope = (ref) => {
     const s = String(ref ?? '');
     if (s === 'team') return 'team';
+    if (s.startsWith('squad:')) return teamsHere().some((t) => squadScope(t.id) === s) ? s : undefined;
     if (isProjectScope(s)) return projects.get(s)?.id;
     return store.get(s)?.id;
   };
@@ -5878,9 +5922,13 @@ export function apply(ctx, config, deps = {}) {
     const tz = tzMinutes();
     const dreamState = memory.dreamState();
     if (!scope || scope === 'team') {
-      // The projects, with how many notes each keeps (Bots 0.16).
+      const squads = teamsHere().map(({ id, name }) => ({ id, name, count: memory.notes(squadScope(id)).length }));
       const projs = projects.list().map((p) => ({ id: p.id, key: p.key, name: p.name, count: memory.notes(p.id).length }));
-      return { scope: 'team', notes: memory.notes('team'), projects: projs, today: memory.dayOf(Date.now(), tz), digests: memory.digests().slice(-30).reverse(), journal: memory.journal({ limit: 150 }).reverse(), dream: dreamState, settings: settings.get().memory, tz };
+      return { scope: 'team', notes: memory.notes('team'), squads, projects: projs, today: memory.dayOf(Date.now(), tz), digests: memory.digests().slice(-30).reverse(), journal: memory.journal({ limit: 150 }).reverse(), dream: dreamState, settings: settings.get().memory, tz };
+    }
+    if (scope.startsWith('squad:')) {
+      if (!memoryScope(scope)) return { ok: false, reason: 'no such squad' };
+      return { scope, notes: memory.notes(scope), today: memory.dayOf(Date.now(), tz), tz };
     }
     if (isProjectScope(scope)) {
       const p = projects.get(scope);
@@ -6176,6 +6224,12 @@ export function apply(ctx, config, deps = {}) {
   // --- teams here (Bots 0.17): hired template teams, and teams of the person's own ----------------
   const teamMetas = () => settings.get().teams ?? {};
   const templateOf = (id) => TEAMS.find((t) => t.id === id);
+  // Custom team ids can be reused after deletion. Old work cannot feed a newly created team's memory.
+  function squadCreatedAt(id) {
+    if (templateOf(id)) return 0;
+    const meta = teamMetas()[id];
+    return meta?.custom ? meta.at ?? 0 : Infinity;
+  }
   /**
    * The teams here: a template team one of whose bots, not the dispatcher, belongs to it (hired), then the
    * teams the person made (with or without bots yet), each with the person's own name, description and
@@ -6308,6 +6362,8 @@ export function apply(ctx, config, deps = {}) {
     const unteamed = store.list().filter((b) => b.team === id);
     for (const b of unteamed) store.save({ id: b.id, team: '' });
     saveTeamMeta(id, null);
+    memory.dropSquad(id);
+    for (const [sid, cached] of memoText) if (cached.squad === id) memoText.delete(sid);
     return unteamed.map((b) => b.id);
   }
 
@@ -6901,7 +6957,7 @@ export function apply(ctx, config, deps = {}) {
     'memory/put': {
       post: (body) => {
         const scope = memoryScope(body.scope);
-        if (!scope) return { ok: false, reason: 'no such bot or project' };
+        if (!scope) return { ok: false, reason: 'no such bot, squad or project' };
         const note = memory.put(scope, body.note ?? {});
         staleMemory();
         return { ok: true, note };
@@ -6910,7 +6966,7 @@ export function apply(ctx, config, deps = {}) {
     'memory/delete': {
       post: (body) => {
         const scope = memoryScope(body.scope);
-        if (!scope) return { ok: false, reason: 'no such bot or project' };
+        if (!scope) return { ok: false, reason: 'no such bot, squad or project' };
         const ok = memory.remove(scope, String(body.id ?? ''));
         if (ok) staleMemory();
         return { ok };

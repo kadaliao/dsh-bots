@@ -271,7 +271,9 @@ const BOT_MEMORY = {
   settings: { auto: true, model: null, dream: true, dreamTime: '03:00' },
 };
 const PROJECT_MEMORY = { scope: 'pjopc00001', project: { id: 'pjopc00001', key: 'OPC', name: 'One-person company' }, notes: [{ id: 'p-1', text: 'Pricing is in USD only.', kind: 'fact', source: 'auto', at: 1, updated: 1 }], today: '2026-11-19' };
-const TEAM_MEMORY = { scope: 'team', today: '2026-11-19', projects: [{ id: 'pjopc00001', key: 'OPC', name: 'One-person company', count: 1 }, { id: 'pjweb00001', key: 'WEB', name: 'Website', count: 0 }], notes: [{ id: 't-1', text: 'The company is called Acme.', kind: 'fact', source: 'dream', at: 1, updated: 1 }, { id: 't-2', text: 'Family day on 1/1.', kind: 'fact', source: 'auto', until: '2999-01-01', at: 1, updated: 1 }, { id: 't-3', text: 'An old offer.', kind: 'fact', source: 'auto', until: '2001-01-01', at: 1, updated: 1 }], digests: [{ date: '2026-11-15', text: '## Done\nAda sent the brief.', at: 1 }], journal: BOT_MEMORY.journal, dream: { lastDate: '2026-11-16', lastAt: Date.now() - 5 * 3_600_000 }, settings: { auto: true, model: null, dream: true, dreamTime: '03:00' } };
+const SQUADS = [{ id: 'dev', name: { en: 'Software squad', zh: '研发小队' }, count: 1 }, { id: 'supply', name: { en: 'Supply chain', zh: 'Supply chain' }, count: 0 }];
+const DEV_NOTE = { id: 's-dev', text: 'Ask a teammate for review.', kind: 'procedure', source: 'user', updated: 1 };
+const TEAM_MEMORY = { scope: 'team', today: '2026-11-19', squads: SQUADS, projects: [{ id: 'pjopc00001', key: 'OPC', name: 'One-person company', count: 1 }, { id: 'pjweb00001', key: 'WEB', name: 'Website', count: 0 }], notes: [{ id: 't-1', text: 'The company is called Acme.', kind: 'fact', source: 'dream', at: 1, updated: 1 }, { id: 't-2', text: 'Family day on 1/1.', kind: 'fact', source: 'auto', until: '2999-01-01', at: 1, updated: 1 }, { id: 't-3', text: 'An old offer.', kind: 'fact', source: 'auto', until: '2001-01-01', at: 1, updated: 1 }], digests: [{ date: '2026-11-15', text: '## Done\nAda sent the brief.', at: 1 }], journal: BOT_MEMORY.journal, dream: { lastDate: '2026-11-16', lastAt: Date.now() - 5 * 3_600_000 }, settings: { auto: true, model: null, dream: true, dreamTime: '03:00' } };
 const SOURCES = {
   writable: true,
   apis: ['openai-completions', 'openai-responses', 'anthropic-messages', 'google-generative-ai'],
@@ -412,7 +414,11 @@ function mockFetch(posts = []) {
     if (path.startsWith('/__dsh_bots/skills/library')) return { ok: true, json: async () => LIBRARY };
     if (path.startsWith('/__dsh_bots/apps/external')) return { ok: true, json: async () => EXTERNAL };
     if (path.startsWith('/__dsh_bots/usage')) return { ok: true, json: async () => USAGE };
-    if (path.startsWith('/__dsh_bots/memory')) return { ok: true, json: async () => (path.includes('bot=team') ? TEAM_MEMORY : path.includes('bot=pj') ? PROJECT_MEMORY : BOT_MEMORY) };
+    if (path.startsWith('/__dsh_bots/memory')) {
+      const scope = new URL(path, 'http://x').searchParams.get('bot');
+      if (scope?.startsWith('squad:')) return { ok: true, json: async () => ({ scope, notes: scope === 'squad:dev' ? [DEV_NOTE] : [], today: TEAM_MEMORY.today, tz: 0 }) };
+      return { ok: true, json: async () => (scope === 'team' ? TEAM_MEMORY : scope?.startsWith('pj') ? PROJECT_MEMORY : BOT_MEMORY) };
+    }
     if (path.startsWith('/__dsh_bots/models/sources')) return { ok: true, json: async () => SOURCES };
     if (path.startsWith('/__dsh_bots/settings')) return { ok: true, json: async () => ({ settings: SETTINGS }) };
     if (path.startsWith('/__dsh_bots/prices')) return { ok: true, json: async () => PRICES };
@@ -1530,6 +1536,7 @@ test('0.17: teams of your own — the rail shows them in their colour with an ed
       await v.rerender();
       click(v.tree, 'data-dsh-bots-team-delete', 'supply');
       await v.rerender();
+      assert.match(collect(v.tree).join(' '), /squad notes will be deleted/);
       confirmButton(v.tree).props.onClick();
       await v.rerender();
       assert.deepEqual(v.posts.find((p) => p.path.endsWith('/teams/delete')).body, { id: 'supply' });
@@ -2415,7 +2422,7 @@ test('team memory: shared notes, digests, journal, and consolidating now', async
   const pick = findAll(v.tree, (n) => n.props['data-dsh-bots-project-memory-pick'])[0];
   assert.deepEqual(findAll(pick, (n) => n.type === 'option').map((o) => collect(o).join('')), ['OPC · One-person company (1)', 'WEB · Website']);
   assert.match(text, /Pricing is in USD only/);
-  findAll(v.tree, (n) => n.props['data-dsh-bots-note-input'] && findAll(v.tree, (m) => m.props['data-dsh-bots-notes'] === 'pjopc00001').length)[0];
+  assert.match(text, /Global shared notes/);
   const notes = findAll(v.tree, (n) => n.props['data-dsh-bots-notes'] === 'pjopc00001')[0];
   findAll(notes, (n) => n.props['data-dsh-bots-note-input'])[0].props.onChange({ target: { value: 'Launch is on 12/1.' } });
   await v.rerender(1);
@@ -2433,6 +2440,82 @@ test('team memory: shared notes, digests, journal, and consolidating now', async
   await v.rerender();
   assert.ok(v.posts.some((p) => p.path.endsWith('/memory/dream')));
   v.hooks.runCleanups();
+});
+
+test('squad memory edits the selected template or custom team and isolates drafts and late reads', async () => {
+  const v = await openView('data-dsh-bots-memory-entry');
+  const picker = () => findAll(v.tree, (n) => n.props['data-dsh-bots-squad-memory-pick'])[0];
+  const editor = (scope) => findAll(v.tree, (n) => n.props['data-dsh-bots-notes'] === scope)[0];
+  const input = (scope) => findAll(editor(scope), (n) => n.props['data-dsh-bots-note-input'])[0];
+  const change = (node, value) => node.props.onChange({ target: { value } });
+  const dev = 'squad:dev';
+  const supply = 'squad:supply';
+  assert.deepEqual(findAll(picker(), (n) => n.type === 'option').map((n) => collect(n).join('')), ['Software squad (1)', 'Supply chain']);
+  change(input('team'), 'A global draft');
+  change(input(dev), 'A development draft');
+  findAll(editor(dev), (n) => n.type === 'span' && n.children.includes(DEV_NOTE.text))[0].props.onClick();
+  await v.rerender(1);
+  change(findAll(editor(dev), (n) => n.type === 'input' && n.props.value === DEV_NOTE.text)[0], 'Review before release.');
+  await v.rerender(1);
+  click(editor(dev), 'data-dsh-bots-note-save', DEV_NOTE.id);
+  await v.rerender();
+
+  // Leave the reload after pinning pending until the custom team has its own draft.
+  const fetch = globalThis.fetch;
+  let finishRead;
+  globalThis.fetch = (url, init) => String(url).endsWith(`bot=${encodeURIComponent(dev)}`)
+    ? new Promise((resolve) => { finishRead = () => resolve(fetch(url, init)); })
+    : fetch(url, init);
+  click(editor(dev), 'data-dsh-bots-note-pin', DEV_NOTE.id);
+  await flush();
+  assert.ok(finishRead);
+  change(picker(), 'supply');
+  await v.rerender();
+  assert.equal(input(supply).props.value, '');
+  assert.equal(input('team').props.value, 'A global draft');
+  assert.equal(editor(dev), undefined);
+  change(input(supply), 'Check shipping times.');
+  finishRead();
+  globalThis.fetch = fetch;
+  await v.rerender();
+  assert.equal(input(supply).props.value, 'Check shipping times.');
+  assert.doesNotMatch(collect(editor(supply)).join(' '), /Ask a teammate/);
+  // An add that finishes after switching back must not clear the next editor's input.
+  let finishAdd;
+  globalThis.fetch = (url, init) => String(url).endsWith('/memory/put')
+    ? new Promise((resolve) => { finishAdd = () => resolve(fetch(url, init)); })
+    : fetch(url, init);
+  click(editor(supply), 'data-dsh-bots-note-add');
+  change(picker(), 'dev');
+  await v.rerender();
+  assert.equal(input(dev).props.value, '');
+  change(input(dev), 'A new development draft');
+  finishAdd();
+  globalThis.fetch = fetch;
+  await v.rerender();
+  assert.equal(input(dev).props.value, 'A new development draft');
+  assert.match(collect(v.tree).join(' '), /Supply chain · Note saved/);
+  click(editor(dev), 'data-dsh-bots-note-delete', DEV_NOTE.id);
+  await v.rerender();
+  assert.deepEqual(v.posts.filter((p) => p.path.includes('/memory/')).map((p) => p.body), [
+    { scope: dev, note: { id: DEV_NOTE.id, text: 'Review before release.', until: '' } },
+    { scope: dev, note: { id: DEV_NOTE.id, pinned: true } },
+    { scope: supply, note: { text: 'Check shipping times.', kind: 'fact' } },
+    { scope: dev, id: DEV_NOTE.id },
+  ]);
+});
+
+test('team memory without squads still shows global and project notes', async () => {
+  const squads = TEAM_MEMORY.squads;
+  try {
+    delete TEAM_MEMORY.squads;
+    const v = await openView('data-dsh-bots-memory-entry');
+    assert.match(collect(v.tree).join(' '), /Hire a team or create one/);
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-squad-memory-pick']).length, 0);
+    assert.deepEqual(findAll(v.tree, (n) => n.props['data-dsh-bots-notes']).map((n) => n.props['data-dsh-bots-notes']), ['team', PROJECT_MEMORY.scope]);
+  } finally {
+    TEAM_MEMORY.squads = squads;
+  }
 });
 
 test('settings: topics and memory controls save as one patch', async () => {

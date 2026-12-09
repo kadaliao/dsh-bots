@@ -248,7 +248,7 @@ TeamView = { id, name: {en, zh}, tagline: {en, zh}, color, template?: string, cu
 |---|---|---|---|
 | POST | `teams/create` | `{ name, tagline? \| description?, color?: '#rrggbb', members?: (id \| @handle)[], lead?: id }` | `{ ok, team: TeamView, teams: TeamView[] }`. The id comes from the name (`amazon-us`; `team`, `team-2` … for a name without Latin letters). Refused: no name, a name a team here has (any case), the dispatcher as a member, a `lead` not among `members`, a colour that is not hex. Members in another team move to it (the panel lists them, with their team and whether they lead it, and creates the team only once the person confirms) |
 | POST | `teams/update` | `{ id, name?, tagline? \| description?, color? }` | `{ ok, team, teams }`. On a hired template team an empty value gives the template's back; a team of your own keeps a name |
-| POST | `teams/delete` | `{ id }` | `{ ok, unteamed: string[], teams }`: your own teams only; their bots stay, in no team, and its lead no longer leads |
+| POST | `teams/delete` | `{ id }` | `{ ok, unteamed: string[], teams }`: your own teams only; the squad’s notes are deleted, its bots stay in no team, and its lead no longer leads |
 
 Names, taglines and colours live in `settings.teams` (`{ [id]: { name?, tagline?, color?, custom?: true, at? } }`,
 replaced as a whole; `POST settings` ignores it). `save`, `bot_create` and `bot_update` take any team in `state.teams`,
@@ -425,8 +425,8 @@ route; while in use it is compared with `~/.codex/auth.json` every 5 minutes and
 `credentials/record-updated`, and the side holding the older refresh token takes the other's tokens.
 
 Every model call the plugin makes outside a conversation (`complete()`: a task's memory summary, the nightly
-consolidation) names a session: a task's summary its task's session, consolidation `bots-dream-<botId>` and
-`bots-dream-team`, else the call's purpose. Providers that route by conversation (OpenCode Go's `x-opencode-session`)
+consolidation) names a session: a task's summary its task's session, consolidation `bots-dream-<botId>`,
+`bots-dream-squad-<teamId>` or `bots-dream-team`, else the call's purpose. Providers that route by conversation (OpenCode Go's `x-opencode-session`)
 refuse a call without one.
 
 ## Conversations: homes, topics and threads
@@ -1157,44 +1157,40 @@ Bots registers these tools with the `bots_` prefix so other plugins can register
 `memory_search` in the same profile. Add `bots_` to each of those names in custom prompts and automations that call Bots.
 Existing notes and their IDs need no migration.
 
-- `bots_memory_save { text, scope?: 'self' | 'team' | 'project', project?, until?, kind?, replace_id? }` — `project`: a key
-  (default the task's project, else refused: `this conversation works on no project …`); `until`: `YYYY-MM-DD`, else
-  refused. With `replace_id` the note takes the `until` given, or none.
-- `bots_memory_forget { id, scope? }` — scope defaults to what the id says (`t-` team, `p-` a project, `n-` the bot's own);
-  a `p-` id is found in whichever project holds it.
+- `bots_memory_save { text, scope?: 'self' | 'team' | 'squad' | 'project', project?, until?, kind?, replace_id? }` — `team` is still global. `squad` selects the calling bot’s current squad; the caller cannot choose another. A dispatcher, unaffiliated bot or non-bot session has no squad. `replace_id` must belong to the selected scope. `project`: a key (default the task's project, else refused: `this conversation works on no project …`); `until`: `YYYY-MM-DD`, else refused. With `replace_id` the note takes the `until` given, or none.
+- `bots_memory_forget { id, scope? }` — scope defaults to what the id says (`t-` global, `s-` the bot's current squad, `p-` a project, `n-` the bot's own). An `s-` id is looked up only in the caller’s squad; a `p-` id is found in whichever project holds it.
 - `bots_memory_search { query }` — notes, journal lines and digests with every word, and tasks: every word in the title,
-  else in one of its reports (most recently changed first, ≤ 10). A project note reads `(project KEY)`. From a task
+  else in one of its reports (most recently changed first, ≤ 10). Only the caller’s squad notes (`(your squad)`) are included, regardless of project. A project note reads `(project KEY)`. From a task
   Session: only its task, parent and sub-tasks, and only their journal lines; no digests; its project's notes
   (elsewhere every project's). Result `+= { tickets: string[] }`.
 
 ## Memory
 
 ```ts
-Note = { id /* 'n-…' a bot's, 't-…' the team's, 'p-…' a project's */, text,
+Note = { id /* 'n-…' a bot's, 't-…' global, 's-…' a squad's, 'p-…' a project's */, text,
          kind: 'fact' | 'preference' | 'person' | 'project' | 'procedure' | 'lesson',
          pinned?, until?: 'YYYY-MM-DD' /* its last day; a pinned note never runs out */,
          source: 'auto' | 'tool' | 'user' | 'dream', at, updated }
-Journal = { id, at, bot, task, ticket?, trigger, title, summary }   // trigger 'ticket' for a task's summary
+Journal = { id, at, bot, squad? /* team id at the time of the work */, task, ticket?, trigger, title, summary }   // trigger 'ticket' for a task's summary
 Digest = { date /* YYYY-MM-DD local */, text /* Markdown */, at }
 ```
 
-A memory scope is a bot's id, `'team'` (shared notes) or a project's id (`pj…`, at most 60 notes per project). The
+A panel memory scope is a bot's id, `'team'` (global), `squad:<teamId>` (at most 60 notes per squad) or a project's id (`pj…`, at most 60 notes per project). A squad is identified by its stable id, never its display name. A bot’s prompt reads its current squad in addition to the existing scopes, including in task and discussion sessions; switching squads invalidates cached squad notes. This scopes notes, not chat history, project access or the shared work journal. A squad note changed by a bot or its reflection is refreshed in other squad members’ sessions on their next run. The
 prompt (`memoryText`) leaves out notes past their day and writes `(until YYYY-MM-DD)` after one that has a day; a task
 whose ticket has `projectId` also reads `### Project memory: KEY · Name (every task of this project reads it)`. Its
 rules: shared notes only for what every bot needs in every piece of work; one project's matters in `project`; never
 the state of work, where a file is, or who is on the team; `until` for dated notes. Notes and the nightly digest are
 written in the language the person writes to the bots in, judged from their last messages (else the journal and
-notes, else the machine's language). `lib/memory.mjs` serves `notes(scope)`, `search(q, { bot, projects })`,
-`prune(today)`, `dropProject(id)`, `projectIds()` and `isProjectScope(scope)`. In the panel, **Team memory** has
-**Shared notes** and **Project memory** (a project picker, then its notes); a note shows `until …` or `past its day …`,
+notes, else the machine's language). `lib/memory.mjs` serves `notes(scope)`, `search(q, { bot, squad, projects })`,
+`prune(today)`, `dropSquad(teamId)`, `dropProject(id)`, `projectIds()` and `isProjectScope(scope)`. In the panel, **Team memory** has
+**Global shared notes**, **Squad memory** (choose a hired template or custom team) and **Project memory**; a note shows `until …` or `past its day …`,
 and adding and editing take a date.
 
 - **After a run**: a home's run, or a task's runs once the task ends, get a journal line; one that did something and is
   not a short exchange is summarized by the memory model into the journal and notes when `settings.memory.auto` is on
-  (`reflectionPrompt`: with the task's project, `{ summary, notes, team, project }`, the same rules and today's date).
+  (`reflectionPrompt`: `{ summary, notes, team, squad?, project? }`). Squad edits apply only when the work belongs to that squad and the bot still belongs to it when the summary returns.
 - **Nightly consolidation** (`dream`, at `settings.memory.dreamTime`, or `memory/dream`): `prune(today)` first
-  (`result.expired`: unpinned notes past their day, every scope), then each bot, then the team with every project's
-  notes (`dreamTeamPrompt` → `{ digest, team, projects: { KEY: edits } }`; the projects' edits go first, by key; a team
+  (`result.expired`: unpinned notes past their day, every scope), then each bot. Each squad with notes or new journal entries gets its own pass: only that squad's notes and entries tagged for it at the time of the work, and only edits to that squad. Old entries without a squad are not assigned one. Finally the global pass gets the work journal and every project's notes (`dreamTeamPrompt` → `{ digest, team, projects: { KEY: edits } }`; the projects' edits go first, by key; a team
   note about one project moves there; an answer naming a key that is no project's keeps every team note it would
   remove). It may answer with up to 16 000 tokens. A model's `update` keeps a note's `until` unless it gives one (`null`
   removes it).
@@ -1202,11 +1198,12 @@ and adding and editing take a date.
 | Method | Path | Body / query | Answer |
 |---|---|---|---|
 | GET | `memory` | `?bot=<id>` | `{ scope, notes, journal /* newest first */, topic, topics /* past, newest first */, model, settings, today, tz }` |
-| GET | `memory` | `?bot=team` | `{ scope: 'team', notes, digests, journal, dream: { lastDate, lastAt, result }, projects: { id, key, name, count }[], settings, today, tz }` |
+| GET | `memory` | `?bot=team` | `{ scope: 'team', notes, digests, journal, dream: { lastDate, lastAt, result }, squads: { id, name: {en, zh}, count }[], projects: { id, key, name, count }[], settings, today, tz }` |
+| GET | `memory` | `?bot=squad:<teamId>` | `{ scope, notes, today, tz }` for a squad here |
 | GET | `memory` | `?bot=<projectId>` | `{ scope, project: { id, key, name }, notes, today, tz }` |
-| POST | `memory/put` | `{ scope: botId \| 'team' \| projectId, note: { id?, text?, kind?, pinned?, until? ('' clears it) } }` | `{ ok, note }` (no id = add) |
+| POST | `memory/put` | `{ scope: botId \| 'team' \| 'squad:<teamId>' \| projectId, note: { id?, text?, kind?, pinned?, until? ('' clears it) } }` | `{ ok, note }` (no id = add) |
 | POST | `memory/delete` | `{ scope, id }` | `{ ok }` |
-| POST | `memory/dream` | `{}` | `{ ok, result: { at, reason, bots: { bot, added, updated, removed }[], digest, team?, expired, errors } }` |
+| POST | `memory/dream` | `{}` | `{ ok, result: { at, reason, bots: { bot, added, updated, removed }[], digest, team?, squads?: { [teamId]: editsSummary }, expired, errors } }` |
 
 `state.bots[].memoryNotes` and `state.teamNotes` are counts.
 
@@ -1676,7 +1673,7 @@ JSON in its shape is set aside as `<name>.corrupt-<ms>` and starts empty; a `tic
 | `images.json` | attachment id → `ImageAttachmentRef`, the newest 5000 |
 | `settings.json` | [Settings](#settings) |
 | `topics.json` | per bot, the current topic's activity and a short history of past ones |
-| `memory/` | `notes.json` (`{ bots, team, projects }` of `Note[]`), `journal.jsonl`, `digests.json`, `dream.json` |
+| `memory/` | `notes.json` (`{ bots, team, squads, projects }`; `team` is the existing global `Note[]`, `squads` maps team ids to `Note[]` and defaults to empty for older files), `journal.jsonl`, `digests.json`, `dream.json` |
 | `usage.jsonl`, `tasks.jsonl` | one row per model call, one per run ([Usage](#usage-and-prices)) |
 | `price-catalog.json` | the public price list, cached |
 | `skills/` | the files of imported skills |
