@@ -22,6 +22,39 @@ test('private addresses are refused; fake-IP proxy space is not', () => {
   for (const ip of ['93.184.216.34', '198.18.0.4', '2606:4700::1111']) assert.equal(isPrivateAddress(ip), false, ip);
 });
 
+test('an address hidden in another IPv6 spelling is refused too; only global unicast IPv6 is public', () => {
+  const blocked = [
+    // IPv4-mapped, in the hex form URL parsing gives every IPv6 literal (`[::ffff:127.0.0.1]` → `[::ffff:7f00:1]`)
+    '::ffff:7f00:1', '::ffff:a9fe:a9fe', '::ffff:6464:64c8', '::ffff:0a00:0001', '0:0:0:0:0:ffff:c0a8:101', '::FFFF:7F00:1',
+    // NAT64 and local-use NAT64, IPv4-compatible, IPv4-translated
+    '64:ff9b::a9fe:a9fe', '64:ff9b::7f00:1', '64:ff9b::127.0.0.1', '64:ff9b:1::a9fe:a9fe', '::7f00:1', '::127.0.0.1', '::ffff:0:7f00:1',
+    // outside 2000::/3, and the non-public blocks inside it
+    '::', '0::0', '100::1', 'fe80::1', 'fe80::1%en0', 'fec0::1', 'ff02::1', 'fc00::1', '2001:db8::1', '3fff::1', '2001:20::1', '2001::1', '2001:2::1', '2002:7f00:1::1', '2002:c0a8:101::1',
+    // IPv4 metadata services and reserved blocks
+    '192.0.0.192', '100.100.100.200', '192.0.2.1', '198.51.100.7', '203.0.113.9', '192.88.99.1', '240.0.0.1', '255.255.255.255',
+    // not an address
+    'example.com', '',
+  ];
+  for (const ip of blocked) assert.equal(isPrivateAddress(ip), true, ip);
+  for (const ip of ['::ffff:5db8:d822', '::ffff:93.184.216.34', '64:ff9b::5db8:d822', '2001:4860:4860::8888', '2a00:1450:4001::200e', '2400:cb00::1', '3fff:1000::1', '192.0.1.1', '100.128.0.1']) {
+    assert.equal(isPrivateAddress(ip), false, ip);
+  }
+});
+
+test('a page whose link spells a private address another way is never fetched', async () => {
+  let calls = 0;
+  const fetchImpl = async () => (calls++, html('<title>x</title>'));
+  const lookup = async () => {
+    throw new Error('IP literals are not looked up');
+  };
+  for (const raw of ['http://[::ffff:127.0.0.1]/', 'http://[::ffff:7f00:1]/', 'http://[::ffff:a9fe:a9fe]/latest/meta-data/', 'http://[64:ff9b::169.254.169.254]/', 'http://[::127.0.0.1]/', 'http://[2001:db8::1]/', 'http://0x7f.1/', 'http://2130706433/', 'http://192.0.0.192/']) {
+    const r = await unfurl(raw, { fetchImpl, lookup });
+    assert.equal(r.ok, false, raw);
+    assert.match(r.reason, /public/, raw);
+  }
+  assert.equal(calls, 0);
+});
+
 test('a page card comes from OpenGraph meta, resolved against the page', async () => {
   const page = `<html><head><title>Fallback &amp; title</title>
     <meta property="og:title" content="Hello &quot;world&quot;"><meta name="description" content="A page.">
