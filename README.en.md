@@ -107,6 +107,11 @@ order they were said. Send as many messages as you like, whenever you like. To g
 the way a chat app quotes a reply: the reply shows at the end of the chat with that message quoted on top, and the
 bot answers in that message's **thread**.
 
+On wide screens, drag the edge of the Bots navigation, thread or file preview to resize it. You can also Tab to the
+divider and use the left and right arrow keys, or press Home or End for the smallest or largest width. This browser
+remembers each width separately. When space is tight, the thread opens over the chat and the file preview moves below
+it. Widen the window to restore your widths. The Harness sidebar stays as you left it.
+
 <!-- screenshot: a quoted reply in the chat -->
 
 - In chats, threads and task details, composing with an input method does not redraw the message or report list on each keystroke. Enter can confirm a candidate without sending it; after composition, Enter sends and Shift+Enter starts a new line.

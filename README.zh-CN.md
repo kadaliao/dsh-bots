@@ -1,6 +1,6 @@
 # 已移到 README.md
 
-中文版现在是 [README.md](README.md)，英文版是 [README.en.md](README.en.md)。关于中文输入法选词与发送，以及在 Bot 对话旁预览文件和浏览项目目录，见[聊天与文件卡](README.md#聊天回复一条消息就开一个讨论串)。
+中文版现在是 [README.md](README.md)，英文版是 [README.en.md](README.en.md)。关于中文输入法、文件预览与项目目录浏览，以及如何调整 Bots 导航栏、讨论串和文件预览的宽度，见[聊天与文件卡](README.md#聊天回复一条消息就开一个讨论串)。
 
 要按小队查看和编辑跨项目共享的笔记，见[记忆](README.md#记忆)。
 

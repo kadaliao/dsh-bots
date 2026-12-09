@@ -3945,6 +3945,79 @@ const attrs = (tree, attr) => findAll(tree, (n) => n.props[attr] !== undefined).
 const pane = (tree) => findAll(tree, (n) => n.props['data-dsh-bots-thread-pane'] !== undefined)[0];
 const mainOf = (tree) => findAll(tree, (n) => n.props['data-dsh-bots-thread'] === 'bot-a')[0];
 
+for (const [kind, attr, initial, compact] of [
+  ['rail', 'data-dsh-bots-rail', 264, 760],
+  ['thread', 'data-dsh-bots-thread-pane', 420, 860],
+  ['preview', 'data-dsh-bots-preview-pane', 660, 680], // 44% of 1500
+]) {
+  test(`resizing the ${kind} pane remembers its own width, not a temporary layout constraint`, async (t) => {
+    const saved = new Map([['dsh-bots:width:rail', 'invalid']]);
+    const shim = (key, value) => {
+      const old = Object.getOwnPropertyDescriptor(globalThis, key);
+      Object.defineProperty(globalThis, key, { configurable: true, value });
+      t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
+    };
+    shim('localStorage', { getItem: (k) => saved.get(k), setItem: (k, v) => saved.set(k, v) });
+    shim('ResizeObserver', class {
+      constructor(measure) { this.measure = measure; }
+      observe(row) {
+        row.resize = () => this.measure([{ contentRect: { width: row.clientWidth } }]);
+        row.resize();
+      }
+      disconnect() {}
+    });
+    const file = { name: 'plan.txt', path: '/work/plan.txt', sessionId: 'sess-a', seq: 2, index: 0 };
+    const v = await threadsChat({
+      items: [...mainItems(), { ...mainItems()[2], id: 'file', delivered: [file] }],
+      services: { remote: { workspaceFiles: { readBytes: async () => ({ ok: true, value: { data: new Uint8Array(), eof: true } }) } } },
+    });
+    const row = { clientWidth: 1500 };
+    const aside = () => findAll(v.tree, (n) => n.props[attr] !== undefined)[0];
+    const divider = () => findAll(v.tree, (n) => n.props['data-dsh-bots-resize'] === kind)[0]?.props;
+    const open = async () => {
+      if (kind === 'thread') click(v.tree, 'data-dsh-bots-thread-bar', 'pbeijing1');
+      if (kind === 'preview') click(v.tree, 'data-dsh-bots-delivered-preview', file.name);
+      await v.rerender();
+      aside().props.ref({ parentElement: row });
+      await v.rerender();
+    };
+    await open();
+    assert.equal(divider().role, 'separator');
+    assert.equal(divider()['aria-controls'], aside().props.id);
+    assert.equal(divider()['aria-valuenow'], initial);
+    const sign = kind === 'rail' ? 1 : -1;
+    const pointer = (x) => ({ pointerId: 1, isPrimary: true, button: 0, clientX: x, currentTarget: { setPointerCapture() {} } });
+    divider().onPointerDown(pointer(500));
+    divider().onPointerMove(pointer(500 + sign * 200));
+    await v.rerender(1);
+    assert.equal(aside().props.style['--dshb-pane-width'], `${initial + 200}px`);
+    divider().onPointerUp(pointer(500 + sign * 200));
+    await v.rerender(1);
+    divider().onKeyDown({ key: 'ArrowLeft', preventDefault() {}, stopPropagation() {} });
+    await v.rerender(1);
+    const wanted = initial + 200 - sign * 16;
+    const key = `dsh-bots:width:${kind}`;
+    assert.equal(saved.get(key), String(wanted));
+    const resize = async (width) => { row.clientWidth = width; row.resize(); await v.rerender(1); };
+    await resize(compact + 1);
+    assert.equal(divider()['aria-valuenow'], compact + 1 - 360, 'leaves room for the composer');
+    await resize(compact);
+    assert.equal(divider(), undefined, 'no horizontal resizing in compact layout');
+    assert.equal(aside().props.style['--dshb-pane-width'], undefined);
+    assert.equal(saved.get(key), String(wanted));
+    await resize(1500);
+    assert.equal(divider()['aria-valuenow'], wanted);
+    if (kind !== 'rail') {
+      click(v.tree, `data-dsh-bots-${kind}-close`, kind === 'thread' ? 'pbeijing1' : true);
+      await v.rerender();
+      assert.equal(aside(), undefined);
+      await open();
+      assert.equal(divider()['aria-valuenow'], wanted);
+      assert.equal(saved.get('dsh-bots:width:rail'), 'invalid', 'resizing the right pane does not write the rail width');
+    }
+  });
+}
+
 for (const area of ['chat', 'thread', 'ticket']) {
   test(`IME in ${area}: editing only updates the composer and Enter sends the committed text once`, async () => {
     const v = await threadsChat();
