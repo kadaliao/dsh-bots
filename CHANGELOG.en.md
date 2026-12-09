@@ -5,6 +5,25 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.24.2 — 2026-12-09
+
+- **Security fix: link previews no longer fetch a local or private address written another way.** A link whose host
+  was an IPv4 address written as IPv6 (`http://[::ffff:7f00:1]/` is 127.0.0.1), a NAT64 address, or a documentation
+  or reserved IPv6 address was taken for a public one, so its preview could read a page from this computer, the LAN
+  or a cloud metadata service (169.254.169.254 and the like). Now only global unicast IPv6 is public, an address with
+  an IPv4 address inside is judged by that address, and Oracle Cloud's metadata address 192.0.0.192 and a few reserved
+  IPv4 blocks are refused too.
+- **Security fix: link previews connect only to the address they checked.** The host was looked up once to check it
+  and again to connect, so a name that answered a public address first and 127.0.0.1 next (DNS rebinding) got past
+  the check. Now the connection checks every address it is given, so the address checked is the address used.
+- **Security hardening: behind a fake-IP proxy, link previews use HTTPS only.** With the fake-IP mode of Clash/mihomo,
+  Surge or OpenClash on a router, every name resolves into 198.18.x.x and the proxy decides where the connection really
+  goes, which Bots cannot see; a name whose real address is private is connected to as well. Previews there are now
+  fetched over HTTPS only: `http://` links and redirects are upgraded to `https://`, and a plain-HTTP link on another
+  port gets no preview. Whatever answers must show a valid certificate for the link's host, which a service on the LAN
+  or this computer cannot, so the request is never sent. The cost: sites behind such a proxy that serve plain HTTP only
+  get no preview. All of the above apply to 0.24.1 and earlier; upgrading is recommended.
+
 ## 0.24.1 — 2026-12-07
 
 - **A file handed over twice is one card.** When a file is handed over more than once (presented again in the same
