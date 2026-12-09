@@ -689,6 +689,11 @@ window.__ModuleLoader__.load({
 
     // --- styles ----------------------------------------------------------------------------
 
+    const paneSizes = {
+      rail: { min: 224, compact: 760, initial: 264, label: 'resizeRail' },
+      thread: { min: 300, compact: 860, initial: 420, label: 'resizeThread' },
+      preview: { min: 260, compact: 680, label: 'resizePreview' },
+    };
     const CSS = `
 .dshb,.dshb *{box-sizing:border-box}
 .dshb{font-size:${FONT};color:${C.primary};line-height:1.45}
@@ -846,9 +851,16 @@ button.dshb-qline:hover{color:${C.primary};border-left-color:${C.label}}
 button.dshb-qline-light:hover{color:inherit;opacity:1}
 .dshb-threaddiv{display:flex;align-items:center;gap:10px;margin:8px 0 2px;color:${C.faint};font-size:${TINY}}
 .dshb-threaddiv-line{flex:1;height:1px;background:${C.border1}}
-.dshb-threadpane{width:420px;flex:none;display:flex;flex-direction:column;min-height:0;min-width:0;border-left:1px solid ${C.border1};background:${C.base}}
+.dshb-resizer{position:absolute;inset:0 auto 0 0;width:9px;z-index:2;cursor:col-resize;touch-action:none;user-select:none;outline:none}
+.dshb-resizer[data-dsh-bots-resize=rail]{left:auto;right:-1px}
+.dshb-resizer::after{content:'';position:absolute;left:0;top:calc(50% - 12px);width:3px;height:24px;border-radius:2px;background:${C.border}}
+.dshb-resizer[data-dsh-bots-resize=rail]::after{left:auto;right:0}
+.dshb-resizer:is(:hover,:focus-visible,:active)::after{top:0;height:100%;background:${C.label}}
+[data-dsh-bots-rail]:has(>.dshb-resizer)>.dshb-scroll{margin-right:8px}
+.dshb-threadpane{position:relative;width:var(--dshb-pane-width,${paneSizes.thread.initial}px);flex:none;display:flex;flex-direction:column;min-height:0;min-width:0;background:${C.base}}
+.dshb-threadpane>.dshb-resizer{border-left:1px solid ${C.border1}}
 .dshb-threadhead{display:flex;align-items:center;gap:10px;padding:12px 12px 10px 16px;border-bottom:1px solid ${C.border1};min-width:0}
-@container (max-width: 860px){.dshb-threadpane{position:absolute;inset:0;width:auto;z-index:6;border-left:none}}
+@container (max-width: ${paneSizes.thread.compact}px){.dshb-threadpane{position:absolute;inset:0;width:auto;z-index:6;border-left:none}}
 @media (max-width: 760px){.dshb-threadpane{position:absolute;inset:0;width:auto;z-index:6;border-left:none}}
 @keyframes dshb-breathe{0%{box-shadow:0 0 0 0 ${tint(C.ok, 45)}}70%{box-shadow:0 0 0 5px ${tint(C.ok, 0)}}100%{box-shadow:0 0 0 0 ${tint(C.ok, 0)}}}
 @keyframes dshb-pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.6)}70%{box-shadow:0 0 0 5px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
@@ -867,11 +879,12 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
 .dshb-fileref-x{display:inline-flex;align-items:center;padding:0;border:none;background:transparent;color:${C.muted};cursor:pointer;flex:none}
 .dshb-preview-layout,.dshb-preview-main{display:flex;flex:1;min-height:0;min-width:0}
 .dshb-preview-main,.dshb-preview{flex-direction:column}
-.dshb-preview{display:flex;flex:0 0 44%;min-width:0;min-height:0;border-left:1px solid ${C.border};background:${C.base};overflow:hidden}
+.dshb-preview{position:relative;display:flex;flex:0 0 var(--dshb-pane-width,44%);min-width:0;min-height:0;background:${C.base};overflow:hidden}
+.dshb-preview>.dshb-resizer{border-left:1px solid ${C.border}}
 .dshb-preview-head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid ${C.border1};color:${C.muted}}
 .dshb-preview-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:${TINY};color:${C.muted}}
 .dshb-preview-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:16px;font:inherit;line-height:1.65}
-@container dshb-content (max-width: 680px){.dshb-preview-layout{flex-direction:column}.dshb-preview{border-left:none;border-top:1px solid ${C.border}}}
+@container dshb-content (max-width: ${paneSizes.preview.compact}px){.dshb-preview-layout{flex-direction:column}.dshb-preview{flex-basis:44%;border-left:none;border-top:1px solid ${C.border}}}
 .dshb-dfiles{display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 .dshb-dfile{position:relative;display:flex;align-items:center;gap:10px;width:min(360px,100%);min-width:0;padding:10px 10px 10px 14px;border-radius:12px;border:1px solid ${C.border};background:${C.base};color:${C.primary};box-sizing:border-box}
 .dshb-dfile:hover{background:${C.layer1}}
@@ -1270,6 +1283,85 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     /** A red count of what needs you (tasks, or a bot's questions). */
     const NeedsBadge = ({ n, label, attr }) =>
       h('span', { [attr]: n, 'aria-label': label, title: label, style: { minWidth: 20, height: 20, padding: '0 6px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: C.error, color: '#fff', fontSize: TINY, fontWeight: 700, fontVariantNumeric: 'tabular-nums', flex: 'none' } }, n > 99 ? '99+' : String(n));
+    function ResizablePane({ kind, t, children, style, ...props }) {
+      const { min, compact, initial, label } = paneSizes[kind];
+      const key = `dsh-bots:width:${kind}`;
+      const [preferred, setPreferred] = useState(() => {
+        try {
+          const px = Number(globalThis.localStorage?.getItem(key));
+          return Number.isFinite(px) && px > 0 ? px : null;
+        } catch {
+          return null;
+        }
+      });
+      const [pane, setPane] = useState(null);
+      const [available, setAvailable] = useState(0);
+      useEffect(() => {
+        const parent = pane?.parentElement;
+        if (!parent || typeof ResizeObserver !== 'function') return;
+        const observer = new ResizeObserver(([entry]) => setAvailable(entry.contentRect.width));
+        observer.observe(parent);
+        return () => observer.disconnect();
+      }, [pane]);
+      // Measure each split's own row: a file can be open beside a chat that also has a thread.
+      const wide = available > compact;
+      const max = Math.floor(available) - 360; // leave room for the conversation and its composer
+      const clamp = (px) => Math.max(min, Math.min(max, Math.round(px)));
+      const [dragWidth, setDragWidth] = useState(null);
+      const drag = useRef(null);
+      const width = clamp(dragWidth ?? preferred ?? initial ?? available * 0.44);
+      const direction = kind === 'rail' ? 1 : -1;
+      const movedWidth = (x) => clamp(drag.current.width + direction * (x - drag.current.x));
+      const remember = (px) => {
+        setPreferred(px);
+        try {
+          globalThis.localStorage?.setItem(key, String(px));
+        } catch {
+          // The width still applies for this mount.
+        }
+      };
+      const stop = () => {
+        drag.current = null;
+        setDragWidth(null);
+      };
+      useEffect(() => {
+        // Removing the divider mid-drag can release capture after it has already unmounted.
+        if (!wide && drag.current) stop();
+      }, [wide]);
+      return h('aside', { ...props, id: `dshb-${kind}-pane`, ref: setPane, style: { ...style, '--dshb-pane-width': wide ? `${width}px` : undefined } }, children,
+        wide ? h('div', {
+          className: 'dshb-resizer', role: 'separator', tabIndex: 0, 'data-dsh-bots-resize': kind,
+          'aria-label': t(label), title: t(label), 'aria-orientation': 'vertical', 'aria-controls': `dshb-${kind}-pane`,
+          'aria-valuemin': min, 'aria-valuemax': max, 'aria-valuenow': width, 'aria-valuetext': `${width} px`,
+          onKeyDown: (e) => {
+            let px;
+            if (e.key === 'Home') px = min;
+            else if (e.key === 'End') px = max;
+            else if (e.key === 'ArrowLeft') px = width - direction * 16;
+            else if (e.key === 'ArrowRight') px = width + direction * 16;
+            else return;
+            e.preventDefault();
+            e.stopPropagation();
+            remember(clamp(px));
+          },
+          onPointerDown: (e) => {
+            if (e.button !== 0 || !e.isPrimary) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = { id: e.pointerId, x: e.clientX, width };
+          },
+          onPointerMove: (e) => {
+            if (drag.current?.id === e.pointerId) setDragWidth(movedWidth(e.clientX));
+          },
+          onPointerUp: (e) => {
+            if (drag.current?.id !== e.pointerId) return;
+            const px = movedWidth(e.clientX);
+            if (px !== drag.current.width) remember(px);
+            stop();
+          },
+          onLostPointerCapture: stop,
+        }) : null);
+    }
+
     /** The team groups folded in the rail, remembered in this browser only (a convenience: it may be gone). */
     const FOLDED_KEY = 'dsh-bots:rail-folded';
     function readFolded() {
@@ -1356,8 +1448,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         );
       };
       return h(
-        'aside',
-        { 'data-dsh-bots-rail': true, style: { width: 264, flex: 'none', display: 'flex', flexDirection: 'column', borderRight: `1px solid ${C.border1}`, background: C.base, minHeight: 0 } },
+        ResizablePane,
+        { kind: 'rail', t, 'data-dsh-bots-rail': true, style: { position: 'relative', width: `var(--dshb-pane-width, ${paneSizes.rail.initial}px)`, flex: 'none', display: 'flex', flexDirection: 'column', borderRight: `1px solid ${C.border1}`, background: C.base, minHeight: 0 } },
         h(
           'div',
           // With Harness's sidebar collapsed (or a drawer), the window's traffic lights and the sidebar's
@@ -3184,9 +3276,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const count = replies.filter((m) => !isTraffic(m)).length;
       const pick = (m) => setQuote(m.id === rootId ? null : m);
       return h(
-        'aside',
+        ResizablePane,
         {
-          className: 'dshb-threadpane dshb-fade',
+          kind: 'thread', t, className: 'dshb-threadpane dshb-fade',
           'data-dsh-bots-thread-pane': rootId,
           onKeyDown: (e) => {
             if (e.key === 'Escape' && !quote) onClose();
@@ -5525,7 +5617,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     function FilePreview({ t, preview, files, onSelect, onClose, env }) {
       const { f, path } = preview;
       const name = baseName(path);
-      return h('aside', { className: 'dshb-preview', 'data-dsh-bots-preview-pane': name, 'aria-label': `${t('previewHere')}: ${name}` },
+      return h(ResizablePane, { kind: 'preview', t, className: 'dshb-preview', 'data-dsh-bots-preview-pane': name, 'aria-label': `${t('previewHere')}: ${name}` },
         h('div', { className: 'dshb-preview-head' }, Icon.file(20),
           h('div', { style: { flex: 1, minWidth: 0 } },
             h('div', { className: 'dshb-dfile-name', style: { color: C.primary } }, name),
@@ -10946,6 +11038,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         replyingTo: 'Replying to {name}',
         cancelReply: 'Cancel the reply',
         threadWord: 'Thread',
+        resizeRail: 'Resize Bots navigation',
+        resizeThread: 'Resize thread',
+        resizePreview: 'Resize file preview',
         threadPaneTitle: 'Thread',
         threadReplyOne: '1 reply',
         threadReplies: '{n} replies',
@@ -12204,6 +12299,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         replyingTo: '回复 {name}',
         cancelReply: '取消回复',
         threadWord: '讨论串',
+        resizeRail: '调整 Bots 导航栏宽度',
+        resizeThread: '调整讨论串宽度',
+        resizePreview: '调整文件预览宽度',
         threadPaneTitle: '讨论串',
         threadReplyOne: '1 条回复',
         threadReplies: '{n} 条回复',
