@@ -556,3 +556,124 @@ test('deleting a bot forgets its memory and topics', async () => {
   assert.equal(api.memory.notes(scout.id).length, 0);
   assert.equal(api.topics.peek(scout.id), null);
 });
+
+test('squad notes follow the current membership, not the team name, project or cached session', async () => {
+  const { team } = route('teams/create', { name: 'Copy desk' });
+  const desk = `squad:${team.id}`;
+  const dev = 'squad:dev';
+  const writer = api.store.save({ name: 'Writer', team: team.id });
+  const coder = api.store.save({ name: 'Coder', team: 'dev' });
+  const sid = await api.userSend(writer, 'Hello');
+  const devSid = await api.userSend(coder, 'Hello');
+  const rule = (scope, text) => route('memory/put', { scope, note: { text } }).note;
+  const project = route('projects/save', { project: { key: 'QA', name: 'Quality' } }).project;
+  const common = rule('team', 'Use the shared glossary.');
+  const projectRule = rule(project.id, 'Quality release checklist.');
+  const theirs = rule(dev, 'Release format: JSON.');
+  const mine = (await call('bots_memory_save', { scope: 'squad', text: 'Release format: prose.' }, sid)).note;
+  assert.match(mine.id, /^s-/);
+  assert.deepEqual(get('memory', { bot: 'team' }).squads.map((s) => [s.id, s.count]), [['dev', 1], [team.id, 1]]);
+  assert.deepEqual(get('memory', { bot: desk }).notes.map((n) => n.id), [mine.id]);
+  const prompt = () => h.agentsById.get(sid).sections.get('bots:memory').text();
+  assert.match(prompt(), /Release format: prose/);
+  assert.doesNotMatch(prompt(), /Release format: JSON/);
+  assert.match(prompt(), /shared glossary/);
+  const search = async (id) => (await call('bots_memory_search', { query: 'Release format' }, id)).text;
+  assert.match(await search(sid), /prose/);
+  assert.doesNotMatch(await search(sid), /JSON/);
+  assert.match(await search(devSid), /JSON/);
+  assert.doesNotMatch(await search(devSid), /prose/);
+  const edit = (id, s) => call('bots_memory_save', { scope: 'squad', replace_id: id, text: 'Release format: Markdown.' }, s);
+  await assert.rejects(edit(theirs.id, sid), /no note/);
+  await assert.rejects(call('bots_memory_forget', { id: mine.id }, devSid), /no note/);
+  await assert.rejects(call('bots_memory_forget', { id: mine.id, scope: 'team' }, sid), /no note/);
+  await edit(mine.id, sid);
+  route('teams/update', { id: team.id, name: 'Editorial' });
+  assert.equal(get('memory', { bot: desk }).notes[0].text, 'Release format: Markdown.');
+  await call('bot_update', { bot: writer.id, team: 'dev' });
+  assert.match(prompt(), /Release format: JSON/);
+  assert.doesNotMatch(prompt(), /Release format: prose|Release format: Markdown/);
+  const teammate = h.agentsById.get(devSid).sections.get('bots:memory');
+  assert.match(teammate.text(), /Release format: JSON/);
+  await edit(theirs.id, sid);
+  assert.match(teammate.text(), /Release format: Markdown/, 'a teammate’s already-open topic picks up the edit');
+  await call('bot_update', { bot: writer.id, team: 'none' });
+  assert.doesNotMatch(prompt(), /Release format:/);
+  const dispatcher = await api.userSend(atlas(), 'Hello');
+  for (const who of [sid, dispatcher, undefined]) {
+    assert.doesNotMatch(await search(who), /Release format: (?:Markdown|JSON)/);
+    await assert.rejects(call('bots_memory_save', { scope: 'squad', text: 'No squad.' }, who), /squad/);
+    await assert.rejects(call('bots_memory_forget', { id: mine.id }, who), /squad/);
+  }
+  assert.equal(get('memory', { bot: 'team' }).squads.find((s) => s.id === team.id).name.en, 'Editorial'); // empty custom squad
+  route('teams/delete', { id: team.id });
+  assert.equal(get('memory', { bot: desk }).ok, false);
+  assert.equal(route('memory/put', { scope: desk, note: { text: 'Stale edit.' } }).ok, false);
+  assert.deepEqual(api.memory.notes(desk), []);
+  assert.equal(api.memory.notes(dev)[0].id, theirs.id);
+  assert.ok(api.memory.notes('team').some((n) => n.id === common.id));
+  assert.equal(api.memory.notes(project.id)[0].id, projectRule.id);
+  await call('bots_memory_forget', { id: theirs.id }, devSid);
+  assert.deepEqual(api.memory.notes(dev), []);
+});
+
+test('ticket reflections and nightly consolidation keep conflicting squad rules apart', async () => {
+  const desk = await api.userSend(atlas(), 'Check two reports');
+  const project = route('projects/save', { project: { key: 'RPT', name: 'Reports' } }).project;
+  route('memory/put', { scope: project.id, note: { text: 'Reports go to the board.' } });
+  const examples = [['Reviews', 'CSV', 'TSV'], ['Analytics', 'TSV', 'CSV']];
+  for (const [name, format, other] of examples) {
+    const id = route('teams/create', { name }).team.id;
+    const bot = api.store.save({ name: `${name} worker`, team: id });
+    const key = `squad:${id}`;
+    route('memory/put', { scope: key, note: { text: `Deliver in ${format}.` } });
+    const job = await call('bot_send_message', { to: `@${bot.handle}`, text: `Prepare ${name} figures`, project: 'RPT' }, desk);
+    const sid = api.tickets.get(job.ticket.id).sessionId;
+    const prompt = h.agentsById.get(sid).sections.get('bots:memory').text();
+    assert.match(prompt, /Reports go to the board/);
+    assert.ok(prompt.includes(`Deliver in ${format}.`) && !prompt.includes(`Deliver in ${other}.`));
+    reply = { summary: `${name} figures prepared.`, squad: [{ op: 'add', text: `Verify the ${format} header.` }] };
+    await h.runTask(sid, { text: 'Check the output' });
+    await call('bot_send_message', { text: 'Figures ready.', status: 'done' }, sid);
+    await wait();
+    const reflection = calls.find((r) => r.purpose === 'bots-memory' && r.sessionId === sid);
+    assert.ok(reflection.prompt.includes(`Deliver in ${format}.`) && !reflection.prompt.includes(`Deliver in ${other}.`));
+    assert.equal(api.memory.journal({ bot: bot.id }).at(-1).squad, id);
+    assert.ok(api.memory.notes(key).some((n) => n.text === `Verify the ${format} header.` && n.source === 'auto'));
+    // The work belongs to the squad where it was done, even after the member leaves.
+    await call('bot_update', { bot: bot.id, team: 'none' });
+  }
+  reply = (req) => {
+    const format = examples.find(([name]) => req.sessionId === `bots-dream-squad-${name.toLowerCase()}`)?.[1];
+    return format ? { notes: [{ op: 'add', text: `Lint the ${format} file.` }], team: [{ op: 'add', text: 'Not a global rule.' }] } : { notes: [], team: [], digest: 'Two reports prepared.' };
+  };
+  const { result } = await route('memory/dream', {});
+  assert.deepEqual(result.errors, []);
+  for (const [name, format, other] of examples) {
+    const id = name.toLowerCase();
+    const dream = calls.find((r) => r.sessionId === `bots-dream-squad-${id}`);
+    assert.ok(dream.prompt.includes(`${name} figures prepared.`) && dream.prompt.includes(`Verify the ${format} header.`));
+    assert.ok(!dream.prompt.includes(`Deliver in ${other}.`) && !dream.prompt.includes(`${examples.find((x) => x[1] === other)[0]} figures prepared.`));
+    assert.equal(result.squads[id].added, 1);
+    assert.ok(api.memory.notes(`squad:${id}`).some((n) => n.text === `Lint the ${format} file.` && n.source === 'dream'));
+  }
+  assert.ok(!api.memory.notes('team').some((n) => /CSV|TSV|Not a global rule/.test(n.text)));
+  assert.deepEqual(api.memory.notes(project.id).map((n) => n.text), ['Reports go to the board.']);
+});
+
+test('an in-flight memory pass cannot recreate a deleted squad’s notes', async () => {
+  const { id } = route('teams/create', { name: 'Temporary' }).team;
+  const bot = api.store.save({ name: 'Temporary worker', team: id });
+  const sid = await api.userSend(bot, 'Review the process');
+  const scope = `squad:${id}`;
+  route('memory/put', { scope, note: { text: 'Previous squad checklist.' } });
+  reply = () => {
+    // A new custom squad can receive exactly the id of its deleted predecessor.
+    route('teams/delete', { id });
+    assert.equal(route('teams/create', { name: 'Temporary', members: [bot.id] }).team.id, id);
+    return { summary: 'Reviewed the checklist.', squad: [{ op: 'add', text: 'Stale rule.' }] };
+  };
+  await h.runTask(sid, { text: 'Review the process' });
+  assert.equal(api.memory.journal({ bot: bot.id }).at(-1).squad, undefined);
+  assert.deepEqual(get('memory', { bot: scope }).notes, []);
+});

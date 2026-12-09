@@ -4,7 +4,8 @@ import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { applyOps, cleanDay, createMemory, expired, looksSecret, memoryText, normalizeOps, parseJsonReply, reflectionPrompt, dreamBotPrompt, dreamTeamPrompt, clip, languageOf } from '../lib/memory.mjs';
+import { applyOps, cleanDay, createMemory, expired, looksSecret, memoryText, normalizeOps, parseJsonReply, reflectionPrompt, dreamBotPrompt, dreamSquadPrompt, dreamTeamPrompt, clip, languageOf, squadOf, squadScope, SQUAD_CAP } from '../lib/memory.mjs';
+import { createStore } from '../lib/store.mjs';
 import { createSettings, normalizeSettings } from '../lib/settings.mjs';
 import { compactPrices, costOf, priceOf } from '../lib/prices.mjs';
 import { rangeOf, report, todayByBot, usageRow, promptTokens } from '../lib/usage.mjs';
@@ -110,6 +111,112 @@ test('0.16: a project keeps notes of its own, read by its tasks, searched and dr
   assert.deepEqual(createMemory(dir).notes(pid), []);
 });
 
+test('squad notes follow current roster membership across two teams, a transfer and a promotion', () => {
+  const dir = tmp();
+  const roster = createStore(dir);
+  const m = createMemory(join(dir, 'memory'));
+  const atlas = roster.save({ name: 'Atlas', role: 'primary' });
+  const builder = roster.save({ name: 'Builder', team: 'dev', lead: true });
+  const tester = roster.save({ name: 'Tester', team: 'dev' });
+  const quill = roster.save({ name: 'Quill', team: 'content' });
+  const solo = roster.save({ name: 'Solo' });
+  const project = { id: 'pjabc12345', key: 'WEB', name: 'Website' };
+  const devRule = 'Review rule: get two approvals.';
+  const contentRule = 'Review rule: check every quotation.';
+  m.put(squadScope('dev'), { text: devRule });
+  m.edit(squadScope('content'), [{ op: 'add', text: contentRule }]);
+  m.put('team', { text: 'Use English for invoices.' });
+  m.put(project.id, { text: 'Website copy uses US spelling.' });
+
+  for (const bot of [builder, tester, quill, atlas, solo]) {
+    const text = m.promptFor(bot, { project });
+    const id = squadOf(bot);
+    assert.equal(text.includes(devRule), bot.team === 'dev');
+    assert.equal(text.includes(contentRule), bot.team === 'content');
+    assert.equal(text.includes('"squad"'), Boolean(bot.team));
+    assert.ok(text.includes('Use English for invoices.'));
+    assert.ok(text.includes('Website copy uses US spelling.'));
+    const hits = m.search('review rule', { bot: bot.id, squad: id }).notes;
+    assert.deepEqual(hits.map((n) => [n.scope, n.squad, n.text]), id ? [['squad', id, id === 'dev' ? devRule : contentRule]] : []);
+  }
+  assert.deepEqual(m.search('review rule', { bot: builder.id }).notes, []);
+  assert.equal(squadOf(null), '');
+  assert.equal(squadOf({ team: 'Bad ID' }), '');
+  const moved = roster.save({ id: tester.id, team: 'content' });
+  assert.ok(m.promptFor(moved).includes(contentRule));
+  assert.ok(!m.promptFor(moved).includes(devRule));
+  roster.setPrimary(moved.id);
+  const dispatcher = roster.primary();
+  assert.equal(dispatcher.team, 'content');
+  assert.equal(squadOf(dispatcher), '');
+  assert.doesNotMatch(m.promptFor(dispatcher), /Squad memory|Review rule|"squad"/);
+});
+
+test('squad storage round-trips alongside legacy bot, global and project notes with colliding ids', () => {
+  const dir = tmp();
+  const file = join(dir, 'notes.json');
+  const project = 'pjabc12345';
+  const note = (id, text) => ({ id, text, kind: 'fact', source: 'user', at: 1, updated: 1 });
+  const legacy = { bots: { dev: [note('n-1', 'My note')] }, team: [note('t-1', 'Global note')], projects: { [project]: [note('p-1', 'Project note')] } };
+  writeFileSync(file, JSON.stringify(legacy));
+  const m = createMemory(dir);
+  assert.deepEqual(m.notes(squadScope('dev')), []);
+  assert.equal(squadScope('team'), 'squad:team');
+  for (const id of ['dev', 'team', project]) assert.match(m.put(squadScope(id), { text: `Convention for ${id}` }).id, /^s-/);
+  const raw = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual(raw, { ...legacy, squads: Object.fromEntries(['dev', 'team', project].map((id) => [id, m.notes(squadScope(id))])) });
+  const again = createMemory(dir);
+  const [devNote] = again.notes(squadScope('dev'));
+  assert.equal(again.remove(squadScope('team'), devNote.id), false);
+  again.edit(squadScope('dev'), [{ op: 'update', id: devNote.id, text: 'Updated convention' }]);
+  assert.equal(m.notes(squadScope('dev'))[0].text, 'Updated convention');
+  again.dropSquad('dev');
+  assert.deepEqual(m.notes(squadScope('dev')), []);
+  assert.deepEqual(m.notes('dev'), legacy.bots.dev);
+  assert.deepEqual(m.notes('team'), legacy.team);
+  assert.deepEqual(m.notes(project), legacy.projects[project]);
+  const [projectSquadNote] = m.notes(squadScope(project));
+  assert.ok(m.remove(squadScope(project), projectSquadNote.id));
+  assert.deepEqual(createMemory(dir).notes(squadScope(project)), []);
+  assert.equal(m.notes(squadScope('team'))[0].text, 'Convention for team');
+});
+
+test('squad note limits and prompt budgets apply to each team independently', () => {
+  const m = createMemory(tmp());
+  const dev = squadScope('dev');
+  const pinned = m.put(dev, { text: 'Pinned release checklist', pinned: true });
+  const contentNote = m.put(squadScope('content'), { text: 'Proofread captions.' });
+  // edit() accepts up to 60 operations per call.
+  const batch = Array.from({ length: SQUAD_CAP }, (_, i) => ({ op: 'add', text: `Review rule ${i} ${'step '.repeat(60)}` }));
+  for (let i = 0; i < batch.length; i += 60) m.edit(dev, batch.slice(i, i + 60));
+  assert.equal(m.notes(dev).length, SQUAD_CAP);
+  assert.ok(m.notes(dev).every((n) => n.id.startsWith('s-')));
+  assert.deepEqual(m.notes(squadScope('content')), [contentNote]);
+  const text = m.promptFor({ id: 'tester', team: 'dev' });
+  assert.match(text, /### Squad memory: dev .*\(newest \d+ of \d+\)/);
+  assert.ok(text.includes(pinned.text));
+  assert.ok(!text.includes(contentNote.text));
+  assert.equal(m.search('review rule', { squad: 'dev', limit: SQUAD_CAP }).notes.length, SQUAD_CAP - 1);
+});
+
+test('squad expiry and pinning apply in prompts and the daily prune', () => {
+  const m = createMemory(tmp());
+  const today = '2026-12-09';
+  const opts = { now: Date.parse(`${today}T12:00:00Z`) };
+  for (const scope of [squadScope('dev'), squadScope('content'), 'team']) {
+    m.put(scope, { text: `Old deadline for ${scope}`, until: '2026-12-08' });
+  }
+  m.put(squadScope('dev'), { text: 'Pinned deadline', until: '2026-12-08', pinned: true });
+  m.put(squadScope('dev'), { text: 'Due today', until: today });
+  const text = m.promptFor({ id: 'tester', team: 'dev' }, opts);
+  assert.match(text, /Pinned deadline/);
+  assert.match(text, /Due today/);
+  assert.doesNotMatch(text, /Old deadline/);
+  assert.equal(m.prune(today), 3);
+  assert.deepEqual(m.notes(squadScope('content')), []);
+  assert.deepEqual(m.notes(squadScope('dev')).map((n) => n.text), ['Pinned deadline', 'Due today']);
+});
+
 test('0.16: the memory passes keep status, deliveries and the roster out, file project notes there, and give dates a last day', () => {
   const bot = { name: 'Forge', handle: 'forge' };
   const project = { key: 'EVT', name: 'Family day', notes: [{ id: 'p-1', text: 'Venue booked.', until: '2026-11-28' }] };
@@ -128,6 +235,40 @@ test('0.16: the memory passes keep status, deliveries and the roster out, file p
   assert.match(d.user, /# Projects\n## EVT · Family day\n\[p-1\] Venue booked\./);
   assert.match(dreamBotPrompt({ bot, notes: [], journal: [], today: '2026-11-19' }).system, /Drop notes that only say: the state of work/);
   assert.match(r.system, /it keeps its "until" unless you give a new one, or "until": null when it no longer has a last day/);
+});
+
+test('squad reflection and consolidation keep working agreements in the squad output', () => {
+  const dev = { id: 'dev', name: 'Software squad', notes: [{ id: 's-dev', text: 'Pair on releases.', pinned: true }] };
+  const content = { id: 'content', name: 'Content studio', notes: [{ id: 's-copy', text: 'Use sentence case.' }] };
+  const date = '2026-12-08';
+  const today = '2026-12-09';
+  const at = Date.parse('2026-12-08T00:30:00Z');
+  const task = { bot: { name: 'Builder', handle: 'builder', team: dev.id }, notes: [], team: [], transcript: 'Checked the release.', trigger: 'task', today };
+  const project = { key: 'WEB', name: 'Website', notes: [] };
+  const reflection = reflectionPrompt({ ...task, squad: dev, project });
+  assert.match(reflection.system, /"squad": \[<edits to the squad notes>\]/);
+  assert.match(reflection.system, /"project": \[<edits to the project notes>\]/);
+  assert.match(reflection.system, /Keep squad-only conventions out of the summary, the shared team notes and the project notes/);
+  assert.match(reflection.user, /# Notes of squad dev \(Software squad\)\n\[s-dev\] \(pinned\) Pair on releases\./);
+  assert.doesNotMatch(reflectionPrompt(task).system, /"squad"/);
+
+  for (const [squad, other] of [[dev, content], [content, dev]]) {
+    const journal = [{ at, summary: `Work by ${squad.name}` }];
+    const prompt = dreamSquadPrompt({ squad, journal, date, tz: 480, today, language: 'zh' });
+    assert.match(prompt.system, /Answer with one JSON object and nothing else: \{"notes": \[<edits>\]\}/);
+    assert.doesNotMatch(prompt.system, /"digest"|"team"|"projects"|"summary"/);
+    assert.ok(prompt.system.includes(date));
+    assert.ok(prompt.system.includes(`Today is ${today}`));
+    assert.match(prompt.system, /pinned notes unchanged/);
+    assert.match(prompt.system, /another language is rewritten in Simplified Chinese/);
+    assert.ok(prompt.user.includes(squad.notes[0].text));
+    assert.ok(prompt.user.includes(`12-08 08:30 Work by ${squad.name}`));
+    assert.ok(!prompt.user.includes(other.name));
+    assert.ok(!prompt.user.includes(other.notes[0].text));
+  }
+  const global = dreamTeamPrompt({ bots: [task.bot], team: [], projects: [project], journal: [], date });
+  assert.match(global.system, /Keep squad-only conventions out of the digest, shared team notes and project notes/);
+  assert.doesNotMatch(global.system, /"squad"/);
 });
 
 test('JSON replies are found inside fences and prose', () => {

@@ -4,6 +4,13 @@
     "description": "Grok 风格的 bot：每个 bot 有自己的头像、人设、模型、技能、定时任务和记忆，连着团队共用的应用；bot 之间私信协作，主 bot 负责分派与调度，用量页按 bot、任务、日期统计 tokens。",
     "detail": "README.md"
   },
+  "teamNotes": "全局共享笔记",
+  "teamNotesHint": "所有 Bot 都会读到这些笔记，无论属于哪个小队、在哪个项目工作。",
+  "squadMemory": "小队记忆",
+  "squadMemoryHint": "只有所选小队的成员会读到这些笔记，适合记录队内约定和交接事项。",
+  "squadMemoryNone": "雇用一个模板团队或新建团队后，就能在这里写小队笔记。",
+  "notesUnavailable": "暂时无法加载这些笔记。",
+  "deleteTeamBody": "这个团队的小队笔记会一并删除。它的 {n} 个 bot 会保留，但不再属于任何团队，负责人也不再负责。",
   "previewHere": "在对话旁预览",
   "previewInSession": "在来源会话中打开",
   "previewUnsupported": "暂不支持在对话旁预览这种文件。",

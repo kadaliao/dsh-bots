@@ -4,6 +4,13 @@
     "description": "Grok-style bots: each with its own avatar, persona, model, skills, scheduled tasks and memory, connected to apps the team adds once. Bots message each other, a dispatcher hands out the work, and a usage view counts tokens by bot, task and day.",
     "detail": "README.md"
   },
+  "teamNotes": "Global shared notes",
+  "teamNotesHint": "Every bot reads these notes, whatever squad or project it works on.",
+  "squadMemory": "Squad memory",
+  "squadMemoryHint": "Only members of the selected squad read these notes. Keep the squad’s working agreements and handoff details here.",
+  "squadMemoryNone": "Hire a team or create one to start keeping squad notes.",
+  "notesUnavailable": "Could not load these notes.",
+  "deleteTeamBody": "The team’s squad notes will be deleted. Its bots ({n}) stay, in no team, and its lead no longer leads.",
   "previewHere": "Preview beside chat",
   "previewInSession": "Open in the source conversation",
   "previewUnsupported": "No inline preview for this file type.",
