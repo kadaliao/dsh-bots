@@ -4,4 +4,6 @@
 
 要按小队查看和编辑跨项目共享的笔记，见[记忆](README.md#记忆)。
 
+用 `bot_create` 指定新 bot 的模型和能力组，见[每个 bot 用自己的模型](README.md#每个-bot-用自己的模型)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).

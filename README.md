@@ -357,6 +357,14 @@ Bot 在普通的 Harness 会话里工作，所以 Harness 能做的它都能做�
   另一边都会拿到新令牌，谁也不会把谁踢下线。Claude Code 的登录会显示出来但不提供：Anthropic 只允许
   在 Claude Code 和 claude.ai 里使用 Claude 订阅，请改用 API Key 添加 Claude。
 
+用 `bot_create` 批量创建 bot 时，可以直接指定模型和能力组。例如，如果 Harness 的 `magpie` 提供方列出了 `auto/deepseek-flash`，以下参数会创建一个使用该模型、只开启联网和文件两个内置能力组的 bot：
+
+```json
+{"name": "Researcher", "model": "magpie::auto/deepseek-flash", "capabilities": ["web", "files"]}
+```
+
+省略 `model` 会使用 Harness 默认模型，省略 `capabilities` 会使用默认能力设置。传入 `"capabilities": []` 会关闭全部内置能力组。模型或能力组 ID 有误时，工具会报错，创建也会取消。[完整参数](API.md#bots-1)
+
 ![模型来源](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/model-sources.png)
 
 ## 话题：对话不会无限变长

@@ -1064,8 +1064,13 @@ handle, avatar, role }`).
 
 - `bot_list {}` — the bots: handle, name, role, team (`, team <id> (<name>)[, lead]`), status, bio, skills, apps and
   scheduled tasks.
-- `bot_create { name, handle?, bio?, persona?, initials?, color?, avatar_prompt?, avatar_file?, skills?, team? }` —
+- `bot_create { name, handle?, bio?, persona?, initials?, color?, avatar_prompt?, avatar_file?, skills?, team?, model?, capabilities? }` —
   `skills: { name, description?, content? }[]`; `team`: an id or name, as `bot_list` shows them.
+  `model` takes `provider::model` using the IDs of one entry in `GET catalog`'s `models` list. Omit it to inherit the Harness default.
+  `capabilities` lists the built-in ability groups to enable (`web`, `files`, `code`, `office`, `images`, `delegate`, `schedule`, `ask`, `deliver`, `plugins`).
+  Omit it for the usual defaults, or pass `[]` to turn off every built-in group. Tools outside these groups keep their usual settings, and dispatcher restrictions still apply.
+  Both fields are validated before creation. For example, if the model is in your catalog, pass
+  `{"name": "Researcher", "model": "magpie::auto/deepseek-flash", "capabilities": ["web", "files"]}`.
 - `bot_update { bot, name?, bio?, persona?, initials?, color?, avatar_prompt?, avatar_file?, avatar_clear?,
   add_skills?, remove_skills?, make_dispatcher?, team?, lead? }` — only the fields given change; `team: 'none'` takes
   it out of its team; `lead` only for a bot of a team, never `true` for the dispatcher. Skills past the 50 on at once are

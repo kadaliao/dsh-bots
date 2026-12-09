@@ -473,6 +473,14 @@ model's thinking levels when it has them. Besides the models Harness already has
   tokens, and neither signs the other out. Claude Code's login is shown but not offered: Anthropic allows a
   Claude subscription only in Claude Code and claude.ai, so add Claude with an API key instead.
 
+When scripting bot creation, pass the model and ability groups directly to `bot_create`. For example, if your `magpie` provider lists `auto/deepseek-flash`, these arguments create a bot that uses that model with only the web and file groups enabled.
+
+```json
+{"name": "Researcher", "model": "magpie::auto/deepseek-flash", "capabilities": ["web", "files"]}
+```
+
+Omit `model` to use the Harness default model, or omit `capabilities` for the default ability settings. Pass `"capabilities": []` to turn off every built-in group. An invalid model or group ID stops creation with an error. [Full parameter reference](API.md#bots-1)
+
 ![Model sources](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/en-model-sources.png)
 
 ## Topics: conversations that don't grow forever
