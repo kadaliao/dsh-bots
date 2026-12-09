@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import http from 'node:http';
 import { gzipSync } from 'node:zlib';
-import { unfurl, youtubeOf, xOf, isPrivateAddress, parseMeta, createUnfurler, checkedLookup, createPageFetch } from '../lib/unfurl.mjs';
+import { unfurl, youtubeOf, xOf, isPrivateAddress, isFakeIp, parseMeta, createUnfurler, checkedLookup, createPageFetch } from '../lib/unfurl.mjs';
 
 const json = (body, status = 200) => ({ ok: status < 400, status, headers: new Headers({ 'content-type': 'application/json' }), json: async () => body });
 const html = (body, headers = {}) => ({ ok: true, status: 200, headers: new Headers({ 'content-type': 'text/html; charset=utf-8', ...headers }), arrayBuffer: async () => new TextEncoder().encode(body).buffer });
@@ -151,6 +151,49 @@ test('a page body cancelled part way, or cut off by the time limit, ends quietly
     await assert.rejects(slow.text());
     // Let the sockets close: an exception thrown on close would fail this test as uncaught.
     await new Promise((r) => setTimeout(r, 100));
+  } finally {
+    await server.close();
+  }
+});
+
+test('behind a fake-IP proxy a page is fetched over HTTPS only', async () => {
+  for (const ip of ['198.18.0.4', '198.19.255.255', '::ffff:c612:4', '::ffff:198.18.0.4']) assert.equal(isFakeIp(ip), true, ip);
+  for (const ip of ['198.17.255.255', '198.20.0.1', '93.184.216.34', '2606:4700::1111', 'example.com']) assert.equal(isFakeIp(ip), false, ip);
+  const fakeDns = async () => [{ address: '198.18.0.7', family: 4 }];
+  const seen = [];
+  const fetchPage = async (href) => (seen.push(href), html('<title>ok</title>'));
+  // A plain-HTTP link goes out over HTTPS; the card keeps the link it was given.
+  const card = await unfurl('http://site.example/post?a=1', { fetchPage, lookup: fakeDns });
+  assert.equal(card.ok, true);
+  assert.equal(card.url, 'http://site.example/post?a=1');
+  assert.deepEqual(seen, ['https://site.example/post?a=1']);
+  // Plain HTTP on another port has no HTTPS to go to.
+  const other = await unfurl('http://site.example:8080/', { fetchPage, lookup: fakeDns });
+  assert.equal(other.ok, false);
+  assert.match(other.reason, /only https/);
+  // A redirect to plain HTTP is upgraded too.
+  seen.length = 0;
+  const hops = [{ ok: false, status: 301, headers: new Headers({ location: 'http://site.example/next' }), body: null }, html('<title>next</title>')];
+  const moved = await unfurl('https://site.example/', { fetchPage: async (href) => (seen.push(href), hops.shift()), lookup: fakeDns });
+  assert.equal(moved.title, 'next');
+  assert.deepEqual(seen, ['https://site.example/', 'https://site.example/next']);
+  // Without a fake-IP proxy, plain HTTP stays plain HTTP.
+  seen.length = 0;
+  await unfurl('http://site.example/', { fetchPage, lookup: publicDns });
+  assert.deepEqual(seen, ['http://site.example/']);
+});
+
+test('the page fetcher never sends plain HTTP to a fake-IP address, and HTTPS has to pass the handshake', async () => {
+  const server = await localServer((req, res) => res.end('<title>internal</title>'));
+  try {
+    const fetchPage = createPageFetch({ lookup: async () => [{ address: '198.18.0.7', family: 4 }] });
+    await assert.rejects(fetchPage('http://site.example/'), /not a public address/);
+    await assert.rejects(fetchPage('http://198.18.0.7/'), /not a public address/);
+    // What a proxy does with a name whose real address is private: it connects there. The service there
+    // cannot prove it is site.example, so the handshake fails and no request reaches it.
+    const proxied = createPageFetch({ lookup: async () => [{ address: '127.0.0.1', family: 4 }], allow: () => true });
+    await assert.rejects(proxied(`https://site.example:${server.port}/`, { signal: AbortSignal.timeout(5000) }));
+    assert.deepEqual(server.hits, []);
   } finally {
     await server.close();
   }
