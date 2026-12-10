@@ -475,8 +475,32 @@ model's thinking levels when it has them. Besides the models Harness already has
 - **A login another agent on this computer already has**: the Codex CLI's ChatGPT login
   (`~/.codex/auth.json`) becomes Harness's `openai-codex` provider. OpenAI rotates the login on every
   refresh, so the two copies are kept in sync both ways — whichever side refreshes, the other gets the new
-  tokens, and neither signs the other out. Claude Code's login is shown but not offered: Anthropic allows a
-  Claude subscription only in Claude Code and claude.ai, so add Claude with an API key instead.
+  tokens, and neither signs the other out. Claude Code's login is shown but not lent to Harness: Anthropic
+  allows a Claude subscription only in Claude Code and claude.ai. Let Claude Code run the bot itself (next
+  item), or add Claude with an API key.
+- **An agent program on this computer**: Claude Code (`claude`) and the Antigravity CLI (`agy`) can run a bot
+  themselves. Click **Use it** in **Model sources** and it becomes the Harness provider `claude-code` or
+  `antigravity`; the bot picks one of its models in the same list. Unlike the two sources above, this does not
+  bring a model into Harness: the program itself runs the bot.
+  - Bots starts the program you installed and signed in to, and never reads or copies its login. Claude Code
+    runs in its official headless mode (`claude -p`), Antigravity through its official ACP interface
+    (`agy acp`). Usage counts against your plan or API key in that program.
+  - It works as its own agent, with its own system prompt and its own tools for files, commands and the web,
+    under its own permission rules (each program's auto mode: safe actions run, what would need a person is
+    refused), **not Harness's sandbox and approvals**. An ability the bot has turned off (files, commands,
+    web, sub-agents) is turned off in the program too.
+  - Bots adds two things: the bot's instructions, appended to the program's system prompt; and the Harness
+    tools the program has no equivalent of (messaging other bots, tasks, memory, handing over files, asking
+    you, connected apps), offered as one local MCP server. A call to one of them is run by Harness, so it is
+    logged, approved and shown like any other tool call.
+  - The conversation continues in the program's own saved session (`claude --resume`, ACP session resume), so
+    it remembers what its own tools did. When Harness compacts or rewrites the log, a new session is started
+    and told the log. What the program did with its own tools shows in Harness as lines in its thinking.
+  - Images you send go to the program with the message (up to 8 per message), and so do images a Harness tool
+    returns. When the log is retold to a new session, earlier images are not sent again: the program is told
+    where each is saved and opens it with its own tools.
+  - One-off requests without tools, such as memory consolidation, are answered by the program too (no tools,
+    no saved session).
 
 When scripting bot creation, pass the model and ability groups directly to `bot_create`. For example, if your `magpie` provider lists `auto/deepseek-flash`, these arguments create a bot that uses that model with only the web and file groups enabled.
 
@@ -894,6 +918,11 @@ Connections tab turns it back on.
 - Custom endpoints and a borrowed Codex login are written to Harness's own model settings (`llm-pi-ai`) and
   credential store. With the Codex login in use, tokens Harness refreshes are written back to
   `~/.codex/auth.json`.
+- A bot run by an agent program on this computer (Claude Code, the Antigravity CLI): the conversation goes to
+  the service that program is signed in to, under its terms and settings; Bots does not read its login. The
+  session is also saved in the program's own folder (`~/.claude/projects/`, `~/.gemini/`) and shows in its own
+  session list. Harness tools are offered through an MCP server that listens on 127.0.0.1 only, with a random
+  address and token per run. Bots itself keeps only the session id of each conversation, in `cli-sessions.json`.
 - Nothing leaves your machine except through the bots' own conversations (your configured model), the
   memory passes (a run's or a task's transcript and the bot's notes, to the bot's model or the memory model), the
   LiteLLM price list (downloaded from GitHub weekly), the apps you connect, the image model when you generate an avatar, GitHub when you import skills, and the
@@ -959,5 +988,10 @@ What each version changed, and what to do after upgrading, is in the [changelog]
 - Costs are estimates. Gateways, subscriptions and discounts bill differently; set your own prices.
 - Only the Codex CLI's login can be borrowed so far; other subscriptions sign in from Harness Settings →
   Models where Harness supports them.
+- A bot run by Claude Code or the Antigravity CLI is outside Harness's sandbox and approvals. What it does with its own tools is not in Harness's tool log, and the
+  usage view counts Antigravity's tokens once per turn, at its end. Both programs' terms allow this use today
+  (Google's explicitly permit running the unmodified Antigravity CLI headless or through ACP; `claude -p` is
+  Anthropic's documented scripting interface), but terms change: check them before you rely on it. Bots does
+  not use either program as a bare model behind Harness's own loop.
 - Harness skills a team template names that you don't have are skipped; import them from GitHub or have
   the bot write them later.

@@ -282,6 +282,11 @@ const SOURCES = {
     { id: 'codex', name: 'Codex CLI', product: 'ChatGPT', found: true, account: 'k@example.com', plan: 'pro', supported: true, route: 'openai-codex', connected: false, sync: false },
     { id: 'claude-code', name: 'Claude Code', product: 'Claude', found: true, supported: false, reason: 'terms' },
   ],
+  // Agent programs that run a bot themselves: one installed, one not.
+  agents: [
+    { id: 'claude-code', name: 'Claude Code', product: 'Claude', route: 'claude-code', command: 'claude', supported: true, found: true, connected: false },
+    { id: 'antigravity', name: 'Antigravity CLI', product: 'Antigravity', route: 'antigravity', command: 'agy', supported: true, found: false, connected: false },
+  ],
 };
 const SETTINGS = { topics: { idleHours: 6, maxContextK: 128 }, memory: { auto: true, model: null, dream: true, dreamTime: '03:00' }, prices: {}, codex: { sync: false } };
 const PRICES = { overrides: {}, list: { name: 'LiteLLM', count: 1800, fetchedAt: Date.now() }, models: [{ model: 'm', provider: 'p', price: { input: 1, output: 2, currency: 'USD', source: 'catalog' } }, { model: 'mystery-1', provider: 'q', price: null }] };
@@ -2558,6 +2563,13 @@ test('chat: a topic divider and a new-topic button; the profile groups models an
     assert.match(text, /Codex CLI · ChatGPT/);
     assert.match(text, /k@example\.com · pro/);
     assert.match(text, /Anthropic allows a Claude subscription only in Claude Code/);
+    // Agent programs on this computer: the installed one can be turned on, the other says what is missing.
+    assert.match(text, /Agents on this computer/);
+    assert.match(text, /Claude Code itself runs the bot/);
+    assert.match(text, /Not installed: no “agy” command was found/);
+    assert.equal(findAll(p.tree, (n) => n.props['data-dsh-bots-agent-connect'] === 'antigravity').length, 0);
+    findAll(p.tree, (n) => n.props['data-dsh-bots-agent-connect'] === 'claude-code')[0].props.onClick();
+    assert.deepEqual(p.posts.find((x) => x.path.endsWith('/models/cli/connect')).body, { id: 'claude-code' });
     findAll(p.tree, (n) => n.props['data-dsh-bots-login-connect'] === 'codex')[0].props.onClick();
     findAll(p.tree, (n) => n.props['data-dsh-bots-add-endpoint'])[0].props.onClick();
     await p.rerender();

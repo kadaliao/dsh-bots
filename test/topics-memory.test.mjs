@@ -20,6 +20,7 @@ function fakeHarness() {
   const piSettings = { providers: { magpie: { displayName: 'Magpie' } } };
   const secrets = new Map();
   const records = new Map();
+  const adapters = { routes: [], adapter: null };
   const emit = (n, ...a) => (listeners[n] ?? []).forEach((fn) => fn(...a));
   let seq = 0;
   const makeAgent = (sessionId) => {
@@ -94,8 +95,15 @@ function fakeHarness() {
       },
     },
     llm: {
-      listProviders: () => [{ id: 'magpie', name: 'Magpie' }, ...Object.keys(piSettings.providers).filter((p) => p !== 'magpie').map((id) => ({ id, name: piSettings.providers[id].displayName ?? id }))],
-      listModels: async (p) => (p === 'magpie' ? [{ id: 'auto/deepseek-flash', name: 'Flash' }] : (piSettings.providers[p]?.models ?? []).map((m) => ({ id: m.id }))),
+      listProviders: () => [{ id: 'magpie', name: 'Magpie' }, ...Object.keys(piSettings.providers).filter((p) => p !== 'magpie').map((id) => ({ id, name: piSettings.providers[id].displayName ?? id })), ...adapters.routes.map((id) => ({ id, name: adapters.adapter.providerInfo(id).name }))],
+      listModels: async (p) => (p === 'magpie' ? [{ id: 'auto/deepseek-flash', name: 'Flash' }] : adapters.routes.includes(p) ? adapters.adapter.listModels(p) : (piSettings.providers[p]?.models ?? []).map((m) => ({ id: m.id }))),
+      // A provider a plugin brings (Bots' agent CLIs): its routes can be swapped as one.
+      registerAdapter(routes, adapter) {
+        Object.assign(adapters, { routes: [...routes], adapter });
+        const handle = () => void (adapters.routes = []);
+        handle.replace = (next) => void (adapters.routes = [...next]);
+        return handle;
+      },
       resolveModelInfo: async (p, m) => (m === 'auto/deepseek-flash' ? { reasoning: { efforts: [{ id: 'high', name: 'High' }], defaultEffort: 'high' }, context: { contextWindow: 1_000_000 } } : {}),
       listConfigurableProviders: () => [{ provider: 'magpie', settingsNs: 'llm-pi-ai' }],
     },
@@ -174,7 +182,7 @@ function fakeHarness() {
     emit('agent/status', { agent, status: 'idle' });
     await new Promise((r) => setTimeout(r, 450));
   }
-  return { ctx, tools, agentsById, tasks, archived, piSettings, secrets, records, listeners, emit, runTask };
+  return { ctx, tools, agentsById, tasks, archived, piSettings, secrets, records, adapters, listeners, emit, runTask };
 }
 
 const h = fakeHarness();
@@ -185,6 +193,8 @@ const api = apply(h.ctx, {}, {
   prices: false,
   sweep: false,
   home,
+  // Claude Code is "installed" here; the Antigravity CLI is not.
+  cli: { LlmAdapter: class {}, find: (bin) => (bin === 'claude' ? '/fake/bin/claude' : '') },
   complete: async (req) => {
     calls.push(req);
     return { text: `\`\`\`json\n${JSON.stringify(typeof reply === 'function' ? reply(req) : reply)}\n\`\`\``, usage: { inputTokens: 300, outputTokens: 60 } };
@@ -492,6 +502,31 @@ test('custom endpoints are saved as Harness provider routes with their key in th
   assert.equal(h.piSettings.providers['bots-local-llm'], undefined);
   assert.equal(h.secrets.has('BOTS_LOCAL_LLM_API_KEY'), false);
   assert.equal(atlas().model, null, 'a bot on a removed endpoint goes back to the default');
+});
+
+test('an agent CLI on this computer is turned on as a provider, and off again', async () => {
+  let src = await get('models/sources');
+  assert.deepEqual(src.agents.map((a) => [a.id, a.found, a.connected]), [['claude-code', true, false], ['antigravity', false, false]]);
+  assert.deepEqual(h.adapters.routes, []);
+  await assert.rejects(async () => route('models/cli/connect', { id: 'antigravity' }), /not installed/);
+  await assert.rejects(async () => route('models/cli/connect', { id: 'codex' }), /unknown agent/);
+  assert.deepEqual(await route('models/cli/connect', { id: 'claude-code' }), { ok: true, route: 'claude-code' });
+  assert.deepEqual(h.adapters.routes, ['claude-code']);
+  assert.equal(api.settings.get().cli['claude-code'], true);
+  src = await get('models/sources');
+  assert.equal(src.agents.find((a) => a.id === 'claude-code').connected, true);
+  // Its models are in the catalog a bot picks from, marked as an agent that runs the bot itself.
+  const models = (await get('catalog')).models.filter((m) => m.provider === 'claude-code');
+  assert.ok(models.some((m) => m.model === 'opus' && m.source === 'agent'));
+  route('save', { bot: { id: atlas().id, model: { provider: 'claude-code', model: 'opus' } } });
+  assert.equal(atlas().model.provider, 'claude-code');
+  // The page cannot flip the switch through the general settings.
+  route('settings', { patch: { cli: { antigravity: true } } });
+  assert.equal(api.settings.get().cli.antigravity, false);
+  assert.deepEqual(await route('models/cli/disconnect', { id: 'claude-code' }), { ok: true });
+  assert.deepEqual(h.adapters.routes, []);
+  assert.equal(atlas().model, null, 'a bot on a CLI that was turned off goes back to the default');
+  assert.equal((await get('models/sources')).agents.find((a) => a.id === 'claude-code').connected, false);
 });
 
 test('the Codex CLI login becomes the openai-codex route and is kept in sync', async () => {

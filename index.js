@@ -68,6 +68,8 @@ import { createImages, IMAGE_TYPES, idList, imageId, imageNoteText, imageView, M
 import { fileNoteText, fileRefs, MAX_MESSAGE_FILES, pickerFiles, resolveFile, resolveFiles } from './lib/files.mjs';
 import { attachmentHeader, deliveredKey, deliveredOf, deliveredRefs, deliveredView, pickDelivered } from './lib/delivered.mjs';
 import { chatMessageRef, createDiscussions, forkPoint, messageRef, seqByTime } from './lib/discussions.mjs';
+import { CLI_AGENTS, cliAgent, createCliAdapter, createCliSessions } from './lib/cli-agents.mjs';
+import { createToolBridge } from './lib/cli-bridge.mjs';
 import { API_KINDS, CODEX_ROUTE, PI_SCOPE, ROUTE_PREFIX, codexAuthFile, createCodexSync, detectLogins, discoverModels, endpointView, keyRefFor, profileFor, readCodexAuth, codexCredential } from './lib/models.mjs';
 
 /**
@@ -5602,7 +5604,7 @@ export function apply(ctx, config, deps = {}) {
               label: `${p.name ?? p.id} · ${m.name ?? m.id}`,
               group: p.name ?? p.id,
               name: m.name ?? m.id,
-              ...(p.id.startsWith(ROUTE_PREFIX) ? { source: 'custom' } : logins.has(p.id) ? { source: 'login' } : {}),
+              ...(p.id.startsWith(ROUTE_PREFIX) ? { source: 'custom' } : logins.has(p.id) ? { source: 'login' } : cliAgent(p.id) && settings.get().cli[cliAgent(p.id).id] ? { source: 'agent' } : {}),
               ...(efforts.length ? { efforts, ...(infos[i].reasoning.defaultEffort ? { defaultEffort: String(infos[i].reasoning.defaultEffort) } : {}) } : {}),
               ...(infos[i]?.context?.contextWindow ? { context: infos[i].context.contextWindow } : {}),
             });
@@ -5706,7 +5708,7 @@ export function apply(ctx, config, deps = {}) {
     }
     const grants = await loginRoutes();
     const logins = detectLogins(home).map((l) => (l.id === 'codex' ? { ...l, connected: Boolean(providers[CODEX_ROUTE]) && grants.has(CODEX_ROUTE), sync: settings.get().codex.sync } : l));
-    return { custom, logins, apis: API_KINDS, writable: Boolean(service(ctx, 'settings')?.mutate && c) };
+    return { custom, logins, agents: cliAgents(), apis: API_KINDS, writable: Boolean(service(ctx, 'settings')?.mutate && c) };
   }
   async function saveEndpoint(body) {
     const prevRoute = typeof body.route === 'string' && body.route.startsWith(ROUTE_PREFIX) ? body.route : '';
@@ -5790,6 +5792,100 @@ export function apply(ctx, config, deps = {}) {
     }
     return { ok: true };
   }
+  // --- agent CLIs that run a bot (lib/cli-agents.mjs) ---------------------------------------------
+  // Claude Code and the Antigravity CLI, started as the programs the person installed: each is a
+  // Harness provider route while it is turned on here, so a bot picks it like any other model.
+  const sessionFolder = (sessionId) => {
+    // Where Harness put the conversation; a session it no longer holds falls back to its bot's folder.
+    const cwd = agents()?.get?.(sessionId)?.session?.header?.cwd;
+    if (typeof cwd === 'string' && cwd && isDirectory(cwd)) return cwd;
+    const t = ticketOf(sessionId);
+    return t ? ticketFolder(t) : botFolder(botOfSession(sessionId));
+  };
+  const cliBridge = createToolBridge({ log: (line) => ctx.logger?.warn?.(`bots: ${line}`) });
+  const cli = (deps.cli?.LlmAdapter ?? llmModule?.LlmAdapter)
+    ? createCliAdapter({
+        LlmAdapter: llmModule?.LlmAdapter,
+        LlmError: llmModule?.LlmError,
+        bridge: cliBridge,
+        sessions: createCliSessions(join(dir, 'cli-sessions.json'), { now: nowMs }),
+        folderOf: sessionFolder,
+        // Pictures of a conversation: their bytes go to the CLI with the message; an older one is named by its saved file.
+        readImage: async (ref) => attachmentStore()?.readImage?.(ref),
+        imagePath: (ref) => attachmentStore()?.imageHostPath?.(ref),
+        scratch: join(dir, 'cli-scratch'),
+        home,
+        env: deps.env ?? process.env,
+        log: (line) => ctx.logger?.debug?.(`bots: ${line}`),
+        ...(deps.cli ?? {}),
+      })
+    : null;
+  let cliRoutes;
+  /** Make the routes Harness has match the CLIs turned on in the settings. */
+  function syncCliRoutes() {
+    const llm = cli ? service(ctx, 'llm') : undefined;
+    if (!llm?.registerAdapter) return false;
+    const on = settings.get().cli;
+    const want = CLI_AGENTS.filter((a) => on[a.id]).map((a) => a.route);
+    if (cliRoutes) cliRoutes.replace(want);
+    else if (want.length > 0) cliRoutes = llm.registerAdapter(want, cli.adapter);
+    return true;
+  }
+  const cliRouteLive = (route) => (service(ctx, 'llm')?.listProviders?.() ?? []).some((p) => p.id === route);
+  function cliAgents() {
+    const on = settings.get().cli;
+    return CLI_AGENTS.map((a) => ({ id: a.id, name: a.name, product: a.product, route: a.route, command: a.bin, supported: Boolean(cli), found: Boolean(cli?.found(a)), connected: Boolean(on[a.id]) && cliRouteLive(a.route) }));
+  }
+  async function connectCli(id) {
+    const agent = cliAgent(id);
+    if (!agent) throw new Error('unknown agent');
+    if (!cli || !service(ctx, 'llm')?.registerAdapter) throw new Error('this Harness cannot take a model provider from a plugin');
+    if (!cli.found(agent)) throw new Error(`${agent.name} is not installed on this computer: no "${agent.bin}" command was found`);
+    if (!settings.get().cli[agent.id] && cliRouteLive(agent.route)) throw new Error(`a provider "${agent.route}" exists already`);
+    settings.save({ cli: { [agent.id]: true } });
+    try {
+      syncCliRoutes();
+    } catch (error) {
+      settings.save({ cli: { [agent.id]: false } });
+      throw error;
+    }
+    // Its model list, asked for now so the picker has it.
+    await cli.listModels(agent.route).catch(() => []);
+    return { ok: true, route: agent.route };
+  }
+  function disconnectCli(id) {
+    const agent = cliAgent(id);
+    if (!agent) throw new Error('unknown agent');
+    if (!settings.get().cli[agent.id]) return { ok: true };
+    settings.save({ cli: { [agent.id]: false } });
+    syncCliRoutes();
+    // Bots on it go back to the Harness default.
+    for (const b of store.list()) if (b.model?.provider === agent.route) store.save({ id: b.id, model: null });
+    return { ok: true };
+  }
+  const startCliRoutes = () => {
+    try {
+      syncCliRoutes();
+    } catch (error) {
+      ctx.logger?.warn?.(`bots: agent CLIs: ${error?.message ?? error}`);
+    }
+    return () => {
+      cliRoutes?.();
+      cliRoutes = undefined;
+    };
+  };
+  if (cli) {
+    if (typeof ctx.inject === 'function') ctx.inject(['llm'], (scope) => void scope.effect(startCliRoutes));
+    else ctx.effect(startCliRoutes, 'bots: agent CLI routes');
+    ctx.effect(
+      () => () => {
+        cli.close();
+        cliBridge.close();
+      },
+      'bots: agent CLIs',
+    );
+  }
+
   ctx.on('credentials/record-updated', (key) => {
     if (String(key) !== CODEX_KEY || !settings.get().codex.sync) return;
     const t = setTimeout(() => void codexSync.syncOnce().catch((error) => ctx.logger?.warn?.(`bots: codex login sync: ${error?.message ?? error}`)), 500);
@@ -6962,6 +7058,7 @@ export function apply(ctx, config, deps = {}) {
       post: (body) => {
         const patch = body.patch && typeof body.patch === 'object' ? { ...body.patch } : {};
         delete patch.codex;
+        delete patch.cli;
         delete patch.prices;
         // Teams change through their own routes (Bots 0.17).
         delete patch.teams;
@@ -7021,6 +7118,8 @@ export function apply(ctx, config, deps = {}) {
     'models/custom/delete': { post: (body) => deleteEndpoint(String(body.route ?? '')) },
     'models/login/connect': { post: (body) => connectLogin(String(body.id ?? '')) },
     'models/login/disconnect': { post: (body) => disconnectLogin(String(body.id ?? '')) },
+    'models/cli/connect': { post: (body) => connectCli(String(body.id ?? '')) },
+    'models/cli/disconnect': { post: (body) => disconnectCli(String(body.id ?? '')) },
     // Chat channels: a pairing code, forgetting a paired person, options, reconnecting.
     'channels/code': { post: (body) => ({ ok: true, ...channels.newCode(String(body.botId ?? ''), String(body.appId ?? '')) }) },
     'channels/unpair': {

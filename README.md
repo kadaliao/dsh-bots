@@ -357,8 +357,23 @@ Bot 在普通的 Harness 会话里工作，所以 Harness 能做的它都能做�
   Key 存进 Harness 凭据库，所以在 设置 → 模型 和所有会话里也能用。
 - **本机其他 Agent 已有的登录**：Codex CLI 的 ChatGPT 登录（`~/.codex/auth.json`）会成为 Harness 的
   `openai-codex` 提供方。OpenAI 每次刷新登录都会换新令牌，所以两份登录会双向同步：无论哪一边刷新，
-  另一边都会拿到新令牌，谁也不会把谁踢下线。Claude Code 的登录会显示出来但不提供：Anthropic 只允许
-  在 Claude Code 和 claude.ai 里使用 Claude 订阅，请改用 API Key 添加 Claude。
+  另一边都会拿到新令牌，谁也不会把谁踢下线。Claude Code 的登录会显示出来但不会借给 Harness：Anthropic 只允许
+  在 Claude Code 和 claude.ai 里使用 Claude 订阅。可以让 Claude Code 自己来跑 bot（见下一条），或者用 API Key 添加 Claude。
+- **本机的 Agent 程序**：Claude Code（`claude`）和 Antigravity CLI（`agy`）可以自己来跑 bot。在 **模型来源** 里点 **使用** 后，
+  它会成为 Harness 的提供方 `claude-code` 或 `antigravity`，bot 在模型列表里选它的模型即可。这和上面两种来源不同，
+  不是把模型接进 Harness，而是由这个程序本身来跑：
+  - Bots 启动的是你装好并登录过的那个程序，不读取也不复制它的登录。Claude Code 走官方的无界面模式（`claude -p`），
+    Antigravity 走官方的 ACP 接口（`agy acp`）。用量计入你在那个程序里的订阅或 API Key。
+  - 它用自己的 Agent、自己的提示词和自己的工具读写文件、运行命令、联网，按它自己的权限规则执行（两个程序都用各自的
+    自动模式：安全的操作自动执行，需要人确认的操作会被拒绝），**不走 Harness 的沙箱和审批**。bot 关掉了的能力
+    （读写文件、运行命令、联网、子代理）在这个程序里同样关掉。
+  - Bots 只做两件事：把 bot 的设定追加到它的系统提示词后面；把它自己没有的 Harness 工具（给其他 bot 发消息、任务、记忆、
+    交付文件、向你提问、已连接的应用等）作为一个本机 MCP 服务提供给它。它调用这些工具时由 Harness 执行，和其他工具调用一样记录、审批和展示。
+  - 对话接在这个程序自己保存的会话上（`claude --resume`、ACP 的会话恢复），所以它记得自己的工具做过什么。
+    Harness 压缩或改写了对话记录时，会开一个新会话并把记录讲给它听。它用自己的工具做了什么，在 Harness 里显示为思考过程里的一行行备注。
+  - 你发的图片会随消息一起发给它（每条消息最多 8 张），Harness 工具返回的图片也一样。对话记录被重新讲给它听时，
+    较早的图片不再重发，只告诉它图片保存在哪里，由它用自己的工具打开。
+  - 记忆整理这类没有工具的单次请求，也由这个程序回答（不带工具、不保存会话）。
 
 用 `bot_create` 批量创建 bot 时，可以直接指定模型和能力组。例如，如果 Harness 的 `magpie` 提供方列出了 `auto/deepseek-flash`，以下参数会创建一个使用该模型、只开启联网和文件两个内置能力组的 bot：
 
@@ -671,6 +686,10 @@ Slack 走 Socket Mode：由 Harness 主动连到 Slack，电脑不需要公网�
   预览由 Harness 按来源会话的文件权限读取，工作目录也只列这个会话的文件夹。默认应用打开和下载仍只认记录过的交付。
 - 自定义端点和借用的 Codex 登录写在 Harness 自己的模型设置（`llm-pi-ai`）和凭据库里。使用 Codex 登录时，
   Harness 刷新得到的令牌会写回 `~/.codex/auth.json`。
+- 由本机 Agent 程序（Claude Code、Antigravity CLI）来跑的 bot：对话内容发给那个程序所登录的服务，按它的条款和设置处理；
+  Bots 不读它的登录。会话也会存在那个程序自己的目录里（`~/.claude/projects/`、`~/.gemini/`），在它自己的会话列表里看得到。
+  Harness 的工具通过只监听 127.0.0.1 的 MCP 服务提供，每次运行一个随机地址和令牌。Bots 只在 `cli-sessions.json` 里记下
+  每个对话对应的会话 id。
 - 除了 bot 自身会话（你配置的模型）、记忆整理（把回合或任务的过程和 bot 的笔记发给 bot 的模型或记忆模型）、LiteLLM 价格表（每周从 GitHub 下载一次）、你连接的应用、生成头像时的图片模型、导入技能时访问 GitHub，
   以及连接聊天应用后访问飞书 / Lark、Telegram、Slack、Discord 的 API（给配对者的回复、正在输入提示、给陌生人的那一句提示；飞书还会被问到配对者的消息所回复的那条、所在的话题，或转发给 bot 的聊天记录；其中可能有别人的话，包括没配对的人，它们会随请求发给 bot 的模型，并和任务一起保存；配对者发给 bot 的消息里有图片时，也会去飞书取图），
   使用 GitHub Issues 时访问 GitHub API（读取所关注仓库里带标签的 issue 和评论，把 bot 的回复发成评论），
@@ -715,4 +734,8 @@ Harness 启动或窗口刷新时，插件会检查一次自己有没有新版本
 - 看门狗只看时间和状态，不判断任务的方向对不对。
 - 费用是估算，网关、订阅和折扣的实际计费会不同；可以填自己的价格。
 - 目前只能借用 Codex CLI 的登录；其他订阅请在 Harness 支持的情况下，到 设置 → 模型 里登录。
+- 由 Claude Code 或 Antigravity CLI 来跑的 bot 不走 Harness 的沙箱和审批；
+  它用自己的工具做的事不计入 Harness 的工具记录，用量页里 Antigravity 的 tokens 只在每轮结束时记一次。
+  这两个程序的条款目前允许这样用（Google 明文允许无界面和 ACP 方式运行未修改的 Antigravity CLI，
+  Anthropic 的 `claude -p` 是官方的脚本接口），但条款会变，用之前请自己确认；Bots 不会把它们当成 Harness 循环背后的裸模型来用。
 - 团队模板引用的 Harness 技能，你没装的会被跳过；可以之后再从 GitHub 导入或让 bot 自己写。

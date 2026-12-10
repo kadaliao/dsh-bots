@@ -6,4 +6,6 @@
 
 用 `bot_create` 指定新 bot 的模型和能力组，见[每个 bot 用自己的模型](README.md#每个-bot-用自己的模型)。
 
+让本机的 Claude Code 或 Antigravity CLI 自己来跑 bot，同样见[每个 bot 用自己的模型](README.md#每个-bot-用自己的模型)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).

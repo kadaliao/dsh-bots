@@ -9637,6 +9637,31 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 ),
               ),
         ),
+        // Agent programs on this computer that run a bot themselves (lib/cli-agents.mjs).
+        data?.agents?.length
+          ? h(
+              Section,
+              { title: t('agents'), hint: t('agentsHint') },
+              data.agents.map((a) =>
+                h(
+                  'div',
+                  { key: a.id, className: 'dshb-card', 'data-dsh-bots-agent': a.id, style: { display: 'flex', alignItems: 'center', gap: 12, opacity: a.found ? 1 : 0.7 } },
+                  h(
+                    'div',
+                    { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 } },
+                    h('span', { style: { fontWeight: 600 } }, `${a.name} · ${a.product}`),
+                    h('span', { style: { fontSize: TINY, color: C.muted, lineHeight: 1.5 } }, !a.supported ? t('agentUnsupported') : !a.found ? t('agentMissing', { command: a.command }) : a.connected ? t('agentConnected') : t('agentFound')),
+                    a.supported && a.found ? h('span', { style: { fontSize: TINY, color: C.faint, lineHeight: 1.5 } }, t(`agentHint_${a.id}`)) : null,
+                  ),
+                  a.supported && (a.found || a.connected)
+                    ? a.connected
+                      ? h(Btn, { size: 'sm', kind: 'ghost', disabled: busy !== '', onClick: () => act('models/cli/disconnect', { id: a.id }), 'data-dsh-bots-agent-disconnect': a.id }, t('disconnect'))
+                      : h(Btn, { size: 'sm', kind: 'primary', disabled: busy !== '', onClick: () => act('models/cli/connect', { id: a.id }, t('loginReady', { name: a.name })), 'data-dsh-bots-agent-connect': a.id }, t('useLogin'))
+                    : null,
+                ),
+              ),
+            )
+          : null,
       );
     }
 
@@ -12095,8 +12120,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         effortDefault: 'default',
         msrc_custom: 'your endpoint',
         msrc_login: 'subscription',
+        msrc_agent: 'runs the bot itself',
         sourcesTitle: 'Model sources',
-        sourcesIntro: 'A bot can run on any model Harness has. Add your own endpoint, or use a login another agent on this computer already has. Both become Harness providers, so they also appear in Settings → Models and in every conversation’s model picker.',
+        sourcesIntro: 'A bot can run on any model Harness has. Add your own endpoint, use a login another agent on this computer already has, or let an agent program on this computer run the bot itself. Each becomes a Harness provider, so it also appears in every conversation’s model picker.',
         notWritable: 'This Harness does not let plugins change its model settings.',
         endpoints: 'Your endpoints',
         noEndpoints: 'None yet.',
@@ -12124,12 +12150,20 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         loginNotFound: 'Not signed in on this computer.',
         loginConnected: 'In use · kept in sync with {name}',
         loginHint_codex: 'Your ChatGPT plan, through the Codex CLI’s login. Whichever side refreshes the login, the other gets the new tokens (~/.codex/auth.json is updated in place), so neither signs the other out.',
-        loginReason_terms: 'Not offered: Anthropic allows a Claude subscription only in Claude Code and claude.ai. Add Claude as an endpoint with an API key instead.',
+        loginReason_terms: 'This login is not lent to Harness: Anthropic allows a Claude subscription only in Claude Code and claude.ai. Claude Code can run a bot itself instead (below), or add Claude as an endpoint with an API key.',
         loginReason_harness: 'This Harness cannot use it yet.',
         loginReason_signin: 'Sign in from Harness Settings → Models instead.',
         useLogin: 'Use it',
         loginReady: '{name} is ready: pick its models in a bot’s profile',
         disconnect: 'Stop using',
+        agents: 'Agents on this computer',
+        agentsHint: 'Agent programs installed on this Mac that can run a bot themselves.',
+        agentUnsupported: 'This Harness cannot take a model provider from a plugin.',
+        agentMissing: 'Not installed: no “{command}” command was found.',
+        agentFound: 'Installed. Bots is not using it.',
+        agentConnected: 'In use · pick its models in a bot’s profile',
+        'agentHint_claude-code': 'Claude Code itself runs the bot, signed in the way you signed it in: its own agent, with its own tools for files, commands and the web under its own permission rules (auto mode), not Harness’s sandbox and approvals. Bots adds the bot’s instructions and the Bots tools (messages, tasks, memory, handing over files). Usage counts against your Claude plan or API key.',
+        agentHint_antigravity: 'The Antigravity CLI (agy) itself runs the bot, signed in the way you signed it in: its own agent, with its own tools for files, commands and the web under its own permission rules (auto mode), not Harness’s sandbox and approvals. Bots adds the bot’s instructions and the Bots tools (messages, tasks, memory, handing over files). Usage counts against your Google account’s quota.',
       },
       zh: {
         lang: 'zh',
@@ -13345,8 +13379,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         effortDefault: '默认',
         msrc_custom: '自定义端点',
         msrc_login: '订阅',
+        msrc_agent: '由它自己来跑 bot',
         sourcesTitle: '模型来源',
-        sourcesIntro: 'Bot 可以用 Harness 里的任何模型。你可以添加自己的端点，或者用这台电脑上其他 Agent 已经登录的订阅。两者都会成为 Harness 的模型提供方，也会出现在 设置 → 模型 和每个会话的模型选择里。',
+        sourcesIntro: 'Bot 可以用 Harness 里的任何模型。你可以添加自己的端点，用这台电脑上其他 Agent 已经登录的订阅，或者让本机的 Agent 程序自己来跑 bot。它们都会成为 Harness 的模型提供方，也会出现在每个会话的模型选择里。',
         notWritable: '当前 Harness 不允许插件修改模型设置。',
         endpoints: '自定义端点',
         noEndpoints: '还没有。',
@@ -13374,12 +13409,20 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         loginNotFound: '本机没有登录。',
         loginConnected: '使用中 · 与 {name} 保持同步',
         loginHint_codex: '通过 Codex CLI 的登录使用你的 ChatGPT 订阅。无论哪一边刷新了登录，另一边都会拿到新令牌（会原地更新 ~/.codex/auth.json），两边不会互相踢下线。',
-        loginReason_terms: '不提供：Anthropic 只允许在 Claude Code 和 claude.ai 里使用 Claude 订阅。可以用 API Key 把 Claude 添加为自定义端点。',
+        loginReason_terms: '这份登录不会借给 Harness：Anthropic 只允许在 Claude Code 和 claude.ai 里使用 Claude 订阅。可以在下面让 Claude Code 自己来跑 bot，或者用 API Key 把 Claude 添加为自定义端点。',
         loginReason_harness: '当前 Harness 还不能使用它。',
         loginReason_signin: '请改在 Harness 设置 → 模型里登录。',
         useLogin: '使用',
         loginReady: '{name} 已就绪：在 Bot 资料页里选它的模型',
         disconnect: '停用',
+        agents: '本机的 Agent 程序',
+        agentsHint: '这台 Mac 上装好的、可以自己来跑 bot 的 Agent 程序。',
+        agentUnsupported: '当前 Harness 不支持插件提供模型来源。',
+        agentMissing: '未安装：找不到 {command} 命令。',
+        agentFound: '已安装，Bots 还没有使用它。',
+        agentConnected: '使用中 · 在 Bot 资料页里选它的模型',
+        'agentHint_claude-code': '由 Claude Code 本身来跑 bot，用的是你在它那里的登录：它自己的 Agent，用它自己的工具读写文件、运行命令和联网，按它自己的权限规则（自动模式）执行，不走 Harness 的沙箱和审批。Bots 只追加 bot 的设定，并提供 Bots 的工具（消息、任务、记忆、交付文件）。用量计入你的 Claude 订阅或 API Key。',
+        agentHint_antigravity: '由 Antigravity CLI（agy）本身来跑 bot，用的是你在它那里的登录：它自己的 Agent，用它自己的工具读写文件、运行命令和联网，按它自己的权限规则（自动模式）执行，不走 Harness 的沙箱和审批。Bots 只追加 bot 的设定，并提供 Bots 的工具（消息、任务、记忆、交付文件）。用量计入你的 Google 账号额度。',
       },
     };
 
