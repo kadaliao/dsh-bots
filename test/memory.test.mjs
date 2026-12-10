@@ -528,9 +528,8 @@ test('a Codex CLI login is read without exposing tokens to the page, and Claude 
   assert.equal(codex.found, true);
   assert.equal(codex.account, 'k@example.com');
   assert.ok(!JSON.stringify(logins).includes('r1'));
-  const claude = logins.find((l) => l.id === 'claude-code');
-  assert.equal(claude.found, true);
-  assert.equal(claude.supported, false);
+  // Claude Code's login is never lent, so it is not listed: Claude Code runs a bot itself (lib/cli-agents.mjs).
+  assert.equal(logins.some((l) => l.id === 'claude-code'), false);
   assert.equal(readCodexAuth(join(tmp(), 'none.json')).reason, 'missing');
 });
 

@@ -280,7 +280,6 @@ const SOURCES = {
   custom: [{ route: 'bots-local', name: 'Local', api: 'openai-completions', baseURL: 'http://127.0.0.1:1234/v1', models: [{ id: 'qwen' }], keyConfigured: true }],
   logins: [
     { id: 'codex', name: 'Codex CLI', product: 'ChatGPT', found: true, account: 'k@example.com', plan: 'pro', supported: true, route: 'openai-codex', connected: false, sync: false },
-    { id: 'claude-code', name: 'Claude Code', product: 'Claude', found: true, supported: false, reason: 'terms' },
   ],
   // Agent programs that run a bot themselves: one installed, one not.
   agents: [
@@ -2562,7 +2561,9 @@ test('chat: a topic divider and a new-topic button; the profile groups models an
     assert.match(text, /Local/);
     assert.match(text, /Codex CLI · ChatGPT/);
     assert.match(text, /k@example\.com · pro/);
-    assert.match(text, /Anthropic allows a Claude subscription only in Claude Code/);
+    // Claude Code is one card, among the agents: its login is not also listed as one that is not lent.
+    assert.equal(findAll(p.tree, (n) => n.props['data-dsh-bots-login'] === 'claude-code').length, 0);
+    assert.equal(findAll(p.tree, (n) => n.props['data-dsh-bots-agent'] === 'claude-code').length, 1);
     // Agent programs on this computer: the installed one can be turned on, the other says what is missing.
     assert.match(text, /Agents on this computer/);
     assert.match(text, /Claude Code itself runs the bot/);
@@ -4353,9 +4354,9 @@ test('threads: a Host that runs another Bots than this page says to restart Harn
   const stale = await threadsChat({ state: { botsVersion: '0.9.0' } });
   const [banner] = findAll(stale.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined);
   assert.equal(banner?.props['data-dsh-bots-version-stale'], '0.9.0');
-  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.25\.1\. Quit and reopen Harness/);
+  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.25\.2\. Quit and reopen Harness/);
   stale.hooks.runCleanups();
-  for (const state of [{ botsVersion: '0.25.1' }, { version: 7 }, {}]) {
+  for (const state of [{ botsVersion: '0.25.2' }, { version: 7 }, {}]) {
     const v = await threadsChat({ state });
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined).length, 0, JSON.stringify(state));
     v.hooks.runCleanups();

@@ -475,9 +475,9 @@ model's thinking levels when it has them. Besides the models Harness already has
 - **A login another agent on this computer already has**: the Codex CLI's ChatGPT login
   (`~/.codex/auth.json`) becomes Harness's `openai-codex` provider. OpenAI rotates the login on every
   refresh, so the two copies are kept in sync both ways — whichever side refreshes, the other gets the new
-  tokens, and neither signs the other out. Claude Code's login is shown but not lent to Harness: Anthropic
-  allows a Claude subscription only in Claude Code and claude.ai. Let Claude Code run the bot itself (next
-  item), or add Claude with an API key.
+  tokens, and neither signs the other out. Claude Code's login is not offered here: Anthropic allows a Claude
+  subscription only in Claude Code and claude.ai, so Claude Code runs the bot itself (next item), or you add
+  Claude with an API key.
 - **An agent program on this computer**: Claude Code (`claude`) and the Antigravity CLI (`agy`) can run a bot
   themselves. Click **Use it** in **Model sources** and it becomes the Harness provider `claude-code` or
   `antigravity`; the bot picks one of its models in the same list. Unlike the two sources above, this does not

@@ -405,8 +405,8 @@ ModelRow = { provider, model, label, group /* provider display name */, name, so
              efforts?: { id, name }[], defaultEffort?, context? /* tokens */ }
 Endpoint = { route /* 'bots-<slug>' */, name, api: 'openai-completions' | 'openai-responses' | 'anthropic-messages' | 'google-generative-ai',
              baseURL, models: { id, name?, contextWindow? }[], keyConfigured: boolean }
-Login = { id: 'codex' | 'claude-code' | 'gemini-cli' | 'copilot', name, product, found, supported, account?, plan?,
-          connected?, sync?, reason?: 'terms' | 'harness' | 'signin' }
+Login = { id: 'codex' | 'gemini-cli' | 'copilot', name, product, found, supported, account?, plan?,
+          connected?, sync?, reason?: 'harness' | 'signin' }
 Agent = { id: 'claude-code' | 'antigravity', name, product, route, command, supported, found, connected }
 ```
 

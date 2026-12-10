@@ -357,8 +357,8 @@ Bot 在普通的 Harness 会话里工作，所以 Harness 能做的它都能做�
   Key 存进 Harness 凭据库，所以在 设置 → 模型 和所有会话里也能用。
 - **本机其他 Agent 已有的登录**：Codex CLI 的 ChatGPT 登录（`~/.codex/auth.json`）会成为 Harness 的
   `openai-codex` 提供方。OpenAI 每次刷新登录都会换新令牌，所以两份登录会双向同步：无论哪一边刷新，
-  另一边都会拿到新令牌，谁也不会把谁踢下线。Claude Code 的登录会显示出来但不会借给 Harness：Anthropic 只允许
-  在 Claude Code 和 claude.ai 里使用 Claude 订阅。可以让 Claude Code 自己来跑 bot（见下一条），或者用 API Key 添加 Claude。
+  另一边都会拿到新令牌，谁也不会把谁踢下线。Claude Code 的登录不在这里：Anthropic 只允许
+  在 Claude Code 和 claude.ai 里使用 Claude 订阅，所以是让 Claude Code 自己来跑 bot（见下一条），或者用 API Key 添加 Claude。
 - **本机的 Agent 程序**：Claude Code（`claude`）和 Antigravity CLI（`agy`）可以自己来跑 bot。在 **模型来源** 里点 **使用** 后，
   它会成为 Harness 的提供方 `claude-code` 或 `antigravity`，bot 在模型列表里选它的模型即可。这和上面两种来源不同，
   不是把模型接进 Harness，而是由这个程序本身来跑：

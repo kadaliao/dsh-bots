@@ -5,6 +5,12 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.25.2 — 2026-12-10
+
+- **Claude Code appears once in Model sources.** A card under "Logins of other agents on this computer" said its
+  login is not lent to Harness, while another under "Agents on this computer" offered **Use it**, which read as a
+  contradiction. The first card is gone.
+
 ## 0.25.1 — 2026-12-10
 
 - **Fix: Claude Code installed with npm under a Node version manager (fnm, nvm and the like) showed as "Not

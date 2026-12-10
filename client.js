@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.25.1';
+    const BOTS_VERSION = '0.25.2';
     /** The version and GitHub link at the foot of the rail, from the shared update block once apply(ctx) has run. */
     let About = null;
     /** What the page can ask of Harness for a file card (`canPreview`, `previewFile`), once apply(ctx) has run. */
@@ -12150,7 +12150,6 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         loginNotFound: 'Not signed in on this computer.',
         loginConnected: 'In use · kept in sync with {name}',
         loginHint_codex: 'Your ChatGPT plan, through the Codex CLI’s login. Whichever side refreshes the login, the other gets the new tokens (~/.codex/auth.json is updated in place), so neither signs the other out.',
-        loginReason_terms: 'This login is not lent to Harness: Anthropic allows a Claude subscription only in Claude Code and claude.ai. Claude Code can run a bot itself instead (below), or add Claude as an endpoint with an API key.',
         loginReason_harness: 'This Harness cannot use it yet.',
         loginReason_signin: 'Sign in from Harness Settings → Models instead.',
         useLogin: 'Use it',
@@ -13409,7 +13408,6 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         loginNotFound: '本机没有登录。',
         loginConnected: '使用中 · 与 {name} 保持同步',
         loginHint_codex: '通过 Codex CLI 的登录使用你的 ChatGPT 订阅。无论哪一边刷新了登录，另一边都会拿到新令牌（会原地更新 ~/.codex/auth.json），两边不会互相踢下线。',
-        loginReason_terms: '这份登录不会借给 Harness：Anthropic 只允许在 Claude Code 和 claude.ai 里使用 Claude 订阅。可以在下面让 Claude Code 自己来跑 bot，或者用 API Key 把 Claude 添加为自定义端点。',
         loginReason_harness: '当前 Harness 还不能使用它。',
         loginReason_signin: '请改在 Harness 设置 → 模型里登录。',
         useLogin: '使用',
