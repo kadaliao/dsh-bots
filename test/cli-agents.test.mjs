@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createToolBridge } from '../lib/cli-bridge.mjs';
-import { acpAllows, acpMode, allowedAbilities, blockText, bridgedTools, chainHash, chainOf, claudeArgs, cliAgent, createCliAdapter, createCliSessions, failureCode, findBinary, hostPreamble, imageNote, MAX_PROMPT_IMAGES, parseAgyModels, planTurn, renderLog, systemOf } from '../lib/cli-agents.mjs';
+import { acpAllows, acpMode, allowedAbilities, blockText, bridgedTools, chainHash, chainOf, claudeArgs, cliAgent, createCliAdapter, createCliSessions, envFor, failureCode, findBinary, hostPreamble, imageNote, MAX_PROMPT_IMAGES, parseAgyModels, planTurn, renderLog, systemOf } from '../lib/cli-agents.mjs';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'bots-cli-'));
 const text = (t) => [{ type: 'text', text: t }];
@@ -149,6 +149,21 @@ test('small parsers: the model list, a failure in the CLI\'s own words, the prog
   // A desktop app's short PATH: where the installer puts it is looked at too.
   assert.equal(findBinary('agy', { env: { PATH: '/bin' }, home: '/home/k', platform: 'linux', isFile }), '/home/k/.local/bin/agy');
   assert.equal(findBinary('codex', { env: { PATH: '/bin' }, home: '/home/k', platform: 'linux', isFile }), '');
+  // `npm install -g` under a Node version manager: the PATH a desktop app was started with names a
+  // folder fnm made for one shell, long gone, so the manager's own folders are looked at.
+  const dirs = { '/home/k/.local/share/fnm/node-versions': ['v22.1.0', 'v26.13.0', 'v9.9.9'], '/home/k/.nvm/versions/node': ['v20.0.0'] };
+  const listDir = (d) => dirs[d] ?? [];
+  const stale = { PATH: '/home/k/.local/state/fnm_multishells/1_2/bin:/bin' };
+  const at = (...have) => findBinary('claude', { env: stale, home: '/home/k', platform: 'linux', listDir, isFile: (p) => have.includes(p) });
+  assert.equal(at('/home/k/.local/share/fnm/aliases/default/bin/claude', '/home/k/.local/share/fnm/node-versions/v22.1.0/installation/bin/claude'), '/home/k/.local/share/fnm/aliases/default/bin/claude');
+  assert.equal(at('/home/k/.local/share/fnm/node-versions/v9.9.9/installation/bin/claude', '/home/k/.local/share/fnm/node-versions/v26.13.0/installation/bin/claude'), '/home/k/.local/share/fnm/node-versions/v26.13.0/installation/bin/claude', 'the newest Node that has it');
+  assert.equal(at('/home/k/.nvm/versions/node/v20.0.0/bin/claude'), '/home/k/.nvm/versions/node/v20.0.0/bin/claude');
+  assert.equal(findBinary('claude', { env: { PATH: '/bin', FNM_DIR: '/data/fnm' }, home: '/home/k', platform: 'linux', listDir, isFile: (p) => p === '/data/fnm/aliases/default/bin/claude' }), '/data/fnm/aliases/default/bin/claude');
+  // The CLI is started with its own folder on PATH: one that is a node script finds the node beside it.
+  assert.equal(envFor('/x/bin/claude', { PATH: '/bin:/usr/bin', A: '1' }).PATH, '/x/bin:/bin:/usr/bin');
+  assert.equal(envFor('/x/bin/claude', { PATH: '/bin', A: '1' }).A, '1');
+  const same = { PATH: '/bin:/x/bin' };
+  assert.equal(envFor('/x/bin/claude', same), same);
 });
 
 test('remembered CLI sessions survive a restart, and a broken file starts empty', () => {

@@ -5,6 +5,14 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.25.1 — 2026-12-10
+
+- **Fix: Claude Code installed with npm under a Node version manager (fnm, nvm and the like) showed as "Not
+  installed" in Model sources.** The PATH Harness was started with names a folder fnm made for that one shell, which
+  is cleaned away later, so Bots could not find `claude`. It now also looks in the folders of fnm, nvm, pnpm, mise
+  and asdf themselves, and starts the CLI with its own folder on PATH, so a CLI installed as a script finds the
+  `node` beside it. Restart Harness after updating.
+
 ## 0.25.0 — 2026-12-10
 
 - **Claude Code and the Antigravity CLI can run a bot themselves.** **Model sources** in a bot's profile has a new

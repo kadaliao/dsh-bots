@@ -4,6 +4,12 @@
 
 Bots 每个版本改了什么、升级后要做什么，新版本在前。有新版本时 Bots 会提醒你（见[更新](README.md#更新)）。
 
+## 0.25.1 — 2026-12-10
+
+- **修复：用 npm 装在 Node 版本管理器（fnm、nvm 等）下的 Claude Code，模型来源里显示「未安装」。** Harness 启动时记下的 PATH
+  里是 fnm 给当时那个 shell 建的临时目录，过后会被清掉，Bots 就找不到 `claude` 了。现在还会到 fnm、nvm、pnpm、mise、asdf
+  自己的目录里找；启动 CLI 时也把它所在的目录加进 PATH，装成脚本的 CLI 能找到旁边的 `node`。更新后重启 Harness 生效。
+
 ## 0.25.0 — 2026-12-10
 
 - **Claude Code 和 Antigravity CLI 可以自己来跑 bot。** bot 资料页的 **模型来源** 里新增 **本机的 Agent 程序** 一栏：
