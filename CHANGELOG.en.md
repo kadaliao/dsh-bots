@@ -5,6 +5,36 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.25.0 — 2026-12-10
+
+- **Claude Code and the Antigravity CLI can run a bot themselves.** **Model sources** in a bot's profile has a new
+  section, **Agents on this computer**: with Claude Code (`claude`) or the Antigravity CLI (`agy`) installed, click
+  **Use it** and it appears in the bot's model list. This does not bring a model into Harness; the program itself
+  runs the bot. Bots starts the program you installed and signed in to (Claude Code's headless mode, Antigravity's
+  ACP interface) and never reads or copies its login. The program works as its own agent with its own tools for
+  files, commands and the web, under its own permission rules (auto mode), **not Harness's sandbox and approvals**.
+  Bots only appends the bot's instructions to the program's system prompt and offers the Harness tools the program
+  lacks (messaging other bots, tasks, memory, handing over files, asking you, connected apps) as a local MCP server;
+  those tools are still run, logged and approved by Harness. Images you send go to the program with the message.
+  The conversation continues in the program's own saved session. Usage counts against your plan or API key in that
+  program. Both programs' terms allow this use today, but terms change: check them before you rely on it. See
+  [Each bot on its own model](README.en.md#each-bot-on-its-own-model). This version was verified with the real
+  `claude` and `agy` in a simulated Harness loop only; please [open an issue](https://github.com/kadaliao/dsh-bots/issues)
+  if something is off.
+- **Squad memory** ([#31](https://github.com/kadaliao/dsh-bots/pull/31)). Shared notes applied to every bot, so each
+  squad's conventions had to live in one place. Now pick a squad in **Team memory → Squad memory** to view, add, edit,
+  pin and delete notes that only its members read. A member who changes squads reads the new squad's notes; members
+  without a squad and the dispatcher read none. Existing team-wide notes are unchanged and are not migrated.
+- **`bot_create` takes a model and ability groups** ([#35](https://github.com/kadaliao/dsh-bots/pull/35)). When creating
+  bots in bulk, pass `model` as `provider::model` and list the built-in ability groups to turn on in `capabilities`.
+  Both can be left out; `"capabilities": []` turns all of them off. An invalid value creates no bot.
+- **The navigation, threads and file preview can be resized** ([#34](https://github.com/kadaliao/dsh-bots/pull/34)). On a
+  wide window, drag each divider, or focus it with Tab and use the left and right arrow keys, or Home / End for the
+  narrowest and widest. This browser remembers the three widths separately.
+- **Fix: typing with an input method got slower as the history grew** ([#30](https://github.com/kadaliao/dsh-bots/pull/30)).
+  In chats, threads and task details, every composition update made the whole history be processed again. The draft
+  now updates inside the input area only; with 200 messages, handling one keystroke went from 13–16 ms to about 0.5 ms.
+
 ## 0.24.2 — 2026-12-09
 
 - **Security fix: link previews no longer fetch a local or private address written another way.** A link whose host
