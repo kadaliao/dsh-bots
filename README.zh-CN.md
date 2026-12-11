@@ -8,4 +8,6 @@
 
 让本机的 Claude Code 或 Antigravity CLI 自己来跑 bot，同样见[每个 bot 用自己的模型](README.md#每个-bot-用自己的模型)。
 
+看板的「已完成」列按完成时间从新到旧排列，见[看板](README.md#看板每件事一张卡按项目归档)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).

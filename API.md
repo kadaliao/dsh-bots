@@ -929,6 +929,7 @@ NeedRow = {
   latest?: { status, at, botId, ticket, preview },   // a question waiting for the person first, else the latest report
   after?: { id, title, status, ref? }[], afterStuck?: true, afterError?: string, startWith?,   // a card in To do only
   createdAt, updatedAt, endedAt?, closed?, archivedAt?,
+  finishedAt?: number,   // `done` or `stopped`: `closed.at`, else when its last task ended, else `updatedAt`
 }
 NeedView = NeedRow & { asks, description?, images?: Image[] /* those whose reference is still known */, files?: FileRef[], tickets: TicketRow[], results: { at, botId, ticket, text }[] /* done reports */ }
 ```
@@ -938,6 +939,9 @@ Status (first match): closed → `done` with `outcome: 'done'`, else `stopped`; 
 `done`; one `failed` → `failed`; else `stopped`. Work handed out (a task counted toward it, a start, or a merge into
 it) takes a card out of To do and makes a closed one live again. `state.needs` counts `waiting` (with `failed`) and
 `working`.
+
+**Order on the board**: Done, the dropped cards and Archived by `finishedAt`, newest first (a change after a card
+finished, such as its tasks archived or a new title, moves `updatedAt` but not it); the other columns by `updatedAt`.
 
 **Archive**: the person may put away a card that is `done` or `stopped` (`archivedAt`). It leaves `GET needs` unless
 asked for (`archived`), keeps its number, tasks, results and the cards that wait for it, and is never pruned. Archiving

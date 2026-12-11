@@ -96,6 +96,7 @@ class NeedRow {
     this.createdAt = 0,
     this.updatedAt = 0,
     this.endedAt = 0,
+    this.finishedAt = 0,
     this.archivedAt = 0,
   });
 
@@ -129,6 +130,9 @@ class NeedRow {
   final int createdAt;
   final int updatedAt;
   final int endedAt;
+
+  /// When it was done or dropped (0 from an older Bots: see [byFinished]).
+  final int finishedAt;
   final int archivedAt;
 
   bool get archived => archivedAt > 0;
@@ -175,6 +179,7 @@ class NeedRow {
       createdAt: jMs(m['createdAt']),
       updatedAt: jMs(m['updatedAt']),
       endedAt: jMs(m['endedAt']),
+      finishedAt: jMs(m['finishedAt']),
       archivedAt: jMs(m['archivedAt']),
     );
   }
@@ -398,7 +403,12 @@ List<NeedRow> waitable(List<NeedRow> rows, String self, [List<String> taken = co
 /// Newest change first.
 int byNewest(NeedRow a, NeedRow b) => b.updatedAt.compareTo(a.updatedAt);
 
-/// The board's columns of [rows], each newest change first, and the dropped cards apart.
+/// Done and dropped cards: the last one to finish first (a change after that, such as its tasks archived, does not
+/// move it). From an older Bots: when its tasks ended, else its last change.
+int byFinished(NeedRow a, NeedRow b) => _finished(b).compareTo(_finished(a));
+int _finished(NeedRow r) => r.finishedAt > 0 ? r.finishedAt : (r.endedAt > 0 ? r.endedAt : r.updatedAt);
+
+/// The board's columns of [rows], each newest change first (Done: the last to finish first), and the dropped cards apart.
 ({Map<BoardColumn, List<NeedRow>> columns, List<NeedRow> stopped}) boardColumns(List<NeedRow> rows) {
   final columns = {for (final c in BoardColumn.values) c: <NeedRow>[]};
   final stopped = <NeedRow>[];
@@ -410,10 +420,10 @@ int byNewest(NeedRow a, NeedRow b) => b.updatedAt.compareTo(a.updatedAt);
       columns[c]!.add(r);
     }
   }
-  for (final l in columns.values) {
-    l.sort(byNewest);
+  for (final e in columns.entries) {
+    e.value.sort(e.key == BoardColumn.done ? byFinished : byNewest);
   }
-  stopped.sort(byNewest);
+  stopped.sort(byFinished);
   return (columns: columns, stopped: stopped);
 }
 

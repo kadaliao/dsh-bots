@@ -2538,6 +2538,7 @@ export function apply(ctx, config, deps = {}) {
     const latest = asked ?? reports.at(-1);
     const first = n.asks[0];
     const ref = cardRefOf(n);
+    const updatedAt = Math.max(n.updatedAt, ...list.map((t) => t.updatedAt));
     return {
       id: n.id,
       title: n.title,
@@ -2558,8 +2559,11 @@ export function apply(ctx, config, deps = {}) {
       ...(first ? { asked: clip(first.text, 200).text } : {}),
       ...(latest ? { latest: { status: latest.status, at: latest.at, botId: latest.botId, ticket: latest.ticket, preview: clip(String(latest.text ?? '').trim(), PREVIEW_CHARS).text } } : {}),
       createdAt: n.createdAt,
-      updatedAt: Math.max(n.updatedAt, ...list.map((t) => t.updatedAt)),
+      updatedAt,
       ...(s.endedAt ? { endedAt: s.endedAt } : {}),
+      // When a done or dropped card finished, for the board to order them by: a change after that (its tasks
+      // archived, a new title) does not move it. Marked done or dropped by hand, then; else when its tasks ended.
+      ...(s.status === 'done' || s.status === 'stopped' ? { finishedAt: n.closed?.at || s.endedAt || updatedAt } : {}),
       ...(n.closed ? { closed: n.closed } : {}),
       ...(n.archivedAt ? { archivedAt: n.archivedAt } : {}),
     };

@@ -4243,13 +4243,16 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const unfiled = all.filter((r) => !r.ref).length;
       const items = all.filter((r) => !filter || (filter === 'none' ? !r.ref : r.projectId === filter));
       const byNewest = (a, b) => (toMs(b.updatedAt) || 0) - (toMs(a.updatedAt) || 0);
+      // Done and dropped cards: the last one to finish first (a change after that, such as its tasks archived, does not move it).
+      const finished = (r) => toMs(r.finishedAt || r.endedAt || r.updatedAt) || 0;
+      const byFinished = (a, b) => finished(b) - finished(a);
       const columns = [
         { id: 'todo', status: 'todo', title: t('boardTodo'), empty: t('boardTodoEmpty') },
         { id: 'working', status: 'working', title: t('needsWorking'), empty: t('needsWorkingEmpty') },
         { id: 'needs', status: 'waiting', title: t('needsYou'), empty: t('needsYouEmpty') },
         { id: 'done', status: 'done', title: t('needsDone'), empty: t('needsDoneEmpty') },
-      ].map((g) => ({ ...g, rows: items.filter((r) => needGroupOf(r) === g.id).sort(byNewest) }));
-      const stopped = items.filter((r) => needGroupOf(r) === 'stopped').sort(byNewest);
+      ].map((g) => ({ ...g, rows: items.filter((r) => needGroupOf(r) === g.id).sort(g.id === 'done' ? byFinished : byNewest) }));
+      const stopped = items.filter((r) => needGroupOf(r) === 'stopped').sort(byFinished);
       const done = columns[3];
       const doneCount = done.rows.length;
       done.rows = done.rows.slice(0, doneShown);
@@ -4337,11 +4340,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 )
               : null,
           view.archived
-            ? // Put away by the person: one list, newest change first; Restore puts a card back on the board.
+            ? // Put away by the person: one list, the last one to finish first; Restore puts a card back on the board.
               h(
                 'div',
                 { 'data-dsh-bots-board-archive': items.length, style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8 } },
-                [...items].sort(byNewest).map((r) => h(BoardCard, { key: r.id, t, row: r, onOpen, action: h('button', { type: 'button', className: 'dshb-link', 'data-dsh-bots-need-restore': r.id, onClick: () => void act(r, 'unarchive'), style: { fontSize: TINY } }, t('cardRestore')) })),
+                [...items].sort(byFinished).map((r) => h(BoardCard, { key: r.id, t, row: r, onOpen, action: h('button', { type: 'button', className: 'dshb-link', 'data-dsh-bots-need-restore': r.id, onClick: () => void act(r, 'unarchive'), style: { fontSize: TINY } }, t('cardRestore')) })),
               )
             : [
                 h(

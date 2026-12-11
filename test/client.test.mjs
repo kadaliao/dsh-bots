@@ -3063,6 +3063,44 @@ test('board archive: Archived lists the cards put away, page by page, searched l
   v.hooks.runCleanups();
 });
 
+test('board order: Done, the dropped cards and Archived go by when a card finished, not by its last change; the other columns by their last change', async () => {
+  const ago = (min) => Date.now() - min * MIN;
+  const card = (id, status, changed, over = {}) => ({ id, title: `Card ${id}`, status, done: 0, total: 1, bots: ['bot-b'], createdAt: ago(600), updatedAt: ago(changed), ...over });
+  const board = [
+    // Done long ago, its tasks archived since: the latest change of all, and still the last to show.
+    card('ndoneold1', 'done', 1, { endedAt: ago(300), finishedAt: ago(300) }),
+    card('ndonenew1', 'done', 30, { endedAt: ago(30), finishedAt: ago(30) }),
+    // Answered by the dispatcher itself, no task: when it was marked done; renamed after.
+    card('ndonetold', 'done', 2, { closed: { at: ago(100), by: 'dispatcher', outcome: 'done' }, finishedAt: ago(100) }),
+    card('nstopold1', 'stopped', 1, { closed: { at: ago(200), by: 'user' }, finishedAt: ago(200) }),
+    card('nstopnew1', 'stopped', 50, { closed: { at: ago(50), by: 'user' }, finishedAt: ago(50) }),
+    card('nworkold1', 'working', 40),
+    card('nworknew1', 'working', 3),
+  ];
+  const { v } = await openBoard((url) => (url.pathname === '/__dsh_bots/needs' ? { items: url.searchParams.get('archived') ? board.filter((r) => r.status !== 'working') : board, next_offset: null } : null));
+  // Read again (the words narrow nothing here).
+  findAll(v.tree, (n) => n.props['data-dsh-bots-board-search'])[0].props.onChange({ target: { value: 'card' } });
+  await v.rerender();
+  const cards = (root) => findAll(root, (n) => n.props['data-dsh-bots-need']).map((n) => n.props['data-dsh-bots-need']);
+  const group = (id) => cards(findAll(v.tree, (n) => n.props['data-dsh-bots-need-group'] === id)[0]);
+  assert.deepEqual(group('done'), ['ndonenew1', 'ndonetold', 'ndoneold1']);
+  assert.deepEqual(group('working'), ['nworknew1', 'nworkold1']);
+  click(v.tree, 'data-dsh-bots-needs-stopped');
+  await v.rerender();
+  assert.deepEqual(group('stopped'), ['nstopnew1', 'nstopold1']);
+  // An older host gives no `finishedAt`: when its tasks ended, else its last change.
+  board.splice(0, board.length, card('nolddone1', 'done', 1, { endedAt: ago(300) }), card('nolddone2', 'done', 30, { endedAt: ago(30) }), card('nolddone3', 'done', 10));
+  findAll(v.tree, (n) => n.props['data-dsh-bots-board-search'])[0].props.onChange({ target: { value: 'cards' } });
+  await v.rerender();
+  assert.deepEqual(group('done'), ['nolddone3', 'nolddone2', 'nolddone1']);
+  // Archived: the same order.
+  board.splice(0, board.length, card('narchold1', 'done', 1, { finishedAt: ago(300), archivedAt: ago(5) }), card('narchnew1', 'stopped', 20, { finishedAt: ago(20), archivedAt: ago(10) }));
+  click(v.tree, 'data-dsh-bots-board-archived', 'off');
+  await v.rerender();
+  assert.deepEqual(cards(findAll(v.tree, (n) => n.props['data-dsh-bots-board-archive'] !== undefined)[0]), ['narchnew1', 'narchold1']);
+  v.hooks.runCleanups();
+});
+
 test('the dispatcher has no mode to pick (0.11): its profile shows the light-model hint, and nothing to switch', async () => {
   const v = await openTab('profile', 'bot-a');
   assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-dispatcher-modes'] !== undefined || n.props['data-dsh-bots-dispatcher-mode'] !== undefined).length, 0);
