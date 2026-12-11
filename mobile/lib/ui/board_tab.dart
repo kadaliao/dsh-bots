@@ -262,8 +262,8 @@ class _BoardTabState extends ConsumerState<BoardTab> with SingleTickerProviderSt
         Text(l.needsEmptyBody, textAlign: TextAlign.center, style: TextStyle(color: cs.onSurfaceVariant, height: 1.5)),
       ]);
     } else if (f.archived) {
-      // Put away by the person: one list, newest change first; Restore puts a card back on the board.
-      final rows = [...items]..sort(byNewest);
+      // Put away by the person: one list, the last one to finish first; Restore puts a card back on the board.
+      final rows = [...items]..sort(byFinished);
       body = RefreshIndicator(
         onRefresh: () => ref.read(boardProvider.notifier).reload(),
         child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.only(bottom: 96), children: [

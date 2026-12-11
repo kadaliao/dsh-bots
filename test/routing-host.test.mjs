@@ -2974,6 +2974,60 @@ test('board archive: a card that is done or dropped is put away and restored; Ar
   env.dispose();
 });
 
+test('board order: a card done or dropped says when it finished (`finishedAt`); its tasks archived or a new title later do not change it', async () => {
+  const MIN = 60_000;
+  const DAY = 24 * 60 * MIN;
+  const T0 = new Date(2026, 11, 1, 9).getTime();
+  const clock = { t: T0 };
+  const env = boot({ now: () => clock.t });
+  const { h, api, call } = env;
+  api.store.save({ name: 'Forge', bio: 'Engineer' });
+  const sid = await api.userSend(api.store.find('atlas'), 'hello');
+  const deliver = async (card, at) => {
+    clock.t = at;
+    const t = api.tickets.get(card.tickets[0].id);
+    await h.step(t.sessionId, { calls: [{ name: 'bot_send_message', args: { status: 'done', text: `Done: ${card.title}` } }] });
+  };
+  const early = await api.request('POST', '/needs/create', { title: 'Logo', assignee: '@forge' });
+  const late = await api.request('POST', '/needs/create', { title: 'Banner', assignee: '@forge' });
+  // Answered by the dispatcher itself, with no task: it marks the card done.
+  const told = await api.request('POST', '/needs/create', { title: 'Which domain is ours?', start: false });
+  const dropped = await api.request('POST', '/needs/create', { title: 'Old idea', start: false });
+  const open = await api.request('POST', '/needs/create', { title: 'Pricing page', assignee: '@forge' });
+  await deliver(early, T0 + 10 * MIN);
+  await deliver(late, T0 + 20 * MIN);
+  clock.t = T0 + 30 * MIN;
+  await call('bot_need', { need: told.id, action: 'done' }, sid);
+  clock.t = T0 + 40 * MIN;
+  await api.request('POST', `/needs/${dropped.id}/drop`, {});
+  // A day later the tasks are archived (as upkeep does), and then the first card is renamed: both are its latest changes.
+  clock.t = T0 + 2 * DAY;
+  api.tickets.archive(late.tickets[0].id);
+  clock.t = T0 + 2 * DAY + MIN;
+  api.tickets.archive(early.tickets[0].id);
+  clock.t = T0 + 3 * DAY;
+  await api.request('POST', `/needs/${early.id}/rename`, { title: 'Logo, in blue' });
+  const rows = Object.fromEntries((await api.request('GET', '/needs')).items.map((r) => [r.id, r]));
+  assert.ok(rows[early.id].updatedAt > rows[late.id].updatedAt, 'by its last change the card done first is the newest');
+  assert.deepEqual(
+    [early, late, told, dropped].map((n) => [rows[n.id].status, rows[n.id].finishedAt]),
+    [
+      ['done', T0 + 10 * MIN],
+      ['done', T0 + 20 * MIN],
+      ['done', T0 + 30 * MIN],
+      ['stopped', T0 + 40 * MIN],
+    ],
+  );
+  assert.equal(rows[open.id].finishedAt, undefined, 'a card under way has not finished');
+  // Marked done by hand: then, even when its tasks had ended before.
+  clock.t = T0 + 4 * DAY;
+  await api.request('POST', `/needs/${open.id}/drop`, {});
+  clock.t = T0 + 5 * DAY;
+  await api.request('POST', `/needs/${open.id}/done`, {});
+  assert.equal((await api.request('GET', `/needs/${open.id}`)).finishedAt, T0 + 5 * DAY);
+  env.dispose();
+});
+
 // --- GitHub issues (Bots 0.14) ----------------------------------------------------------------------
 
 test('github: a labelled issue becomes a card of its repository\'s project; the dispatcher\'s work counts toward it and answers on the issue', async () => {

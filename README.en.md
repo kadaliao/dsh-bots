@@ -191,7 +191,9 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   When the dispatcher did not restate one, the title is your own words, and the page says so.
 - **Its column comes from its tasks**: **To do** (filed for later, nobody took it yet), **In progress** (with how many
   tasks are done and the latest word), **Waiting for you** (a task asks you something or cannot go on, or the work did not get done)
-  and **Done**. Dropped cards fold away below. A follow-up reopens the task, and the card is in progress again. You
+  and **Done**. Dropped cards fold away below. A follow-up reopens the task, and the card is in progress again. The
+  first three columns show the latest change on top; Done, the dropped cards (and **Archived**) show the card finished
+  last on top, and its tasks archived or a new title after that do not move it. You
   don't move cards between columns by hand, except for two moves: drag a card from **To do** to **In progress** to
   start it, or onto **Done** to mark it done (its tasks still under way are closed, after you confirm).
 - **File a card yourself**: **New card** takes a title, a description, a project and who takes it. Given to the

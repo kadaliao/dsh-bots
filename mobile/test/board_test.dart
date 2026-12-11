@@ -83,6 +83,31 @@ void main() {
       expect(NeedsPage.parse({'oops': 1}), isNull);
     });
 
+    test('Done and the dropped cards: the last to finish first, whatever changed after; the other columns newest change first', () {
+      final page = NeedsPage.parse({
+        'items': [
+          // Done first, its tasks archived (or renamed) since: the latest change, still the last to show.
+          card('ndoneold1', 'done', at: t0 + 9 * hour, extra: {'endedAt': t0 + hour, 'finishedAt': t0 + hour}),
+          card('ndonenew1', 'done', at: t0 + 3 * hour, extra: {'endedAt': t0 + 3 * hour, 'finishedAt': t0 + 3 * hour}),
+          // Marked done with no task: when it was.
+          card('ndonetold', 'done', at: t0 + 8 * hour, extra: {'finishedAt': t0 + 2 * hour}),
+          // From an older Bots: when its tasks ended, else its last change.
+          card('ndoneolde', 'done', at: t0 + 7 * hour, extra: {'endedAt': t0 + 30 * 60 * 1000}),
+          card('ndonelast', 'done', at: t0 + 4 * hour),
+          card('nstopold1', 'stopped', at: t0 + 9 * hour, extra: {'finishedAt': t0 + hour}),
+          card('nstopnew1', 'stopped', at: t0 + 2 * hour, extra: {'finishedAt': t0 + 2 * hour}),
+          card('nworkold1', 'working', at: t0 + hour),
+          card('nworknew1', 'working', at: t0 + 2 * hour),
+        ],
+        'next_offset': null,
+      })!;
+      final cols = boardColumns(page.items);
+      expect(cols.columns[BoardColumn.done]!.map((r) => r.id), ['ndonelast', 'ndonenew1', 'ndonetold', 'ndoneold1', 'ndoneolde']);
+      expect(cols.stopped.map((r) => r.id), ['nstopnew1', 'nstopold1']);
+      expect(cols.columns[BoardColumn.working]!.map((r) => r.id), ['nworknew1', 'nworkold1']);
+      expect(([...page.items]..sort(byFinished)).first.id, 'ndonelast', reason: 'Archived lists them the same way');
+    });
+
     test('a card view: its words after the card itself, what waits, what was delivered, its tasks', () {
       final v = NeedView.parse(sampleCard())!;
       expect(v.yourWords.map((a) => a.text), ['Also add a sitemap'], reason: 'a card filed on the board starts with its own text');
