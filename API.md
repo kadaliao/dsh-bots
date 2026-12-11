@@ -1344,7 +1344,8 @@ Image = { id: string /* the attachment id */, url: '/__dsh_bots/image/<id>', wid
 A person's message may reference files of this computer. A bot is not tied to one folder, so any file may be
 referenced: one of the folder the conversation works in by its path there, any other by its full path. Nothing of a
 file is read, copied or uploaded by Bots: the bot gets the file's full path and reads it with its own tools and
-permissions.
+permissions. A file sent in a chat app (Feishu, Bots 0.25.5) is saved on this computer first and referenced the same
+way ([Files (Feishu)](#files-feishu)).
 
 ```ts
 FileRef = { path: string /* the real, absolute path */, name: string /* for show: its path inside the conversation's folder (with `/`) when it is there, else its full path */ }
@@ -1521,11 +1522,12 @@ export function createConnector({ token, values, onMessage, onStatus?, fetchImpl
   send(chatId, text, { threadId?, replyTo? }?): Promise<{ ids: string[] }>,   // splits at TEXT_LIMIT; the app's ids of what it made
   typing(chatId, { threadId? }?): Promise<void>,
   readImages?(msg): Promise<{ mediaType, data: Uint8Array, name? }[]>,  // a message's `images` (its own and its context's); never throws
+  readFiles?(msg): Promise<{ name, data: Uint8Array }[]>,  // a message's `files` (Feishu, 0.25.5); never throws
   sendFile?(chatId, { name, data: Uint8Array }, { threadId?, replyTo? }?): Promise<{ ids: string[] }>,  // a handed-over file (Feishu)
 }
 export const FILE_LIMIT = 30 * 1024 * 1024;   // optional, with sendFile: the biggest file it takes (default 20 MB)
 // onMessage({ chatId, messageId, userId, userName, text, isDirect, mentioned, threadId?, order?, chatTitle?,
-//             source?, context?, images?, trusted?, issue? })
+//             source?, context?, images?, files?, trusted?, issue? })
 // onStatus({ state: 'connecting' | 'connected' | 'error' | 'stopped', detail?, fatal? }) — never the token
 ```
 `order` is a decimal string rising within a chat (the replay guard); `source` overrides the label in the source line;
@@ -1583,6 +1585,18 @@ take as an image, is uploaded with `POST /im/v1/files` (`file_type` `pdf`, `doc`
 `stream`; at most 30 MB, `FILE_LIMIT`) and sent as `msg_type: file`. Both need the permission `im:resource`; without it
 the error carries `permission: 'im:resource'` and the channel's status stays as it was (words still go). An empty file
 fails with `empty`, a bigger one with `tooBig` and `limit`, before any upload.
+
+The other way (Bots 0.25.5): a `file` message reads as `[file: name]` (a file alone is the message) and carries
+`files: [{key, name}]`; the files of its `context` follow, in the order its pictures do, each `{message, key, name, via?}`
+(only `file` messages: a folder, a video or a voice message stays its placeholder). The hub calls `readFiles(msg)` when it
+calls `readImages`, and passes what came as `files: [{name, data}]` to `deliver` and `toTickets`. Feishu reads each from
+`GET /im/v1/messages/{message_id}/resources/{file_key}?type=file` (permission `im:message:readonly`), all at once, each
+within 60 s and 50 MB (`MAX_READ_FILE_BYTES`); one that fails is logged and left out, a missing permission rests files
+and images for 30 minutes. The Host saves each in the shared workspace (`workdir`) under `chat-files/<YYYY-MM-DD>/`, by
+its own name (no folder of it; control characters out, the stem cut to 140 characters with its extension kept), mode
+0600, never over a file (`name (2).ext` …), and hands it on as a [file reference](#file-references): the message's
+block after its words, the logged message's `files` (when its turn starts), the files the work of that turn carries, a
+follow-up's to its tasks. One it cannot save is logged and left out.
 
 ## GitHub Issues
 

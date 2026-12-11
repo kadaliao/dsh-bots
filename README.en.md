@@ -700,7 +700,7 @@ A custom app still works; you set it up yourself:
    - required: `im:message.p2p_msg:readonly`, `im:message.group_at_msg:readonly`, `im:message:send_as_bot`
    - optional: `contact:contact.base:readonly` + `contact:user.base:readonly` (sender names),
      `im:message.reactions:write_only` (a "Typing" reaction while the team works), `im:chat:readonly` (group names),
-     `im:message:readonly` (the images you send, and the chat context below: the message you reply to, chat history you forward, pictures included),
+     `im:message:readonly` (the images and files you send, and the chat context below: the message you reply to, chat history you forward, with their pictures and files),
      `im:resource` (sending you the pictures and files the bots hand over),
      `im:message.group_msg` (the earlier messages of a topic; a sensitive scope an admin approves)
 3. Add **Feishu / Lark** under **Apps** with the App ID and App Secret, connect it to a bot and save. If the panel asks you to turn on
@@ -737,10 +737,19 @@ shown in the chat you asked in, the files its bot handed over come with it, so n
 drive the Feishu app on the computer. This needs the `im:resource` permission (an "Agent" app has it already); without
 it, or for a file that is too big or gone, a short note right after says which file did not arrive and why.
 
+It works the other way too: the files you send the bot (a spreadsheet, a PDF, a Word document), and those in the message
+you answer, the topic and forwarded chat history, are read from Feishu and saved in the shared workspace under
+`chat-files/<date>/` (readable by your account only; one of the same name is saved as `name (2).xlsx`, never over it),
+then handed to the bot as file references, as a file of this computer you reference in the panel is: the bot opens it
+with its own tools, work it hands out carries the reference, and the message shows it in the panel and on the phone. At
+most ten per message, each up to 50 MB, with the same `im:message:readonly` permission. A file that could not be read
+still reads `[file: name]` in the text, so the bot knows one was there. Links stay in the text as they are: the bot can
+open a public web page itself, but not yet a Feishu doc or sheet, which needs a sign-in.
+
 **Chat context.** When your message replies to another one, sits in a topic or reply chain, or is chat
 history you forwarded to the bot, the channel reads that from Feishu before the team sees your message:
 the message you reply to, the start of the chain or the topic's last ten messages, and up to thirty
-forwarded messages (files by name; the pictures in them are read for the bot as said above). The dispatcher reads them with your message, and the task
+forwarded messages (the pictures and files in them are read for the bot as said above). The dispatcher reads them with your message, and the task
 it opens keeps your own words and that context, with the chat's ids for a bot that has the Feishu / Lark
 Open Platform app, so the bot doing the work knows what "this" means. Those messages are often written by people
 you did not pair (colleagues in the group): what they wrote then goes to the bots' model and into `tickets.json`,
@@ -944,7 +953,7 @@ Connections tab turns it back on.
   people, typing indicators, and the one-line note to strangers; Feishu is also asked for the messages a paired
   person's message replies to, the topic it is in, or the chat history they forwarded to the bot; those may be other
   people's words, unpaired ones too, and they go to the bots' model with the request and are kept with its task,
-  and for the images in a paired person's message to the bot and in the messages it points at), the GitHub API with GitHub Issues (reading the
+  and for the images and files in a paired person's message to the bot and in the messages it points at; the files are saved in the shared workspace under `chat-files/`), the GitHub API with GitHub Issues (reading the
   watched repositories' labelled issues and comments, and posting the bots' answers as comments), and, with phone
   notifications on, the push relay `dshbots.cclsp.top`, which hands the encrypted notifications to Apple or Google
   (the relay and they see only ciphertext).

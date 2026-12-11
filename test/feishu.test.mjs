@@ -1483,6 +1483,87 @@ test('chat context pictures: a forwarded chat history\'s are read under their ow
   await h.c.stop();
 });
 
+test('files: a file message reads as its name and carries its key; readFiles reads it, the quoted message\'s and a forward\'s, each on its own', async () => {
+  const XLSX = Uint8Array.from([0x50, 0x4b, 0x03, 0x04, ...new Array(40).fill(7)]);
+  const PDF = enc.encode('%PDF-1.7 tiny');
+  const platform = fakePlatform({
+    routes: {
+      'GET /open-apis/im/v1/messages/om_sheet/resources/*': (call) => {
+        assert.equal(call.search, '?type=file');
+        return bytesReply(XLSX, 'application/octet-stream');
+      },
+      'GET /open-apis/im/v1/messages/om_report/resources/*': () => bytesReply(PDF, 'application/pdf'),
+      'GET /open-apis/im/v1/messages/om_big/resources/*': () => bytesReply(PDF, 'application/octet-stream', { 'content-length': String(80 * 1024 * 1024) }),
+      'GET /open-apis/im/v1/messages/om_report': () => items(apiMsg('om_report', { type: 'file', content: JSON.stringify({ file_key: 'file_v3_report', file_name: 'Q3 report.pdf' }), from: MAY })),
+      'GET /open-apis/im/v1/messages/om_fc1/resources/*': () => reply(400, { code: 234003, msg: 'File not in msg.' }),
+      'GET /open-apis/im/v1/messages/om_fwd2/resources/*': () => bytesReply(XLSX, 'application/octet-stream'),
+      'GET /open-apis/im/v1/messages/om_fwd2': () =>
+        items(
+          apiMsg('om_fwd2', { type: 'merge_forward', content: '"Merged and Forwarded Message"', from: KADA }),
+          apiMsg('om_fc1', { type: 'file', content: JSON.stringify({ file_key: 'file_v3_budget', file_name: 'budget.xlsx' }), upper: 'om_fwd2' }),
+        ),
+    },
+  });
+  const h = harness({ platform });
+  await online(h);
+  // a file alone, in a DM, is a message
+  h.last().push(eventFrame(receive({ type: 'file', content: JSON.stringify({ file_key: 'file_v3_sheet', file_name: 'sales\u0007.xlsx' }), id: 'om_sheet' })));
+  await flush(40);
+  assert.equal(h.messages[0].text, '[file: sales .xlsx]');
+  assert.deepEqual(h.messages[0].files, [{ key: 'file_v3_sheet', name: 'sales .xlsx' }]);
+  assert.equal(platform.of('GET', /\/resources\//).length, 0, 'nothing downloaded until the hub asks');
+  const sheet = await h.c.readFiles(h.messages[0]);
+  assert.deepEqual(sheet.map((f) => [f.name, f.data.length]), [['sales .xlsx', XLSX.length]]);
+  assert.deepEqual(Buffer.from(sheet[0].data), Buffer.from(XLSX));
+
+  // a file in the message a person answers comes with it
+  const at = [mention(1, BOT, 'Acme Team', 'bot')];
+  h.last().push(eventFrame(receive({ chatId: 'oc_grp', chatType: 'group', text: '@_user_1 sum this up', mentions: at, id: 'om_ask3', parent: 'om_report' })));
+  await flush(40);
+  assert.deepEqual(h.messages[1].context, [{ kind: 'quoted', who: 'May', text: '[file: Q3 report.pdf]' }]);
+  assert.deepEqual(h.messages[1].files, [{ message: 'om_report', key: 'file_v3_report', name: 'Q3 report.pdf' }]);
+  assert.deepEqual((await h.c.readFiles(h.messages[1])).map((f) => f.name), ['Q3 report.pdf']);
+
+  // a forward's file: under the forward when Feishu will not give it under its own message
+  h.last().push(eventFrame(receive({ type: 'merge_forward', content: '"Merged and Forwarded Message"', id: 'om_fwd2' })));
+  await flush(40);
+  assert.deepEqual(h.messages[2].files, [{ message: 'om_fc1', key: 'file_v3_budget', name: 'budget.xlsx', via: 'om_fwd2' }]);
+  assert.deepEqual((await h.c.readFiles(h.messages[2])).map((f) => f.name), ['budget.xlsx']);
+  assert.equal(platform.of('GET', '/open-apis/im/v1/messages/om_fwd2/resources/file_v3_budget').length, 1);
+
+  // too big: left out and logged, and not asked for again under another message
+  assert.deepEqual(await h.c.readFiles({ messageId: 'om_big', files: [{ key: 'file_v3_big', name: 'huge.zip', via: 'om_fwd2' }] }), []);
+  assert.match(h.logs.join('\n'), /a file of a message was not read \(huge\.zip: the file is larger than 50 MB\)/);
+  assert.equal(platform.of('GET', '/open-apis/im/v1/messages/om_fwd2/resources/file_v3_big').length, 0);
+  // a bad key or message id is never sent
+  const before = platform.calls.length;
+  assert.deepEqual(await h.c.readFiles({ messageId: 'om_sheet', files: [{ key: '../x', name: 'a' }, { message: 'om/../y', key: 'k1', name: 'b' }, 'file_v3_plain'] }), []);
+  assert.equal(platform.calls.length, before);
+  assertNoSecrets(h);
+  await h.c.stop();
+});
+
+test('files without the permission: the message goes on, the advice is logged once, and it stops asking', async () => {
+  const platform = fakePlatform({
+    routes: { 'GET /open-apis/im/v1/messages/*': () => reply(400, { code: 99991672, msg: 'Access denied. One of the following scopes is required: [im:message:readonly]' }) },
+  });
+  const h = harness({ platform });
+  await online(h);
+  assert.deepEqual(await h.c.readFiles({ messageId: 'om_a', files: [{ key: 'file_1', name: 'a.xlsx' }] }), []);
+  assert.deepEqual(await h.c.readFiles({ messageId: 'om_b', files: [{ key: 'file_2', name: 'b.xlsx' }] }), []);
+  assert.equal(platform.of('GET', /\/resources\//).length, 1);
+  assert.equal(h.logs.filter((l) => /no files/.test(l) && /im:message:readonly/.test(l)).length, 1);
+  await h.c.stop();
+});
+
+test('messageFiles: a file message\'s key and name; nothing for other types', () => {
+  assert.deepEqual(feishu.messageFiles(apiMsg('a', { type: 'file', content: JSON.stringify({ file_key: 'file_1', file_name: 'plan.xlsx' }) })), [{ key: 'file_1', name: 'plan.xlsx' }]);
+  assert.deepEqual(feishu.messageFiles(apiMsg('b', { type: 'file', content: JSON.stringify({ file_key: 'file_2' }) })), [{ key: 'file_2', name: 'file' }]);
+  assert.deepEqual(feishu.messageFiles(apiMsg('c', { type: 'folder', content: JSON.stringify({ file_key: 'f', file_name: 'docs' }) })), []);
+  assert.deepEqual(feishu.messageFiles(apiMsg('d', { type: 'media', content: JSON.stringify({ file_key: 'f', file_name: 'clip.mp4' }) })), []);
+  assert.deepEqual(feishu.messageFiles({ ...apiMsg('e', { type: 'file', content: JSON.stringify({ file_key: 'f', file_name: 'x' }) }), deleted: true }), []);
+});
+
 test('chat context without the permission: the message goes on without it, the advice is logged once, and it stops asking', async () => {
   const platform = fakePlatform({
     routes: { 'GET /open-apis/im/v1/messages/*': () => reply(400, { code: 99991672, msg: 'Access denied. One of the following scopes is required: [im:message:readonly]' }) },

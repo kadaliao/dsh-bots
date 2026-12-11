@@ -130,6 +130,8 @@ export const TRANSIENT = /\b(408|409|429|500|502|503|504|520|522|524)\b|connecti
 export const TOOL_NAMES = ['bot_list', 'bot_create', 'bot_update', 'bot_delete', 'bot_send_message', 'bot_reply', 'bot_recall', 'bot_ticket', 'bot_need', 'bot_schedule', 'bots_memory_save', 'bots_memory_forget', 'bots_memory_search'];
 /** Message ids of the plugin's own deliveries start with this, so a retry can tell it already delivered one. */
 const MESSAGE_PREFIX = 'bots:';
+/** Where in the shared workspace the files people send in chat apps are saved (Bots 0.25.5). */
+const CHAT_FILES_DIR = 'chat-files';
 /** The largest request body a route takes; an image upload (base64, Bots 0.17) may be larger. */
 const MAX_BODY = 4 * 1024 * 1024;
 const MAX_IMAGE_UPLOAD = 40 * 1024 * 1024;
@@ -1723,6 +1725,45 @@ export function apply(ctx, config, deps = {}) {
     }
     return refs;
   }
+  /**
+   * The files a chat app's message brought (Bots 0.25.5: a spreadsheet, a PDF its connector read),
+   * saved in the shared workspace's `chat-files/<date>/` under their own names (`name (2).xlsx` beside
+   * one of that name; never over a file), readable by the owner only: their references, which the bot
+   * reads with its own tools as it does a file a panel message references. One that cannot be saved
+   * is left out; the message keeps its `[file: name]`.
+   */
+  function chatFileRefs(list) {
+    const refs = [];
+    const d = new Date(nowMs());
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const folder = join(workdir, CHAT_FILES_DIR, day);
+    for (const f of (Array.isArray(list) ? list : []).slice(0, MAX_MESSAGE_FILES)) {
+      try {
+        if (!(f?.data instanceof Uint8Array) || !f.data.length) continue;
+        mkdirSync(folder, { recursive: true });
+        const clean = String(f.name ?? '').split(/[\\/]/).pop().replace(/[\0-\x1f]+/g, ' ').replace(/^\.+/, '').trim() || 'file';
+        const dot = clean.lastIndexOf('.');
+        // A long name is cut in its stem, so the extension (what opens it) stays.
+        const [stem, ext] = dot > 0 && clean.length - dot <= 12 ? [clean.slice(0, dot).slice(0, 140), clean.slice(dot)] : [clean.slice(0, 150), ''];
+        const whole = `${stem}${ext}`;
+        for (let n = 1; ; n += 1) {
+          const name = n === 1 ? whole : `${stem} (${n})${ext}`;
+          try {
+            writeFileSync(join(folder, name), f.data, { flag: 'wx', mode: 0o600 });
+            refs.push(resolveFile(workdir, join(CHAT_FILES_DIR, day, name)));
+            break;
+          } catch (error) {
+            if (error?.code !== 'EEXIST' || n >= 100) throw error;
+          }
+        }
+      } catch (error) {
+        ctx.logger?.warn?.(`bots: a file of a chat message was not saved: ${error?.message ?? error}`);
+      }
+    }
+    return refs;
+  }
+  /** A chat message's saved files by its delivery key, until its turn logs it (that message shows them, and the turn's work carries them). */
+  const chatFileDeliveries = new Map();
   /** A message's images as content blocks: each image, then a line with their ids (a bot names them to pass them on). */
   const imageBlocks = (refs) => (refs?.length ? [...refs.map((ref) => ({ type: 'image', attachment: ref })), { type: 'text', text: imageNoteText(refs) }] : []);
   /** The images a task's assignment carries, as content blocks (those whose reference is still known). */
@@ -2977,7 +3018,7 @@ export function apply(ctx, config, deps = {}) {
     // `added`: this adds to a task opened earlier, so the chat shows its own words, not the task again.
     store.log(
       chat
-        ? { from: 'user', to: cur.botId, text: body, kind: 'user', via: chat.kind, ...(chat.who ? { who: chat.who } : {}), ...(chat.threadKey ? { thread: chat.threadKey } : {}), ticket: cur.id, ...imageIdsOf(refs) }
+        ? { from: 'user', to: cur.botId, text: body, kind: 'user', via: chat.kind, ...(chat.who ? { who: chat.who } : {}), ...(chat.threadKey ? { thread: chat.threadKey } : {}), ticket: cur.id, ...imageIdsOf(refs), ...filesOf(files) }
         : { from: sender ? sender.id : 'user', to: cur.botId, text: body, kind: 'dm', ticket: cur.id, added: true, ...topicFieldsOf(cur), ...imageIdsOf(refs), ...filesOf(files) },
     );
     return tickets.get(cur.id) ?? cur;
@@ -3448,7 +3489,7 @@ export function apply(ctx, config, deps = {}) {
    * extra slot), and the Router (the channel owner's home) is told without being woken. That notice
    * is no input of its turn: its replies do not go to that Thread because of it.
    */
-  async function followUp(list, { header, body, context = '', images: refs = [] }, { threadKey: key, origin, owner, key: messageKey }) {
+  async function followUp(list, { header, body, context = '', images: refs = [], files = [] }, { threadKey: key, origin, owner, key: messageKey }) {
     const router = owner ? store.get(owner.id) : null;
     // A message handed out again after a restart that the Router already took (it opened these very
     // tickets) is no follow-up: it is not run twice.
@@ -3462,7 +3503,7 @@ export function apply(ctx, config, deps = {}) {
     for (const t of list) {
       const cur = tickets.get(t.id) ?? t;
       try {
-        const next = await appendToTicket(cur, body, { human: true, header: `${header}${threadNote(key)}`, context, chat: { kind: origin?.kind, who: origin?.who, threadKey: key }, images: refs, ...(messageKey ? { key: `${messageKey}:${cur.id}` } : {}) });
+        const next = await appendToTicket(cur, body, { human: true, header: `${header}${threadNote(key)}`, context, chat: { kind: origin?.kind, who: origin?.who, threadKey: key }, images: refs, files, ...(messageKey ? { key: `${messageKey}:${cur.id}` } : {}) });
         reached.push(next);
         if (next.sessionId) sessions.push(next.sessionId);
       } catch (error) {
@@ -3514,9 +3555,15 @@ export function apply(ctx, config, deps = {}) {
     // A chat message is a user prompt like one typed in the panel, after a line naming where it came from
     // and its Thread (so the bot can name it in bot_reply). Its id comes from the chat message's, so a
     // message handed out again after a restart is not run twice.
-    deliver: async (target, { header, body, context = '', images: brought = [] }, meta = {}) => {
+    deliver: async (target, { header, body, context = '', images: brought = [], files: broughtFiles = [] }, meta = {}) => {
       // The images it carries, after its words, as a panel message's (Bots 0.17).
       const refs = await chatImageRefs(brought);
+      // Its files (Bots 0.25.5), saved on this computer and referenced as a panel message's are.
+      const files = chatFileRefs(broughtFiles);
+      if (files.length && meta.key) {
+        chatFileDeliveries.set(`${MESSAGE_PREFIX}${meta.key}`, files);
+        if (chatFileDeliveries.size > 200) chatFileDeliveries.delete(chatFileDeliveries.keys().next().value);
+      }
       // A reply in a chat Thread the bot spoke in before: its discussion (Bots 0.10).
       let into = null;
       try {
@@ -3535,6 +3582,7 @@ export function apply(ctx, config, deps = {}) {
             { type: 'text', text: `${note}${header}${threadNote(meta.threadKey)}` },
             { type: 'text', text: body },
             ...(context ? [{ type: 'text', text: context }] : []),
+            ...fileBlocks(files),
             ...imageBlocks(refs),
           ],
           source: { kind: 'user' },
@@ -3557,6 +3605,7 @@ export function apply(ctx, config, deps = {}) {
           { type: 'text', text: body },
           // The chat context the chat app read with it (what it replies to, its topic, a forward).
           ...(context ? [{ type: 'text', text: context }] : []),
+          ...fileBlocks(files),
           ...imageBlocks(refs),
         ],
         source: { kind: 'user' },
@@ -3569,10 +3618,11 @@ export function apply(ctx, config, deps = {}) {
     },
     // A new GitHub issue with the label, filed on the board (Bots 0.14).
     fileIssue: (owner, issue, at) => fileIssue(owner, issue, at),
-    toTickets: async (list, { images: brought, ...msg }, meta) => {
+    toTickets: async (list, { images: brought, files: broughtFiles, ...msg }, meta) => {
       const images = await chatImageRefs(brought);
-      if (!meta?.card) return followUp(list, { ...msg, images }, meta);
-      const r = await cardFollowUp(meta.owner, msg.body, meta.card, { key: meta.threadKey, chat: { kind: meta.origin?.kind, who: meta.origin?.who, threadKey: meta.threadKey, header: `${msg.header}${threadNote(meta.threadKey)}`, ...(msg.context ? { context: msg.context } : {}) }, messageKey: meta.key ?? '', images });
+      const files = chatFileRefs(broughtFiles);
+      if (!meta?.card) return followUp(list, { ...msg, images, files }, meta);
+      const r = await cardFollowUp(meta.owner, msg.body, meta.card, { key: meta.threadKey, chat: { kind: meta.origin?.kind, who: meta.origin?.who, threadKey: meta.threadKey, header: `${msg.header}${threadNote(meta.threadKey)}`, ...(msg.context ? { context: msg.context } : {}) }, messageKey: meta.key ?? '', images, files });
       if (!r) throw new Error('the task did not take it');
       return [r.sessionId];
     },
@@ -3851,6 +3901,10 @@ export function apply(ctx, config, deps = {}) {
           if (typed) said = typedText = typed.text;
           // The files it references: the work this turn hands out carries them, as it does the images.
           if (typed?.files?.length) st.files = fileRefs([...(st.files ?? []), ...typed.files]);
+          // So do a chat message's (Bots 0.25.5), saved when it was handed over; its log entry shows them.
+          const chatFiles = kind === 'user' && !typed ? chatFileDeliveries.get(id) ?? [] : [];
+          chatFileDeliveries.delete(id);
+          if (chatFiles.length) st.files = fileRefs([...(st.files ?? []), ...chatFiles]);
           // Where it sits in the conversation, so a reply to it can fork there (Bots 0.10); again at the turn's end.
           const home = bot.sessionId === session.id;
           if (typed && home) {
@@ -3897,7 +3951,7 @@ export function apply(ctx, config, deps = {}) {
             // A GitHub issue filed as a card (Bots 0.14): the chat links the card, and the dispatcher's work counts toward it.
             const issueCard = issueDeliveries.get(id);
             issueDeliveries.delete(id);
-            const logged = store.log(via ? { from: 'user', to: bot.id, text: via.body, kind: 'user', via: via.kind, who: via.who, ...(thread ? { thread } : {}), ...(issueCard ? { need: issueCard } : {}), ...imageIdsOf(seen) } : { from: 'user', to: bot.id, text: said, kind: 'user', ...(thread ? { thread } : {}), ...(topic ? { topic } : {}) });
+            const logged = store.log(via ? { from: 'user', to: bot.id, text: via.body, kind: 'user', via: via.kind, who: via.who, ...(thread ? { thread } : {}), ...(issueCard ? { need: issueCard } : {}), ...imageIdsOf(seen), ...filesOf(chatFiles) } : { from: 'user', to: bot.id, text: said, kind: 'user', ...(thread ? { thread } : {}), ...(topic ? { topic } : {}) });
             asked(logged);
             if (home) {
               const refs = [messageRef(logged.id)];

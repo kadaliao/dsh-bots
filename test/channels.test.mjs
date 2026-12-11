@@ -924,6 +924,45 @@ test('images: a follow-up for the tasks on a Thread carries them too', async () 
   await s.hub.stopAll();
 });
 
+test('files: read through the connector only for a paired person\'s message to the team, and handed over with it and to a follow-up', async () => {
+  const s = await paired();
+  const xlsx = Uint8Array.from([0x50, 0x4b, 3, 4, 1, 2]);
+  const reads = [];
+  let answer = [{ name: 'sales.xlsx', data: xlsx }, { name: 'bad', data: 'not bytes' }, { name: '', data: xlsx }, null];
+  s.c.readFiles = async (msg) => {
+    reads.push(msg.messageId);
+    if (answer instanceof Error) throw answer;
+    return answer;
+  };
+  // A stranger's file, and one in a group that is not for the bot: never read.
+  s.c.emit(dm('[file: x.xlsx]', { userId: '7', chatId: '7', userName: 'Mallory', files: [{ key: 'f1', name: 'x.xlsx' }] }));
+  s.c.emit({ ...dm('[file: y.xlsx]', { files: [{ key: 'f2', name: 'y.xlsx' }] }), isDirect: false, mentioned: false, chatId: '-100', chatTitle: 'Team' });
+  await flush();
+  assert.deepEqual(reads, []);
+  // A paired person's: read once, the bytes go with the text (which keeps its name).
+  const sheet = dm('[file: sales.xlsx]', { files: [{ key: 'f3', name: 'sales.xlsx' }] });
+  s.c.emit(sheet);
+  await flush();
+  assert.deepEqual(reads, [sheet.messageId]);
+  assert.deepEqual(s.delivered.at(-1), { bot: 'atlas', header: '[Telegram · Kada]', body: '[file: sales.xlsx]', files: [{ name: 'sales.xlsx', data: xlsx }] });
+  // Reading fails: the message goes on with the file's name.
+  answer = new Error('Feishu is down');
+  s.c.emit(dm('[file: z.pdf]', { files: [{ key: 'f4', name: 'z.pdf' }] }));
+  await flush();
+  assert.deepEqual(s.delivered.at(-1), { bot: 'atlas', header: '[Telegram · Kada]', body: '[file: z.pdf]' });
+  assert.ok(s.logs.some((l) => /files of a message were not read: Feishu is down/.test(l)));
+  await s.hub.stopAll();
+
+  const ticket = { id: 'tfiles001', threads: ['feishu:atlas/fs:G1:om_1'] };
+  const t = await threaded({ subscribers: (key) => (key === 'feishu:atlas/fs:G1:om_1' ? [ticket] : []), toTickets: async (list) => list.map((x) => `ticket-${x.id}`) });
+  t.conn('feishu').readFiles = async () => [{ name: 'budget.xlsx', data: xlsx }];
+  t.conn('feishu').emit(group('G1', 'om_2', 'the new one [file: budget.xlsx]', { threadId: 'om_1', files: [{ key: 'f5', name: 'budget.xlsx' }] }));
+  await flush();
+  assert.equal(t.handed.length, 1);
+  assert.deepEqual(t.handed[0].files, [{ name: 'budget.xlsx', data: xlsx }]);
+  await t.hub.stopAll();
+});
+
 test('forwarded history on its own goes with the next message that asks about it, and only that one', async () => {
   const clock = { t: 1_000_000 };
   const s = setup({ clock });

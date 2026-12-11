@@ -12,8 +12,15 @@ version is out ([Updates](README.en.md#updates)).
   picture again. Now the channel reads the pictures of the messages yours points at as well: the one you answer, the start
   of the reply chain, the topic's earlier messages and forwarded chat history, after your own, ten in all. Each comes
   named for the message it was in and who sent it. As before, they are read only once the message is known to be a paired
-  person's for the bot. It takes the same `im:message:readonly` permission, nothing new to switch on. Restart Harness
-  after updating.
+  person's for the bot. It takes the same `im:message:readonly` permission, nothing new to switch on.
+- **The bot opens the files you send on Feishu.** A file you sent the bot (a spreadsheet, a PDF, a Word document) did
+  not reach it at all, and a file in the message you answered was only `[file: name]`. Now such files are read from
+  Feishu, saved in the shared workspace under `chat-files/<date>/` (readable by your account only, never over another
+  file) and handed to the bot as file references, as a file of this computer you reference in the panel is: the bot opens
+  it with its own tools, work it hands out carries the reference, and the message shows it in the panel and on the phone.
+  Those of the message you answer, the topic and forwarded chat history come too. At most ten per message, each up to
+  50 MB, with the same permission. Links still reach the bot as they are; a Feishu doc or sheet needs a sign-in, which the
+  bot cannot do yet. Restart Harness after updating.
 
 ## 0.25.4 — 2026-12-11
 

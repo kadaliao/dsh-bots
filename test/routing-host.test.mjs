@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -3223,6 +3223,46 @@ test('0.25.4: a chat app that takes files gets them: a task\'s report shown ther
   assert.equal(files.at(-1).name, '发布清单.md');
   h.emit('session/event', router.session, { type: 'turn/end', data: { turn: 9, reason: { kind: 'completed' } } });
   await settle();
+  env.dispose();
+});
+
+test('0.25.5: a file sent in a chat app is saved in the shared workspace and referenced: the bot reads it, the chat shows it, the work handed out carries it', async () => {
+  const env = boot();
+  const { h, api, home } = env;
+  api.store.save({ name: 'Forge' });
+  const tg = await withTelegram(env);
+  const xlsx = Uint8Array.from([0x50, 0x4b, 3, 4, 9, 9]);
+  let brought = [{ name: '../sales.xlsx', data: xlsx }];
+  tg.c.readFiles = async () => brought;
+  const textIn = (m) => (m?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+  tg.c.emit({ chatId: '42', messageId: '20', userId: '42', userName: 'Kada', text: 'sum this up [file: sales.xlsx]', isDirect: true, mentioned: true, files: [{ key: 'f1', name: 'sales.xlsx' }] });
+  await settle();
+  const atlas = api.store.find('atlas');
+  const sid = atlas.sessionId;
+  const now = new Date();
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const folder = join(realpathSync(home), 'bots', 'workspace', 'chat-files', day);
+  const saved = join(folder, 'sales.xlsx');
+  // Saved under its own name (no path of the sender's), for the owner only.
+  assert.deepEqual(Buffer.from(readFileSync(saved)), Buffer.from(xlsx));
+  assert.equal(statSync(saved).mode & 0o777, 0o600);
+  // The bot gets it as a file a panel message references: by its full path.
+  assert.ok(textIn(h.agentsById.get(sid).deliveries.at(-1).message).includes(`[File referenced: ${saved}. The person points you to this file on this computer`));
+  // The dispatcher hands the work out without naming the file: the task carries it, and the chat shows it on the message.
+  const [r] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@forge', text: 'Sum up the sales sheet.' } }] });
+  assert.match(r.text, /It carries a file reference\./);
+  const ref = { path: saved, name: `chat-files/${day}/sales.xlsx` };
+  assert.deepEqual(api.tickets.get(r.ticket.id).files, [ref]);
+  const logged = api.store.messages({ bot: atlas.id }).find((m) => m.kind === 'user' && m.via === 'telegram' && /sum this up/.test(m.text));
+  assert.deepEqual(logged.files, [ref]);
+  assert.ok(textIn(h.agentsById.get(api.tickets.get(r.ticket.id).sessionId).deliveries[0].message).includes(`[File referenced: ${saved}.`));
+
+  // Another of the same name is saved beside it; the first is never written over.
+  brought = [{ name: 'sales.xlsx', data: Uint8Array.from([1, 2, 3]) }];
+  tg.c.emit({ chatId: '42', messageId: '21', userId: '42', userName: 'Kada', text: '[file: sales.xlsx]', isDirect: true, mentioned: true, files: [{ key: 'f2', name: 'sales.xlsx' }] });
+  await settle();
+  assert.deepEqual(Buffer.from(readFileSync(join(folder, 'sales (2).xlsx'))), Buffer.from([1, 2, 3]));
+  assert.deepEqual(Buffer.from(readFileSync(saved)), Buffer.from(xlsx));
   env.dispose();
 });
 
