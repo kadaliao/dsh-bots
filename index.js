@@ -7445,6 +7445,7 @@ export function apply(ctx, config, deps = {}) {
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/avatar`, handler: (req, res) => serveAvatar(dir, req, res) }));
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/image`, handler: (req, res) => serveImage(req, res) }));
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/delivered`, handler: (req, res) => serveDelivered(req, res) }));
+    scope.effect(() => web.register({ kind: 'exact', path: `${R}/referenced`, handler: (req, res) => serveReferenced(req, res) }));
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/logo`, handler: (req, res) => serveLogo(req, res) }));
     // The event stream is the phone's only (Harness's server may hold a response back).
     scope.effect(() => mobile.registry.register({ kind: 'exact', path: `${R}/events`, handler: (req, res) => serveEvents(req, res) }));
@@ -7487,20 +7488,50 @@ export function apply(ctx, config, deps = {}) {
   /**
    * `${R}/delivered/<session>/<seq>/<index>`: a file a bot handed over (Bots 0.22), downloaded from where
    * it is now. Only a file the timeline or a task's report recorded from Harness's `deliverables/presented`
-   * event, by where Harness recorded it, is served; one that is gone (or no file now) is a 404. Its ETag is
-   * its size and time of change: the phone keeps a file it downloaded, and asks with `If-None-Match` before
-   * downloading it again (Bots 0.24.1); a 304 says its copy is the file as it is now.
+   * event, by where Harness recorded it, is served; one that is gone (or no file now) is a 404 (`sendFile`).
    */
   function serveDelivered(req, res) {
     const url = new URL(req.url ?? '/', 'http://localhost');
     let found;
-    let size = 0;
-    let etag = '';
     try {
       const [sid, seq, index, ...rest] = url.pathname.slice(`${R}/delivered/`.length).split('/').map((p) => decodeURIComponent(p));
       if (rest.length || !/^\d{1,15}$/.test(seq ?? '') || !/^\d{1,6}$/.test(index ?? '')) throw new Error('bad address');
       found = findDelivered(sid, Number(seq), Number(index));
-      const st = found ? statSync(found.path) : null;
+    } catch {
+      found = undefined;
+    }
+    sendFile(req, res, found?.path, found?.name);
+  }
+
+  /**
+   * `${R}/referenced?path=<full path>` (Bots 0.25.3): a file of this computer that a person's message or a task
+   * references (`files`), downloaded from where it is now, as a handed-over file is. Only a path a logged message or a
+   * task names is served (the phone shows those as chips and opens them); any other path, or one that is no file now,
+   * is a 404.
+   */
+  function serveReferenced(req, res) {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const path = url.searchParams.get('path') ?? '';
+    const ok = path && isAbsolute(path) && !/[\0\r\n]/.test(path) && isReferenced(path);
+    sendFile(req, res, ok ? path : undefined, basename(path));
+  }
+  /** Whether a logged message or a task references the file at `path` (its real, full path as kept). */
+  function isReferenced(path) {
+    const names = (list) => Array.isArray(list) && list.some((f) => f?.path === path);
+    return Boolean(store.findMessage((m) => names(m.files))) || tickets.list().some((t) => names(t.files));
+  }
+
+  /**
+   * A file of this computer as a download (`delivered`, `referenced`): never shown as a page of this origin. Its ETag
+   * is its size and time of change: the phone keeps a file it downloaded and asks with `If-None-Match` before
+   * downloading it again (Bots 0.24.1); a 304 says its copy is the file as it is now. No `path`, or no file there now:
+   * a 404.
+   */
+  function sendFile(req, res, path, name) {
+    let size = 0;
+    let etag = '';
+    try {
+      const st = path ? statSync(path) : null;
       if (!st?.isFile()) throw new Error('no such file');
       size = st.size;
       etag = `"${st.size.toString(36)}-${Math.trunc(st.mtimeMs).toString(36)}"`;
@@ -7522,9 +7553,9 @@ export function apply(ctx, config, deps = {}) {
     res.setHeader('content-type', 'application/octet-stream');
     res.setHeader('content-length', String(size));
     // Always a download: the file is never shown as a page of this origin.
-    res.setHeader('content-disposition', attachmentHeader(found.name));
+    res.setHeader('content-disposition', attachmentHeader(name || basename(path)));
     if (req.method === 'HEAD') return void res.end();
-    const stream = createReadStream(found.path);
+    const stream = createReadStream(path);
     stream.on('error', () => res.destroy());
     stream.pipe(res);
   }
@@ -7595,7 +7626,7 @@ export function apply(ctx, config, deps = {}) {
 
   /** For tests: which per-Session records this process still keeps for `sessionId`. */
   const tracked = (sessionId) => ({ trigger: trigger.has(sessionId), answered: answered.has(sessionId), turn: turnState.has(sessionId), delivered: deliveredIds.has(sessionId), history: historyRead.has(sessionId) });
-  return { mobile, store, discussions, library, state, deliver, install, reconcile, installed, routes, channels, memory, ledger, topics, settings, newTopic, dream, sweep, serveDelivered, userSend: async (...a) => (await userSend(...a)).sessionId, panelSend: userSend, openTasks, codexSync, finishTask, tickets, slots, pump, botOfSession, request, ticketView, ticketUpkeep, watch, startup, recoverTickets, tracked, migrateTeams };
+  return { mobile, store, discussions, library, state, deliver, install, reconcile, installed, routes, channels, memory, ledger, topics, settings, newTopic, dream, sweep, serveDelivered, serveReferenced, userSend: async (...a) => (await userSend(...a)).sessionId, panelSend: userSend, openTasks, codexSync, finishTask, tickets, slots, pump, botOfSession, request, ticketView, ticketUpkeep, watch, startup, recoverTickets, tracked, migrateTeams };
 }
 
 function serveAvatar(dir, req, res) {

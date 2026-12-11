@@ -2288,6 +2288,28 @@ test('files: the picker starts in the folder a conversation works in and looks a
   assert.equal(api.store.messages({ bot: atlas.id }).length, before);
 });
 
+test('0.25.3: a file a message references can be downloaded (the phone opens it); a path no message or task names cannot', async (t) => {
+  const { api, atlas, root, dirs } = filesBoot(t);
+  const plan = join(dirs.shared, 'docs', 'plan.md');
+  const get = (path, method = 'GET', headers = {}) => fetchRaw(api.serveReferenced, `/__dsh_bots/referenced?path=${encodeURIComponent(path)}`, method, headers);
+  // Not referenced yet: no download, though the file is there.
+  assert.equal((await get(plan)).status, 404);
+  await api.routes.send.post({ to: atlas.id, text: 'Build what this plan says.', files: ['docs/plan.md'] });
+  const got = await get(plan);
+  assert.deepEqual([got.status, got.body, got.headers['content-type'], got.headers['x-content-type-options']], [200, 'the plan in shared', 'application/octet-stream', 'nosniff']);
+  assert.equal(got.headers['content-disposition'], 'attachment; filename="plan.md"; filename*=UTF-8\'\'plan.md');
+  assert.equal((await get(plan, 'HEAD')).body, '');
+  // Kept on the phone and asked about with its ETag, as a handed-over file is.
+  assert.deepEqual([(await get(plan, 'GET', { 'if-none-match': got.headers.etag })).status], [304]);
+  // Only the path as the message keeps it: not a file beside it, not the same file named another way.
+  for (const bad of [join(root, 'secret.txt'), join(dirs.shared, 'notes.txt'), 'docs/plan.md', `${dirs.shared}/docs/../docs/plan.md`, '']) {
+    assert.equal((await get(bad)).status, 404, bad);
+  }
+  // Gone from there: a 404.
+  rmSync(plan);
+  assert.equal((await get(plan)).status, 404);
+});
+
 test('files: work handed to a teammate in another folder carries the references by their full paths, not a same-named file of its own', async (t) => {
   const { api, h, atlas, made, dirs, textIn, listed } = filesBoot(t);
   const plan = { path: join(dirs.shared, 'docs', 'plan.md'), name: 'docs/plan.md' };

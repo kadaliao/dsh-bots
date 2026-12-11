@@ -1384,6 +1384,15 @@ FileRef = { path: string /* the real, absolute path */, name: string /* for show
   image dropped on a composer (images dropped with it are attached) is referenced by its full path when the desktop
   shell gives the dropped `File` an absolute `path`; otherwise (a page is not told where a dropped file is) the picker
   opens anew searching the first such file's name, and the panel says to click it there. The ten-file limit holds.
+- Downloading one (Bots 0.25.3, for the phone, which shows the chips and opens a file tapped):
+
+| Method | Path | Query | Answer |
+|---|---|---|---|
+| GET, HEAD | `referenced` | `?path=<full path>` | the file, as `delivered/…` answers one ([Handed-over files](#handed-over-files)): `content-disposition: attachment`, `x-content-type-options: nosniff`, `cache-control: private, no-cache`, an `etag` (`if-none-match` with it answers 304); 404 unless a logged message or a task references that path, exactly as it keeps it (`files[].path`), and a file is there now |
+
+  Since a message may reference any file of this computer, whoever may send messages here may read any file this
+  account can, through this route as through a bot. A Bots before 0.25.3 answers the phone port's `404 { ok: false,
+  reason: 'no such route' }`, and the app asks for an update.
 
 ## Handed-over files
 
