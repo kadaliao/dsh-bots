@@ -430,6 +430,11 @@ test('a thread of the dispatcher is a dispatcher too; a task it opens answers in
   await call('bot_send_message', { status: 'done', text: '海淀细则' }, t.sessionId);
   assert.ok((await threadOf(api, atlas, answer.id)).items.some((m) => m.text === '海淀细则' && m.ticket === t.id));
   assert.deepEqual(pick((await chatOf(api, atlas)).items.find((m) => m.text === '海淀细则').quote, ['from', 'text']), { from: 'user', text: '帮我细查海淀' });
+  // Written on the task's page: kept in that thread of the dispatcher's chat, naming the task and its request.
+  await api.request('POST', `/__dsh_bots/tickets/${t.id}/message`, { text: '再查朝阳' });
+  const fromPage = (await threadOf(api, atlas, answer.id)).items.find((m) => m.text === '再查朝阳');
+  const need = (await api.request('GET', `/__dsh_bots/tickets/${t.id}`)).need.id;
+  assert.deepEqual(pick(fromPage, ['from', 'kind', 'ticket', 'to', 'thread', 'topic', 'need']), { from: 'user', kind: 'user', ticket: t.id, to: env.forge.id, thread: `panel:${sid}:${answer.id}`, topic: answer.id, need });
   env.dispose();
 });
 

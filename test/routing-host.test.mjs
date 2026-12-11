@@ -2825,6 +2825,102 @@ test('cards named: a chat message that starts with a card goes to its task, whic
   env.dispose();
 });
 
+test('card page: a message goes to the card\'s one live task as `OPC-1 …` in the chat would, else to the dispatcher, which reads which card it is about; its words join the card', async () => {
+  const env = boardBoot();
+  const { h, api, call } = env;
+  await api.request('POST', '/projects/save', { project: { name: 'One-person company', key: 'OPC' } });
+  const card = await api.request('POST', '/needs/create', { title: 'Q3 pricing table', projectId: 'OPC', assignee: '@forge' });
+  const t = api.tickets.get(card.tickets[0].id);
+  const forge = api.store.find('forge');
+  const sid = api.store.find('atlas').sessionId;
+  const router = h.agentsById.get(sid);
+  // One live task: straight to it, kept in the dispatcher's chat, and the dispatcher told without waking.
+  const one = await api.request('POST', '/needs/opc-1/message', { text: ' Add the UK ' });
+  assert.deepEqual(one.sentTo, { ticket: t.id });
+  assert.equal(textOfMsg(h.agentsById.get(t.sessionId).deliveries.at(-1).message), 'Add the UK');
+  const logged = api.store.messages({ bot: env.atlas.id }).at(-1);
+  assert.deepEqual([logged.kind, logged.text, logged.ticket, logged.need, logged.to], ['user', 'Add the UK', t.id, card.id, forge.id]);
+  assert.equal(router.deliveries.at(-1).mode, 'inject');
+  assert.match(textOfMsg(router.deliveries.at(-1).message), new RegExp(`^\\[follow_up\\] The user .*wrote about task ${t.id}`));
+  assert.equal(router.inbox.nextStep.length, 0, 'the dispatcher takes no turn for it');
+  assert.equal(one.asks.at(-1).text, 'Add the UK', 'the words join the card');
+  // Two live tasks: the dispatcher takes it as the person's message, reading which card it is about.
+  await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@scout', text: 'Check the UK prices.', need: 'OPC-1' } }] });
+  const scoutTask = api.tickets.list().find((x) => x.botId === api.store.find('scout').id);
+  const before = h.agentsById.get(t.sessionId).deliveries.length;
+  const two = await api.request('POST', `/needs/${card.id}/message`, { text: 'Include VAT' });
+  assert.deepEqual(two.sentTo, { bot: env.atlas.id });
+  assert.equal(h.agentsById.get(t.sessionId).deliveries.length, before);
+  const said = textOfMsg(router.deliveries.at(-1).message);
+  assert.match(said, new RegExp(`\\[Card OPC-1\\] The user wrote this on the board, on the page of need ${card.id} OPC-1 "Q3 pricing table" \\(working, 0/2 done\\); open tasks ${t.id} \\(@forge, working\\), ${scoutTask.id} \\(@scout, working\\)\\. It is about that card: work for it counts toward it \\(pass need ${card.id}\\)\\.\\n`));
+  assert.match(said, /\nInclude VAT$/);
+  const asked = api.store.messages({ bot: env.atlas.id }).at(-1);
+  assert.deepEqual([asked.kind, asked.text, asked.need, asked.to], ['user', 'Include VAT', card.id, env.atlas.id]);
+  assert.equal((await api.request('GET', `/messages?bot=${env.atlas.id}`)).items.at(-1).card.ref, 'OPC-1', 'the chat links the card');
+  assert.equal(two.asks.at(-1).text, 'Include VAT');
+  // Work it hands out in that turn counts toward the card; the words are kept once.
+  const [vat] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@forge', text: 'Add VAT to the table.' } }] });
+  assert.equal(vat.need.id, card.id);
+  assert.equal((await api.request('GET', `/needs/${card.id}`)).asks.filter((a) => a.text === 'Include VAT').length, 1);
+  // A command is only words here; an empty message and a card in To do are refused.
+  await api.request('POST', `/needs/${card.id}/message`, { text: '/new and Ireland' });
+  assert.equal(api.store.find('atlas').sessionId, sid, 'no new topic');
+  assert.match(textOfMsg(router.deliveries.at(-1).message), /\n\/new and Ireland$/);
+  await assert.rejects(api.request('POST', `/needs/${card.id}/message`, { text: '  ' }), /text must not be empty/);
+  const later = await api.request('POST', '/needs/create', { title: 'FAQ page', projectId: 'OPC', start: false });
+  await assert.rejects(api.request('POST', `/needs/${later.id}/message`, { text: 'Two columns' }), /this card is in To do: start it first/);
+  // Its history: the person's words, the tasks handed out and their reports, oldest first.
+  await call('bot_send_message', { status: 'progress', text: 'Half the countries done.' }, t.sessionId);
+  const { id, items } = await api.request('GET', '/needs/OPC-1/history');
+  assert.equal(id, card.id);
+  assert.deepEqual(items.filter((x) => x.kind === 'ask').map((x) => x.text), ['Q3 pricing table', 'Add the UK', 'Include VAT', '/new and Ireland']);
+  assert.deepEqual(items.filter((x) => x.kind === 'task').map((x) => [x.ticket, x.botId]), [[t.id, forge.id], [scoutTask.id, scoutTask.botId], [vat.ticket.id, forge.id]]);
+  assert.deepEqual(items.filter((x) => x.kind === 'report').map((x) => [x.ticket, x.status, x.text]), [[t.id, 'progress', 'Half the countries done.']]);
+  assert.ok(items.every((x, i) => i === 0 || items[i - 1].at <= x.at), 'oldest first');
+  await assert.rejects(api.request('GET', '/needs/OPC-99/history'), /no such need/);
+  env.dispose();
+});
+
+test('task page: a message to a task for a request is kept in the dispatcher\'s chat, naming the task; the dispatcher is told without waking, and the task answers where it did', async () => {
+  const env = await twoChats();
+  const { h, api, call, tg, sid, router, ta } = env;
+  const atlas = api.store.find('atlas');
+  const forge = api.store.find('forge');
+  const need = (await api.request('GET', `/tickets/${ta.id}`)).need;
+  assert.ok(need?.id, 'the task counts toward the request it came from');
+  const shownIn = api.tickets.get(ta.id).showIn;
+  const r = await api.request('POST', `/tickets/${ta.id}/message`, { text: 'Check Safari too' });
+  assert.deepEqual([r.ok, r.id], [true, ta.id]);
+  assert.equal(textOfMsg(h.agentsById.get(ta.sessionId).deliveries.at(-1).message), 'Check Safari too');
+  const logged = api.store.messages({ bot: atlas.id }).at(-1);
+  assert.deepEqual([logged.from, logged.kind, logged.text, logged.ticket, logged.need, logged.to, logged.thread], ['user', 'user', 'Check Safari too', ta.id, need.id, forge.id, `panel:${sid}`]);
+  assert.equal(api.store.messages({ bot: forge.id }).filter((m) => m.text === 'Check Safari too').length, 0, 'not in the worker\'s own chat');
+  const note = router.deliveries.at(-1);
+  assert.equal(note.mode, 'inject');
+  assert.match(textOfMsg(note.message), new RegExp(`^\\[follow_up\\] The user .*wrote about task ${ta.id}`));
+  assert.equal(router.inbox.nextStep.length, 0, 'the dispatcher takes no turn for it');
+  assert.equal((await api.request('GET', `/needs/${need.id}`)).asks.at(-1).text, 'Check Safari too');
+  // Its answers still go to the chat it came from.
+  assert.equal(api.tickets.get(ta.id).showIn, shownIn);
+  await call('bot_send_message', { status: 'done', text: 'Safari works too.' }, ta.sessionId);
+  await settle();
+  assert.equal(tg.c.sent.at(-1).text, '【Forge】\nSafari works too.');
+  // One the person stopped opens again from its page.
+  await api.request('POST', `/tickets/${ta.id}/stop`, {});
+  const again = await api.request('POST', `/tickets/${ta.id}/message`, { text: 'Please carry on' });
+  assert.equal(again.stage, 'working');
+  // A task for no request (a teammate asked for it) takes it as before: an addition in the worker's chat, the dispatcher told nothing.
+  const fsid = await api.userSend(forge, 'Have Scout proofread the README.');
+  const [own] = await h.step(fsid, { calls: [{ name: 'bot_send_message', args: { to: '@scout', text: 'Proofread the README.' } }] });
+  assert.equal((await api.request('GET', `/tickets/${own.ticket.id}`)).need, undefined);
+  const told = router.deliveries.length;
+  await api.request('POST', `/tickets/${own.ticket.id}/message`, { text: 'Only the intro' });
+  const added = api.store.messages({ bot: api.store.find('scout').id }).at(-1);
+  assert.deepEqual([added.kind, added.text, added.ticket, added.added, added.chat], ['dm', 'Only the intro', own.ticket.id, true, undefined]);
+  assert.equal(router.deliveries.length, told);
+  env.dispose();
+});
+
 test('waiting cards: a card in To do waits for others and starts by itself with what they delivered; one dropped leaves it waiting', async () => {
   const env = boardBoot();
   const { h, api, call } = env;

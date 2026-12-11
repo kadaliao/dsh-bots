@@ -589,6 +589,7 @@ Message = {
 | kind | Fields | Entry |
 |---|---|---|
 | `user` | `chat`, `thread`, `topic?`, `replyTo?`, `ticket?`, `images?`, `files?` | a panel message, logged before it is handed over; `ticket`: a reply that went straight to that task |
+| `user` | `chat` (the dispatcher), `thread`, `topic?`, `ticket`, `need` | the person's message on a card's page that went straight to its task, or on the page of a task that counts toward a card (`to`: the task's bot; `topic` when the task came from a thread of the dispatcher's) |
 | `user` | `thread`, `via`, `who` | a chat app's message into a bot's home |
 | `user` | `via`, `who`, `thread`, `ticket` | a chat follow-up that went straight to a task |
 | `user` | `ticket` | the person's answer to a question in the panel, `"<question>\n→ <answer>"` |
@@ -598,7 +599,7 @@ Message = {
 | `reply` | `delivered`, `text: ''`, `notSent?: true` | files a home or thread turn handed over that no answer carried: where its answer goes, or (`notSent`, no `choices`) in the main chat when the turn had several places or a chat app ([Handed-over files](#handed-over-files)) |
 | `reply` | `error`, `thread`, `via?` | a home or thread turn that answered a person's message, a report or a scheduled run and ended in an error once Harness's retries were spent (not an empty answer, not a stop): a notice in the bot's language, sent where its answer would have gone (the turn's one Thread, or each of its chats). `error` is the error's message, secrets scrubbed. It does not count as telling the person (reminders still come) |
 | `dm` | `ticket`, `chat?`, `thread?`, `topic?` | a bot opened the task for `to` |
-| `dm` | `ticket`, `added: true` | a message added to a task opened earlier (`from: 'user'`: the person, from the panel). The chat shows its own words marked as added; older entries have no `added`, so the chat also reads each later `dm` of a task as added |
+| `dm` | `ticket`, `added: true` | a message added to a task opened earlier (`from: 'user'`: the person, from the page of a task that counts toward no card). The chat shows its own words marked as added; older entries have no `added`, so the chat also reads each later `dm` of a task as added |
 | `dm` | `ticket`, `status: 'done' \| 'blocked' \| 'question'` | a task's report to its requester (`to`: the requesting bot); `progress` reports are not logged |
 | `dm` | `ticket`, `status: 'stalled' \| 'failed'` | the watchdog marked the task stalled, or it failed after an error |
 | `dm` | – | a message between two bots outside a task |
@@ -801,7 +802,7 @@ a sub-task whose parent has ended, is only recorded.
 
 ```ts
 TicketRow = { id, title, botId, stage, requester: { kind: 'bot', botId } | { kind: 'user' }, via?, board?: true,
-  createdAt, updatedAt, lastReport?: { status, preview /* ≤ 200 characters */ },
+  sessionId? /* its conversation, once it has one */, createdAt, updatedAt, lastReport?: { status, preview /* ≤ 200 characters */ },
   activity?: Activity /* while its Session runs */, asking?: true, askingApproval?: true }
 TicketView = TicketRow & {
   text, parentId?, children: string[], requesterSessionId: string | null, origin,
@@ -825,7 +826,7 @@ TicketView = TicketRow & {
 | POST | `tickets/<id>/stop` | `{}` | `{ ok, …TicketView }`: ends it as stopped by the user and cancels its running turn |
 | POST | `tickets/<id>/close` | `{}` | `{ ok, …TicketView }`: ends it as done and cancels its running turn |
 | POST | `tickets/<id>/retry` | `{}` | `{ ok, …TicketView }`: opens it again and hands the assignment over afresh (also one the user stopped) |
-| POST | `tickets/<id>/message` | `{ text, images?, files? }` | `{ ok, …TicketView }`: the person's message into its Session; an ended task opens again; a queued one gets it added to its assignment |
+| POST | `tickets/<id>/message` | `{ text, images?, files? }` | `{ ok, …TicketView }`: the person's message into its Session; an ended task opens again; a queued one gets it added to its assignment. For a task that counts toward a card (a sub-task through the task that opened it), the dispatcher's chat logs it as `{ from: 'user', to: <bot>, chat: <dispatcher>, kind: 'user', thread, ticket, need }` (`bots:panel:<id>:<ticket>`), in the dispatcher's thread the task came from (`topic`), else its main chat (`panel:<home>`), and the dispatcher gets a `[follow_up]` note injected; where the task's reports are shown does not change. Any other task logs it as a `dm` with `added: true` |
 | GET | `threads/<key>` | key URI-encoded | `{ key, label, kind, tickets: TicketRow[], recent: { at, from, to, who?, text }[] }` (the last 10 timeline messages of that Thread, text ≤ 300 characters) |
 
 An unknown id answers `{ ok: false, reason: 'no such task' }`; an archived task cannot be retried or messaged. A
@@ -932,6 +933,10 @@ NeedRow = {
   finishedAt?: number,   // `done` or `stopped`: `closed.at`, else when its last task ended, else `updatedAt`
 }
 NeedView = NeedRow & { asks, description?, images?: Image[] /* those whose reference is still known */, files?: FileRef[], tickets: TicketRow[], results: { at, botId, ticket, text }[] /* done reports */ }
+NeedHistoryItem =
+  | { kind: 'ask', at, text, via?, who? }                                 // the person's words (its `asks`)
+  | { kind: 'task', at /* createdAt */, ticket, botId, title, stage }     // a task counted toward it
+  | { kind: 'report', at, ticket, botId, status, text /* ≤ 4000 */, files?: Delivered[] }   // every report of those tasks
 ```
 
 Status (first match): closed → `done` with `outcome: 'done'`, else `stopped`; `todo` with no task → `todo`; a task in
@@ -968,6 +973,7 @@ a chat message's source line.
 |---|---|---|---|
 | GET | `needs` | `?status=&project=<id>\|none&q=&from=&to=&archived=1\|all&limit=&offset=` (`limit` ≤ 300, default 100). `q`: words (≤ 10, any case) that must all be in the card's reference, title or description. `from`, `to`: ms; cards with `from` ≤ `createdAt` < `to`, either may be left out (the panel sends the first day and the day after the last one, at midnight of the person's calendar). `archived`: `1` the archived cards only, `all` those too; left out, only the cards on the board | `{ items: NeedRow[], next_offset }`, newest change first. Every filter applies before the page is cut |
 | GET | `needs/<ref>` | `ref`: an id or a card (`OPC-12`, any case) | `NeedView`; a merged id answers with the need that took it |
+| GET | `needs/<ref>/history` | – | `{ id, items: NeedHistoryItem[] }`: everything said about the card, oldest first (ties: words, then tasks, then reports), the last 300 |
 | POST | `needs/create` | `{ title, description?, projectId? (id or key), assignee? (a bot), start? (default true), after?: (id \| ref)[], images?: string[], files?: string[] }` | `{ ok, ...NeedView, startError? }`: a card that could not be handed out is kept, in To do, and `startError` says why. With `after`: kept in To do, waiting, `assignee` as `startWith`. `images` (attachment ids from `POST images`) and `files` (paths in the card's folder, see [Starting a card](#starting-a-card), or full paths) are checked as a message's are, before anything is filed |
 | POST | `needs/<ref>/start` | `{ assignee? }` | `{ ok, ...NeedView }`; only a card in `todo` or `stopped` (`this card is under way already: …`); starts a waiting card at once. A file of the card that is gone keeps it as it was: `a file of this card was moved or deleted (<name>): put it back, or remove it from the card` |
 | POST | `needs/<ref>/done` | `{}` | `{ ok, ...NeedView }`: open tasks ended `done` by the user, the card closed with `outcome: 'done'` |
@@ -977,6 +983,7 @@ a chat message's source line.
 | POST | `needs/<ref>/save` | `{ title?, description?, projectId? ('' for none), after?: (id \| ref)[] ([] for none), startWith?: bot ('' for the dispatcher), images?: string[], files?: string[] ([] for none: they replace the card's) }` | `{ ok, ...NeedView }`. Another project gives it the next number there, and the tasks it opens from then on work on that project (tasks it has keep theirs). In `files`, the full path of a file the card has keeps it as it is (one moved since can still be taken off); any other is checked as a message's is. Everything is checked before anything changes |
 | POST | `needs/<ref>/archive` | `{}` | `{ ok, ...NeedView }` with `archivedAt`; only a card that is `done` or `stopped` (`only a card that is done or dropped can be archived: …`). One already archived stays as it is |
 | POST | `needs/<ref>/unarchive` | `{}` | `{ ok, ...NeedView }`: back on the board. One that is not archived stays as it is |
+| POST | `needs/<ref>/message` | `{ text, images?, files? }` (`files`: paths in the card's folder, or full paths) | `{ ok, ...NeedView, sentTo: { ticket } \| { bot } }`: the person's message on the card's page, see [Card page](#card-page). A card in To do is refused (`this card is in To do: start it first, …`) |
 
 ### Starting a card
 
@@ -1025,6 +1032,19 @@ an existing card. In a message to the router home (the panel, a thread of it or 
 - **Otherwise** the router reads, after `Open needs:`, `Cards named: n… OPC-12 "…" (working, 1/2 done), open tasks t…
   (@forge, working); …` (≤ 5 cards; a card in To do adds `— in To do: it starts when the person says so`). The turn's
   asks carry `refs` (need ids named).
+
+### Card page
+
+`POST needs/<ref>/message` is the person writing `OPC-12 …` to the dispatcher, from the card's page (also for a card
+with no reference). With exactly one live task (as for a leading card) that is not the dispatcher's, it goes to that
+task the same way: logged in the dispatcher's chat with `ticket` and `need`, a `[follow_up]` note to the dispatcher,
+the task's later answers shown in the dispatcher's main chat; `sentTo: { ticket }`. Otherwise (none, several, or the
+task did not take it) it is a panel message to the dispatcher (`sentTo: { bot }`), logged with `need: <id>` (so `GET
+messages` adds `card`, and its turn treats the card as one that came in it), neither a command nor a leading card;
+the dispatcher reads, after `[Panel]`, `Open needs:` and `Cards named:`, `[Card OPC-12] The user wrote this on the
+board, on the page of need n… OPC-12 "…" (working, 1/2 done); open tasks t… (@forge, working). It is about that card:
+work for it counts toward it (pass need n…).` Either way the words join the card's `asks` (once: the id is the panel
+message's).
 
 ### Waiting cards
 
@@ -1326,8 +1346,8 @@ Image = { id: string /* the attachment id */, url: '/__dsh_bots/image/<id>', wid
 | POST | `images` | `{ mediaType: 'image/png' \| 'image/jpeg' \| 'image/webp' \| 'image/gif', data: base64 \| data URL, name? }` (≤ 40 MB) | `{ ok, image: Image }`. Harness's attachment store (`ctx.attachments.admitPromptContent`) checks the bytes against the type, normalizes and keeps the image; a refusal comes back as `{ ok: false, reason }` in its words. Without an attachment store: `sending images needs a Harness with attachments` |
 | GET | `image/<id>` | – | the bytes, read through `ctx.attachments.readImage` (which verifies them against the reference), `content-type` the image's, `cache-control: private, max-age=31536000, immutable`; 404 for an id no message named |
 
-- The panel uploads each image as soon as it is attached, so a message only names them: `send` and
-  `tickets/<id>/message` take `images: string[]` (ids, at most 10); an id no message or upload gave is refused (`no
+- The panel uploads each image as soon as it is attached, so a message only names them: `send`,
+  `tickets/<id>/message` and `needs/<ref>/message` take `images: string[]` (ids, at most 10); an id no message or upload gave is refused (`no
   image <id>: …`).
 - `images.json` (`lib/images.mjs`): attachment id → `ImageAttachmentRef`, the newest 5000. Refs come from uploads, chat
   messages, and the `image` blocks of every `user/message` event in a bot's home or task conversation.
@@ -1366,9 +1386,9 @@ FileRef = { path: string /* the real, absolute path */, name: string /* for show
   whatever `dir` says: the longest part of the path that is a folder, searched by the words that follow it
   (`~/docs/plan` lists the files of `~/docs` with `plan` in their path); a `q` that is the full path of a file
   answers with that one file, a hidden one too.
-- `send` and `tickets/<id>/message` take `files: string[]`, at most 10 (`a message carries at most 10 file
-  references`): each a path inside the conversation's folder (as `GET files` lists them; `send` takes the bot's
-  folder, a reply in a thread too, `tickets/<id>/message` the task's) or the full path of a file anywhere on this
+- `send`, `tickets/<id>/message` and `needs/<ref>/message` take `files: string[]`, at most 10 (`a message carries at
+  most 10 file references`): each a path inside the conversation's folder (as `GET files` lists them; `send` takes the
+  bot's folder, a reply in a thread too, `tickets/<id>/message` the task's, `needs/<ref>/message` the card's) or the full path of a file anywhere on this
   computer (`~` is the home folder). The Host resolves each to its real path (`lib/files.mjs`: a symbolic link is the
   file it leads to, and a file named twice is referenced once) and refuses the message, before anything is logged or
   sent, for a file that is not there (`no file …: it was moved or deleted`) and anything that is not a file (`… is

@@ -383,7 +383,8 @@ test('panel routes: list, view, message, stop, retry, close, threads, and what t
   const list = await api.request('GET', `/__dsh_bots/tickets?bot=${forge().id}`);
   assert.ok(Array.isArray(list.items));
   assert.ok('next_offset' in list);
-  assert.deepEqual(Object.keys(list.items[0]).filter((k) => !['via', 'lastReport'].includes(k)).sort(), ['botId', 'createdAt', 'id', 'requester', 'stage', 'title', 'updatedAt']);
+  assert.deepEqual(Object.keys(list.items[0]).filter((k) => !['via', 'lastReport'].includes(k)).sort(), ['botId', 'createdAt', 'id', 'requester', 'sessionId', 'stage', 'title', 'updatedAt']);
+  assert.equal(list.items[0].sessionId, api.tickets.get(list.items[0].id).sessionId, 'a row names its conversation, for a list to open it');
   const page = await api.request('GET', `/__dsh_bots/tickets?limit=1&offset=0`);
   assert.equal(page.items.length, 1);
   assert.equal(page.next_offset, 1);

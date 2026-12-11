@@ -1835,26 +1835,31 @@ export function apply(ctx, config, deps = {}) {
    * appendToTicket logs it. The task's later answers show where the person wrote it, and the
    * dispatcher hears of it without waking. Returns `{sessionId, message?}`, or null when the task did
    * not take it (the dispatcher does then).
+   * From the task's own page (`page`) it is the person's message to that task: one they stopped opens
+   * again, its answers stay where they were shown, the chat logs it in the dispatcher's thread `topic`
+   * when the task came from one, and a task that does not take it throws.
    */
-  async function cardFollowUp(bot, body, { need, ticket }, { key, chat = null, messageKey = '', images: refs = [], files = [] } = {}) {
+  async function cardFollowUp(bot, body, { need, ticket }, { key, topic = '', page = false, chat = null, messageKey = '', images: refs = [], files = [] } = {}) {
     const id = chat ? '' : newPanelId();
-    if (!chat) store.log({ id, from: 'user', to: ticket.botId, chat: bot.id, kind: 'user', text: body, thread: key, ticket: ticket.id, need: need.id, ...imageIdsOf(refs), ...filesOf(files) });
+    if (!chat) store.log({ id, from: 'user', to: ticket.botId, chat: bot.id, kind: 'user', text: body, thread: key, ...(topic ? { topic } : {}), ticket: ticket.id, need: need.id, ...imageIdsOf(refs), ...filesOf(files) });
     let next;
     try {
       next = await appendToTicket(tickets.get(ticket.id) ?? ticket, body, {
         human: true,
         images: refs,
         files,
+        ...(page ? { force: true } : {}),
         ...(chat ? { chat, header: chat.header, ...(chat.context ? { context: chat.context } : {}) } : { logged: true }),
         key: chat ? (messageKey ? `${messageKey}:${ticket.id}` : '') : `panel:${id}:${ticket.id}`,
       });
     } catch (error) {
       if (id) store.patchMessage(id, { hidden: true });
+      if (page) throw error;
       ctx.logger?.warn?.(`bots: a message about card ${cardRefOf(need) || need.id} did not reach task ${ticket.id} (${error?.message ?? error}); @${bot.handle} takes it`);
       return null;
     }
     // Its answers come back where the person talks about it now.
-    if (reportsGoDirect(next) && key && (next.showIn ?? next.origin?.threadKey) !== key) {
+    if (!page && reportsGoDirect(next) && key && (next.showIn ?? next.origin?.threadKey) !== key) {
       tickets.subscribe(next.id, key);
       next = tickets.patch(next.id, { showIn: key }) ?? next;
     }
@@ -1866,6 +1871,73 @@ export function apply(ctx, config, deps = {}) {
       ctx.logger?.warn?.(`bots: the follow-up notice for @${bot.handle}: ${error?.message ?? error}`);
     }
     return { sessionId: next.sessionId ?? bot.sessionId, ...(id ? { message: messageView(store.message(id)) } : {}) };
+  }
+
+  /**
+   * The person writes on a task's page. A task that counts toward a card takes it as a follow-up on the
+   * card from that page: the dispatcher's chat keeps it (in the dispatcher's thread the task came from,
+   * else its main chat), naming the task, and the dispatcher hears of it without waking. Any other task
+   * just takes it. Returns the task.
+   */
+  async function taskPageSend(t, text, { images: refs = [], files = [] } = {}) {
+    const need = needOfTicket(t);
+    const front = need ? store.primary() : undefined;
+    if (!front || front.id === t.botId) return appendToTicket(t, text, { human: true, force: true, images: refs, files });
+    const body = String(text ?? '').trim();
+    if (body === '' && !refs.length && !files.length) throw new Error('text must not be empty');
+    const shown = topicFieldsOf(t);
+    const topic = shown.chat === front.id ? shown.topic : '';
+    const key = topic ? shown.thread : panelThreadKey((await agentOf(front)).session.id);
+    await cardFollowUp(front, body, { need, ticket: t }, { key, topic, page: true, images: refs, files });
+    return tickets.get(t.id) ?? t;
+  }
+
+  /**
+   * The person writes on a card's page, as if they wrote `OPC-12 …` to the dispatcher: straight to the
+   * card's one live task, else to the dispatcher, which reads which card it is about. A card in To do
+   * takes nothing (it starts first). Their words join the card either way. Returns `{sessionId,
+   * message?}` with the task it went to (`ticket`) or the dispatcher (`bot`).
+   */
+  async function cardPageSend(n, text, { images: refs = [], files = [] } = {}) {
+    const body = String(text ?? '').trim();
+    if (body === '' && !refs.length && !files.length) throw new Error('text must not be empty');
+    if (needStatusOf(n).status === 'todo') throw new Error('this card is in To do: start it first, or change its description');
+    const front = store.primary();
+    if (!front) throw new Error('hire a bot first: a card needs someone to work on it');
+    const live = needTasks(n).filter(isLiveSubscriber);
+    if (live.length === 1 && live[0].botId !== front.id) {
+      const went = await cardFollowUp(front, body, { need: n, ticket: live[0] }, { key: panelThreadKey((await agentOf(front)).session.id), images: refs, files });
+      if (went) return { ...went, ticket: live[0].id };
+    }
+    const sent = await userSend(front, body, { about: n, images: refs, files });
+    if (sent.message) needs.addAsks(n.id, [{ id: sent.message.id, at: nowMs(), text: body }]);
+    return { ...sent, bot: front.id };
+  }
+
+  /**
+   * What the dispatcher reads above a message the person wrote on a card's page: which card it is, how
+   * far it got, and its open tasks.
+   */
+  function cardPageText(n) {
+    const ref = cardRefOf(n);
+    const open = needTasks(n).filter((t) => !t.ended).slice(0, 4).map((t) => `${t.id} (${handleOf(t.botId)}, ${stageOf(t)})`);
+    return `[Card${ref ? ` ${ref}` : ''}] The user wrote this on the board, on the page of need ${needPhrase(n)}${open.length ? `; open tasks ${open.join(', ')}` : ''}. It is about that card: work for it counts toward it (pass need ${n.id}).`;
+  }
+
+  /**
+   * Everything said about a card, oldest first: the person's words (`ask`), each task handed out for it
+   * (`task`) and every report of those tasks (`report`), the last `limit`.
+   */
+  function needHistory(n, limit = 300) {
+    const order = { ask: 0, task: 1, report: 2 };
+    const items = [
+      ...n.asks.map((a) => ({ kind: 'ask', at: a.at, text: a.text, ...(a.via ? { via: a.via } : {}), ...(a.who ? { who: a.who } : {}) })),
+      ...needTasks(n).flatMap((t) => [
+        { kind: 'task', at: t.createdAt, ticket: t.id, botId: t.botId, title: t.title, stage: stageOf(t) },
+        ...t.reports.map((r) => ({ kind: 'report', at: r.at, ticket: t.id, botId: t.botId, status: r.status, text: clip(String(r.text ?? ''), 4000).text, ...(r.files?.length ? { files: r.files.map((f) => deliveredView(f)) } : {}) })),
+      ]),
+    ];
+    return items.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind]).slice(-limit);
   }
 
   /**
@@ -2053,15 +2125,16 @@ export function apply(ctx, config, deps = {}) {
    * handed over (the panel shows it at once, `pending` until a model takes it). A message goes
    * to the main chat: the bot's home (a router steers it, with the tasks it may continue in a
    * header; other homes take it as a turn of its own). With `replyTo` it is a reply in the thread
-   * of that message (Bots 0.10, `threadSend`). Returns `{sessionId, message?}`.
+   * of that message (Bots 0.10, `threadSend`). `about`: the card whose page it was written on (the
+   * dispatcher reads which card it is; it is no command). Returns `{sessionId, message?}`.
    */
-  async function userSend(target, text, { replyTo = '', card = null, cardAfter = [], images: refs = [], files = [] } = {}) {
+  async function userSend(target, text, { replyTo = '', card = null, cardAfter = [], about = null, images: refs = [], files = [] } = {}) {
     let body = String(text ?? '').trim();
     if (body === '' && !refs.length && !files.length) throw new Error('text must not be empty');
     const ref = String(replyTo ?? '').trim();
     if (ref) return threadSend(store.get(target.id) ?? target, body, ref, refs, files);
     // A card started from the board (Bots 0.12) is a request, never a command.
-    const cmd = card ? null : TOPIC_COMMAND.exec(body);
+    const cmd = card || about ? null : TOPIC_COMMAND.exec(body);
     if (cmd) {
       const sessionId = await newTopic(target, 'manual');
       body = body.slice(cmd[0].length).trim();
@@ -2071,18 +2144,18 @@ export function apply(ctx, config, deps = {}) {
     const agent = await agentOf(bot);
     const sid = agent.session.id;
     // A message to the dispatcher that starts with a card's reference goes to that card's task (Bots 0.13).
-    const lead = !card && isRouterHome(bot, sid) ? leadingCard(body) : null;
+    const lead = !card && !about && isRouterHome(bot, sid) ? leadingCard(body) : null;
     if (lead) {
       const went = await cardFollowUp(bot, body, lead, { key: panelThreadKey(sid), images: refs, files });
       if (went) return went;
     }
     const id = newPanelId();
-    store.log({ id, from: 'user', to: bot.id, chat: bot.id, kind: 'user', text: body, thread: panelThreadKey(sid), sid, ...(card ? { need: card.id } : {}), ...imageIdsOf(refs), ...filesOf(files) });
+    store.log({ id, from: 'user', to: bot.id, chat: bot.id, kind: 'user', text: body, thread: panelThreadKey(sid), sid, ...(card || about ? { need: (card ?? about).id } : {}), ...imageIdsOf(refs), ...filesOf(files) });
     // The panel shows thread replies in the chat: what the person read there since, the main conversation hears first.
     const news = threadNewsFor(bot, sid);
     // The router reads which tasks a message may continue, and the person's open requests (Bots 0.11); a card, what it is (0.12).
     const router = isRouterHome(bot, sid);
-    const header = [...(router ? [panelHeaderText({ open: openTasksOf(bot) }, cardCtx()), openNeedsLine(bot), card ? '' : cardsNamedLine(body)] : []), card ? cardHeaderText(card, router, cardAfter) : ''].filter(Boolean).join('\n');
+    const header = [...(router ? [panelHeaderText({ open: openTasksOf(bot) }, cardCtx()), openNeedsLine(bot), card ? '' : cardsNamedLine(body)] : []), card ? cardHeaderText(card, router, cardAfter) : about ? cardPageText(about) : ''].filter(Boolean).join('\n');
     try {
       await sendTo(agent, { content: [...[news.text, header, body].filter(Boolean).map((text) => ({ type: 'text', text })), ...fileBlocks(files), ...imageBlocks(refs)], source: { kind: 'user' }, mode: homeMode(bot), key: `panel:${id}` });
     } catch (error) {
@@ -2243,6 +2316,8 @@ export function apply(ctx, config, deps = {}) {
       ...(askingIn(t.sessionId) ? { asking: true, ...(approvalIn(t.sessionId) ? { askingApproval: true } : {}) } : {}),
       // What its conversation does right now (lib/activity.mjs), while it runs.
       ...(!t.ended && activity.get(t.sessionId) ? { activity: activity.get(t.sessionId) } : {}),
+      // Its own conversation, for a list to open it.
+      ...(t.sessionId ? { sessionId: t.sessionId } : {}),
       createdAt: t.createdAt,
       updatedAt: t.updatedAt,
       ...(last ? { lastReport: { status: last.status, preview: clip(String(last.text ?? '').trim(), PREVIEW_CHARS).text } } : {}),
@@ -7361,6 +7436,11 @@ export function apply(ctx, config, deps = {}) {
   const paramRoutes = {
     needs: {
       get: (rest) => {
+        // Everything said about it, for its page to show as one thread.
+        if (rest.length === 2 && rest[1] === 'history') {
+          const n = needOr404(rest[0]);
+          return { id: n.id, items: needHistory(n) };
+        }
         if (rest.length !== 1) throw new Error('no such route');
         return needView(needOr404(rest[0]));
       },
@@ -7424,6 +7504,12 @@ export function apply(ctx, config, deps = {}) {
             return { ok: true, ...needView(needs.archive(n.id)) };
           case 'unarchive':
             return { ok: true, ...needView(needs.unarchive(n.id)) };
+          // The person writes on its page: to its one live task, else to the dispatcher.
+          case 'message': {
+            const p = projectOfNeed(n);
+            const sent = await cardPageSend(n, body.text, { images: imageRefs(body.images), files: resolveFiles(cardFolder(p), body.files) });
+            return { ok: true, ...needView(needs.get(n.id)), sentTo: sent.ticket ? { ticket: sent.ticket } : { bot: sent.bot } };
+          }
           default:
             throw new Error('no such route');
         }
@@ -7445,7 +7531,7 @@ export function apply(ctx, config, deps = {}) {
           case 'retry':
             return { ok: true, ...ticketView(await retryTicket(t)) };
           case 'message':
-            return { ok: true, ...ticketView(await appendToTicket(t, body.text, { human: true, force: true, images: imageRefs(body.images), files: resolveFiles(ticketFolder(t), body.files) })) };
+            return { ok: true, ...ticketView(await taskPageSend(t, body.text, { images: imageRefs(body.images), files: resolveFiles(ticketFolder(t), body.files) })) };
           default:
             throw new Error('no such route');
         }
