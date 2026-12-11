@@ -718,6 +718,9 @@ textarea.dshb-input{height:auto;padding:8px 10px;line-height:1.55;resize:vertica
 select.dshb-input{padding-right:6px}
 .dshb-mono{font-family:var(--dsh-code-font, ui-monospace, SFMono-Regular, Menlo, monospace);font-size:12.5px}
 .dshb-row{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:none;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .1s}
+.dshb-taskopen{display:flex;align-items:center;gap:4px;min-width:0}
+.dshb-taskopen>.dshb-row{flex:0 1 auto;min-width:0}
+.dshb-taskopen>.dshb-row[data-dsh-bots-task]{flex:1}
 .dshb-row:hover{background:${C.hover}}
 .dshb-row[data-active=true]{background:${tint(C.label, 13)}}
 .dshb-navtile{padding:7px 9px;gap:7px;border-radius:8px;font-size:${SMALL}}
@@ -2063,9 +2066,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
-    /** Long text folded to about `lines` lines, with a toggle. Bot text renders as Markdown; the user's own bubble stays plain with live links. */
-    function Clamp({ t, text, lines = 6, style, light, variant }) {
-      const [open, setOpen] = useState(false);
+    /** Long text folded to about `lines` lines, with a toggle (`defaultOpen`: unfolded at first). Bot text renders as Markdown; the user's own bubble stays plain with live links. */
+    function Clamp({ t, text, lines = 6, style, light, variant, defaultOpen = false }) {
+      const [open, setOpen] = useState(Boolean(defaultOpen));
       const s = str(text);
       const long = s.length > lines * 90 || s.split('\n').length > lines;
       const folded = long && !open;
@@ -3022,7 +3025,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             ref: input,
             value: text,
             rows: Math.min(chat ? 8 : 6, text.split('\n').length),
-            'aria-label': kind === 'ticket' ? t('taskMessageLabel') : undefined,
+            'aria-label': kind === 'ticket' ? t('taskMessageLabel') : kind === 'need' ? t('needMessageLabel') : undefined,
             placeholder,
             onChange: (e) => setText(e.target.value),
             onPaste: dropper.onPaste,
@@ -3613,13 +3616,25 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
-    /** One task in a list: title and stage, then bot, who asked, where from and when, then the last report. */
-    function TaskRow({ t, row, onOpen = openTicket, showBot = true }) {
+    /** Whether a task's own conversation opens from here: it has one, and Harness can open conversations. */
+    const opensTask = (env, sessionId) => typeof sessionId === 'string' && sessionId !== '' && Boolean(env?.canOpen?.());
+    /** A task's row or card, with a button beside it that opens the task's own conversation when it can. */
+    function WithOpenTask({ t, env, toast, sessionId, id, children }) {
+      if (!opensTask(env, sessionId)) return children;
+      const open = (e) => {
+        e?.stopPropagation?.();
+        if (env.openSession?.(sessionId) !== true) toast?.(t('openFailed'), 'error');
+      };
+      return h('div', { className: 'dshb-taskopen' }, children, h(Btn, { kind: 'ghost', size: 'sm', icon: Icon.chat(13), title: t('openConversation'), onClick: open, 'data-dsh-bots-task-open': id, style: { flex: 'none' } }));
+    }
+
+    /** One task in a list: title and stage, then bot, who asked, where from and when, then the last report. With `env`, its conversation opens from beside it. */
+    function TaskRow({ t, row, onOpen = openTicket, showBot = true, env, toast }) {
       const at = row.updatedAt ?? row.createdAt;
       const last = row.lastReport && typeof row.lastReport === 'object' ? row.lastReport : null;
       // While its conversation runs, the last line says what it does now.
       const live = row.stage === 'working' ? liveTask(row.id) ?? (row.activity && typeof row.activity === 'object' ? row.activity : null) : null;
-      return h(
+      return h(WithOpenTask, { t, env, toast, sessionId: row.sessionId, id: row.id }, h(
         'button',
         { type: 'button', className: 'dshb-row', 'data-dsh-bots-task': row.id, 'data-stage': row.stage, onClick: () => onOpen(row.id), style: { alignItems: 'flex-start', padding: '9px 10px' } },
         showBot ? h('span', { style: { paddingTop: 1, display: 'inline-flex' } }, h(BotFace, { id: row.botId, size: 30 })) : null,
@@ -3657,18 +3672,18 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 )
               : null,
         ),
-      );
+      ));
     }
     const TaskList = ({ rows, children, attr }) =>
       h('div', { [attr ?? 'data-dsh-bots-task-list']: true, className: 'dshb-card', style: { padding: 4, display: 'flex', flexDirection: 'column', gap: 2 } }, rows, children ?? null);
 
     /** A task in a timeline or a tool card: title, the bot doing it and its stage; it opens the detail. */
     // Its seat (the panel, or a tool view) is subscribed to the store and re-renders it when the task loads.
-    function TaskCard({ t, id, botId, title, stage, face, onOpen = openTicket }) {
+    function TaskCard({ t, id, botId, title, stage, face, onOpen = openTicket, env, toast }) {
       usePoll(() => loadTicket(id), 10_000, [id]);
       const v = store.tickets.get(id)?.view ?? null;
       const bot = botById(v?.botId ?? botId) ?? (face && typeof face === 'object' && (face.name || face.handle) ? face : null);
-      return h(
+      return h(WithOpenTask, { t, env, toast, sessionId: v?.sessionId, id }, h(
         'button',
         {
           type: 'button',
@@ -3695,7 +3710,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         ),
         h(StageChip, { t, stage: v?.stage ?? stage }),
         h('span', { style: { color: C.faint, display: 'inline-flex' } }, Icon.arrow(11)),
-      );
+      ));
     }
 
     /** Every task: what needs you, what is moving, what finished lately. */
@@ -4404,8 +4419,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
-    /** One request: what you said, what was delivered, what waits for you, and the tasks behind it. */
-    function NeedDetail({ t, id, bots = [], primaryId = null, toast, onBack, onOpenTask }) {
+    /**
+     * One request: what you said, what was delivered, what waits for you, and the tasks behind it; everything said
+     * about it in a pane beside it, and a box to add to it.
+     */
+    function NeedDetail({ t, id, bots = [], primaryId = null, env, toast, onBack, onOpenTask }) {
       const { data, failed, reload } = useJson(`needs/${encodeURIComponent(id)}`, STATE_POLL_MS);
       const { data: pdata } = useJson('projects', STATE_POLL_MS * 6);
       // The other cards, for what this one may wait for (Bots 0.13).
@@ -4417,6 +4435,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [who, setWho] = useState('');
       const [desc, setDesc] = useState(null);
       const [confirmDone, setConfirmDone] = useState(false);
+      // Its history open beside it, and a message on its way (`sent` counts those that went, for the history to load again).
+      const [history, setHistory] = useState(false);
+      const [sending, setSending] = useState(false);
+      const [sent, setSent] = useState(0);
       const v = data && typeof data === 'object' && typeof data.id === 'string' ? data : null;
       const back = h('button', { type: 'button', className: 'dshb-link', 'data-dsh-bots-needs-back': true, onClick: onBack, style: { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: SMALL } }, Icon.back(12), t('allNeeds'));
       if (!v) {
@@ -4471,6 +4493,21 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const shownFiles = (Array.isArray(v.files) ? v.files : []).filter((f) => f && typeof f.path === 'string');
       const dropFile = (path) => void post('save', { files: shownFiles.filter((f) => f.path !== path).map((f) => f.path) }, t('cardSaved'));
       const dropImage = (id) => void post('save', { images: shownImages.filter((i) => i.id !== id).map((i) => i.id) }, t('cardSaved'));
+      // A message about it: to its one task at work, else to the dispatcher (the Host decides); the draft stays until it went.
+      const send = (body, imgs, files, clear) => {
+        setSending(true);
+        postJson(`needs/${encodeURIComponent(v.id)}/message`, { text: body, ...(imgs.length ? { images: imgs.map((i) => i.id) } : {}), ...(files.length ? { files } : {}) })
+          .then((r) => {
+            if (!r || r.ok === false) return void toast(r?.reason || t('actionFailed'), 'error');
+            clear();
+            const task = r.sentTo?.ticket ? tasks.find((x) => x.id === r.sentTo.ticket) : null;
+            toast(task ? t('needMessageToTask', { name: botName(t, task.botId) }) : t('needMessageToBot', { name: botName(t, r.sentTo?.bot || primaryId) }));
+            setSent((n) => n + 1);
+            void reload();
+            void refreshState();
+          })
+          .finally(() => setSending(false));
+      };
       return h(
         'div',
         { 'data-dsh-bots-need-detail': v.id, 'data-status': v.status, style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } },
@@ -4534,6 +4571,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             h(
               'div',
               { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+              h(Btn, { icon: Icon.clock(13), title: t('needHistoryHint'), 'aria-pressed': history ? 'true' : 'false', onClick: () => setHistory((x) => !x), 'data-dsh-bots-need-history-toggle': v.id }, t('needHistory')),
               // In To do (or dropped): who takes it, and Start.
               startable && mates.length
                 ? h(
@@ -4558,151 +4596,176 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         ),
         h(
           'div',
-          { className: 'dshb-scroll', style: { flex: 1, padding: '18px 24px 24px' } },
+          { className: 'dshb-chatwrap' },
           h(
             'div',
-            { style: { maxWidth: 820, display: 'flex', flexDirection: 'column', gap: 22 } },
-            asking
-              ? h(
-                  'div',
-                  { 'data-dsh-bots-need-asking': asking.ticket, className: 'dshb-card', style: { display: 'flex', flexDirection: 'column', gap: 8, borderColor: tint(C.warn, 45), background: tint(C.warn, 6) } },
-                  h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: SMALL, fontWeight: 600 } }, h(BotFace, { id: asking.botId, size: 18 }), t('needQuestion', { name: botName(t, asking.botId) })),
-                  h(Clamp, { t, text: str(asking.preview), lines: 6, style: { fontSize: SMALL } }),
-                  h('div', null, h(Btn, { kind: 'primary', size: 'sm', onClick: () => onOpenTask(asking.ticket), 'data-dsh-bots-need-answer': asking.ticket }, t('needAnswer'))),
-                )
-              : null,
-            // What a card in To do waits for, and who takes it then (Bots 0.13).
-            v.status === 'todo'
-              ? h(
-                  Section,
-                  { title: t('cardAfter'), hint: waits.length ? (v.afterError ? t('afterFailedHint', { reason: str(v.afterError) }) : v.afterStuck ? t('afterStuckHint') : t('afterHint')) : t('afterNoneHint') },
-                  h(
-                    'div',
-                    { 'data-dsh-bots-need-after-edit': v.id, style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
-                    waits.map((x) =>
+            { style: { flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: 0 } },
+            h(
+              'div',
+              { className: 'dshb-scroll', style: { flex: 1, padding: '18px 24px 24px' } },
+              h(
+                'div',
+                { style: { maxWidth: 820, display: 'flex', flexDirection: 'column', gap: 22 } },
+                asking
+                  ? h(
+                      'div',
+                      { 'data-dsh-bots-need-asking': asking.ticket, className: 'dshb-card', style: { display: 'flex', flexDirection: 'column', gap: 8, borderColor: tint(C.warn, 45), background: tint(C.warn, 6) } },
+                      h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: SMALL, fontWeight: 600 } }, h(BotFace, { id: asking.botId, size: 18 }), t('needQuestion', { name: botName(t, asking.botId) })),
+                      h(Clamp, { t, text: str(asking.preview), lines: 6, style: { fontSize: SMALL } }),
+                      h('div', null, h(Btn, { kind: 'primary', size: 'sm', onClick: () => onOpenTask(asking.ticket), 'data-dsh-bots-need-answer': asking.ticket }, t('needAnswer'))),
+                    )
+                  : null,
+                // What a card in To do waits for, and who takes it then (Bots 0.13).
+                v.status === 'todo'
+                  ? h(
+                      Section,
+                      { title: t('cardAfter'), hint: waits.length ? (v.afterError ? t('afterFailedHint', { reason: str(v.afterError) }) : v.afterStuck ? t('afterStuckHint') : t('afterHint')) : t('afterNoneHint') },
                       h(
-                        'span',
-                        { key: x.id, className: 'dshb-chip', 'data-dsh-bots-need-after-item': x.id, 'data-status': x.status, style: { cursor: 'default', borderColor: x.status === 'stopped' || x.status === 'failed' ? C.warn : undefined } },
-                        h(CardRef, { text: x.ref }),
-                        h('span', { style: { maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis' } }, str(x.title)),
-                        h('span', { style: { color: NEED_COLOR[x.status] ?? C.muted } }, t(`need_${x.status}`)),
-                        h('button', { type: 'button', className: 'dshb-link', title: t('afterRemove'), 'aria-label': t('afterRemove'), disabled: busy, onClick: () => saveAfter(waitIds.filter((id) => id !== x.id)), 'data-dsh-bots-need-after-remove': x.id, style: { display: 'inline-flex' } }, Icon.close(10)),
-                      ),
-                    ),
-                    waitable(needRows(ndata), v.id, waitIds).length
-                      ? h(
-                          'select',
-                          { className: 'dshb-input', value: '', disabled: busy, 'aria-label': t('afterAdd'), 'data-dsh-bots-need-after-add': v.id, onChange: (e) => e.target.value && saveAfter([...waitIds, e.target.value]), style: { width: 'auto', maxWidth: 260, height: 28, fontSize: SMALL } },
-                          h('option', { value: '' }, t('afterAdd')),
-                          waitable(needRows(ndata), v.id, waitIds).map((r) => h('option', { key: r.id, value: r.id }, cardLabel(r))),
-                        )
-                      : null,
-                    waits.length && mates.length
-                      ? h(
-                          'select',
-                          { className: 'dshb-input', value: v.startWith ?? '', disabled: busy, 'aria-label': t('cardAssignee'), 'data-dsh-bots-need-after-who': v.id, onChange: (e) => saveAfter(waitIds, e.target.value), style: { width: 'auto', maxWidth: 220, height: 28, fontSize: SMALL } },
-                          h('option', { value: '' }, t('afterThenDispatcher', { name: front?.name ?? t('dispatcher') })),
-                          mates.map((b) => h('option', { key: b.id, value: b.id }, t('afterThenBot', { name: b.name }))),
-                        )
-                      : null,
-                  ),
-                )
-              : null,
-            // What the card is about, as the person wrote it on the board (Bots 0.12).
-            v.description || desc !== null || v.via === 'board'
-              ? h(
-                  Section,
-                  { title: t('cardDescription'), right: desc === null ? h(Btn, { size: 'sm', kind: 'ghost', icon: Icon.edit(12), onClick: () => setDesc(str(v.description)), 'data-dsh-bots-need-describe': v.id }, t('edit')) : null },
-                  desc !== null
-                    ? h(
                         'div',
-                        { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
-                        h(TextArea, { value: desc, rows: 6, maxLength: 20000, autoFocus: true, 'data-dsh-bots-need-description-input': true, onChange: (e) => setDesc(e.target.value) }),
-                        h('div', { style: { display: 'flex', gap: 6 } }, h(Btn, { kind: 'primary', size: 'sm', disabled: busy, onClick: saveDesc, 'data-dsh-bots-need-description-save': true }, t('save')), h(Btn, { size: 'sm', onClick: () => setDesc(null) }, t('cancel'))),
-                      )
-                    : v.description
-                      ? h('div', { 'data-dsh-bots-need-description': true, style: { fontSize: FONT, minWidth: 0 } }, h(Clamp, { t, text: str(v.description), lines: 12 }))
-                      : h('div', { style: { fontSize: SMALL, color: C.faint } }, t('cardNoDescription')),
-                )
-              : null,
-            shownImages.length || shownFiles.length
-              ? h(
-                  Section,
-                  { title: t('cardAttachments') },
-                  startable
-                    ? h(
-                        'div',
-                        { className: 'dshb-attach', 'data-dsh-bots-need-attachments': shownImages.length + shownFiles.length },
-                        shownImages.map((img) =>
-                          h(
-                            'div',
-                            { key: img.id, className: 'dshb-attach-item', 'data-dsh-bots-need-image': img.id, title: str(img.name) || img.id },
-                            h('img', { src: img.url, alt: str(img.name) }),
-                            h('button', { type: 'button', className: 'dshb-attach-x', title: t('removeImage'), 'aria-label': t('removeImage'), disabled: busy, 'data-dsh-bots-need-image-remove': img.id, onClick: () => dropImage(img.id) }, Icon.close(10)),
-                          ),
-                        ),
-                        shownFiles.map((f) =>
+                        { 'data-dsh-bots-need-after-edit': v.id, style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                        waits.map((x) =>
                           h(
                             'span',
-                            { key: f.path, className: 'dshb-fileref', 'data-dsh-bots-need-file': f.path, title: f.path },
-                            h('span', { style: { display: 'inline-flex', flex: 'none', color: C.muted } }, Icon.file(12)),
-                            h('span', { className: 'dshb-fileref-name' }, baseName(str(f.name) || f.path)),
-                            h('button', { type: 'button', className: 'dshb-fileref-x', title: t('removeFile'), 'aria-label': t('removeFile'), disabled: busy, 'data-dsh-bots-need-file-remove': f.path, onClick: () => dropFile(f.path) }, Icon.close(10)),
+                            { key: x.id, className: 'dshb-chip', 'data-dsh-bots-need-after-item': x.id, 'data-status': x.status, style: { cursor: 'default', borderColor: x.status === 'stopped' || x.status === 'failed' ? C.warn : undefined } },
+                            h(CardRef, { text: x.ref }),
+                            h('span', { style: { maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis' } }, str(x.title)),
+                            h('span', { style: { color: NEED_COLOR[x.status] ?? C.muted } }, t(`need_${x.status}`)),
+                            h('button', { type: 'button', className: 'dshb-link', title: t('afterRemove'), 'aria-label': t('afterRemove'), disabled: busy, onClick: () => saveAfter(waitIds.filter((id) => id !== x.id)), 'data-dsh-bots-need-after-remove': x.id, style: { display: 'inline-flex' } }, Icon.close(10)),
                           ),
                         ),
-                      )
+                        waitable(needRows(ndata), v.id, waitIds).length
+                          ? h(
+                              'select',
+                              { className: 'dshb-input', value: '', disabled: busy, 'aria-label': t('afterAdd'), 'data-dsh-bots-need-after-add': v.id, onChange: (e) => e.target.value && saveAfter([...waitIds, e.target.value]), style: { width: 'auto', maxWidth: 260, height: 28, fontSize: SMALL } },
+                              h('option', { value: '' }, t('afterAdd')),
+                              waitable(needRows(ndata), v.id, waitIds).map((r) => h('option', { key: r.id, value: r.id }, cardLabel(r))),
+                            )
+                          : null,
+                        waits.length && mates.length
+                          ? h(
+                              'select',
+                              { className: 'dshb-input', value: v.startWith ?? '', disabled: busy, 'aria-label': t('cardAssignee'), 'data-dsh-bots-need-after-who': v.id, onChange: (e) => saveAfter(waitIds, e.target.value), style: { width: 'auto', maxWidth: 220, height: 28, fontSize: SMALL } },
+                              h('option', { value: '' }, t('afterThenDispatcher', { name: front?.name ?? t('dispatcher') })),
+                              mates.map((b) => h('option', { key: b.id, value: b.id }, t('afterThenBot', { name: b.name }))),
+                            )
+                          : null,
+                      ),
+                    )
+                  : null,
+                // What the card is about, as the person wrote it on the board (Bots 0.12).
+                v.description || desc !== null || v.via === 'board'
+                  ? h(
+                      Section,
+                      { title: t('cardDescription'), right: desc === null ? h(Btn, { size: 'sm', kind: 'ghost', icon: Icon.edit(12), onClick: () => setDesc(str(v.description)), 'data-dsh-bots-need-describe': v.id }, t('edit')) : null },
+                      desc !== null
+                        ? h(
+                            'div',
+                            { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+                            h(TextArea, { value: desc, rows: 6, maxLength: 20000, autoFocus: true, 'data-dsh-bots-need-description-input': true, onChange: (e) => setDesc(e.target.value) }),
+                            h('div', { style: { display: 'flex', gap: 6 } }, h(Btn, { kind: 'primary', size: 'sm', disabled: busy, onClick: saveDesc, 'data-dsh-bots-need-description-save': true }, t('save')), h(Btn, { size: 'sm', onClick: () => setDesc(null) }, t('cancel'))),
+                          )
+                        : v.description
+                          ? h('div', { 'data-dsh-bots-need-description': true, style: { fontSize: FONT, minWidth: 0 } }, h(Clamp, { t, text: str(v.description), lines: 12 }))
+                          : h('div', { style: { fontSize: SMALL, color: C.faint } }, t('cardNoDescription')),
+                    )
+                  : null,
+                shownImages.length || shownFiles.length
+                  ? h(
+                      Section,
+                      { title: t('cardAttachments') },
+                      startable
+                        ? h(
+                            'div',
+                            { className: 'dshb-attach', 'data-dsh-bots-need-attachments': shownImages.length + shownFiles.length },
+                            shownImages.map((img) =>
+                              h(
+                                'div',
+                                { key: img.id, className: 'dshb-attach-item', 'data-dsh-bots-need-image': img.id, title: str(img.name) || img.id },
+                                h('img', { src: img.url, alt: str(img.name) }),
+                                h('button', { type: 'button', className: 'dshb-attach-x', title: t('removeImage'), 'aria-label': t('removeImage'), disabled: busy, 'data-dsh-bots-need-image-remove': img.id, onClick: () => dropImage(img.id) }, Icon.close(10)),
+                              ),
+                            ),
+                            shownFiles.map((f) =>
+                              h(
+                                'span',
+                                { key: f.path, className: 'dshb-fileref', 'data-dsh-bots-need-file': f.path, title: f.path },
+                                h('span', { style: { display: 'inline-flex', flex: 'none', color: C.muted } }, Icon.file(12)),
+                                h('span', { className: 'dshb-fileref-name' }, baseName(str(f.name) || f.path)),
+                                h('button', { type: 'button', className: 'dshb-fileref-x', title: t('removeFile'), 'aria-label': t('removeFile'), disabled: busy, 'data-dsh-bots-need-file-remove': f.path, onClick: () => dropFile(f.path) }, Icon.close(10)),
+                              ),
+                            ),
+                          )
+                        : h(
+                            'div',
+                            { 'data-dsh-bots-need-attachments': shownImages.length + shownFiles.length, style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+                            h(MessageImages, { t, images: shownImages, max: 120 }),
+                            h(MessageFiles, { files: shownFiles }),
+                          ),
+                    )
+                  : null,
+                v.via === 'board' && asks.length === 0
+                  ? null
+                  : h(
+                  Section,
+                  { title: t('needYourWords') },
+                  asks.length === 0
+                    ? h('div', { style: { fontSize: SMALL, color: C.faint } }, '—')
                     : h(
                         'div',
-                        { 'data-dsh-bots-need-attachments': shownImages.length + shownFiles.length, style: { display: 'flex', flexDirection: 'column', gap: 8 } },
-                        h(MessageImages, { t, images: shownImages, max: 120 }),
-                        h(MessageFiles, { files: shownFiles }),
+                        { 'data-dsh-bots-need-asks': asks.length, style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+                        asks.map((a, i) =>
+                          h(
+                            'div',
+                            { key: `${a.at}-${i}`, style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+                            h('span', { style: { fontSize: TINY, color: C.faint }, title: fmtDate(toMs(a.at)) }, fmtAgo(t, a.at)),
+                            h('div', { style: { padding: '8px 12px', borderRadius: '14px 4px 14px 14px', background: tint(C.label, 8), border: `1px solid ${C.border1}`, fontSize: FONT, alignSelf: 'flex-start', maxWidth: '100%' } }, h(Clamp, { t, text: str(a.text), lines: 6 })),
+                          ),
+                        ),
                       ),
-                )
-              : null,
-            v.via === 'board' && asks.length === 0
-              ? null
+                ),
+                h(
+                  Section,
+                  { title: t('needResults') },
+                  results.length === 0
+                    ? h('div', { style: { fontSize: SMALL, color: C.faint } }, t('needNoResults'))
+                    : h(
+                        'div',
+                        { 'data-dsh-bots-need-results': results.length, style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+                        results.map((r, i) =>
+                          h(
+                            'div',
+                            { key: `${r.at}-${i}`, style: { display: 'flex', flexDirection: 'column', gap: 5 } },
+                            h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.faint } }, h(BotFace, { id: r.botId, size: 16 }), h('span', { style: { fontWeight: 600, color: C.muted } }, botName(t, r.botId)), h('span', { title: fmtDate(toMs(r.at)) }, fmtAgo(t, r.at))),
+                            h('div', { style: { padding: '8px 12px', borderRadius: '4px 14px 14px 14px', background: C.layer2, border: `1px solid ${C.border1}`, fontSize: FONT, minWidth: 0 } }, h(Clamp, { t, text: str(r.text), lines: 10 })),
+                          ),
+                        ),
+                      ),
+                ),
+                h(
+                  Section,
+                  { title: t('needTasks', { n: tasks.length }) },
+                  tasks.length === 0 ? h('div', { style: { fontSize: SMALL, color: C.faint } }, '—') : h(TaskList, { rows: tasks.map((r) => h(TaskRow, { key: r.id, t, row: r, onOpen: onOpenTask, env, toast })) }),
+                ),
+              ),
+            ),
+            // Adding to it, as `OPC-12 …` in the dispatcher's chat would; a card in To do starts first.
+            v.status === 'todo'
+              ? h('div', { 'data-dsh-bots-need-message-todo': v.id, style: { padding: '10px 24px 14px', borderTop: `1px solid ${C.border1}`, background: C.base, fontSize: SMALL, color: C.faint } }, t('needMessageTodo'))
               : h(
-              Section,
-              { title: t('needYourWords') },
-              asks.length === 0
-                ? h('div', { style: { fontSize: SMALL, color: C.faint } }, '—')
-                : h(
+                  'div',
+                  { style: { padding: '10px 24px 16px', borderTop: `1px solid ${C.border1}`, background: C.base } },
+                  h(
                     'div',
-                    { 'data-dsh-bots-need-asks': asks.length, style: { display: 'flex', flexDirection: 'column', gap: 8 } },
-                    asks.map((a, i) =>
-                      h(
-                        'div',
-                        { key: `${a.at}-${i}`, style: { display: 'flex', flexDirection: 'column', gap: 4 } },
-                        h('span', { style: { fontSize: TINY, color: C.faint }, title: fmtDate(toMs(a.at)) }, fmtAgo(t, a.at)),
-                        h('div', { style: { padding: '8px 12px', borderRadius: '14px 4px 14px 14px', background: tint(C.label, 8), border: `1px solid ${C.border1}`, fontSize: FONT, alignSelf: 'flex-start', maxWidth: '100%' } }, h(Clamp, { t, text: str(a.text), lines: 6 })),
-                      ),
-                    ),
+                    { style: { maxWidth: 820 } },
+                    h(MessageComposer, {
+                      t, env, toast, kind: 'need', id: v.id, scope: `card=1${v.projectId ? `&project=${encodeURIComponent(v.projectId)}` : ''}`,
+                      placeholder: t('needMessagePlaceholder'), sending, onSend: send,
+                    }),
+                    h('div', { style: { marginTop: 7, fontSize: TINY, color: C.faint } }, t('needMessageHint', { name: front?.name ?? t('dispatcher') })),
                   ),
-            ),
-            h(
-              Section,
-              { title: t('needResults') },
-              results.length === 0
-                ? h('div', { style: { fontSize: SMALL, color: C.faint } }, t('needNoResults'))
-                : h(
-                    'div',
-                    { 'data-dsh-bots-need-results': results.length, style: { display: 'flex', flexDirection: 'column', gap: 12 } },
-                    results.map((r, i) =>
-                      h(
-                        'div',
-                        { key: `${r.at}-${i}`, style: { display: 'flex', flexDirection: 'column', gap: 5 } },
-                        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.faint } }, h(BotFace, { id: r.botId, size: 16 }), h('span', { style: { fontWeight: 600, color: C.muted } }, botName(t, r.botId)), h('span', { title: fmtDate(toMs(r.at)) }, fmtAgo(t, r.at))),
-                        h('div', { style: { padding: '8px 12px', borderRadius: '4px 14px 14px 14px', background: C.layer2, border: `1px solid ${C.border1}`, fontSize: FONT, minWidth: 0 } }, h(Clamp, { t, text: str(r.text), lines: 10 })),
-                      ),
-                    ),
-                  ),
-            ),
-            h(
-              Section,
-              { title: t('needTasks', { n: tasks.length }) },
-              tasks.length === 0 ? h('div', { style: { fontSize: SMALL, color: C.faint } }, '—') : h(TaskList, { rows: tasks.map((r) => h(TaskRow, { key: r.id, t, row: r, onOpen: onOpenTask })) }),
-            ),
+                ),
           ),
+          history ? h(NeedHistoryPane, { t, need: v, version: sent, env, onClose: () => setHistory(false), onOpenTask }) : null,
         ),
         confirm
           ? h(Confirm, {
@@ -4730,6 +4793,93 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               },
             })
           : null,
+      );
+    }
+
+    /**
+     * Everything said about a request, oldest first, as a thread beside its page: the person's words, each task
+     * handed out for it, and every report of those tasks. A task opens from its line; `version` loads it again.
+     */
+    function NeedHistoryPane({ t, need, version, env, onClose, onOpenTask }) {
+      const { data, failed, reload } = useJson(`needs/${encodeURIComponent(need.id)}/history`, STATE_POLL_MS);
+      useEffect(() => {
+        if (version) void reload();
+      }, [version]);
+      const items = (Array.isArray(data?.items) ? data.items : []).filter((x) => x && typeof x === 'object' && ['ask', 'task', 'report'].includes(x.kind));
+      const stick = useStickToBottom(`${items.length}:${items.at(-1)?.at ?? ''}`);
+      const when = (at) => h('span', { title: fmtDate(toMs(at)) }, fmtAgo(t, at));
+      const item = (x, i) => {
+        const key = `${x.kind}-${x.at}-${i}`;
+        if (x.kind === 'ask') {
+          return h(
+            'div',
+            { key, 'data-dsh-bots-need-history-item': 'ask', style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 } },
+            h('span', { style: { fontSize: TINY, color: C.faint, display: 'inline-flex', alignItems: 'center', gap: 6 } }, x.via ? viaBadge(t, x.via, x.via === 'board' ? '' : x.who) : null, when(x.at)),
+            h('div', { style: { maxWidth: '88%', minWidth: 0, padding: '8px 12px', borderRadius: '14px 14px 4px 14px', background: C.label, color: C.onLabel, fontSize: FONT } }, h(Clamp, { t, text: str(x.text), lines: 10, light: true })),
+          );
+        }
+        if (x.kind === 'task') {
+          return h(
+            'div',
+            { key, className: 'dshb-threaddiv', 'data-dsh-bots-need-history-item': 'task' },
+            h('span', { className: 'dshb-threaddiv-line' }),
+            h(
+              'button',
+              { type: 'button', className: 'dshb-link', 'data-dsh-bots-need-history-task': x.ticket, title: `${t('openTask')} · ${fmtDate(toMs(x.at))}`, onClick: () => onOpenTask(x.ticket), style: { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: TINY, maxWidth: '80%', minWidth: 0 } },
+              h(BotFace, { id: x.botId, size: 14 }),
+              h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, t('needHistoryTask', { name: botName(t, x.botId), title: str(x.title).trim() || t('untitledTask') })),
+            ),
+            h('span', { className: 'dshb-threaddiv-line' }),
+          );
+        }
+        return h(
+          'div',
+          { key, 'data-dsh-bots-need-history-item': 'report', 'data-status': x.status, style: { display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' } },
+          h(
+            'div',
+            { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.faint, flexWrap: 'wrap' } },
+            h(BotFace, { id: x.botId, size: 16 }),
+            h('span', { style: { fontWeight: 600, color: C.muted } }, botName(t, x.botId)),
+            h(ReportChip, { t, status: x.status }),
+            when(x.at),
+            h('button', { type: 'button', className: 'dshb-link', 'data-dsh-bots-need-history-report-task': x.ticket, onClick: () => onOpenTask(x.ticket), style: { fontSize: TINY } }, t('openTask')),
+          ),
+          h('div', { style: { maxWidth: '100%', minWidth: 0, padding: '8px 12px', borderRadius: '4px 14px 14px 14px', background: C.layer2, border: `1px solid ${C.border1}`, fontSize: FONT } }, h(Clamp, { t, text: str(x.text), lines: 10 })),
+          h(DeliveredFiles, { t, files: x.files, onPreview: env?.previewHere }),
+        );
+      };
+      return h(
+        ResizablePane,
+        {
+          kind: 'thread', t, className: 'dshb-threadpane dshb-fade',
+          'data-dsh-bots-need-history': need.id,
+          onKeyDown: (e) => {
+            if (e.key === 'Escape') onClose();
+          },
+        },
+        h(
+          'div',
+          { className: 'dshb-threadhead' },
+          h('span', { style: { color: C.label, display: 'inline-flex', flex: 'none' } }, Icon.clock(15)),
+          h(
+            'div',
+            { style: { display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 } },
+            h('span', { style: { fontWeight: 700, fontSize: SMALL } }, t('needHistory')),
+            h('span', { style: { fontSize: TINY, color: C.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, [need.ref, str(need.title)].filter(Boolean).join(' · ')),
+          ),
+          h('button', { type: 'button', className: 'dshb-btn dshb-btn-ghost dshb-btn-sm dshb-btn-icon', 'data-dsh-bots-need-history-close': need.id, title: t('needHistoryClose'), 'aria-label': t('needHistoryClose'), onClick: onClose }, Icon.close(14)),
+        ),
+        h(
+          'div',
+          { className: 'dshb-scroll', 'data-dsh-bots-need-history-body': need.id, ref: stick.box, onScroll: stick.onScroll, style: { flex: 1, padding: '10px 16px 16px' } },
+          h(
+            'div',
+            { ref: stick.content, style: { display: 'flex', flexDirection: 'column', gap: 12 } },
+            items.length
+              ? items.map(item)
+              : h('div', { style: { padding: 24, color: C.faint, fontSize: SMALL, textAlign: 'center' } }, data ? t('needHistoryEmpty') : failed ? t('needHistoryFailed') : t('loading')),
+          ),
+        ),
       );
     }
 
@@ -4794,7 +4944,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const via = v.via ?? origin.via ?? (fromPanelThread ? '' : originThread?.kind);
       const parentId = typeof v.parentId === 'string' ? v.parentId : typeof v.parent === 'string' ? v.parent : v.parent?.id;
       const children = (Array.isArray(v.children) ? v.children : []).map((c) => (typeof c === 'string' ? c : c?.id)).filter((c) => typeof c === 'string');
-      const reports = (Array.isArray(v.reports) ? v.reports : []).filter((r) => r && typeof r === 'object').slice().sort((a, b) => (toMs(a.at) || 0) - (toMs(b.at) || 0));
+      // The latest report first, so a long task is read from the top.
+      const reports = (Array.isArray(v.reports) ? v.reports : []).filter((r) => r && typeof r === 'object').slice().sort((a, b) => (toMs(b.at) || 0) - (toMs(a.at) || 0));
       const runs = (Array.isArray(v.runs) ? v.runs : []).filter((r) => r && typeof r === 'object');
       // The Host's totals also count calls outside a run (the task's memory summary); else the runs' sum.
       const total = v.usage && typeof v.usage === 'object' ? v.usage : null;
@@ -4880,7 +5031,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                     reports.map((r, i) =>
                       h(
                         'div',
-                        { key: `${r.at}-${i}`, 'data-dsh-bots-report-item': r.status, style: { display: 'flex', gap: 10 } },
+                        // Keyed oldest first, so a new report on top leaves the others as they were.
+                        { key: `${r.at}-${reports.length - i}`, 'data-dsh-bots-report-item': r.status, 'data-latest': i === 0 ? 'true' : undefined, style: { display: 'flex', gap: 10 } },
                         h(
                           'div',
                           { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', width: 12, flex: 'none', paddingTop: 6 } },
@@ -4891,7 +5043,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                           'div',
                           { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5, paddingBottom: i < reports.length - 1 ? 14 : 0 } },
                           h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.faint } }, h(ReportChip, { t, status: r.status }), h('span', { title: fmtDate(toMs(r.at)) }, fmtClock(toMs(r.at)))),
-                          h('div', { style: { padding: '8px 12px', borderRadius: '4px 14px 14px 14px', background: C.layer2, border: `1px solid ${C.border1}`, fontSize: FONT, minWidth: 0 } }, h(Clamp, { t, text: r.text, lines: 14 })),
+                          // The latest one is read in full; older ones fold (it folds again once a newer one comes).
+                          h('div', { style: { padding: '8px 12px', borderRadius: '4px 14px 14px 14px', background: C.layer2, border: `1px solid ${C.border1}`, fontSize: FONT, minWidth: 0 } }, h(Clamp, { key: i === 0 ? 'latest' : 'older', t, text: r.text, lines: 14, defaultOpen: i === 0 })),
                           // The files the worker handed over with it (Bots 0.22).
                           h(DeliveredFiles, { t, files: r.files, onPreview: env.previewHere }),
                         ),
@@ -4903,8 +5056,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               ? h(
                   Section,
                   { title: t('taskRelated') },
-                  parentId ? h('div', { 'data-dsh-bots-ticket-parent': parentId, style: { display: 'flex', flexDirection: 'column', gap: 6 } }, h('span', { style: { fontSize: TINY, color: C.muted } }, t('taskParent')), h(TaskCard, { t, id: parentId })) : null,
-                  children.length ? h('div', { 'data-dsh-bots-ticket-children': children.length, style: { display: 'flex', flexDirection: 'column', gap: 6 } }, h('span', { style: { fontSize: TINY, color: C.muted } }, t('taskChildren', { n: children.length })), children.map((c) => h(TaskCard, { key: c, t, id: c }))) : null,
+                  parentId ? h('div', { 'data-dsh-bots-ticket-parent': parentId, style: { display: 'flex', flexDirection: 'column', gap: 6 } }, h('span', { style: { fontSize: TINY, color: C.muted } }, t('taskParent')), h(TaskCard, { t, id: parentId, env, toast })) : null,
+                  children.length ? h('div', { 'data-dsh-bots-ticket-children': children.length, style: { display: 'flex', flexDirection: 'column', gap: 6 } }, h('span', { style: { fontSize: TINY, color: C.muted } }, t('taskChildren', { n: children.length })), children.map((c) => h(TaskCard, { key: c, t, id: c, env, toast }))) : null,
                 )
               : null,
             h(
@@ -4935,7 +5088,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                   t, env, toast, kind: 'ticket', id, scope: `ticket=${encodeURIComponent(id)}`,
                   placeholder: stage === 'question' ? t('taskAnswerPlaceholder', { name }) : t('taskMessagePlaceholder'), sending, onSend: send,
                 }),
-                h('div', { style: { marginTop: 7, fontSize: TINY, color: C.faint } }, t('taskMessageHint', { name })),
+                // A task for a card: the message is kept in the dispatcher's chat too.
+                h('div', { style: { marginTop: 7, fontSize: TINY, color: C.faint } }, t(v.need && typeof v.need === 'object' ? 'taskMessageHintCard' : 'taskMessageHint', { name })),
               ),
             ),
         confirm
@@ -10502,7 +10656,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           setTicketId(id ?? null);
         };
         main = needId
-          ? h(NeedDetail, { key: needId, t, id: needId, bots, primaryId, toast: showToast, onBack: () => setNeedId(null), onOpenTask: toTask })
+          ? h(NeedDetail, { key: needId, t, id: needId, bots, primaryId, env: env2, toast: showToast, onBack: () => setNeedId(null), onOpenTask: toTask })
           : h(NeedsView, { t, bots, primaryId, env: env2, toast: showToast, onOpen: setNeedId, onTasks: () => toTask(null) });
       } else if (shownView === 'tasks') {
         main = ticketId ? h(TicketDetail, { key: ticketId, t, id: ticketId, env: env2, toast: showToast, onBack: () => setTicketId(null) }) : h(TasksView, { t, bots, focusBot: tasksBot, onOpen: setTicketId });
@@ -11733,6 +11887,19 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         needDropTitle: 'Drop “{title}”?',
         needDropBody: 'Its unfinished tasks stop, and it shows as dropped.',
         needDropped: 'Dropped.',
+        // a request's page: its history, and a message about it
+        needHistory: 'History',
+        needHistoryHint: 'Everything said about it: your words, the tasks handed out, and their reports',
+        needHistoryClose: 'Close the history',
+        needHistoryEmpty: 'Nothing said about it yet.',
+        needHistoryFailed: 'Could not load its history.',
+        needHistoryTask: '{name} took on “{title}”',
+        needMessageLabel: 'Message about this request',
+        needMessagePlaceholder: 'Add to this request…',
+        needMessageHint: 'While one task works on it, it goes straight to that task; otherwise {name} takes it. Either way it shows in {name}’s chat · Enter to send',
+        needMessageTodo: 'This card is in To do: start it, then add to it here.',
+        needMessageToTask: 'Sent to {name}’s task.',
+        needMessageToBot: 'Sent to {name}.',
         // the board (Bots 0.12)
         need_todo: 'To do',
         boardTodo: 'To do',
@@ -11908,6 +12075,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         taskMessagePlaceholder: 'Add to this task…',
         taskAnswerPlaceholder: 'Answer {name}…',
         taskMessageHint: '{name} reads it in the task’s own conversation · Enter to send',
+        taskMessageHintCard: '{name} reads it in the task’s own conversation; it is also kept in the dispatcher’s chat · Enter to send',
         taskMessageSent: 'Sent to {name}.',
         taskBadgeTitle: 'A task of {name}: {title} — open it in Bots',
         tab_tasks: 'Tasks',
@@ -12991,6 +13159,19 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         needDropTitle: '不做「{title}」了？',
         needDropBody: '它下面还没完成的任务会停下，这件事算作已取消。',
         needDropped: '已取消。',
+        // a request's page: its history, and a message about it
+        needHistory: '往来记录',
+        needHistoryHint: '关于这件事的全部往来：你的原话、分派出去的任务和它们的汇报',
+        needHistoryClose: '关闭往来记录',
+        needHistoryEmpty: '还没有往来。',
+        needHistoryFailed: '暂时无法加载往来记录。',
+        needHistoryTask: '{name} 接下了「{title}」',
+        needMessageLabel: '补充这个需求',
+        needMessagePlaceholder: '补充点什么…',
+        needMessageHint: '只有一个任务在做时，直接送进那个任务；其他情况交给 {name}。都会记在 {name} 的聊天里 · Enter 发送',
+        needMessageTodo: '这张卡还在待办里：先开始，再在这里补充。',
+        needMessageToTask: '已发给 {name} 的任务。',
+        needMessageToBot: '已发给 {name}。',
         // 看板（Bots 0.12）
         need_todo: '待办',
         boardTodo: '待办',
@@ -13166,6 +13347,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         taskMessagePlaceholder: '补充点什么…',
         taskAnswerPlaceholder: '回答 {name}…',
         taskMessageHint: '{name} 会在这个任务自己的会话里看到 · Enter 发送',
+        taskMessageHintCard: '{name} 会在这个任务自己的会话里看到，调度员的聊天里也会记一份 · Enter 发送',
         taskMessageSent: '已发给 {name}。',
         taskBadgeTitle: '{name} 的任务：{title}——在 Bots 中打开',
         tab_tasks: '任务',

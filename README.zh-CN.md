@@ -10,4 +10,6 @@
 
 看板的「已完成」列按完成时间从新到旧排列，见[看板](README.md#看板每件事一张卡按项目归档)。
 
+卡片页的往来记录和输入框、任务页的汇报顺序，以及从任务列表直接打开任务的会话，见[看板](README.md#看板每件事一张卡按项目归档)和[任务](README.md#任务分派出去的工作各有各的会话)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).
