@@ -226,9 +226,19 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   dispatcher, or one teammate), and reads what they delivered. If one of them is dropped or not done, it does not
   start by itself, and the board says so.
 - Open a card for its description, your own words (to check the restatement), the question waiting for you
-  (**Answer** opens its task), what was delivered and the tasks behind it; **Rename** it, edit its description, move it
+  (**Answer** opens its task), what was delivered and the tasks behind it (the button beside each opens its own
+  conversation); **Rename** it, edit its description, move it
   to another project (it gets a number there), **Start** it, **Mark done**, or **Drop it** (its unfinished tasks
   stop). A task's page links back to its card, and so does the card's message in the chat.
+- **History**: **History** on a card's page opens beside it everything about the request, in time order: each thing
+  you said (in the panel, in a chat app or on the card's page), which bot took on which task, and every report of
+  every task with the files it delivered. Click a task, or **Open task**, to go to it; on a narrow window the history
+  covers the page, and Esc or the cross closes it.
+- **Add to a card on its page**: the box at the bottom of a card's page works like sending `OPC-12 add…` in the chat.
+  While one task works on the card, the message goes straight to that task and the dispatcher gets a note without
+  being woken; otherwise the dispatcher takes it, knowing which card it is about, and the tasks it opens for it count
+  toward the card. Either way the message is kept in the dispatcher's chat and among your own words on the card. Paste
+  screenshots or pick files of this computer. A card in To do has to start first.
 - **Find a card**: below the project chips, pick when it was filed (**Today**, **This week** from Monday, **This
   month**, **Last month**, or **Custom** with a first and a last day, the last one included) and type words to search
   the cards' numbers, titles and descriptions. The filters work together, with the project too ("last month's cards of
@@ -271,8 +281,12 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   (working or queued) and **Recently done** (done or stopped). A task's page shows the bot doing it, who asked, where
   the request came from, what was asked, the reports, related tasks and the task's usage, with **Open conversation**,
   **Retry**, **Mark done**, **Stop** and a box for a message to the task (to answer its question, for instance);
-  **Mark done** and **Stop** both end the task and stop its bot's work on it at once. Each bot's **Tasks** tab lists
-  what it is working on.
+  **Mark done** and **Stop** both end the task and stop its bot's work on it at once. The newest report comes first
+  and is the one shown in full; **Show more** opens an older one. The button beside a related task (its parent, its
+  sub-tasks) opens that task's conversation. When the task counts toward a card, what you send it from its page is also
+  kept in the dispatcher's chat, naming the task, and the dispatcher gets a note without being woken; for a task that
+  counts toward no card (work teammates asked each other for), the message is only kept on the task. Each bot's
+  **Tasks** tab lists what it is working on.
 - **What bots say to each other stays out of your way**: in a bot's chat, hand-offs, reports and messages between
   bots run together as one quiet group under your conversation with it; those about a task that came from a thread
   show in that thread. **Settings → Chat → Messages between bots**

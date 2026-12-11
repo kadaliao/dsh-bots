@@ -350,7 +350,8 @@ const NEED_DETAIL = {
     auto: true,
     asks: [{ id: 'm1', at: Date.now() - 50 * MIN, text: 'Make us a logo' }, { id: 'm2', at: Date.now() - 40 * MIN, text: 'Something calm, please' }],
     results: [],
-    tickets: [TICKETS[1]],
+    // A row names its task's conversation, for the page to open it.
+    tickets: [{ ...TICKETS[1], sessionId: 'ticket-tquestion' }],
   },
   ndone0001: { asks: [{ at: Date.now() - 200 * MIN, text: 'How did we do this week?' }], results: [{ at: Date.now() - 60 * MIN, botId: 'bot-b', ticket: 'tdone0001', text: 'Revenue up **12%**.' }], tickets: [TICKETS[5]] },
   ntodo0001: { description: 'Three tiers, yearly toggle.', asks: [{ at: Date.now() - 9 * 24 * 60 * MIN, text: 'Pricing page\n\nThree tiers, yearly toggle.', via: 'board' }], results: [], tickets: [] },
@@ -358,6 +359,16 @@ const NEED_DETAIL = {
 const needView = (id) => {
   const row = NEEDS.find((r) => r.id === id);
   return row ? { asks: [], results: [], tickets: [], ...row, ...(NEED_DETAIL[id] ?? {}) } : null;
+};
+// Everything said about a request, oldest first (GET needs/<ref>/history).
+const NEED_HISTORY = {
+  nwaiting1: [
+    { kind: 'ask', at: Date.now() - 50 * MIN, text: 'Make us a logo', via: 'telegram', who: 'Kada' },
+    { kind: 'task', at: Date.now() - 49 * MIN, ticket: 'tquestion', botId: 'bot-b', title: 'Which logo do you prefer?', stage: 'question' },
+    { kind: 'ask', at: Date.now() - 40 * MIN, text: 'Something calm, please' },
+    { kind: 'report', at: Date.now() - 30 * MIN, ticket: 'tquestion', botId: 'bot-b', status: 'progress', text: 'Drafted two options.' },
+    { kind: 'report', at: Date.now() - 2 * MIN, ticket: 'tquestion', botId: 'bot-b', status: 'question', text: '**Blue** or green?' },
+  ],
 };
 
 function mockFetch(posts = []) {
@@ -379,6 +390,12 @@ function mockFetch(posts = []) {
       if (path === '/__dsh_bots/save') return { ok: true, json: async () => ({ ok: true, bot: { ...BOTS[0], ...body.bot, id: body.bot.id ?? 'bot-new' } }) };
       if (path.endsWith('/needs/create')) return { ok: true, json: async () => ({ ok: true, ...needView('ntodo0001'), id: 'nnew00001', title: body.title, status: body.start ? 'working' : 'todo' }) };
       if (path.endsWith('/projects/delete')) return { ok: true, json: async () => ({ ok: true, cards: 2 }) };
+      // A message on a card's page: to its one task at work (the request waiting for an answer), else to the dispatcher.
+      const needMsg = /^\/__dsh_bots\/needs\/([^/]+)\/message$/.exec(path);
+      if (needMsg) {
+        const view = needView(decodeURIComponent(needMsg[1]));
+        return { ok: true, json: async () => ({ ok: true, ...view, sentTo: view?.id === 'nwaiting1' ? { ticket: 'tquestion' } : { bot: 'bot-a' } }) };
+      }
       const needAct = /^\/__dsh_bots\/needs\/([^/]+)\/(rename|drop|start|done|save)$/.exec(path);
       if (needAct) {
         const view = needView(decodeURIComponent(needAct[1]));
@@ -393,6 +410,8 @@ function mockFetch(posts = []) {
       }
       return { ok: true, json: async () => ({ ok: true }) };
     }
+    const history = /^\/__dsh_bots\/needs\/([^/?]+)\/history/.exec(path);
+    if (history) return { ok: true, json: async () => ({ id: decodeURIComponent(history[1]), items: NEED_HISTORY[decodeURIComponent(history[1])] ?? [] }) };
     if (path.startsWith('/__dsh_bots/needs/')) {
       const view = needView(decodeURIComponent(path.slice('/__dsh_bots/needs/'.length).split('?')[0]));
       return view ? { ok: true, json: async () => view } : { ok: false, status: 404, json: async () => null };
@@ -2354,7 +2373,7 @@ async function openView(attr) {
   };
   findAll(tree, (n) => n.props[attr])[0].props.onClick();
   await rerender();
-  return { hooks, posts, panel, get tree() { return tree; }, rerender };
+  return { hooks, posts, panel, seen, get tree() { return tree; }, rerender };
 }
 
 test('usage: tiles, a stacked chart with legend and hover, tables by bot, model, kind, schedule and recent tasks', async () => {
@@ -2727,8 +2746,8 @@ test('tasks: the detail shows who, where from, the reports and usage; each actio
   assert.match(fact('from'), /Telegram · Kada/);
   assert.doesNotMatch(fact('from'), /Kada .*Kada/, 'who is not repeated when the label has it');
   assert.match(text, /Draw two logo options/);
-  // Reports in time order, rendered like bot replies (Markdown).
-  assert.deepEqual(findAll(tree, (n) => n.props['data-dsh-bots-report-item']).map((n) => n.props['data-dsh-bots-report-item']), ['progress', 'question']);
+  // Reports newest first, rendered like bot replies (Markdown).
+  assert.deepEqual(findAll(tree, (n) => n.props['data-dsh-bots-report-item']).map((n) => n.props['data-dsh-bots-report-item']), ['question', 'progress']);
   assert.ok(findAll(tree, (n) => n.type === 'strong' && collect(n).join('') === 'Blue').length === 1);
   // Usage: the Host's totals, and the number of runs.
   const tile = (attr) => collect(findAll(tree, (n) => n.props['data-dsh-bots-tile'] === attr)[0]).join(' ');
@@ -2914,6 +2933,104 @@ test('requests: one request shows your words, the question waiting for you, what
   assert.equal(findAll(w.tree, (n) => n.props['data-dsh-bots-need-results'] === 1).length, 1);
   assert.equal(findAll(w.tree, (n) => n.props['data-dsh-bots-need-drop'] !== undefined).length, 0, 'nothing to drop once delivered');
   w.hooks.runCleanups();
+});
+
+test('requests: everything said about a request shows beside its page, oldest first; a message about it goes to its route; its tasks open their own conversations', async () => {
+  const v = await openView('data-dsh-bots-needs-entry');
+  click(v.tree, 'data-dsh-bots-need', 'nwaiting1');
+  await v.rerender();
+  // A task row opens the task's own conversation, and the page stays.
+  click(v.tree, 'data-dsh-bots-task-open', 'tquestion');
+  assert.deepEqual(v.seen.opened, ['ticket-tquestion']);
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-need-detail'] === 'nwaiting1').length, 1);
+  // The history: opened from the header, beside the page.
+  const pane = () => findAll(v.tree, (n) => n.props['data-dsh-bots-need-history'] === 'nwaiting1')[0];
+  assert.equal(pane(), undefined, 'closed at first');
+  const gets = [];
+  const base = globalThis.fetch;
+  globalThis.fetch = (url, init) => (init?.method !== 'POST' && gets.push(String(url)), base(url, init));
+  click(v.tree, 'data-dsh-bots-need-history-toggle', 'nwaiting1');
+  await v.rerender();
+  assert.ok(gets.includes('/__dsh_bots/needs/nwaiting1/history'), gets.join(', '));
+  assert.deepEqual(findAll(pane(), (n) => n.props['data-dsh-bots-need-history-item']).map((n) => n.props['data-dsh-bots-need-history-item']), ['ask', 'task', 'ask', 'report', 'report']);
+  const text = collect(pane()).join(' ');
+  assert.match(text, /^History A logo for the launch/);
+  assert.match(text, /Telegram · Kada .*Make us a logo .*Bob took on “Which logo do you prefer\?” .*Something calm, please .*Bob Progress .*Drafted two options\. .*Bob Question/);
+  assert.ok(findAll(pane(), (n) => n.type === 'strong' && collect(n).join('') === 'Blue').length === 1, 'reports read as Markdown');
+  // A message about it: posted to the card's route; the toast says where it went, and the history loads again.
+  const box = () => findAll(v.tree, (n) => n.props['data-dsh-bots-need-composer'] === 'nwaiting1')[0];
+  assert.equal(box().props.placeholder, 'Add to this request…');
+  assert.equal(box().props['aria-label'], 'Message about this request');
+  assert.match(collect(v.tree).join(' '), /While one task works on it, it goes straight to that task; otherwise Ada takes it\. Either way it shows in Ada’s chat/);
+  box().props.onChange({ target: { value: 'Make it round' } });
+  await v.rerender(1);
+  const before = gets.filter((u) => u.endsWith('/history')).length;
+  click(v.tree, 'data-dsh-bots-need-send', 'nwaiting1');
+  await v.rerender();
+  assert.deepEqual(v.posts.find((p) => p.path === '/__dsh_bots/needs/nwaiting1/message').body, { text: 'Make it round' });
+  assert.match(collect(v.tree).join(' '), /Sent to Bob’s task\./);
+  assert.equal(box().props.value, '', 'sent: the composer is clear');
+  assert.ok(gets.filter((u) => u.endsWith('/history')).length > before, 'the history loads again');
+  // A task's line in it opens that task; closed, it leaves the page as it was.
+  click(v.tree, 'data-dsh-bots-need-history-close', 'nwaiting1');
+  await v.rerender(1);
+  assert.equal(pane(), undefined);
+  click(v.tree, 'data-dsh-bots-need-history-toggle', 'nwaiting1');
+  await v.rerender();
+  click(v.tree, 'data-dsh-bots-need-history-task', 'tquestion');
+  await v.rerender();
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-ticket'] === 'tquestion').length, 1);
+  globalThis.fetch = base;
+  v.hooks.runCleanups();
+  // With no task at work it goes to the dispatcher; a card in To do takes no message until it starts.
+  const w = await openView('data-dsh-bots-needs-entry');
+  click(w.tree, 'data-dsh-bots-need', 'ndone0001');
+  await w.rerender();
+  findAll(w.tree, (n) => n.props['data-dsh-bots-need-composer'] === 'ndone0001')[0].props.onChange({ target: { value: 'And last week?' } });
+  await w.rerender(1);
+  click(w.tree, 'data-dsh-bots-need-send', 'ndone0001');
+  await w.rerender();
+  assert.match(collect(w.tree).join(' '), /Sent to Ada\./);
+  click(w.tree, 'data-dsh-bots-needs-back');
+  await w.rerender();
+  click(w.tree, 'data-dsh-bots-need', 'ntodo0001');
+  await w.rerender();
+  assert.equal(findAll(w.tree, (n) => n.props['data-dsh-bots-need-composer'] !== undefined).length, 0);
+  assert.equal(collect(findAll(w.tree, (n) => n.props['data-dsh-bots-need-message-todo'] === 'ntodo0001')[0]).join(''), 'This card is in To do: start it, then add to it here.');
+  w.hooks.runCleanups();
+});
+
+test('tasks: the latest report comes first and reads in full, older ones fold; related tasks open their own conversations; a card\'s task keeps the message in the dispatcher\'s chat', async () => {
+  const saved = TICKET_DETAIL.tquestion;
+  const lines = (word) => Array.from({ length: 20 }, (_, i) => `${word} ${i + 1}`).join('\n');
+  TICKET_DETAIL.tquestion = {
+    ...saved,
+    need: { id: 'nwaiting1', title: 'A logo for the launch' },
+    reports: [
+      { at: Date.now() - 30 * MIN, status: 'progress', text: lines('Older step') },
+      { at: Date.now() - 2 * MIN, status: 'question', text: lines('Latest line') },
+    ],
+  };
+  try {
+    const v = await openView('data-dsh-bots-tasks-entry');
+    click(v.tree, 'data-dsh-bots-task', 'tquestion');
+    await v.rerender();
+    const items = findAll(v.tree, (n) => n.props['data-dsh-bots-report-item']);
+    assert.deepEqual(items.map((n) => [n.props['data-dsh-bots-report-item'], n.props['data-latest']]), [['question', 'true'], ['progress', undefined]]);
+    const folded = (n) => findAll(n, (x) => x.props['data-dsh-bots-folded'] === 'true').length;
+    assert.equal(folded(items[0]), 0, 'the latest reads in full');
+    assert.match(collect(items[0]).join(' '), /Latest line 20 Show less/);
+    assert.equal(folded(items[1]), 1, 'an older one folds');
+    assert.match(collect(items[1]).join(' '), /Show more/);
+    // The parent and the sub-task: each opens its own conversation from beside its card.
+    click(v.tree, 'data-dsh-bots-task-open', 'tworking1');
+    click(v.tree, 'data-dsh-bots-task-open', 'tqueued01');
+    assert.deepEqual(v.seen.opened, ['ticket-tworking1', 'ticket-tqueued01']);
+    assert.match(collect(v.tree).join(' '), /Bob reads it in the task’s own conversation; it is also kept in the dispatcher’s chat · Enter to send/);
+    v.hooks.runCleanups();
+  } finally {
+    TICKET_DETAIL.tquestion = saved;
+  }
 });
 
 /** The board, with every GET kept: `asked()` is the query of the last list of cards the host was asked for. */
