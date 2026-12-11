@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -112,6 +112,7 @@ function fakeConnectors() {
   const module = (kind) => ({
     kind,
     TEXT_LIMIT: kind === 'telegram' ? 50 : 2000,
+    ...(plan.fileLimit ? { FILE_LIMIT: plan.fileLimit } : {}),
     createConnector(opts) {
       const c = {
         kind,
@@ -119,6 +120,18 @@ function fakeConnectors() {
         stopped: false,
         sent: [],
         typed: [],
+        files: [],
+        // With `plan.files`, the chat app takes files (Feishu); `plan.fileErrors[name]` is how one fails.
+        ...(plan.files
+          ? {
+              async sendFile(chatId, file, o) {
+                const error = plan.fileErrors?.[file.name];
+                if (error) throw error;
+                c.files.push({ chatId, name: file.name, bytes: file.data.length, ...(o ?? {}) });
+                return { ids: [`file-${c.files.length}`] };
+              },
+            }
+          : {}),
         async start() {
           if (plan.fail) {
             const error = plan.fail;
@@ -307,7 +320,7 @@ test('a paired person reaches the owning bot, or the one named by @handle; typin
   assert.deepEqual(s.delivered.at(-1), { bot: 'atlas', header: '[Telegram · Kada · Team]', body: 'status?' });
   s.hub.noteUserMessage('session-atlas', s.roster[0], 'user', '[Telegram · Kada · Team]\nstatus?');
   // A Telegram group without topics is one Thread: the whole chat.
-  assert.deepEqual(s.hub.targetOf('session-atlas'), { threadKey: 'telegram:atlas/tg:-100', key: 'atlas/tg', appKey: 'atlas/tg', kind: 'telegram', chatId: '-100', replyTo: status.messageId, who: 'Kada', chatTitle: 'Team', origin: 'chat', messageId: status.messageId, said: 'status?' });
+  assert.deepEqual(s.hub.targetOf('session-atlas'), { threadKey: 'telegram:atlas/tg:-100', key: 'atlas/tg', appKey: 'atlas/tg', kind: 'telegram', chatId: '-100', replyTo: status.messageId, who: 'Kada', userId: '42', chatTitle: 'Team', origin: 'chat', messageId: status.messageId, said: 'status?' });
   // /start from a paired person is a greeting, not a task.
   s.c.emit(dm('/start'));
   await flush();
@@ -359,6 +372,82 @@ test('scheduled runs report to the first paired person, unless the channel says 
   // A bot without a channel keeps its scheduled replies in the panel.
   s.hub.noteUserMessage('session-forge', s.roster[1], 'schedule', 'Nightly check');
   assert.equal(s.hub.targetOf('session-forge'), null);
+  await s.hub.stopAll();
+});
+
+test('files a bot handed over follow its words to a chat app that takes files; one that cannot go is named there', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bots-files-'));
+  const chart = join(dir, 'chart.png');
+  writeFileSync(chart, Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]));
+  const big = join(dir, 'big.bin');
+  writeFileSync(big, Buffer.alloc(1024 * 1024 + 1));
+  const empty = join(dir, 'empty.txt');
+  writeFileSync(empty, '');
+  const denied = join(dir, 'denied.png');
+  writeFileSync(denied, 'x');
+  const file = (path) => ({ path, name: path.split('/').pop(), sessionId: 's', seq: 1, index: 0 });
+
+  const s = setup();
+  Object.assign(s.fakes.plan, { files: true, fileLimit: 1024 * 1024, fileErrors: { 'denied.png': Object.assign(new Error('no'), { permission: 'im:resource' }) } });
+  s.hub.sync();
+  await flush();
+  const c = s.fakes.made[0];
+  c.emit(dm(s.hub.view(s.roster[0]).tg.code.code));
+  await flush();
+  c.sent.length = 0;
+  const atlas = s.roster[0];
+  c.emit(dm('画两张图'));
+  await flush();
+  s.hub.noteUserMessage('session-atlas', atlas, 'user', '[Telegram · Kada]\n画两张图');
+  assert.equal(s.hub.sendsFiles(s.hub.targetOf('session-atlas')), true);
+  assert.equal(s.hub.sendsFiles('telegram:atlas/tg:42'), true);
+
+  s.hub.noteReply('session-atlas', '两张图做好了', undefined, { files: [file(chart), file(big), file(join(dir, 'gone.png')), file(empty), file(denied)] });
+  // Files are read from disk: wait for the sends rather than for a number of ticks.
+  const until = async (cond) => {
+    for (const end = Date.now() + 3000; !cond() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 2));
+  };
+  await until(() => c.sent.length === 2);
+  assert.deepEqual(c.files, [{ chatId: '42', name: 'chart.png', bytes: 8 }], 'after the words; no quote: a DM');
+  assert.deepEqual(
+    c.sent.map((m) => m.text),
+    ['两张图做好了', '附件没能发到这里。\nbig.bin：文件超过 1 MB\ngone.png：文件已经不在了\nempty.txt：文件是空的\ndenied.png：机器人应用没有上传文件的权限 im:resource，开通后发布新版本即可'],
+  );
+  assert.ok(s.logs.some((l) => /big\.bin was not sent to telegram/.test(l)));
+
+  // Files alone; and words bot_reply sent already, again with files: only the files go.
+  assert.equal(s.hub.noteReply('session-atlas', '', undefined, { files: [file(chart)] }).kind, 'telegram');
+  s.hub.replyTo('session-atlas', s.hub.targetOf('session-atlas'), '', undefined, { files: [file(chart)] });
+  s.hub.replyTo('session-atlas', s.hub.targetOf('session-atlas'), '见下图');
+  s.hub.noteReply('session-atlas', '见下图', undefined, { files: [file(chart)] });
+  await until(() => c.files.length === 4);
+  await flush();
+  assert.equal(c.files.length, 4);
+  assert.deepEqual(c.sent.slice(2).map((m) => m.text), ['见下图'], 'no words twice, none for files alone');
+
+  // A report posted where its task came from brings its files.
+  s.hub.noteTurnEnd('session-atlas');
+  assert.ok(s.hub.post({ thread: 'telegram:atlas/tg:42' }, 'Report', { files: [file(chart)] }));
+  await until(() => c.files.length === 5);
+  assert.equal(c.sent.at(-1).text, 'Report');
+  assert.equal(c.files.length, 5);
+  await s.hub.stopAll();
+});
+
+test('a chat app that takes no files gets only the words', async () => {
+  const s = await paired();
+  const atlas = s.roster[0];
+  s.c.emit(dm('Draw it'));
+  await flush();
+  s.hub.noteUserMessage('session-atlas', atlas, 'user', '[Telegram · Kada]\nDraw it');
+  const target = s.hub.targetOf('session-atlas');
+  assert.equal(s.hub.sendsFiles(target), false);
+  const f = { path: '/tmp/none.png', name: 'none.png', sessionId: 's', seq: 1, index: 0 };
+  assert.equal(s.hub.noteReply('session-atlas', '', undefined, { files: [f] }), null);
+  assert.throws(() => s.hub.replyTo('session-atlas', target, '', undefined, { files: [f] }), /text must not be empty/);
+  s.hub.noteReply('session-atlas', 'Here it is.', undefined, { files: [f] });
+  await flush();
+  assert.deepEqual(s.c.sent.map((m) => m.text), ['Here it is.']);
   await s.hub.stopAll();
 });
 

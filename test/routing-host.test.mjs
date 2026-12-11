@@ -1080,15 +1080,16 @@ async function family() {
   return { ...env, sid, p, c, s: api.tickets.get(rs.ticket.id) };
 }
 
-test('bot_recall: a task conversation reads its task, parent, sub-tasks and Threads, nothing else', async () => {
+test('bot_recall: a task conversation reads its task, parent, sub-tasks, Threads and their other tasks, nothing else', async () => {
   const f = await family();
   const { call, sid, p, c, s } = f;
   const read = async (ref, from, extra = {}) => (await call('bot_recall', { ref, ...extra }, from));
   assert.equal((await read(`ticket/${p.id}`, p.sessionId)).card.id, p.id);
   assert.deepEqual((await read(`ticket/${p.id}`, p.sessionId)).card.children, [c.id]);
   assert.equal((await read(`ticket/${c.id}`, p.sessionId)).card.parent, p.id);
-  await assert.rejects(read(`ticket/${s.id}`, p.sessionId), /outside this task/);
-  assert.deepEqual((await read('tickets', p.sessionId)).items.map((x) => x.id).sort(), [p.id, c.id].sort());
+  // Its sibling came from the same panel chat (0.25.4): a follow-up there builds on the other.
+  assert.equal((await read(`ticket/${s.id}`, p.sessionId)).card.id, s.id);
+  assert.deepEqual((await read('tickets', p.sessionId)).items.map((x) => x.id).sort(), [p.id, c.id, s.id].sort());
   // Its thread is the panel chat the request came from (0.10: the main chat; a thread only for a reply).
   assert.equal(p.origin.threadKey, `panel:${sid}`);
   assert.equal((await read(`thread/${p.origin.threadKey}`, p.sessionId)).thread.kind, 'panel');
@@ -1358,7 +1359,10 @@ test('a Harness helper (subagent) acts as the task or home it descends from; one
   api.store.save({ name: 'Scout' });
   const sid = await api.userSend(api.store.find('atlas'), 'go');
   await h.step(sid);
-  const tA = (await call('bot_send_message', { to: '@forge', text: 'Secret project A' }, sid)).ticket.id;
+  // Task A comes from another conversation: task B and its helpers may not read it.
+  const elsewhere = await api.userSend(api.store.find('forge'), 'go too');
+  await h.step(elsewhere);
+  const tA = (await call('bot_send_message', { to: '@scout', text: 'Secret project A' }, elsewhere)).ticket.id;
   const tB = api.tickets.get((await call('bot_send_message', { to: '@scout', text: 'Project B' }, sid)).ticket.id);
   const helper = (id, parent) => {
     const a = h.addAgent(id);
@@ -3166,6 +3170,59 @@ test('0.22: in a turn of two chats, bot_reply names where each file goes; the re
     ['Here is the checklist.', 'telegram', tg.key('42'), false, ['发布清单.md']],
     ['', null, `panel:${sid}`, true, ['notes.txt']],
   ]);
+  env.dispose();
+});
+
+test('0.25.4: a chat app that takes files gets them: a task\'s report shown there, the home\'s answer, bot_reply with files alone', async () => {
+  const env = boot();
+  const { h, api, call } = env;
+  const { plan, notes } = madeFiles();
+  api.store.save({ name: 'Forge' });
+  const tg = await withTelegram(env);
+  // This chat app takes files, as Feishu does.
+  const files = [];
+  tg.c.sendFile = async (chatId, file, o) => {
+    files.push({ chatId, name: file.name, text: new TextDecoder().decode(file.data), ...(o ?? {}) });
+    return { ids: [`file-${files.length}`] };
+  };
+  const until = async (cond) => {
+    for (const end = Date.now() + 3000; !cond() && Date.now() < end; ) await new Promise((r) => setTimeout(r, 2));
+  };
+  const atlas = api.store.find('atlas');
+  tg.say('42', 10, 'Write the release checklist');
+  await settle();
+  const sid = api.store.find('atlas').sessionId;
+  const [r] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@forge', text: 'Write the release checklist.' } }] });
+  await settle();
+  const t = api.tickets.get(r.ticket.id);
+  // The worker's report is shown in the chat the request came from, and its files follow it there.
+  await h.step(t.sessionId, { present: [[{ path: plan }]], calls: [{ name: 'bot_send_message', args: { status: 'done', text: 'The checklist is done.' } }] });
+  await until(() => files.length === 1);
+  assert.match(tg.c.sent.at(-1).text, /The checklist is done\./);
+  assert.deepEqual(files, [{ chatId: '42', name: '发布清单.md', text: '# Release checklist\n' }]);
+  const shown = api.store.messages({ bot: atlas.id }).find((m) => m.ticket === t.id && m.kind === 'reply');
+  assert.deepEqual([shown.via, shownFiles(shown)], ['telegram', ['发布清单.md']]);
+
+  // The home's own answer to the chat brings the files it presented.
+  tg.say('42', 11, 'And the notes?');
+  await settle();
+  await h.step(sid, { present: [[{ path: notes }]], answer: 'Here are the notes.' });
+  await until(() => files.length === 2);
+  assert.equal(tg.c.sent.at(-1).text, 'Here are the notes.');
+  assert.deepEqual(files.at(-1), { chatId: '42', name: 'notes.txt', text: 'checked' });
+
+  // bot_reply may send files alone to such a chat.
+  tg.say('42', 12, 'Send the checklist again');
+  await settle();
+  const router = h.agentsById.get(sid);
+  for (const m of [...router.inbox.nextStep.splice(0), ...router.inbox.nextTurn.splice(0)]) h.emit('session/event', router.session, { type: 'user/message', data: m });
+  h.emit('session/event', router.session, { type: 'deliverables/presented', seq: 990, data: { turn: 9, callId: 'present-9', files: [{ path: plan }] } });
+  const sent = await call('bot_reply', { thread: tg.key('42'), files: ['发布清单.md'] }, sid);
+  assert.match(sent.text, /^Sent to .* with the file \(发布清单\.md\); the Bots panel shows it too\.$/);
+  await until(() => files.length === 3);
+  assert.equal(files.at(-1).name, '发布清单.md');
+  h.emit('session/event', router.session, { type: 'turn/end', data: { turn: 9, reason: { kind: 'completed' } } });
+  await settle();
   env.dispose();
 });
 

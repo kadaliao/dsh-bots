@@ -18,6 +18,7 @@ import {
   shownNoticeText,
   stalledNoticeText,
   ticketCard,
+  ticketScope,
 } from '../lib/cards.mjs';
 
 const NOW = Date.parse('2026-11-17T12:00:00Z');
@@ -357,46 +358,88 @@ test('bot/<handle>: its tickets, open ones first', async () => {
   await assert.rejects(readResource('bot/nobody', opts), /no bot @nobody/);
 });
 
-test('a ticket reads only itself, its parent, its children and its threads', async () => {
+test('a ticket reads only itself, its parent, its children, its threads and their other tasks', async () => {
   const { opts } = world();
-  const asKid = { ...opts, viewer: { kind: 'ticket', ticketId: 't0000kid2' } };
-  assert.equal((await readResource('ticket/t0000kid2', asKid)).card.id, 't0000kid2');
-  assert.equal((await readResource('ticket/t0000par1/reports', asKid)).ref, 'ticket/t0000par1/reports');
-  await assert.rejects(readResource('ticket/t0000kid1', asKid), /task t0000kid1 is outside this task\. From task t0000kid2 you can read that task, its parent and its sub-tasks/);
-  await assert.rejects(readResource('ticket/t0000sib1/transcript', asKid), /outside this task/);
-  await assert.rejects(readResource('ticket/tnotthere', asKid), /outside this task/, 'existence is not revealed');
-  assert.equal((await readResource(`thread/${TG}`, asKid)).thread.key, TG);
-  const tgFromKid = await readResource(`thread/${TG}`, asKid);
-  assert.deepEqual(tgFromKid.items.map((i) => i.id), ['t0000kid2'], 'only visible subscribers are listed');
-
+  // t0000sib1 is on Lee's Telegram DM only; kid2 is on Lee's DM and the Slack thread, like every other task.
   const asSib = { ...opts, viewer: { kind: 'ticket', ticketId: 't0000sib1' } };
+  assert.equal((await readResource('ticket/t0000sib1', asSib)).card.id, 't0000sib1');
+  assert.equal((await readResource('ticket/t0000kid2/reports', asSib)).ref, 'ticket/t0000kid2/reports', 'a task of its thread');
+  await assert.rejects(readResource('ticket/t0000par1', asSib), /task t0000par1 is outside this task\. From task t0000sib1 you can read that task, its parent and its sub-tasks, the threads it belongs to, the other tasks of those threads, and those of their chats a paired person asked for\./);
+  await assert.rejects(readResource('ticket/t0000end1/transcript', asSib), /outside this task/, 'a task of another chat');
+  await assert.rejects(readResource('ticket/tnotthere', asSib), /outside this task/, 'existence is not revealed');
   await assert.rejects(readResource(`thread/${SLACK}`, asSib), /thread slack:acme:C1:1700\.1 is outside this task/);
   const mine = await readResource('tickets', asSib);
-  assert.deepEqual(mine.items.map((i) => i.id), ['t0000sib1']);
+  assert.deepEqual(mine.items.map((i) => i.id).sort(), ['t0000kid2', 't0000sib1']);
   const coder = await readResource('bot/coder', asSib);
-  assert.deepEqual(coder.items.map((i) => i.id), ['t0000sib1']);
+  assert.deepEqual(coder.items.map((i) => i.id).sort(), ['t0000kid2', 't0000sib1']);
+  const tg = await readResource(`thread/${TG}`, asSib);
+  assert.deepEqual(tg.items.map((i) => i.id), ['t0000sib1', 't0000kid2']);
 
-  // Cards it gets carry only ids it can read: not its sibling, not the parent's threads it is not on.
-  const asKid1 = { ...opts, viewer: { kind: 'ticket', ticketId: 't0000kid1' } };
-  const parentCard = (await readResource('ticket/t0000par1', asKid1)).card;
-  assert.deepEqual(parentCard.children, ['t0000kid1']);
-  assert.equal(parentCard.origin.thread, SLACK, 'kid1 is on that thread too');
+  // A sibling task of the same chat (asked by the same requester there): the follow-up reads the earlier one.
+  const asKid = { ...opts, viewer: { kind: 'ticket', ticketId: 't0000kid2' } };
+  assert.match((await readResource('ticket/t0000end1/reports', asKid)).text, /All done\./);
+  assert.equal((await readResource('ticket/t0000kid1', asKid)).card.id, 't0000kid1');
+
+  // Cards it gets carry only ids it can read: not a task of another chat, not the parent's threads it is not on.
   const lonely = ticket('t0000lon1', { parentId: 't0000par1', threads: [], origin: {} });
-  const view = { get: (id) => [...opts.tickets.list(), lonely].find((t) => t.id === id), list: () => [...opts.tickets.list(), lonely] };
+  const other = ticket('t0000oth1', { parentId: 't0000par1', threads: [TG], origin: { threadKey: TG } });
+  const all = [...opts.tickets.list(), lonely, other];
+  const view = { get: (id) => all.find((t) => t.id === id), list: () => all };
   const seen = await readResource('ticket/t0000par1', { ...opts, tickets: view, viewer: { kind: 'ticket', ticketId: 't0000lon1' } });
   assert.equal(seen.card.origin.thread, undefined);
-  assert.deepEqual(seen.card.children, ['t0000lon1']);
-  const fromKid2 = (await readResource('ticket/t0000kid2', asKid)).card;
-  assert.deepEqual(fromKid2.threads, [TG], 'its own threads stay');
+  assert.deepEqual(seen.card.children, ['t0000lon1'], 'a task on no thread reads no other');
+  const fromOther = await readResource('ticket/t0000par1', { ...opts, tickets: view, viewer: { kind: 'ticket', ticketId: 't0000oth1' } });
+  assert.equal(fromOther.card.origin.thread, undefined, 'the parent came from a thread it is not on');
+  assert.deepEqual(fromOther.card.children.sort(), ['t0000kid2', 't0000oth1'], 'its own, and a sibling of its thread');
+  const fromKid2 = (await readResource('ticket/t0000kid2', asSib)).card;
+  assert.deepEqual(fromKid2.threads, [TG], 'its threads the reader is not on are left out');
 
   const asParent = { ...opts, viewer: { kind: 'ticket', ticketId: 't0000par1' } };
   const fam = await readResource('tickets', asParent);
-  assert.deepEqual(fam.items.map((i) => i.id).sort(), ['t0000kid1', 't0000kid2', 't0000par1']);
+  assert.deepEqual(fam.items.map((i) => i.id).sort(), ['t0000arc1', 't0000end1', 't0000kid1', 't0000kid2', 't0000par1', 't0000que1'], 'every task of its Slack thread, not Lee\'s DM');
 
   // Router and home viewers read everything.
   assert.equal((await readResource('ticket/t0000sib1', { ...opts, viewer: { kind: 'router' } })).card.id, 't0000sib1');
   assert.equal((await readResource('ticket/t0000sib1', { ...opts, viewer: { kind: 'home' } })).card.id, 't0000sib1');
   await assert.rejects(readResource('tickets', { ...opts, viewer: { kind: 'ticket', ticketId: 'tmissing0' } }), /task tmissing0 is not on record/);
+});
+
+test('in a group, a task reads the tasks of its other threads that a person paired now asked for, without their chat', async () => {
+  const A = 'feishu:app1:oc_grp:om_a';
+  const B = 'feishu:app1:oc_grp:om_b';
+  const L = 'feishu:app1:oc_grp:om_l';
+  const O = 'feishu:app1:oc_grp:om_o';
+  const C = 'feishu:app1:oc_other:om_c';
+  const from = (key, who, user, extra = {}) => ({ origin: { threadKey: key, via: 'feishu', who, said: `${who} asks`, ...(user ? { ids: { chat: key.split(':')[2], user } } : {}), ...extra }, threads: [key] });
+  const list = [
+    ticket('t0000grpa', { ...from(A, 'Kada', 'ou_kada', { context: 'May (not paired): the list is in the doc' }), reports: [{ at: at(9), status: 'done', text: 'Top five: …' }] }),
+    ticket('t0000grpb', from(B, 'Kada', 'ou_kada')),
+    ticket('t0000grpl', from(L, 'Lee', 'ou_lee')),
+    ticket('t0000grpo', from(O, 'Kada', '')),
+    ticket('t0000oth1', from(C, 'Kada', 'ou_kada')),
+  ];
+  const tickets = { get: (id) => list.find((t) => t.id === id), list: () => list };
+  const paired = (t) => (t.origin?.ids?.user ? t.origin.ids.user === 'ou_kada' : t.origin?.who === 'Kada');
+  const asB = { tickets, bots, now: NOW, paired, viewer: { kind: 'ticket', ticketId: 't0000grpb' } };
+
+  assert.match((await readResource('ticket/t0000grpa/reports', asB)).text, /Top five/, 'an earlier request of the group, by a paired person');
+  const source = (await readResource('ticket/t0000grpa/source', asB)).text;
+  assert.match(source, /Kada asks/);
+  assert.doesNotMatch(source, /May/, 'not the chat around it');
+  assert.equal((await readResource('ticket/t0000grpo', asB)).card.id, 't0000grpo', 'a task from before ids were kept: by name');
+  await assert.rejects(readResource('ticket/t0000grpl', asB), /outside this task/, 'asked by someone not paired now');
+  await assert.rejects(readResource('ticket/t0000oth1', asB), /outside this task/, 'another group');
+  await assert.rejects(readResource(`thread/${A}`, asB), /outside this task/, 'the other thread\'s messages stay out');
+  assert.deepEqual((await readResource('tickets', asB)).items.map((i) => i.id).sort(), ['t0000grpa', 't0000grpb', 't0000grpo']);
+
+  // Without the pairing check, only its own thread.
+  await assert.rejects(readResource('ticket/t0000grpa', { ...asB, paired: undefined }), /outside this task/);
+  // A task of its own thread keeps its whole source.
+  const sameThread = ticket('t0000grpc', from(A, 'Kada', 'ou_kada'));
+  const all = [...list, sameThread];
+  const own = await readResource('ticket/t0000grpa/source', { ...asB, tickets: { get: (id) => all.find((t) => t.id === id), list: () => all }, viewer: { kind: 'ticket', ticketId: 't0000grpc' } });
+  assert.match(own.text, /May/);
+  assert.deepEqual([...ticketScope(list[1], tickets, { paired }).viaChat].sort(), ['t0000grpa', 't0000grpo']);
 });
 
 test('unknown refs and tickets get a clear error', async () => {

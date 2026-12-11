@@ -1136,8 +1136,9 @@ reply.
 
 `files` (Bots 0.22): files the bot presented with `present` in this turn, by full path, name or the end of their path,
 logged with the reply as `delivered` ([Handed-over files](#handed-over-files)). A name that matches no presented file,
-or several, is refused with the turn's list. With `files`, `text` may be left out for a panel thread; a chat app gets
-only the text, so a reply to a chat still needs it.
+or several, is refused with the turn's list. With `files`, `text` may be left out for a panel thread and for a chat
+that takes files (Feishu, 0.25.4: the files go there too); another chat app gets only the text, so a reply to it still
+needs it.
 
 ### `bot_recall { ref, offset? }`
 
@@ -1154,8 +1155,11 @@ only the text, so a reply to a chat still needs it.
 `task/…`, `tasks`, a bare task id and `@handle` work too. Lists come 20 to a page, text 4000 characters to a page;
 pass `next_offset` as `offset`. `Card = { id, title, bot, stage, requester, parent?, children?, origin?: { thread?,
 label?, via?, who? }, threads?, last_report?: { status, at, preview }, error?, waiting_for?, archived?, updated_at }`
-(list items leave out `children`, `threads` and `error`). From a task Session only that task, its parent, its sub-tasks
-and its Threads can be read. `recent` comes from the timeline.
+(list items leave out `children`, `threads` and `error`). From a task Session only that task, its parent, its sub-tasks,
+its Threads and the other tasks of those Threads can be read (`ticketScope`, Bots 0.25.4), and in a chat app, the tasks
+of the other Threads of its chats (a group's other messages) that a person paired there now asked for (their origin's
+`ids.user`, or `who` for a task from before ids were kept); of those, `source` leaves out the chat context. `recent`
+comes from the timeline. `bots_memory_search` from a task Session finds the same tasks.
 
 ### `bot_ticket { id, action: 'stop' | 'close' | 'retry' | 'status' }`
 
@@ -1408,15 +1412,15 @@ Delivered = { path /* full */, name /* its file name */, description?, sessionId
 ```
 
 - **Home and thread turns.** A turn's files go with its one answer: the panel, its one topic or thread, or its one
-  chat (logged on the reply; the chat app gets only the text). In a turn of several places (two chats, a chat and a
+  chat (logged on the reply; Feishu gets the files too, other chat apps only the text). In a turn of several places (two chats, a chat and a
   panel thread, …) plain text carries none: `bot_reply { files }` says where each goes. Files no answer carried are
   logged when the turn ends as a `reply` of their own with `text: ''`: where the answer would go, or, when the turn
-  had several places or its place is a chat app, in the main chat with `notSent: true` (shown as **Not sent to a
-  topic**). A turn that answers no person (a teammate's message, a schedule notice, a report it only acknowledged)
+  had several places or its place is a chat app that takes no files, in the main chat with `notSent: true` (shown as
+  **Not sent to a topic**); a chat that takes files gets them. A turn that answers no person (a teammate's message, a schedule notice, a report it only acknowledged)
   logs none.
 - **Tasks.** The files a task's worker handed over go with its next `done`, `question` or `blocked` report (a
   `progress` report leaves them for the next one), kept on the report (`files`) and on the messages that show it: the
-  reply where the task came from, or the `dm` to its requester. A requester passing a report on carries its files with
+  reply where the task came from (a Feishu chat gets the files themselves), or the `dm` to its requester. A requester passing a report on carries its files with
   its words (they are not shown on their own); a parent task carries a sub-task's on with its own next report.
 - **Opening.** Clicking a card opens a Bots pane beside the current chat or task (below it in a narrow panel), without
   changing sessions. `remote.workspaceFiles.readBytes` reads the recorded path in the **producing** session, even for
@@ -1517,13 +1521,21 @@ export function createConnector({ token, values, onMessage, onStatus?, fetchImpl
   send(chatId, text, { threadId?, replyTo? }?): Promise<{ ids: string[] }>,   // splits at TEXT_LIMIT; the app's ids of what it made
   typing(chatId, { threadId? }?): Promise<void>,
   readImages?(msg): Promise<{ mediaType, data: Uint8Array }[]>,  // a message's `images`; never throws
+  sendFile?(chatId, { name, data: Uint8Array }, { threadId?, replyTo? }?): Promise<{ ids: string[] }>,  // a handed-over file (Feishu)
 }
+export const FILE_LIMIT = 30 * 1024 * 1024;   // optional, with sendFile: the biggest file it takes (default 20 MB)
 // onMessage({ chatId, messageId, userId, userName, text, isDirect, mentioned, threadId?, order?, chatTitle?,
 //             source?, context?, images?, trusted?, issue? })
 // onStatus({ state: 'connecting' | 'connected' | 'error' | 'stopped', detail?, fatal? }) — never the token
 ```
 `order` is a decimal string rising within a chat (the replay guard); `source` overrides the label in the source line;
 `ids` from `send` are Telegram's `message_id`, Slack's `ts`, Discord's `id`, Feishu's `message_id`, GitHub's comment id.
+A connector with `sendFile` gets the files a reply carries (Bots 0.25.4): `noteReply`, `replyTo` and `post` take
+`{ files: Delivered[] }`, and after the words the hub reads each file from its path (it must be a file, not empty,
+at most the module's `FILE_LIMIT`) and sends it as its own message where the words went; files that could not go are
+named in one short note there (`filesFailedText`, in the reply's language). With files, `noteReply` and `replyTo` take
+empty text for such a chat. `sendsFiles(target | threadKey)` says whether a chat takes files. Every origin the hub
+reports carries the sender's `userId`, and `pairedWith(appKey, { id?, name? })` says whether someone is paired there now.
 `createChannels` takes `onSent({ tag, appKey, chatId, threadKey, ids })`, called after a send made with a `tag`
 (`noteReply`, `replyTo` and `post` take one; Bots tags a home's replies and `bot_reply` with `{ sessionId, seq }`, so a
 reply to one of those messages forks there), and `homeKey(sessionId)`, the Thread a Session's input without one belongs
@@ -1556,6 +1568,16 @@ once, each within 20 s and 20 MB, typed by its bytes (PNG, JPEG, WebP, GIF); one
 format is logged and left out, a missing permission is logged once and images rest for 30 minutes. The Host stores each
 through the attachment store as an uploaded image ([Images](#images)); one it refuses is left out. The text keeps its
 `[image]` either way.
+
+### Files (Feishu)
+
+`sendFile` (Bots 0.25.4) sends a handed-over file as a message of its own, answering as `send` does (`replyTo` first,
+else the `threadId` root, else the chat). A PNG, JPEG, GIF or WebP (by its bytes) of at most 10 MB is uploaded with
+`POST /im/v1/images` (`image_type: message`) and sent as `msg_type: image`; anything else, or a picture Feishu will not
+take as an image, is uploaded with `POST /im/v1/files` (`file_type` `pdf`, `doc`, `xls`, `ppt` by its extension, else
+`stream`; at most 30 MB, `FILE_LIMIT`) and sent as `msg_type: file`. Both need the permission `im:resource`; without it
+the error carries `permission: 'im:resource'` and the channel's status stays as it was (words still go). An empty file
+fails with `empty`, a bigger one with `tooBig` and `limit`, before any upload.
 
 ## GitHub Issues
 

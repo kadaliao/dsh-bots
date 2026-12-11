@@ -5,6 +5,24 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.25.4 — 2026-12-11
+
+- **Feishu gets the pictures and files a bot hands over.** A reply to a chat app used to carry only its words, so a
+  bot could only paste links to the pictures it made; asked to "send me the image files", it tried to drive the Feishu
+  app on the computer, and stopped when the screen was locked. Now the files a bot hands over with `present` go to
+  Feishu with its reply: a PNG, JPEG, WebP or GIF of up to 10 MB as a picture, any other file as an attachment, up to
+  30 MB. A task's report shown in the chat you asked in brings its files too. The Feishu app needs the permission
+  `im:resource` (an "Agent" app has it); without it, or for a file too big or gone, a note follows in the chat. Other
+  chat apps still get only the words.
+- **Tasks of the same chat read each other.** A bot working on a task could read only that task, its parent and its
+  sub-tasks: ask it to look up a list, then to draw that list, and the second task could not read the first one's full
+  result ("reading the sibling task was refused") and had to ask the dispatcher to pass it on. Now tasks of the same chat
+  (the same Feishu DM, topic or panel conversation) read each other with `bot_recall`. In a Feishu group each new message
+  is a topic of its own: a task of another message of the same group can be read when the person who asked is still
+  paired, and only their own words, not the colleagues' chat around them. Other chats and other people's tasks stay out of
+  reach. Reading is still on demand: a bot reads a task it names, nothing of the chat's tasks is put in front of it.
+  Restart Harness after updating.
+
 ## 0.25.3 — 2026-12-11
 
 - **Files you referenced in a message open on the phone.** A file of your computer that a message of yours references

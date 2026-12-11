@@ -56,7 +56,7 @@ import { createLedger, promptTokens, report, ticketUsage, todayByBot, usageRow }
 import { createSlots, createTickets, parkedOf, REPORT_STATUSES, sessionIdOf, stageOf } from './lib/tickets.mjs';
 import { clampNeedTitle, createNeeds, MAX_AFTER, MAX_DESCRIPTION, NEED_ID_RE, needStatus } from './lib/needs.mjs';
 import { CARD_REF_RE, createProjects, PROJECT_ID_RE } from './lib/projects.mjs';
-import { assignmentText, clip, discussionNoteText, failedNoticeText, followUpNoticeText, NEWS_MESSAGES, nudgeText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText } from './lib/cards.mjs';
+import { assignmentText, clip, discussionNoteText, failedNoticeText, followUpNoticeText, NEWS_MESSAGES, nudgeText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope } from './lib/cards.mjs';
 import { checkTickets, isEmptyResponse, isTransient, requesterReminders, retryDelay } from './lib/watchdog.mjs';
 import { isLiveSubscriber, isPanelThread, isTopicThread, panelThreadKey, panelTopicOf, parseThreadKey, threadLabel, toThreadKey } from './lib/threads.mjs';
 import { cleanDay, createMemory, dreamBotPrompt, dreamSquadPrompt, dreamTeamPrompt, isProjectScope, KINDS as MEMORY_KINDS, languageOf, looksSecret, parseJsonReply, reflectionPrompt, searchTickets, squadOf, squadScope } from './lib/memory.mjs';
@@ -2622,7 +2622,7 @@ export function apply(ctx, config, deps = {}) {
    * an app's own tools. The dispatcher hands work out in its own words, so the task gets these as well.
    */
   const sourceOf = (o) => {
-    const ids = { ...(o.chatId ? { chat: String(o.chatId) } : {}), ...(o.messageId ? { message: String(o.messageId) } : {}), ...(o.rootId ? { root: String(o.rootId) } : {}) };
+    const ids = { ...(o.chatId ? { chat: String(o.chatId) } : {}), ...(o.messageId ? { message: String(o.messageId) } : {}), ...(o.rootId ? { root: String(o.rootId) } : {}), ...(o.userId ? { user: String(o.userId) } : {}) };
     return { ...(o.said ? { said: String(o.said) } : {}), ...(o.context ? { context: String(o.context) } : {}), ...(Object.keys(ids).length ? { ids } : {}) };
   };
   /** The choices a delegating call may name with `thread`, for an error. */
@@ -3107,7 +3107,8 @@ export function apply(ctx, config, deps = {}) {
     const signed = worker && owner && worker.id !== owner.id ? `【${worker.name}】\n${body}` : body;
     let sent = null;
     try {
-      sent = channels.post({ thread: key }, signed, { replyTo: t.origin?.replyTo ?? '', typingOf: t.sessionId ?? '' });
+      // The files the worker handed over go with it, to a chat app that takes files (Bots 0.25.4).
+      sent = channels.post({ thread: key }, signed, { replyTo: t.origin?.replyTo ?? '', typingOf: t.sessionId ?? '', files: report.files ?? [] });
     } catch (error) {
       ctx.logger?.warn?.(`bots: the report on task ${t.id} was not posted to its chat: ${error?.message ?? error}`);
     }
@@ -3671,15 +3672,23 @@ export function apply(ctx, config, deps = {}) {
   }
   /**
    * A home or thread turn ended with files it handed over that no reply carried: they are shown on
-   * their own where its answer goes, the panel or its one topic. With several topics or chats in the
-   * turn, or a chat app (which gets no files), they are shown in the main chat, marked as sent to no
-   * topic: bot_reply says where each goes. A turn that answers no person (a teammate's message, a
-   * schedule notice) shows none, nor the files a report brought along without words passing it on.
+   * their own where its answer goes, the panel, its one topic, or its one chat when the chat app takes
+   * files (Feishu, 0.25.4). With several topics or chats in the turn, or a chat app that gets no files,
+   * they are shown in the main chat, marked as sent to no topic: bot_reply says where each goes. A turn
+   * that answers no person (a teammate's message, a schedule notice) shows none, nor the files a report
+   * brought along without words passing it on.
    */
   function showLeftoverFiles(bot, sessionId) {
     const why = trigger.get(sessionId);
     if (!NOTICE_TRIGGERS.has(why) || (why === 'report' && closingOnly(sessionId))) return;
     const plan = channels.replyPlan(sessionId);
+    if (plan.mode === 'thread' && plan.target?.kind !== 'panel' && channels.sendsFiles(plan.target)) {
+      for (let files = unshownFiles(sessionId, { own: true }); files.length; files = unshownFiles(sessionId, { own: true })) {
+        const sent = channels.noteReply(sessionId, '', undefined, { files });
+        store.log({ from: bot.id, to: 'user', chat: bot.id, text: '', kind: 'reply', ...(sent ? { via: sent.kind, thread: sent.threadKey } : { thread: homeThreadOf(sessionId), notSent: true }), delivered: files });
+      }
+      return;
+    }
     const here = plan.mode === 'panel' ? homeThreadOf(sessionId) : plan.mode === 'thread' && plan.target?.kind === 'panel' ? plan.target.threadKey : '';
     const thread = here || homeThreadOf(sessionId);
     const topic = isPanelThread(thread) ? panelTopicOf(thread) : '';
@@ -3933,15 +3942,16 @@ export function apply(ctx, config, deps = {}) {
           // and bot_reply says where each answer goes.
           const home = bot.sessionId === session.id;
           const at = { sessionId: session.id, seq: event.seq };
+          // The files the turn handed over go with its one answer (Bots 0.22), to its chat as well when the
+          // chat app takes files (0.25.4); with several places, bot_reply says where each goes.
+          const files = plan.mode === 'choose' ? [] : unshownFiles(session.id);
           // Sent to a chat: the ids it gets there are anchors too (a reply to one of them is a discussion).
-          const sent = channels.noteReply(session.id, text, home ? at : undefined);
+          const sent = channels.noteReply(session.id, text, home ? at : undefined, { files });
           const thread = sent ? sent.threadKey : homeThreadOf(session.id);
           // A thread in the panel (a discussion, or a 0.9 topic): the reply is shown in it.
           const topic = isPanelThread(thread) ? panelTopicOf(thread) : '';
           // Marked as sent nowhere while a chat of the turn still waits for its answer.
           const choices = plan.mode === 'choose' && unanswered.length ? plan.origins.filter((o) => o.kind !== 'panel').map((o) => o.threadKey) : [];
-          // The files the turn handed over go with its one answer (Bots 0.22); with several places, bot_reply says where each goes.
-          const files = plan.mode === 'choose' ? [] : unshownFiles(session.id);
           const logged = store.log({ from: bot.id, to: 'user', chat: bot.id, text, kind: 'reply', ...(sent && sent.kind !== 'panel' ? { via: sent.kind } : {}), ...(thread ? { thread } : {}), ...(topic ? { topic } : {}), ...(choices.length ? { notSent: true, choices } : {}), ...deliveredField(files) });
           if (home) {
             discussions.anchor(messageRef(logged.id), at);
@@ -4747,6 +4757,15 @@ export function apply(ctx, config, deps = {}) {
     if (!bot) return undefined;
     return isRouterHome(bot, sessionId) ? { kind: 'router' } : { kind: 'home' };
   }
+  /**
+   * Whether the person who asked for task `t` from a chat is paired there now (by their id, or for a
+   * task from before ids were kept, their name): a task of the same group reads it then (`ticketScope`).
+   */
+  function askedByPaired(t) {
+    const p = parseThreadKey(t?.origin?.threadKey);
+    if (!p || p.kind === 'panel' || !p.appKey) return false;
+    return channels.pairedWith(p.appKey, { id: t.origin?.ids?.user ?? '', name: t.origin?.who ?? '' });
+  }
   /** Threads as bot_recall reads them: stored with tickets, seen lately in a chat, or a panel conversation; the timeline's latest messages there. */
   const recallThreads = {
     thread: (key) => {
@@ -5171,12 +5190,12 @@ export function apply(ctx, config, deps = {}) {
     defineTool({
       name: 'bot_reply',
       description:
-        'Answer in a topic or chat: the one a task came from (`ticket`: its id), or a thread (`thread`: as message headers "(thread …)" and task cards show it — a panel topic `p…`, or a chat thread key). Use it when this turn involves more than one topic or chat, so each answer stays in its own; your plain text then reaches none of them. With a single one in the turn, plain text goes there already, with the files you presented. Files you presented with `present` in a turn of several topics or chats go only where a bot_reply names them (`files`); the rest show in the main chat as sent to no topic.',
+        'Answer in a topic or chat: the one a task came from (`ticket`: its id), or a thread (`thread`: as message headers "(thread …)" and task cards show it — a panel topic `p…`, or a chat thread key). Use it when this turn involves more than one topic or chat, so each answer stays in its own; your plain text then reaches none of them. With a single one in the turn, plain text goes there already, with the files you presented (a Feishu chat gets the files themselves). Files you presented with `present` in a turn of several topics or chats go only where a bot_reply names them (`files`); the rest show in the main chat as sent to no topic.',
       parameters: {
         ticket: { type: 'string', description: 'Id of a task (t…): the reply goes to the topic or chat that task came from.' },
         thread: { type: 'string', description: 'A panel topic (p…) or chat thread key of this turn (or of a task you know of).' },
         text: { type: 'string', description: 'The reply, as the person should read it. May be left out for a panel topic when `files` are given.' },
-        files: { type: 'array', items: { type: 'string' }, description: 'Files you presented with `present` in this turn to show as cards with this reply, by full path or name. A chat app gets only the text; the cards show in the Bots panel.' },
+        files: { type: 'array', items: { type: 'string' }, description: 'Files you presented with `present` in this turn to go with this reply, by full path or name: cards in the Bots panel, and in a Feishu chat the files themselves (pictures as images). Other chat apps get only the text.' },
       },
       output: { schema: anyValue, render: (_a, v) => text(v.text), presentationMeta: (_a, v) => lossless({ via: v.via, thread: v.thread }) },
       execute: async (args, exec) => {
@@ -5220,19 +5239,22 @@ export function apply(ctx, config, deps = {}) {
           answeredHere();
           return { ok: true, text: topic ? `Shown in the panel, in thread ${topic}${withFiles}.` : `That thread is the panel: the reply is shown there${withFiles}.`, thread: target.threadKey };
         }
-        if (body === '') throw new Error(`${threadLabel(target)} is a chat: it gets only text, so give \`text\` too (the files show with it in the Bots panel)`);
+        // A chat app that takes files (Feishu, Bots 0.25.4) gets them after the words; others only the words.
+        const filesGo = files.length > 0 && channels.sendsFiles(target);
+        if (body === '' && !filesGo) throw new Error(`${threadLabel(target)} is a chat: it gets only text, so give \`text\` too (the files show with it in the Bots panel)`);
         // Said from the home: a reply to it in the chat is a thread that forks here (Bots 0.10).
         const at = bot.sessionId === sessionId && lastSeq.has(sessionId) ? { sessionId, seq: lastSeq.get(sessionId) } : undefined;
-        channels.replyTo(sessionId, target, body, at);
+        channels.replyTo(sessionId, target, body, at, { files: filesGo ? files : [] });
         answeredHere();
         store.log({ from: bot.id, to: 'user', chat: bot.id, text: body, kind: 'reply', via: target.kind, thread: target.threadKey, ...deliveredField(files) });
-        return { ok: true, text: `Sent to ${threadLabel(target)}.${withFiles ? ` The Bots panel shows it there${withFiles}; the chat app gets only the text.` : ''}`, thread: target.threadKey, via: target.kind };
+        const filesSaid = !withFiles ? '.' : filesGo ? `${withFiles}; the Bots panel shows ${files.length === 1 ? 'it' : 'them'} too.` : `. The Bots panel shows it there${withFiles}; the chat app gets only the text.`;
+        return { ok: true, text: `Sent to ${threadLabel(target)}${filesSaid}`, thread: target.threadKey, via: target.kind };
       },
     }),
     defineTool({
       name: 'bot_recall',
       description:
-        'Read tasks (tickets) and chat threads by reference instead of guessing: `tickets` (a page of them, open ones first), `ticket/<id>` (its card), `ticket/<id>/text` (what was asked), `ticket/<id>/source` (the chat message it came from and its chat context), `ticket/<id>/reports`, `ticket/<id>/transcript` (its conversation), `thread/<key>` (a chat thread: its tasks and latest messages), `bot/<handle>` (that bot\'s tasks). Every id on a card can be read this way; long text comes in pages (`offset`). From a task conversation you can read that task, its parent and sub-tasks, and its threads.',
+        'Read tasks (tickets) and chat threads by reference instead of guessing: `tickets` (a page of them, open ones first), `ticket/<id>` (its card), `ticket/<id>/text` (what was asked), `ticket/<id>/source` (the chat message it came from and its chat context), `ticket/<id>/reports`, `ticket/<id>/transcript` (its conversation), `thread/<key>` (a chat thread: its tasks and latest messages), `bot/<handle>` (that bot\'s tasks). Every id on a card can be read this way; long text comes in pages (`offset`). From a task conversation you can read that task, its parent and sub-tasks, its threads, and the other tasks asked in the same chat (by a paired person, in a group).',
       parameters: {
         ref: { type: 'string', required: true, description: 'tickets, ticket/<id>, ticket/<id>/text, ticket/<id>/source, ticket/<id>/reports, ticket/<id>/transcript, thread/<key>, bot/<handle>, needs or need/<id> (or need/OPC-12, a card on the board).' },
         offset: { type: 'number', description: 'Where the next page starts: the `next_offset` of the last one.' },
@@ -5255,6 +5277,7 @@ export function apply(ctx, config, deps = {}) {
         const result = await readResource(String(args.ref ?? ''), {
           viewer: viewerOf(actorOf(exec)),
           tickets,
+          paired: askedByPaired,
           threads: recallThreads,
           bots: store.list(),
           stageOf,
@@ -5495,14 +5518,14 @@ export function apply(ctx, config, deps = {}) {
       isConcurrencySafe: () => true,
       execute: async (args, exec) => {
         const { sessionId, bot: me } = actor(exec);
-        // A task conversation finds only what it may read with bot_recall: its task, the parent, the sub-tasks;
-        // journal lines of those tasks, none of other work (lines without a task, digests of everyone's day);
+        // A task conversation finds only what it may read with bot_recall: its task, the parent, the sub-tasks,
+        // the other tasks of its threads and of their chats a paired person asked for; journal lines of those tasks, none of other work (lines without a task, digests of everyone's day);
         // of the projects' notes (Bots 0.16), its own project's. Elsewhere every project's.
         const mine = ticketOf(sessionId);
         const r = memory.search(args.query, { bot: me?.id ?? '', squad: squadOf(me), projects: mine ? (mine.projectId ? [mine.projectId] : []) : memory.projectIds() });
         const tz = tzMinutes();
         const when = (ms) => new Date(ms + tz * 60_000).toISOString().slice(0, 16).replace('T', ' ');
-        const scope = mine ? new Set([mine.id, mine.parentId, ...tickets.children(mine.id).map((c) => c.id)].filter(Boolean)) : null;
+        const scope = mine ? ticketScope(mine, tickets, { paired: askedByPaired }).ids : null;
         const found = searchTickets(args.query, tickets.list().filter((t) => !scope || scope.has(t.id)));
         const journal = scope ? r.journal.filter((j) => j.ticket && scope.has(j.ticket)) : r.journal;
         const digests = scope ? [] : r.digests;

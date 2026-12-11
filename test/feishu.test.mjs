@@ -71,7 +71,12 @@ function fakePlatform({ apps = { feishu: { [APP_ID]: SECRET }, lark: {} }, route
   p.fetchImpl = async (url, init = {}) => {
     const u = new URL(url);
     const base = u.origin === LARK ? 'lark' : 'feishu';
-    const call = { base, method: init.method ?? 'GET', path: u.pathname, search: u.search, body: init.body ? JSON.parse(init.body) : undefined, auth: init.headers?.authorization ?? '' };
+    const isForm = init.body instanceof FormData;
+    const call = { base, method: init.method ?? 'GET', path: u.pathname, search: u.search, body: init.body && !isForm ? JSON.parse(init.body) : undefined, auth: init.headers?.authorization ?? '', contentType: init.headers?.['content-type'] ?? '' };
+    if (isForm) {
+      call.form = {};
+      for (const [k, v] of init.body.entries()) call.form[k] = typeof v === 'string' ? v : { name: v.name, type: v.type, bytes: new Uint8Array(await v.arrayBuffer()) };
+    }
     calls.push(call);
     const key = `${call.method} ${call.path}`;
     for (const [k, fn] of Object.entries(routes)) {
@@ -102,6 +107,8 @@ function fakePlatform({ apps = { feishu: { [APP_ID]: SECRET }, lark: {} }, route
     if (/^GET \/open-apis\/im\/v1\/chats\//.test(key)) return reply(200, { code: 0, data: { name: 'Launch room' } });
     if (key === 'POST /open-apis/im/v1/messages' || /^POST \/open-apis\/im\/v1\/messages\/[^/]+\/reply$/.test(key)) return reply(200, { code: 0, data: { message_id: `om_sent${(n += 1)}` } });
     if (/\/reactions$/.test(call.path) && call.method === 'POST') return reply(200, { code: 0, data: { reaction_id: `react${(n += 1)}` } });
+    if (key === 'POST /open-apis/im/v1/images') return reply(200, { code: 0, data: { image_key: `img_up${(n += 1)}` } });
+    if (key === 'POST /open-apis/im/v1/files') return reply(200, { code: 0, data: { file_key: `file_up${(n += 1)}` } });
     if (/\/reactions\//.test(call.path) && call.method === 'DELETE') return reply(200, { code: 0, data: {} });
     return reply(404, { code: 404, msg: 'not found' });
   };
@@ -702,6 +709,77 @@ test('send without the permission to send: hint "scopes" until a send works agai
   allowed = true;
   await h.c.send('oc_dm_kada', 'hi');
   assert.equal(h.statuses.at(-1).state, 'connected');
+  await h.c.stop();
+});
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+const uploads = (p) => p.calls.filter((c) => c.method === 'POST' && /^\/open-apis\/im\/v1\/(images|files)$/.test(c.path));
+
+test('sendFile: a picture goes as an image message, anything else as a file message, where the words went', async () => {
+  const h = harness();
+  await online(h);
+  const sent = await h.c.sendFile('oc_dm_kada', { name: 'chart.png', data: PNG });
+  const [up] = uploads(h.platform);
+  assert.equal(up.path, '/open-apis/im/v1/images');
+  assert.equal(up.contentType, '', 'fetch sets the multipart boundary');
+  assert.match(up.auth, /^Bearer t-feishu-/);
+  assert.equal(up.form.image_type, 'message');
+  assert.deepEqual([up.form.image.name, up.form.image.type, [...up.form.image.bytes]], ['chart.png', 'image/png', [...PNG]]);
+  const [msg] = sends(h.platform);
+  assert.equal(msg.path, '/open-apis/im/v1/messages');
+  assert.equal(msg.body.receive_id, 'oc_dm_kada');
+  assert.equal(msg.body.msg_type, 'image');
+  assert.match(JSON.parse(msg.body.content).image_key, /^img_up\d+$/);
+  assert.equal(sent.ids.length, 1);
+  assert.match(sent.ids[0], /^om_sent\d+$/, 'the id of the image message, for replies to it');
+
+  await h.c.sendFile('oc_grp', { name: 'report.pdf', data: enc.encode('%PDF-1.7 …') }, { threadId: 'om_root', replyTo: 'om_q' });
+  await h.c.sendFile('oc_grp', { name: 'notes.md', data: enc.encode('# Notes') }, { threadId: 'om_root' });
+  const [, pdf, md] = uploads(h.platform);
+  assert.deepEqual([pdf.path, pdf.form.file_type, pdf.form.file_name, pdf.form.file.name], ['/open-apis/im/v1/files', 'pdf', 'report.pdf', 'report.pdf']);
+  assert.deepEqual([md.form.file_type, md.form.file_name], ['stream', 'notes.md']);
+  const [, first, second] = sends(h.platform);
+  assert.equal(first.path, '/open-apis/im/v1/messages/om_q/reply', 'it answers as the words did');
+  assert.equal(second.path, '/open-apis/im/v1/messages/om_root/reply', 'in the topic');
+  assert.deepEqual([first.body.msg_type, second.body.msg_type], ['file', 'file']);
+  assert.match(JSON.parse(first.body.content).file_key, /^file_up\d+$/);
+
+  // A picture over Feishu's 10 MB for images goes as a file.
+  const big = new Uint8Array(10 * 1024 * 1024 + 1);
+  big.set(PNG);
+  await h.c.sendFile('oc_dm_kada', { name: 'poster.png', data: big });
+  assert.equal(uploads(h.platform).at(-1).path, '/open-apis/im/v1/files');
+  assert.equal(sends(h.platform).at(-1).body.msg_type, 'file');
+  await h.c.stop();
+});
+
+test('sendFile: a picture Feishu will not take as an image goes as a file; no permission names im:resource; empty and too big are refused', async () => {
+  let scope = false;
+  const platform = fakePlatform({
+    routes: {
+      'POST /open-apis/im/v1/images': () => (scope ? reply(400, { code: 99991672, msg: 'Access denied. One of the following scopes is required: [im:resource:upload, im:resource].' }) : reply(400, { code: 234011, msg: "Can't recognize image format." })),
+      'POST /open-apis/im/v1/files': () => (scope ? reply(400, { code: 99991672, msg: 'Access denied. One of the following scopes is required: [im:resource:upload, im:resource].' }) : null),
+    },
+  });
+  const h = harness({ platform });
+  await online(h);
+  await h.c.sendFile('oc_dm_kada', { name: 'odd.png', data: PNG });
+  assert.deepEqual(uploads(platform).map((c) => c.path), ['/open-apis/im/v1/images', '/open-apis/im/v1/files']);
+  assert.equal(sends(platform).at(-1).body.msg_type, 'file');
+  assert.ok(h.logs.some((l) => /odd\.png did not go as an image .*sending it as a file/.test(l)));
+
+  scope = true;
+  const before = h.statuses.length;
+  const e = await h.c.sendFile('oc_dm_kada', { name: 'chart.png', data: PNG }).catch((x) => x);
+  assert.equal(e.permission, 'im:resource');
+  assert.match(e.message, /would not let the app upload files .*Add the permission im:resource/);
+  assert.equal(h.statuses.length, before, 'the channel itself is fine: words still go');
+
+  const n = uploads(platform).length;
+  await assert.rejects(h.c.sendFile('oc_dm_kada', { name: 'empty.txt', data: new Uint8Array(0) }), (x) => x.empty === true);
+  await assert.rejects(h.c.sendFile('oc_dm_kada', { name: 'huge.bin', data: new Uint8Array(feishu.FILE_LIMIT + 1) }), (x) => x.tooBig === true && x.limit === feishu.FILE_LIMIT);
+  assert.equal(uploads(platform).length, n, 'nothing uploaded');
+  assert.equal(JSON.stringify(h.logs).includes(SECRET), false);
   await h.c.stop();
 });
 

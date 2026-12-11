@@ -143,8 +143,9 @@ it. Widen the window to restore your widths. The Harness sidebar stays as you le
   open the file as it is now; one that was moved or deleted says so. Files a task's bot hands over go with its report,
   where you asked, and show on the task's reports too; a report that goes to the dispatcher first brings them along
   in its answer. When one turn involves several topics or chats, the bot says with `bot_reply` where each file goes;
-  the rest show in the main chat, marked **Not sent to a topic**. A reply to a chat app carries only its words: the
-  cards show in the Bots panel.
+  the rest show in the main chat, marked **Not sent to a topic**. A reply to Feishu / Lark brings the files themselves
+  (pictures as images, other files as attachments; see [Feishu / Lark](#feishu--lark)); other chat apps get only the
+  words, and the cards show in the Bots panel.
 - **Reply to any message.** Hover over a message and click **Reply**: it is quoted above the box (**×** or Esc drops
   it), and what you send answers it. The bot answers in a conversation of its own, **forked from its conversation at
   that message**: it sees that message and everything before it, and nothing the main chat said after it. So when
@@ -700,6 +701,7 @@ A custom app still works; you set it up yourself:
    - optional: `contact:contact.base:readonly` + `contact:user.base:readonly` (sender names),
      `im:message.reactions:write_only` (a "Typing" reaction while the team works), `im:chat:readonly` (group names),
      `im:message:readonly` (the images you send, and the chat context below: the message you reply to, chat history you forward),
+     `im:resource` (sending you the pictures and files the bots hand over),
      `im:message.group_msg` (the earlier messages of a topic; a sensitive scope an admin approves)
 3. Add **Feishu / Lark** under **Apps** with the App ID and App Secret, connect it to a bot and save. If the panel asks you to turn on
    the bot, that only means no version is published yet; the connection is already online.
@@ -711,7 +713,7 @@ A custom app still works; you set it up yourself:
    use it, and publish (an admin may need to approve).
 
 ```json
-{"scopes":{"tenant":["im:message.p2p_msg:readonly","im:message.group_at_msg:readonly","im:message:send_as_bot","im:message.reactions:write_only","contact:contact.base:readonly","contact:user.base:readonly","im:chat:readonly","im:message:readonly"],"user":[]}}
+{"scopes":{"tenant":["im:message.p2p_msg:readonly","im:message.group_at_msg:readonly","im:message:send_as_bot","im:message.reactions:write_only","contact:contact.base:readonly","contact:user.base:readonly","im:chat:readonly","im:message:readonly","im:resource"],"user":[]}}
 ```
 
 </details>
@@ -725,6 +727,12 @@ them from Feishu only once it knows the message is yours (paired) and for the bo
 up to 20 MB (PNG, JPEG, WebP or GIF). Where a picture was, the text says `[image]`, so a picture that could not be
 read (no `im:message:readonly` permission, too big, another format) still shows the bot that one was there; the
 Harness log says why it was left out.
+
+**Files.** Files a bot hands over with `present` go to Feishu with its reply: a PNG, JPEG, WebP or GIF of up to 10 MB
+shows as a picture, any other file (or a bigger picture) arrives as an attachment, up to 30 MB. When a task's report is
+shown in the chat you asked in, the files its bot handed over come with it, so no bot needs to paste a download link or
+drive the Feishu app on the computer. This needs the `im:resource` permission (an "Agent" app has it already); without
+it, or for a file that is too big or gone, a short note right after says which file did not arrive and why.
 
 **Chat context.** When your message replies to another one, sits in a topic or reply chain, or is chat
 history you forwarded to the bot, the channel reads that from Feishu before the team sees your message:

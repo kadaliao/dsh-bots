@@ -115,7 +115,8 @@ bot 默认用你说话的语言回答；中文提问就是中文协作。
   文件不复制，打开的就是它现在的样子；文件被移走或删掉了，卡片上会写明。
   做任务的 bot 交出的文件跟着它的汇报，出现在你提出请求的地方，任务页的汇报里也有；汇报先交给调度员的，调度员转述时带着这些文件。
   一轮同时涉及好几个话题或聊天时，bot 用 `bot_reply` 说明每个文件发到哪儿，没说的显示在主对话里，标着 **未发送到话题**。
-  发到聊天应用的回复只带文字，文件卡片只在 Bots 面板里显示。
+  发到飞书的回复会把这些文件一起发过去（图片直接显示成图，其他文件作为附件，见[飞书](#飞书)）；
+  其他聊天应用只收到文字，文件卡片只在 Bots 面板里显示。
 - **回复任何一条消息。** 鼠标移到消息上点 **回复**，那条消息引用在输入框上方（点 **×** 或按 Esc 取消），发出去的话就是回复它的。
   bot 回答时用的是从它的会话**在那条消息处分出来**的一段新会话：看得到那条消息和之前的内容，看不到主对话后来说的话。
   所以隔了几轮再去回复一条旧消息，它答的就是那条消息，不会当成在接最后一句。回复的是你自己的消息时，bot 当时对它的回答也算在内。
@@ -535,6 +536,7 @@ App 里地址填 `frp.example.com`，SSH 端口填 `6022`。这样一来谁都�
    - 可选：`contact:contact.base:readonly` + `contact:user.base:readonly`（显示姓名），
      `im:message.reactions:write_only`（处理中显示表情），`im:chat:readonly`（显示群名），
      `im:message:readonly`（读取你发的图片，以及下文说的聊天上下文：你回复的那条消息、转发给 Bot 的聊天记录），
+     `im:resource`（把 bot 交出的图片和文件发给你），
      `im:message.group_msg`（读取话题里前面的消息；敏感权限，需管理员审核）
 3. 在「应用」里添加飞书，填上 App ID 和 App Secret，连到一个 Bot 并保存。如果提示开启机器人，说明还没发布版本，长连接此时已在线，不影响下一步。
 4. 保持 Harness 运行，到「事件与回调」→「事件配置」把订阅方式改为「使用长连接接收事件」并保存（必须有长连接在线才能保存）。
@@ -542,7 +544,7 @@ App 里地址填 `frp.example.com`，SSH 端口填 `6022`。这样一来谁都�
 6. 「版本管理与发布」→ 创建版本，可用范围包含要使用的人 → 发布（可能需要管理员审核）。
 
 ```json
-{"scopes":{"tenant":["im:message.p2p_msg:readonly","im:message.group_at_msg:readonly","im:message:send_as_bot","im:message.reactions:write_only","contact:contact.base:readonly","contact:user.base:readonly","im:chat:readonly","im:message:readonly"],"user":[]}}
+{"scopes":{"tenant":["im:message.p2p_msg:readonly","im:message.group_at_msg:readonly","im:message:send_as_bot","im:message.reactions:write_only","contact:contact.base:readonly","contact:user.base:readonly","im:chat:readonly","im:message:readonly","im:resource"],"user":[]}}
 ```
 
 </details>
@@ -550,6 +552,11 @@ App 里地址填 `frp.example.com`，SSH 端口填 `6022`。这样一来谁都�
 请用专门给这个团队新建的应用：同一个 App ID 有多个程序连着时，每条消息只会交给其中一个。
 
 **图片。** 发一张图，或者发带图的富文本消息，Bot 看到的和你在面板里附的图一样：聊天里显示缩略图，调度员派活时会把图一起交给队友。频道只在确认这条消息是你（已配对）发给 Bot 的之后才去飞书取图，每条最多十张，每张不超过 20 MB（PNG、JPEG、WebP 或 GIF）。图原来在哪，正文那里就写 `[image]`，所以取不到的图（没开 `im:message:readonly` 权限、太大、格式不支持）Bot 也知道那里原本有张图；Harness 日志会写明为什么没取到。
+
+**文件。** bot 用 `present` 交出的文件会跟着它的回复发到飞书：PNG、JPEG、WebP、GIF 图片在 10 MB 以内直接显示成图，
+其他文件（以及更大的图片）作为附件发送，最大 30 MB。做任务的 bot 的汇报直接发到你提问的聊天时，它交出的文件也一起发过来，
+所以 bot 不用再贴下载链接，也不用去操作电脑上的飞书客户端。需要 `im:resource` 权限（「智能体」类型的应用已经带着）；
+没开这个权限、文件太大或者已经不在了，聊天里会紧跟着一条说明，写清哪个文件没发出去、为什么。
 
 **聊天上下文。** 你的消息如果回复了另一条消息、发在话题或回复串里，或者是转发给 Bot 的聊天记录，频道会先从飞书读出这些内容，再交给团队：你回复的那条消息、回复串的第一条或话题里最近十条消息、最多三十条转发的消息（文件和图片只写名字）。调度员和你的消息一起读到它们；它开出的任务会留着你的原话和这段上下文，还有这个聊天的 ID，装了「飞书开放平台」应用的 Bot 可以接着往下查。这样干活的 Bot 知道你说的"这个"指什么。这些消息常常是没配对的人写的（群里的同事）：他们的话会发给 Bot 用的模型，也会存进 `tickets.json`，和你自己把它粘贴进来一样。只有配对者的消息指向它们时（回复、话题、转发）才会读取；权限就是开关，不想让它们进来就在「权限管理」里去掉 `im:message:readonly`，并让 Bot 所在群里的人知道这件事。单独转发的聊天记录，也会跟着你十分钟内发的下一条消息（比如"总结一下"）进到它开出的任务里。没开上面的权限时，消息照常送达，Harness 日志会提示该开哪个权限。
 
