@@ -5,6 +5,16 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.25.5 — 2026-12-11
+
+- **On Feishu, the bot sees the screenshot you answer.** When you answered a colleague's message with a screenshot in it
+  to ask "what is this?", the bot read only its words, the screenshot was just `[image]`, and it had to ask you to send the
+  picture again. Now the channel reads the pictures of the messages yours points at as well: the one you answer, the start
+  of the reply chain, the topic's earlier messages and forwarded chat history, after your own, ten in all. Each comes
+  named for the message it was in and who sent it. As before, they are read only once the message is known to be a paired
+  person's for the bot. It takes the same `im:message:readonly` permission, nothing new to switch on. Restart Harness
+  after updating.
+
 ## 0.25.4 — 2026-12-11
 
 - **Feishu gets the pictures and files a bot hands over.** A reply to a chat app used to carry only its words, so a

@@ -1520,7 +1520,7 @@ export function createConnector({ token, values, onMessage, onStatus?, fetchImpl
   stop(): Promise<void>,                      // idempotent; nothing reconnects afterwards
   send(chatId, text, { threadId?, replyTo? }?): Promise<{ ids: string[] }>,   // splits at TEXT_LIMIT; the app's ids of what it made
   typing(chatId, { threadId? }?): Promise<void>,
-  readImages?(msg): Promise<{ mediaType, data: Uint8Array }[]>,  // a message's `images`; never throws
+  readImages?(msg): Promise<{ mediaType, data: Uint8Array, name? }[]>,  // a message's `images` (its own and its context's); never throws
   sendFile?(chatId, { name, data: Uint8Array }, { threadId?, replyTo? }?): Promise<{ ids: string[] }>,  // a handed-over file (Feishu)
 }
 export const FILE_LIMIT = 30 * 1024 * 1024;   // optional, with sendFile: the biggest file it takes (default 20 MB)
@@ -1558,12 +1558,17 @@ newest kept; files and images read as `[file: name]`, `[image]`. It waits at mos
 
 ### Images (Feishu)
 
-A message may carry `images` (Feishu's image keys, at most 10), and the connector has `readImages(msg)`. In an `image`
+A message may carry `images` (at most 10), and the connector has `readImages(msg)`. In an `image`
 message, or a `post` with `img` elements, each image reads as `[image]` where it was (an image alone is the message
-`[image]`); images of the quoted message, a topic or a forward stay `[image]` in `context`. The hub calls `readImages`
+`[image]`), and its image key is in `images`. The pictures of its `context` follow (Bots 0.25.5): those of the quoted
+message first, then a forward's, the start of the reply chain or topic, and the topic's other messages newest first, only
+of the messages kept in `context`, each as `{message, key, via?, from, who}` (the message holding it; for a forward, the
+forward, tried when Feishu will not give the picture under its own message; where it was; who sent it). They stay
+`[image]` in `context`, and `readImages` returns each named for that (`name`: `in the quoted message, from May`), which the
+Host keeps as the image's name, so the bot reads where each picture came from beside the picture. The hub calls `readImages`
 only after pairing, the group check (an @-mention or a reply to the bot) and the replay guard, so a stranger's image is
 never fetched, and passes what came as `images` to `deliver` and `toTickets` beside `context`. Feishu reads each one
-from `GET /im/v1/messages/{message_id}/resources/{image_key}?type=image` (permission `im:message:readonly`), all at
+from `GET /im/v1/messages/{message_id}/resources/{image_key}?type=image` (the message the picture is in) (permission `im:message:readonly`), all at
 once, each within 20 s and 20 MB, typed by its bytes (PNG, JPEG, WebP, GIF); one that fails, is too big or is another
 format is logged and left out, a missing permission is logged once and images rest for 30 minutes. The Host stores each
 through the attachment store as an uploaded image ([Images](#images)); one it refuses is left out. The text keeps its

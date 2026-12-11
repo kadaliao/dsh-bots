@@ -1156,6 +1156,8 @@ test('with the hub: a paired person\'s images reach the bot with the text; a str
         if (!call.path.includes('/resources/')) return null;
         return call.path.endsWith('/img_bad') ? reply(400, { code: 234003, msg: 'File not in msg.' }) : bytesReply(PNG_BYTES);
       },
+      'GET /open-apis/im/v1/messages/om_colleague': () =>
+        reply(200, { code: 0, data: { items: [{ message_id: 'om_colleague', msg_type: 'post', create_time: '1800000000000', chat_id: 'oc_grp', sender: { id: MAY, id_type: 'open_id', sender_type: 'user' }, body: { content: JSON.stringify({ title: '', content: [[{ tag: 'text', text: 'anyone seen this?' }], [{ tag: 'img', image_key: 'img_shot' }]] }) } }] } }),
     },
   });
   const kit = socketKit();
@@ -1210,6 +1212,20 @@ test('with the hub: a paired person\'s images reach the bot with the text; a str
   await flush(40);
   assert.equal(downloads(), before);
   assert.equal(delivered.length, 2);
+
+  // in a group, a paired person asks about a colleague's screenshot by answering it: the bot gets the screenshot, named
+  const at = [mention(1, BOT, 'Acme Team', 'bot')];
+  ws.push(eventFrame(receive({ chatId: 'oc_grp', chatType: 'group', text: '@_user_1 can you tell what this is?', mentions: at, id: 'om_ask', parent: 'om_colleague', time: 1_800_000_000_300 })));
+  await flush(40);
+  assert.equal(delivered.length, 3);
+  assert.match(delivered[2].context, /May: anyone seen this\?\n\s+\[image\]/);
+  assert.deepEqual(delivered[2].images.map((i) => [i.mediaType, i.name]), [['image/png', 'in the quoted message, from May']]);
+  assert.equal(platform.of('GET', '/open-apis/im/v1/messages/om_colleague/resources/img_shot').length, 1);
+  // the same answer from someone not paired: the screenshot is not read
+  const was = downloads();
+  ws.push(eventFrame(receive({ chatId: 'oc_grp', chatType: 'group', text: '@_user_1 me too?', mentions: at, from: MAY, id: 'om_ask_may', parent: 'om_colleague', time: 1_800_000_000_400 })));
+  await flush(40);
+  assert.equal(downloads(), was);
   await hub.stopAll();
 });
 
@@ -1322,6 +1338,148 @@ test('chat context: chat history forwarded to the bot is read, and stands as the
     { kind: 'forwarded', who: 'May', text: 'can we move the launch?' },
     { kind: 'forwarded', who: 'Kada Liao', text: '[file: timeline.xlsx]' },
   ]);
+  await h.c.stop();
+});
+
+test('messageImages: the keys of an image message and the pictures in a post; nothing for other types', () => {
+  assert.deepEqual(feishu.messageImages(apiMsg('a', { type: 'image', content: JSON.stringify({ image_key: 'img_1' }) })), ['img_1']);
+  const post = { zh_cn: { title: '', content: [[{ tag: 'text', text: 'see' }, { tag: 'img', image_key: 'img_2' }], [{ tag: 'img', image_key: 'img_3' }, { tag: 'img', image_key: 'img_2' }]] } };
+  assert.deepEqual(feishu.messageImages(apiMsg('b', { type: 'post', content: JSON.stringify(post) })), ['img_2', 'img_3']);
+  assert.deepEqual(feishu.messageImages(apiMsg('c', { text: 'no pictures' })), []);
+  assert.deepEqual(feishu.messageImages(apiMsg('d', { type: 'interactive', content: JSON.stringify({ elements: [{ tag: 'img', img_key: 'img_4' }] }) })), []);
+  assert.deepEqual(feishu.messageImages({ ...apiMsg('e', { type: 'image', content: JSON.stringify({ image_key: 'img_5' }) }), deleted: true }), []);
+  assert.deepEqual(feishu.messageImages(apiMsg('f', { type: 'image', content: JSON.stringify({ image_key: '../x' }) })), []);
+});
+
+test('chat context pictures: those of the quoted message and the chain\'s start come with the message, after its own, read under their own messages and named', async () => {
+  const post = (text, ...keys) => JSON.stringify({ title: '', content: [[{ tag: 'text', text }], ...keys.map((k) => [{ tag: 'img', image_key: k }])] });
+  const platform = fakePlatform({
+    routes: {
+      'GET /open-apis/im/v1/messages/om_quoted/resources/*': () => bytesReply(JPEG_BYTES, 'image/jpeg'),
+      'GET /open-apis/im/v1/messages/om_start/resources/*': () => bytesReply(PNG_BYTES),
+      'GET /open-apis/im/v1/messages/om_ask/resources/*': () => bytesReply(PNG_BYTES),
+      'GET /open-apis/im/v1/messages/om_quoted': () => items(apiMsg('om_quoted', { type: 'post', content: post('anyone seen this? it happens all the time', 'img_q1'), from: MAY })),
+      'GET /open-apis/im/v1/messages/om_start': () => items(apiMsg('om_start', { type: 'image', content: JSON.stringify({ image_key: 'img_r1' }), from: KADA })),
+      'GET /open-apis/im/v1/messages/om_many': () => items(apiMsg('om_many', { type: 'post', content: post('twelve of them', ...Array.from({ length: 12 }, (_, i) => `img_m${i}`)), from: MAY })),
+    },
+  });
+  const h = harness({ platform });
+  await online(h);
+  const at = [mention(1, BOT, 'Acme Team', 'bot')];
+  h.last().push(eventFrame(receive({ chatId: 'oc_grp', chatType: 'group', text: '@_user_1 can you tell what this is?', mentions: at, id: 'om_ask', parent: 'om_quoted', root: 'om_start' })));
+  await flush(40);
+  const msg = h.messages[0];
+  assert.deepEqual(msg.context, [
+    { kind: 'root', who: 'Kada Liao', text: '[image]' },
+    { kind: 'quoted', who: 'May', text: 'anyone seen this? it happens all the time\n[image]' },
+  ]);
+  assert.deepEqual(msg.images, [
+    { message: 'om_quoted', key: 'img_q1', from: 'the quoted message', who: 'May' },
+    { message: 'om_start', key: 'img_r1', from: 'the start of the reply chain', who: 'Kada Liao' },
+  ]);
+  assert.equal(platform.of('GET', /\/resources\//).length, 0, 'nothing downloaded until the hub asks');
+  const got = await h.c.readImages(msg);
+  assert.deepEqual(
+    got.map((x) => [x.mediaType, x.name]),
+    [
+      ['image/jpeg', 'in the quoted message, from May'],
+      ['image/png', 'in the start of the reply chain, from Kada Liao'],
+    ],
+  );
+  assert.equal(platform.of('GET', '/open-apis/im/v1/messages/om_quoted/resources/img_q1').length, 1);
+  assert.equal(platform.of('GET', '/open-apis/im/v1/messages/om_start/resources/img_r1').length, 1);
+
+  // its own pictures first, and ten in all
+  const own = JSON.stringify({ title: '', content: [[{ tag: 'at', user_id: '@_user_1' }, { tag: 'text', text: ' same here' }], [{ tag: 'img', image_key: 'img_own' }]] });
+  h.last().push(eventFrame(receive({ chatId: 'oc_grp', chatType: 'group', type: 'post', content: own, mentions: at, id: 'om_ask2', parent: 'om_many' })));
+  await flush(40);
+  const second = h.messages[1].images;
+  assert.equal(second.length, feishu.MAX_IMAGES);
+  assert.equal(second[0], 'img_own');
+  assert.deepEqual(second.slice(1).map((x) => x.key), Array.from({ length: 9 }, (_, i) => `img_m${i}`));
+  assertNoSecrets(h);
+  await h.c.stop();
+});
+
+test('chat context pictures: a topic\'s start leads, then its later messages newest first; a message left out of the context brings none', async () => {
+  const pic = (id, key, time, text) =>
+    apiMsg(id, { type: 'post', content: JSON.stringify({ title: '', content: [[{ tag: 'text', text }], [{ tag: 'img', image_key: key }]] }), time });
+  const platform = fakePlatform({
+    routes: {
+      'GET /open-apis/im/v1/messages/om_root': () => items(pic('om_root', 'img_root', 1_700_000_000_001, 'the error from this morning')),
+      'GET /open-apis/im/v1/messages': (call) =>
+        new URLSearchParams(call.search).get('container_id') === 'omt_7'
+          ? items(pic('om_2', 'img_2', 1_700_000_000_003, 'and again'), pic('om_1', 'img_1', 1_700_000_000_002, 'me too'))
+          : items(...Array.from({ length: 10 }, (_, i) => apiMsg(`om_w${i}`, { text: 'w'.repeat(900), time: 1_700_000_000_100 - i }))),
+      'GET /open-apis/im/v1/messages/om_long': () => items(pic('om_long', 'img_long', 1_700_000_000_001, 'the start, long ago')),
+    },
+  });
+  const h = harness({ platform });
+  await online(h);
+  const at = [mention(1, BOT, 'Acme Team', 'bot')];
+  h.last().push(eventFrame(receive({ chatId: 'oc_grp', chatType: 'group', text: '@_user_1 what is this?', mentions: at, id: 'om_now', parent: 'om_root', root: 'om_root', thread: 'omt_7', time: 1_700_000_000_500 })));
+  await flush(40);
+  assert.deepEqual(
+    h.messages[0].images.map((x) => [x.message, x.from]),
+    [
+      ['om_root', 'the topic'],
+      ['om_2', 'the topic'],
+      ['om_1', 'the topic'],
+    ],
+  );
+  // ten long messages fill the context: the topic's start is left out, and so is its picture
+  h.last().push(eventFrame(receive({ chatId: 'oc_grp', chatType: 'group', text: '@_user_1 and this one?', mentions: at, id: 'om_now2', parent: 'om_long', root: 'om_long', thread: 'omt_8', time: 1_700_000_000_500 })));
+  await flush(40);
+  assert.equal(h.messages[1].context.length, 10);
+  assert.ok(!h.messages[1].context.some((x) => /long ago/.test(x.text)));
+  assert.equal(h.messages[1].images, undefined);
+  await h.c.stop();
+});
+
+test('chat context pictures: a forwarded chat history\'s are read under their own messages, or under the forward when Feishu keeps them there', async () => {
+  const platform = fakePlatform({
+    routes: {
+      'GET /open-apis/im/v1/messages/om_c1/resources/*': () => reply(400, { code: 234003, msg: 'File not in msg.' }),
+      'GET /open-apis/im/v1/messages/om_c2/resources/*': () => bytesReply(PNG_BYTES),
+      'GET /open-apis/im/v1/messages/om_fwd/resources/*': (call) => (call.path.endsWith('/img_f1') ? bytesReply(JPEG_BYTES, 'image/jpeg') : reply(400, { code: 234003, msg: 'File not in msg.' })),
+      'GET /open-apis/im/v1/messages/om_fwd': () =>
+        items(
+          apiMsg('om_fwd', { type: 'merge_forward', content: '"Merged and Forwarded Message"', from: KADA }),
+          apiMsg('om_c1', { type: 'image', content: JSON.stringify({ image_key: 'img_f1' }), upper: 'om_fwd' }),
+          apiMsg('om_c2', { type: 'image', content: JSON.stringify({ image_key: 'img_f2' }), from: KADA, upper: 'om_fwd' }),
+          apiMsg('om_c3', { type: 'image', content: JSON.stringify({ image_key: 'img_f3' }), upper: 'om_fwd' }),
+        ),
+    },
+  });
+  const h = harness({ platform });
+  await online(h);
+  h.last().push(eventFrame(receive({ type: 'merge_forward', content: '"Merged and Forwarded Message"', id: 'om_fwd' })));
+  await flush(40);
+  const msg = h.messages[0];
+  assert.deepEqual(msg.images.map((x) => [x.message, x.via, x.from]), [
+    ['om_c1', 'om_fwd', 'the forwarded chat history'],
+    ['om_c2', 'om_fwd', 'the forwarded chat history'],
+    ['om_c3', 'om_fwd', 'the forwarded chat history'],
+  ]);
+  const got = await h.c.readImages(msg);
+  assert.deepEqual(
+    got.map((x) => [x.mediaType, x.name]),
+    [
+      ['image/jpeg', 'in the forwarded chat history, from May'],
+      ['image/png', 'in the forwarded chat history, from Kada Liao'],
+    ],
+    'one Feishu gives under neither is left out',
+  );
+  assert.equal(platform.of('GET', '/open-apis/im/v1/messages/om_c2/resources/img_f2').length, 1);
+  assert.equal(platform.of('GET', '/open-apis/im/v1/messages/om_fwd/resources/img_f2').length, 0, 'not asked again when its own message gave it');
+  assert.equal(h.logs.filter((l) => /an image of a message was not read/.test(l)).length, 1);
+  // a slash in a sender's name does not cut the name short
+  const named = await h.c.readImages({ messageId: 'om_x', images: [{ message: 'om_c2', key: 'img_f2', from: 'the quoted message', who: 'Ops/On-call' }] });
+  assert.equal(named[0].name, 'in the quoted message, from Ops On-call');
+  // A picture of the context is asked for as it came: a made-up message id is never sent.
+  const before = platform.calls.length;
+  assert.deepEqual(await h.c.readImages({ messageId: 'om_x', images: [{ message: '../../x', key: 'img_1' }, { message: 'om_ok', key: 'img/../2' }, { message: 'om_ok', key: 'img_3', via: '../y' }] }), []);
+  assert.equal(platform.calls.length, before);
   await h.c.stop();
 });
 
