@@ -5,6 +5,15 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](README.en.md#updates)).
 
+## 0.25.3 — 2026-12-11
+
+- **Files you referenced in a message open on the phone.** A file of your computer that a message of yours references
+  shows on the phone as a chip under the message, which could not be opened. Bots now serves it (`referenced`), and
+  DSH Bots app 1.0.2 previews it with a tap, as it does a file a bot handed you. Only a file a message or a task
+  references can be downloaded; any other path is refused. Since a message may reference any file of this computer,
+  a phone that reaches Bots can read whatever your account can read (as it could by asking a bot). With an older Bots
+  the app asks for an update. Restart Harness after updating.
+
 ## 0.25.2 — 2026-12-10
 
 - **Claude Code appears once in Model sources.** A card under "Logins on this computer" said its
