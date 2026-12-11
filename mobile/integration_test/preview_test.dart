@@ -2,6 +2,9 @@
 // app that opens PDFs (Android). Needs no computer. Screenshots use the handshake of ssh_connect.dart's `shot`:
 //
 //   flutter test integration_test/preview_test.dart -d <simulator>
+//
+// On Android the PDF opens in another app, and the test goes on only once that app is closed: press Back on the
+// emulator after the PDF shows.
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +15,7 @@ import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWid
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'ssh_connect.dart' show hold, shot;
 
@@ -44,7 +48,8 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('Markdown on the app\'s page, a PDF in the system viewer', (tester) async {
-    final dir = Directory('${Directory.systemTemp.path}/delivered/preview-test')..createSync(recursive: true);
+    // Where the app downloads handed-over files (what Android's file provider may hand on).
+    final dir = Directory('${(await getTemporaryDirectory()).path}/delivered/preview-test')..createSync(recursive: true);
     final md = File('${dir.path}/weekly-report.md')
       ..writeAsStringSync('# Weekly report\n\nShipped **Bots 0.25**.\n\n- Claude Code runs a bot\n- squad memory\n\n```sh\nnpm test\n```\n');
     final pdf = File('${dir.path}/plan.pdf')..writeAsBytesSync(onePagePdf('Hello from a bot'));

@@ -22,7 +22,8 @@ import 'theme.dart';
 import 'usage_page.dart';
 import 'waiting_tab.dart';
 
-const String kAppVersion = '0.1.0';
+/// The app's version, as pubspec.yaml has it (a test checks they agree).
+const String kAppVersion = '1.0.2';
 
 /// Four tabs as the plan has them: Chat (the bots, then a chat), Waiting (questions and tasks that need the person),
 /// the board (cards by project, and the tasks behind them) and More.
