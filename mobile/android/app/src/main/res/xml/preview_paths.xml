@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What PreviewFileProvider may hand to another app: the files bots handed over and the files messages reference,
+     downloaded into the cache (lib/ui/chat_widgets.dart downloadDelivered, downloadReferenced). -->
+<paths>
+    <cache-path name="delivered" path="delivered/" />
+    <cache-path name="referenced" path="referenced/" />
+</paths>

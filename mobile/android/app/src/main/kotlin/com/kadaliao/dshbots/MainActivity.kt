@@ -1,13 +1,16 @@
 package com.kadaliao.dshbots
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.webkit.MimeTypeMap
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailabilityLight
 import com.google.firebase.FirebaseApp
@@ -15,6 +18,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /** The app's side of notifications on Android (`dshbots/push`, the same calls as ios/Runner/PushPlugin.swift). */
 class MainActivity : FlutterActivity() {
@@ -85,6 +89,30 @@ class MainActivity : FlutterActivity() {
             }
         }
         PushService.ensureChannels(this)
+        // Files (`dshbots/files`, lib/ui/file_preview.dart): `preview { path }` opens a downloaded file in the app that
+        // opens its type; false when there is none, and the app opens the share sheet instead.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dshbots/files").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "preview" -> result.success(((call.arguments as? Map<*, *>)?.get("path") as? String)?.let { openFile(File(it)) } ?: false)
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun openFile(file: File): Boolean {
+        val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: return false
+        val uri = try {
+            FileProvider.getUriForFile(this, "$packageName.preview", file)
+        } catch (e: IllegalArgumentException) {
+            return false
+        }
+        val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return try {
+            startActivity(view)
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        }
     }
 
     /** `granted`, `denied`, or `default` (Android 13+ and not asked yet). */

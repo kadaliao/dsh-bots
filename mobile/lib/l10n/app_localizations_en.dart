@@ -678,10 +678,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feishu => 'Feishu';
 
   @override
-  String get deliveredSave => 'Download';
+  String get deliveredShare => 'Share or save';
 
   @override
-  String get deliveredShareHint => 'Tap to download and share';
+  String get deliveredOpenHint => 'Tap to preview';
+
+  @override
+  String referencedNeedsBots(String version) {
+    return 'To open this file on the phone, update Bots on the computer to $version or later';
+  }
 
   @override
   String get deliveredGone => 'No longer there: moved or deleted';

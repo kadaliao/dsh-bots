@@ -530,8 +530,14 @@
   "topicReasonIdle": "after a quiet spell",
   "topicReasonContext": "the conversation grew large",
   "feishu": "Feishu",
-  "deliveredSave": "Download",
-  "deliveredShareHint": "Tap to download and share",
+  "deliveredShare": "Share or save",
+  "deliveredOpenHint": "Tap to preview",
+  "referencedNeedsBots": "To open this file on the phone, update Bots on the computer to {version} or later",
+  "@referencedNeedsBots": {
+    "placeholders": {
+      "version": {"type": "String"}
+    }
+  },
   "deliveredGone": "No longer there: moved or deleted",
   "deliveredSaveFailed": "Could not download it",
   "downloading": "Downloading…",

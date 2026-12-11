@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/timeline.dart';
 import '../l10n/app_localizations.dart';
+import 'link_image.dart';
 
 /// A message's pictures full screen, from [at]: swipe between them, pinch to zoom.
 void openImages(BuildContext context, BotsApi api, List<ChatImage> images, int at) {
@@ -49,9 +50,8 @@ class _ImageViewerState extends State<ImageViewer> {
         itemBuilder: (context, i) => InteractiveViewer(
           maxScale: 5,
           child: Center(
-            child: Image.network(
-              widget.api.resolve(widget.images[i].url).toString(),
-              headers: widget.api.headers,
+            child: Image(
+              image: linkImage(widget.api, widget.images[i].url),
               fit: BoxFit.contain,
               errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined, color: Colors.white54, size: 48),
             ),

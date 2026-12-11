@@ -312,6 +312,15 @@ class BotsState {
   /// Whether anything runs now, so the live part is worth polling.
   bool get busy => tasksRunning > 0 || bots.any((b) => b.running || b.avatarPending);
 
+  /// The freshest of a bot's task conversations running now (the panel's `botTaskActivity`), or null.
+  TaskLive? taskWorkOf(String botId) {
+    TaskLive? best;
+    for (final t in taskLive.values) {
+      if (t.botId == botId && (best == null || t.activity.stepAt > best.activity.stepAt)) best = t;
+    }
+    return best;
+  }
+
   Bot? bot(String id) {
     for (final b in bots) {
       if (b.id == id) return b;
@@ -364,6 +373,33 @@ class BotsState {
       apps: apps,
       routerActive: routerActive,
     );
+  }
+}
+
+/// What a bot does now, as its row in the list and its chat's header say. Like the panel's rail, working on a task
+/// counts as working: its own conversation's activity first, else the freshest of its running tasks; else a panel
+/// thread it is answering in (Bots 0.24 says which).
+class BotWork {
+  const BotWork({this.running = false, this.activity, this.task, this.thread = false});
+
+  /// Whether anything of the bot's runs now.
+  final bool running;
+
+  /// What it does, when the Host says: its own conversation's, or [task]'s.
+  final Activity? activity;
+
+  /// The task it works on, when that is what runs.
+  final TaskLive? task;
+
+  /// It is answering in a panel thread (and nothing else of its runs).
+  final bool thread;
+
+  static BotWork of(Bot b, BotsState s, {Map<String, List<String>>? answering}) {
+    if (b.running) return BotWork(running: true, activity: b.activity);
+    final t = s.taskWorkOf(b.id);
+    if (t != null) return BotWork(running: true, activity: t.activity, task: t);
+    if ((answering?[b.id] ?? const <String>[]).isNotEmpty) return const BotWork(running: true, thread: true);
+    return const BotWork();
   }
 }
 

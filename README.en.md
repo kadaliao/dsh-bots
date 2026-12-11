@@ -600,7 +600,10 @@ With the **DSH Bots** app (for iPhone on the [App Store](https://apps.apple.com/
 on the [releases page](https://github.com/kadaliao/dsh-bots/releases)), the phone does what the panel does: chat with
 each bot, send pictures, carry on in threads; answer questions and approve tools; the board, cards and tasks; teams,
 bot profiles, scheduled tasks, memory, usage and apps. There is no account to sign up for. Tap **Try the demo** on the
-first screen to watch a made-up team at work before connecting a computer.
+first screen to watch a made-up team at work before connecting a computer. A file a bot handed you, or a file of your
+computer you referenced in a message, opens in the app with a tap: Markdown, text, code and pictures show right there;
+PDFs, Office documents, audio and video open in the system's preview on iPhone and in the app that opens them on
+Android. The share button beside it saves it on the phone or sends it to another app.
 
 A phone reaches Bots on your computer in one of two ways, both explained under **Settings → Phone** in the panel:
 
@@ -936,7 +939,9 @@ Connections tab turns it back on.
   (the relay and they see only ciphertext).
 - The port for phones (`127.0.0.1:7878` by default) listens on the loopback address only, so a phone reaches it
   forwarded over SSH; with Tailscale direct on, it also listens on this computer's Tailscale address, for paired
-  phones only.
+  phones only. The only files of this computer a phone can download are the ones bots handed over and the ones
+  messages and tasks reference; but a message may reference any file here, so a phone that reaches Bots can read
+  whatever your account can read (as it could by asking a bot to read it).
 
 ## Install
 

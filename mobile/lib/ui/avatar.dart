@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/api.dart';
 import '../core/display.dart';
 import '../core/models.dart';
+import 'link_image.dart';
 
 /// `#rrggbb` as a colour, or [fallback].
 Color colorOf(String hex, Color fallback) {
@@ -36,9 +37,8 @@ class BotAvatarView extends StatelessWidget {
     final api = this.api;
     if (!bot.avatar.isImage || api == null) return letters;
     return ClipOval(
-      child: Image.network(
-        api.resolve(bot.avatar.url).toString(),
-        headers: api.headers,
+      child: Image(
+        image: linkImage(api, bot.avatar.url),
         width: size,
         height: size,
         fit: BoxFit.cover,

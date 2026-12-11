@@ -180,6 +180,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         },
       );
     }
+    // What the header says it does: working on a task or in a thread counts, as in the list.
+    final botWork = bot == null ? const BotWork() : view.workOf(bot);
     // A chat reads on white, as messages do.
     final paper = Theme.of(context).colorScheme.surfaceContainerLowest;
     return Scaffold(
@@ -204,10 +206,15 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(bot.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                         Text(
-                          bot.activity != null ? activityLine(l, bot.activity!) : '@${bot.handle}',
+                          switch (botWork) {
+                            BotWork(:final activity?) => activityLine(l, activity),
+                            BotWork(thread: true) => l.threadRunning,
+                            BotWork(running: true) => l.statusRunning,
+                            _ => '@${bot.handle}',
+                          },
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: bot.running ? cs.primary : cs.outline),
+                          style: TextStyle(fontSize: 12, color: botWork.running ? cs.primary : cs.outline),
                         ),
                       ]),
                     ),

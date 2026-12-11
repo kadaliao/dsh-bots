@@ -16,6 +16,7 @@ import '../transport/link.dart';
 import '../transport/ssh_link.dart';
 import '../transport/tailscale_link.dart';
 import '../push/push_state.dart';
+import '../ui/link_image.dart';
 import 'event_stream.dart';
 
 export 'event_stream.dart' show LiveMode;
@@ -56,6 +57,7 @@ class ComputersNotifier extends AsyncNotifier<Computers> {
     final now = await _current();
     await ref.read(pushProvider.notifier).forget(id);
     await _store.forgetSecrets(id);
+    await forgetPicturesOf(id);
     final rest = now.list.where((x) => x.id != id).toList();
     await _set(Computers(rest, now.activeId == id ? (rest.firstOrNull?.id ?? '') : now.activeId));
   }
@@ -145,6 +147,8 @@ class ConnectionNotifier extends AsyncNotifier<Link?> {
       return null;
     }
     _link = link;
+    // Its avatars and chat images are kept on this phone as this computer's.
+    keepPicturesOf(link.api, c.id);
     // Notifications from this computer (lib/push): registered and subscribed after each connection. The demo has none.
     if (c.kind != ComputerKind.demo) unawaited(ref.read(pushProvider.notifier).sync(c.id, link.api));
     // Trust on first use: remember the host key seen the first time.
@@ -244,11 +248,15 @@ final busProvider = Provider<StreamController<BusEvent>>((ref) {
 /// 5 s, `activity` every 1.5 s while something runs, and `state` again when a bot starts or stops, a task stops or an
 /// avatar is drawn.
 class BotsView {
-  const BotsView({this.state, this.live, this.mode = LiveMode.connecting, this.skew = 0});
+  const BotsView({this.state, this.live, this.mode = LiveMode.connecting, this.skew = 0, this.answering});
 
   final BotsState? state;
   final LiveSnapshot? live;
   final LiveMode mode;
+
+  /// The panel threads each bot answers in, from the latest `activity` (Bots 0.24). `state` does not carry it, so
+  /// reading the state keeps it; the next `activity` replaces it.
+  final Map<String, List<String>>? answering;
 
   /// The Host's clock minus this phone's (ms), to time what runs.
   final int skew;
@@ -259,8 +267,19 @@ class BotsView {
   /// The Host's clock now, as far as the phone can tell.
   int get hostNow => appNow().millisecondsSinceEpoch + skew;
 
-  BotsView copyWith({BotsState? state, LiveSnapshot? live, bool dropLive = false, LiveMode? mode, int? skew}) =>
-      BotsView(state: state ?? this.state, live: dropLive ? null : (live ?? this.live), mode: mode ?? this.mode, skew: skew ?? this.skew);
+  /// What [b] does now, as its row says.
+  BotWork workOf(Bot b) {
+    final s = shown;
+    return s == null ? const BotWork() : BotWork.of(b, s, answering: answering);
+  }
+
+  BotsView copyWith({BotsState? state, LiveSnapshot? live, bool dropLive = false, LiveMode? mode, int? skew}) => BotsView(
+        state: state ?? this.state,
+        live: dropLive ? null : (live ?? this.live),
+        mode: mode ?? this.mode,
+        skew: skew ?? this.skew,
+        answering: live?.answering ?? answering,
+      );
 }
 
 const statePoll = Duration(seconds: 5);

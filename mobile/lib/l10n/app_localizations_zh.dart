@@ -658,10 +658,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get feishu => '飞书';
 
   @override
-  String get deliveredSave => '下载';
+  String get deliveredShare => '分享或存储';
 
   @override
-  String get deliveredShareHint => '点击下载并分享';
+  String get deliveredOpenHint => '点击预览';
+
+  @override
+  String referencedNeedsBots(String version) {
+    return '电脑上的 Bots 更新到 $version 或更新的版本后，才能在手机上打开这个文件';
+  }
 
   @override
   String get deliveredGone => '文件已不在原处（被移动或删除）';

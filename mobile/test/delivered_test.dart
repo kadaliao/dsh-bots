@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:dsh_bots/core/api.dart';
 import 'package:dsh_bots/core/timeline.dart';
 import 'package:dsh_bots/ui/chat_widgets.dart';
+import 'package:dsh_bots/ui/link_image.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A computer serving one file as Bots 0.24.1 does: an ETag, and a 304 when it is what the phone has.
@@ -13,7 +14,11 @@ class FileApi extends BotsApi {
   bool sendsEtag = true;
   bool reachable = true;
   bool gone = false;
+
+  /// A Bots before the route: its phone port answers an unknown route so.
+  bool oldBots = false;
   final asked = <Map<String, String>>[];
+  final routes = <String>[];
   int sent = 0;
 
   String get etag => '"${content.length}-${content.hashCode}"';
@@ -34,6 +39,8 @@ class FileApi extends BotsApi {
   Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*', Map<String, String> extra = const {}}) async {
     if (!reachable) throw const ApiException(ApiFailure.unreachable, 'timed out');
     asked.add(extra);
+    routes.add(path);
+    if (oldBots) return StreamedAnswer(status: 404, headers: const {'content-type': 'application/json'}, body: Stream.value(utf8.encode('{"ok":false,"reason":"no such route"}')));
     if (gone) return const StreamedAnswer(status: 404, headers: {}, body: Stream<List<int>>.empty());
     if (sendsEtag && extra['if-none-match'] == etag) return StreamedAnswer(status: 304, headers: {'etag': etag}, body: const Stream<List<int>>.empty());
     sent++;
@@ -80,5 +87,32 @@ void main() {
     api.gone = true;
     await expectLater(downloadDelivered(api, f, root: root), throwsA(isA<DeliveredGone>()));
     expect(kept.parent.existsSync(), isFalse);
+  });
+
+  test('a file a message references: by its full path, kept by its computer and path', () async {
+    const ref = FileRef(path: '/Users/me/docs/计划 v2.md', name: 'docs/计划 v2.md');
+    final api = FileApi();
+    keepPicturesOf(api, 'mac-mini');
+    final first = await downloadReferenced(api, ref, root: root);
+    expect(api.routes.single, 'referenced?path=%2FUsers%2Fme%2Fdocs%2F%E8%AE%A1%E5%88%92+v2.md');
+    expect([first.uri.pathSegments.last, await first.readAsString()], ['计划 v2.md', 'v1']);
+    // Asked about with its ETag after.
+    expect((await downloadReferenced(api, ref, root: root)).path, first.path);
+    expect([api.sent, api.asked.last['if-none-match']], [1, api.etag]);
+    // The same path on another computer is another file.
+    final other = FileApi()..content = 'the laptop\'s';
+    keepPicturesOf(other, 'laptop');
+    final theirs = await downloadReferenced(other, ref, root: root);
+    expect(theirs.path, isNot(first.path));
+    expect(await theirs.readAsString(), 'the laptop\'s');
+  });
+
+  test('a Bots without the route says so: no file is called gone for it', () async {
+    final api = FileApi()..oldBots = true;
+    await expectLater(downloadReferenced(api, const FileRef(path: '/w/a.md', name: 'a.md'), root: root), throwsA(isA<RouteMissing>()));
+    api
+      ..oldBots = false
+      ..gone = true;
+    await expectLater(downloadReferenced(api, const FileRef(path: '/w/a.md', name: 'a.md'), root: root), throwsA(isA<DeliveredGone>()));
   });
 }

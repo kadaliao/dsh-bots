@@ -38,6 +38,16 @@ class FileRef {
   final String path;
   final String name;
 
+  /// Where the computer serves it (`referenced`, Bots 0.25.3).
+  String get route => 'referenced?path=${Uri.encodeQueryComponent(path)}';
+
+  /// Its file name.
+  String get fileName => path.isEmpty ? name.split('/').last : path.split('/').last;
+
+  /// What its chip says: its path in the conversation's folder, or only its file name when the name is a full path
+  /// (a file elsewhere), whose start would fill the chip; the full path is the chip's tooltip.
+  String get label => name.startsWith('/') || name.startsWith('~') ? fileName : name;
+
   static FileRef? parse(Object? v) {
     final m = jMap(v);
     final name = jStr(m['name']);

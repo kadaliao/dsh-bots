@@ -1208,17 +1208,23 @@ abstract class AppLocalizations {
   /// **'Feishu'**
   String get feishu;
 
-  /// No description provided for @deliveredSave.
+  /// No description provided for @deliveredShare.
   ///
   /// In en, this message translates to:
-  /// **'Download'**
-  String get deliveredSave;
+  /// **'Share or save'**
+  String get deliveredShare;
 
-  /// No description provided for @deliveredShareHint.
+  /// No description provided for @deliveredOpenHint.
   ///
   /// In en, this message translates to:
-  /// **'Tap to download and share'**
-  String get deliveredShareHint;
+  /// **'Tap to preview'**
+  String get deliveredOpenHint;
+
+  /// No description provided for @referencedNeedsBots.
+  ///
+  /// In en, this message translates to:
+  /// **'To open this file on the phone, update Bots on the computer to {version} or later'**
+  String referencedNeedsBots(String version);
 
   /// No description provided for @deliveredGone.
   ///

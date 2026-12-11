@@ -35,6 +35,16 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT"/>
             </intent-filter>
         </service>
+        <!-- A handed-over file opened in the app that opens its type (MainActivity, `dshbots/files`). -->
+        <provider
+            android:name=".PreviewFileProvider"
+            android:authorities="${applicationId}.preview"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/preview_paths" />
+        </provider>
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_notify" />

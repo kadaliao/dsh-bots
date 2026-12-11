@@ -183,6 +183,50 @@ void main() {
     unawaited(api.events!.close());
   });
 
+  testWidgets('a bot working on a task or replying in a thread shows as working in the list, as in the panel', (tester) async {
+    const c = Computer(id: 'c1', name: 'Mac mini', kind: ComputerKind.tailscale, host: '100.1.2.3', port: 7878);
+    final m = await storeWith([c]);
+    final api = FakeApi(sampleState())..events = StreamController<List<int>>();
+    await tester.pumpWidget(ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        prefsProvider.overrideWithValue(m),
+        secretsProvider.overrideWithValue(m),
+        connectorProvider.overrideWithValue((computer, store) async => FakeLink(api)),
+      ],
+      child: const DshBotsApp(),
+    ));
+    await settle(tester);
+    api.events!.add(utf8.encode('event: hello\ndata: {"at":1,"botsVersion":"0.24.0"}\n\n'));
+    await settle(tester);
+    /// The status dots on the avatars that say [status].
+    Finder dot(String status) => find.byWidgetPredicate((w) => w is Semantics && w.properties.label == status);
+    // Forge works in its own conversation; Atlas and Compass are idle.
+    expect(dot('Working'), findsOneWidget);
+    expect(dot('Idle'), findsNWidgets(2));
+    // Compass's home is idle, but a task of its runs; Atlas answers in a thread.
+    const task = '{"tfix":{"kind":"tool","tool":"bash","detail":"pytest","botId":"b3","title":"Fix the build"}}';
+    api.state = {...api.state, 'taskActivity': jsonDecode(task)};
+    api.events!.add(utf8.encode('event: activity\ndata: {"ok":true,"at":2,"bots":{"b1":{"status":"idle"},"b2":{"status":"running","activity":{"kind":"tool","tool":"bash","detail":"npm test"}},"b3":{"status":"idle"}},"taskActivity":$task,"answering":{"b1":["u1"]}}\n\n'));
+    await settle(tester);
+    expect(dot('Working'), findsNWidgets(3));
+    expect(find.text('Running pytest'), findsOneWidget);
+    expect(find.text('Replying…'), findsOneWidget);
+    // The state read again does not say which threads are answered: Atlas still shows as replying.
+    api.events!.add(utf8.encode('event: state\ndata: {"stamp":"s2"}\n\n'));
+    await settle(tester);
+    expect(dot('Working'), findsNWidgets(3));
+    expect(find.text('Replying…'), findsOneWidget);
+    // All done.
+    api.state = {...api.state, 'taskActivity': <String, Object?>{}};
+    api.events!.add(utf8.encode('event: activity\ndata: {"ok":true,"at":3,"bots":{"b1":{"status":"idle"},"b2":{"status":"running","activity":{"kind":"tool","tool":"bash","detail":"npm test"}},"b3":{"status":"idle"}},"taskActivity":{},"answering":{}}\n\n'));
+    await settle(tester);
+    expect(dot('Working'), findsOneWidget);
+    expect(find.text('Replying…'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    unawaited(api.events!.close());
+  });
+
   testWidgets('one failed request is forgiven; two in a row end the link', (tester) async {
     final api = await openApp(tester);
     api.failNext['state'] = 1;

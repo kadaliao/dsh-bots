@@ -18,5 +18,8 @@ import UserNotifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PushPlugin") {
       PushPlugin.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "FilesPlugin") {
+      FilesPlugin.register(with: registrar)
+    }
   }
 }

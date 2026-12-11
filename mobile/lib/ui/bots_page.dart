@@ -21,7 +21,8 @@ class BotsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    final s = ref.watch(botsProvider).shown;
+    final view = ref.watch(botsProvider);
+    final s = view.shown;
     if (s == null) return const Center(child: CircularProgressIndicator());
     final lang = Localizations.localeOf(context).languageCode == 'zh' ? 'zh' : 'en';
     final groups = groupByTeam(s);
@@ -30,11 +31,11 @@ class BotsPage extends ConsumerWidget {
       children.add(Padding(padding: const EdgeInsets.all(32), child: Center(child: Text(l.noBots))));
     } else if (groups == null) {
       children.add(const SizedBox(height: 8));
-      children.add(Group(indent: 76, children: [for (final b in s.bots) BotTile(bot: b, api: link.api)]));
+      children.add(Group(indent: 76, children: [for (final b in s.bots) BotTile(bot: b, work: view.workOf(b), api: link.api)]));
     } else {
       for (final g in groups) {
         children.add(_GroupHeader(group: g, lang: lang));
-        children.add(Group(indent: 76, children: [for (final b in g.bots) BotTile(bot: b, api: link.api)]));
+        children.add(Group(indent: 76, children: [for (final b in g.bots) BotTile(bot: b, work: view.workOf(b), api: link.api)]));
       }
     }
     children.add(Padding(
@@ -81,33 +82,42 @@ class _GroupHeader extends StatelessWidget {
   }
 }
 
-/// One bot: avatar with its status, name (and the lead tag), handle, what it does now, questions waiting.
+/// One bot: avatar with its status, name (and the lead tag), handle, what it does now, questions waiting. Working on a
+/// task or answering in a thread counts as working, as in the panel's list.
 class BotTile extends StatelessWidget {
-  const BotTile({super.key, required this.bot, required this.api});
+  const BotTile({super.key, required this.bot, required this.api, this.work = const BotWork()});
 
   final Bot bot;
   final BotsApi api;
+  final BotWork work;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final running = work.running || bot.running;
     final statusColor = switch (bot.status) {
+      _ when running => Colors.green,
       'offline' => scheme.outline,
-      _ when bot.running => Colors.green,
       _ => scheme.outlineVariant,
     };
     final statusText = switch (bot.status) {
+      _ when running => l.statusRunning,
       'offline' => l.statusOffline,
-      _ when bot.running => l.statusRunning,
       _ => l.statusIdle,
     };
-    final line = bot.activity != null
-        ? activityLine(l, bot.activity!)
-        : bot.avatarPending
-            ? l.avatarDrawing
-            : (bot.bio.isNotEmpty ? bot.bio : statusText);
+    final activity = work.activity ?? bot.activity;
+    final line = activity != null
+        ? activityLine(l, activity)
+        : work.thread
+            ? l.threadRunning
+            : running
+                ? l.statusRunning
+                : bot.avatarPending
+                    ? l.avatarDrawing
+                    : (bot.bio.isNotEmpty ? bot.bio : statusText);
+    final lineStyle = TextStyle(fontSize: 13.5, color: running ? scheme.primary : scheme.onSurfaceVariant);
     return ListTile(
       onTap: () => openChat(context, bot.id),
       contentPadding: const EdgeInsets.only(left: 16, right: 12),
@@ -150,12 +160,14 @@ class BotTile extends StatelessWidget {
       ),
       subtitle: Padding(
         padding: const EdgeInsets.only(top: 2),
-        child: Text(
-          line,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 13.5, color: bot.running ? scheme.primary : scheme.onSurfaceVariant),
-        ),
+        child: Row(children: [
+          // Work on a task: the task's sign first, as the panel's list has it.
+          if (work.task != null) ...[
+            Icon(Icons.task_alt_rounded, size: 14, color: lineStyle.color, semanticLabel: work.task!.title),
+            const SizedBox(width: 4),
+          ],
+          Flexible(child: Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: lineStyle)),
+        ]),
       ),
       trailing: bot.asking > 0
           ? Tooltip(

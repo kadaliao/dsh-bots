@@ -2,6 +2,7 @@
 // QuoteLine, Clamp, WorkingRow, DeliveredCard, MessageImages, MessageFiles, StageChip, ReportChip, TaskChip).
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -11,7 +12,6 @@ import 'package:intl/intl.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
@@ -25,7 +25,9 @@ import '../l10n/app_localizations.dart';
 import '../state/chat_state.dart';
 import '../state/providers.dart';
 import 'avatar.dart';
+import 'file_preview.dart';
 import 'image_viewer.dart';
+import 'link_image.dart';
 import 'task_page.dart';
 
 // --- words and times -----------------------------------------------------------------------
@@ -423,9 +425,8 @@ class ChatImages extends ConsumerWidget {
                 color: cs.surfaceContainerHighest,
                 child: api == null
                     ? null
-                    : Image.network(
-                        api.resolve(images[n].url).toString(),
-                        headers: api.headers,
+                    : Image(
+                        image: linkImage(api, images[n].url),
                         fit: BoxFit.cover,
                         gaplessPlayback: true,
                         errorBuilder: (_, _, _) => Icon(Icons.broken_image_outlined, color: cs.outline),
@@ -438,7 +439,8 @@ class ChatImages extends ConsumerWidget {
   }
 }
 
-/// The files a person's message references: a chip each.
+/// The files a person's message references: a chip each. A tap downloads one from the computer and shows it
+/// ([previewFile]), as a handed-over file is.
 class FileChips extends StatelessWidget {
   const FileChips({super.key, required this.files, this.alignEnd = false});
 
@@ -448,36 +450,99 @@ class FileChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (files.isEmpty) return const SizedBox.shrink();
-    final cs = Theme.of(context).colorScheme;
     return Wrap(
       alignment: alignEnd ? WrapAlignment.end : WrapAlignment.start,
       spacing: 6,
       runSpacing: 6,
-      children: [
-        for (final f in files)
-          Tooltip(
-            message: f.path.isNotEmpty ? f.path : f.name,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(border: Border.all(color: cs.outlineVariant), borderRadius: BorderRadius.circular(8)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.insert_drive_file_outlined, size: 14, color: cs.onSurfaceVariant),
-                const SizedBox(width: 4),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 220),
-                  child: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: cs.onSurface)),
-                ),
-              ]),
-            ),
-          ),
-      ],
+      children: [for (final f in files) FileChip(file: f)],
     );
   }
 }
 
-/// The file a bot handed over is not there now.
+class FileChip extends ConsumerStatefulWidget {
+  const FileChip({super.key, required this.file});
+
+  final FileRef file;
+
+  @override
+  ConsumerState<FileChip> createState() => _FileChipState();
+}
+
+class _FileChipState extends ConsumerState<FileChip> {
+  bool _busy = false;
+  bool _gone = false;
+
+  void _say(String text) => ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
+
+  Future<void> _open() async {
+    final l = AppLocalizations.of(context);
+    final link = ref.read(currentLinkProvider);
+    if (link == null || _busy || widget.file.path.isEmpty) return;
+    final box = context.findRenderObject() as RenderBox?;
+    final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    setState(() => _busy = true);
+    try {
+      final file = await downloadReferenced(link.api, widget.file);
+      if (!mounted) return;
+      setState(() => _gone = false);
+      await previewFile(context, file, name: widget.file.fileName, origin: origin);
+    } on DeliveredGone {
+      if (!mounted) return;
+      setState(() => _gone = true);
+      _say(l.deliveredGone);
+    } on RouteMissing {
+      if (mounted) _say(l.referencedNeedsBots(kReferencedSince));
+    } catch (_) {
+      if (mounted) _say(l.deliveredSaveFailed);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final f = widget.file;
+    return Tooltip(
+      message: f.path.isNotEmpty ? f.path : f.name,
+      child: Material(
+        color: Colors.transparent,
+        shape: RoundedRectangleBorder(side: BorderSide(color: cs.outlineVariant), borderRadius: BorderRadius.circular(8)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: f.path.isEmpty ? null : () => unawaited(_open()),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              _busy
+                  ? const SizedBox(width: 14, height: 14, child: Padding(padding: EdgeInsets.all(1.5), child: CircularProgressIndicator(strokeWidth: 1.5)))
+                  : Icon(Icons.insert_drive_file_outlined, size: 14, color: _gone ? cs.outline : cs.onSurfaceVariant),
+              const SizedBox(width: 4),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 220),
+                child: Text(
+                  f.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, color: _gone ? cs.outline : cs.onSurface, decoration: _gone ? TextDecoration.lineThrough : null),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The file a bot handed over (or a message references) is not there now.
 class DeliveredGone implements Exception {
   const DeliveredGone();
+}
+
+/// The computer's Bots has no such route yet: it needs an update.
+class RouteMissing implements Exception {
+  const RouteMissing();
 }
 
 /// A file name safe to write: no folders, no leading dots.
@@ -489,16 +554,46 @@ String safeFileName(String name) {
 /// A handed-over file, kept on this phone once downloaded (in its temporary folder, which the system may clear). Tapped
 /// again, the computer is asked whether the file changed since (`If-None-Match` with the copy's ETag): it is sent again
 /// only if it did. With the computer out of reach, the copy here is used. [progress] says how far a download got.
-Future<File> downloadDelivered(BotsApi api, Delivered f, {void Function(int got, int total)? progress, Directory? root}) async {
+Future<File> downloadDelivered(BotsApi api, Delivered f, {void Function(int got, int total)? progress, Directory? root}) => _downloadKept(
+      api,
+      route: f.route,
+      folder: 'delivered/${Uri.encodeComponent(f.sessionId)}-${f.seq}-${f.index}',
+      name: f.name,
+      progress: progress,
+      root: root,
+    );
+
+/// The Bots version that serves the files a message references (`referenced`): what the phone asks to update to.
+const String kReferencedSince = '0.25.3';
+
+/// A file a message references (`referenced`, Bots 0.25.3), kept on this phone as a handed-over file is: by its
+/// computer and its full path there.
+Future<File> downloadReferenced(BotsApi api, FileRef f, {void Function(int got, int total)? progress, Directory? root}) => _downloadKept(
+      api,
+      route: f.route,
+      folder: 'referenced/${keyOf('${computerOf(api) ?? ''}\n${f.path}')}',
+      name: f.fileName,
+      progress: progress,
+      root: root,
+    );
+
+Future<File> _downloadKept(
+  BotsApi api, {
+  required String route,
+  required String folder,
+  required String name,
+  void Function(int got, int total)? progress,
+  Directory? root,
+}) async {
   final base = root ?? await getTemporaryDirectory();
-  final dir = Directory('${base.path}/delivered/${Uri.encodeComponent(f.sessionId)}-${f.seq}-${f.index}');
-  final file = File('${dir.path}/${safeFileName(f.name)}');
+  final dir = Directory('${base.path}/$folder');
+  final file = File('${dir.path}/${safeFileName(name)}');
   // The ETag of the copy, written once it is whole (a file name never starts with a dot).
   final tag = File('${dir.path}/.etag');
   final kept = await file.exists() && await tag.exists() ? (await tag.readAsString()).trim() : '';
   StreamedAnswer answer;
   try {
-    answer = await api.open(f.route, extra: {if (kept.isNotEmpty) 'if-none-match': kept});
+    answer = await api.open(route, extra: {if (kept.isNotEmpty) 'if-none-match': kept});
   } on ApiException catch (e) {
     if (kept.isNotEmpty && e.failure == ApiFailure.unreachable) return file;
     rethrow;
@@ -509,7 +604,9 @@ Future<File> downloadDelivered(BotsApi api, Delivered f, {void Function(int got,
     return file;
   }
   if (answer.status == 404) {
-    drain();
+    // A Bots without this route says so; the route itself answers a file that is not there with nothing.
+    final said = await answer.body.fold<List<int>>(<int>[], (a, b) => a.length > 4096 ? a : (a..addAll(b))).then((b) => utf8.decode(b, allowMalformed: true), onError: (Object _) => '');
+    if (said.contains('no such route')) throw const RouteMissing();
     if (await dir.exists()) await dir.delete(recursive: true).then((_) {}, onError: (Object _) {});
     throw const DeliveredGone();
   }
@@ -542,8 +639,8 @@ Future<File> downloadDelivered(BotsApi api, Delivered f, {void Function(int got,
   return file;
 }
 
-/// The files a bot handed over with a message: a card each; a tap downloads one and opens the share sheet (to save
-/// it in Files, open it in an app, send it on).
+/// The files a bot handed over with a message: a card each. A tap downloads one and shows it ([previewFile]); its share
+/// button opens the share sheet (to save it in Files, open it in another app, send it on).
 class DeliveredCards extends StatelessWidget {
   const DeliveredCards({super.key, required this.files});
 
@@ -574,7 +671,8 @@ class _DeliveredCardState extends ConsumerState<DeliveredCard> {
   String _state = '';
   double? _progress;
 
-  Future<void> _go() async {
+  /// Downloads the file (or finds it kept), then previews it, or opens the share sheet with it when [share].
+  Future<void> _go({bool share = false}) async {
     final api = ref.read(currentLinkProvider)?.api;
     if (api == null || _state == 'busy' || _state == 'gone' || widget.file.missing) return;
     final box = context.findRenderObject() as RenderBox?;
@@ -589,7 +687,11 @@ class _DeliveredCardState extends ConsumerState<DeliveredCard> {
       });
       if (!mounted) return;
       setState(() => _state = '');
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], sharePositionOrigin: origin));
+      if (share) {
+        await shareFile(file, origin: origin);
+      } else {
+        await previewFile(context, file, name: widget.file.name, origin: origin);
+      }
     } on DeliveredGone {
       if (mounted) setState(() => _state = 'gone');
     } catch (_) {
@@ -613,13 +715,13 @@ class _DeliveredCardState extends ConsumerState<DeliveredCard> {
             ? l.downloading
             : _state == 'failed'
                 ? l.deliveredSaveFailed
-                : (f.description.trim().isNotEmpty ? f.description.trim() : l.deliveredShareHint);
+                : (f.description.trim().isNotEmpty ? f.description.trim() : l.deliveredOpenHint);
     return Material(
       color: cs.surfaceContainerLow,
       shape: RoundedRectangleBorder(side: BorderSide(color: cs.outlineVariant), borderRadius: BorderRadius.circular(10)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: gone ? null : _go,
+        onTap: gone ? null : () => unawaited(_go()),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 340),
           child: Padding(
@@ -644,7 +746,13 @@ class _DeliveredCardState extends ConsumerState<DeliveredCard> {
                 if (!gone)
                   _state == 'busy'
                       ? const Padding(padding: EdgeInsets.all(8), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
-                      : Padding(padding: const EdgeInsets.all(6), child: Icon(Icons.ios_share, size: 18, color: cs.primary, semanticLabel: l.deliveredSave)),
+                      : IconButton(
+                          key: const ValueKey('delivered-share'),
+                          tooltip: l.deliveredShare,
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(Theme.of(context).platform == TargetPlatform.iOS ? Icons.ios_share : Icons.share_outlined, size: 18, color: cs.primary),
+                          onPressed: () => unawaited(_go(share: true)),
+                        ),
               ],
             ),
           ),
