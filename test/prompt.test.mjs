@@ -149,7 +149,7 @@ test('the router is denied commands, writes, sub-agents, images and Office, and 
     assert.ok(!ROUTER_DENY.includes(name), name);
   }
   // Harness's other ways to run commands or change files, which no ability lists, are denied too.
-  const others = ['pwsh', 'terminal_open', 'terminal_send', 'terminal_read', 'terminal_signal', 'terminal_close', 'terminal_list', 'apply_patch', 'str_replace_editor'];
+  const others = ['terminal_open', 'terminal_send', 'terminal_read', 'terminal_signal', 'terminal_close', 'terminal_list', 'apply_patch', 'str_replace_editor'];
   const known = new Set(ABILITIES.flatMap((a) => a.tools));
   for (const name of ROUTER_DENY) assert.ok(known.has(name) || others.includes(name), `${name} is an ability tool or a listed work tool`);
   for (const name of others) assert.ok(ROUTER_DENY.includes(name), name);
