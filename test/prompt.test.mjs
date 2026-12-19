@@ -142,7 +142,7 @@ test('0.9: a non-dispatcher home that opens tasks learns that the worker answers
 test('the router is denied commands, writes, sub-agents, images and Office, and keeps reading tools', () => {
   // 0.9: the web too — a search keeps the person waiting, so it is a task.
   // 0.10.1: and question cards — one holds every message after it until it is answered.
-  for (const name of ['bash', 'write', 'edit', 'subagent', 'workflow', 'wait_agent', 'generate_image', 'office_render', 'office_convert', 'office_recalculate', 'job_output', 'web_search', 'web_fetch', 'ask_user_question']) {
+  for (const name of ['bash', 'pwsh', 'write', 'edit', 'subagent', 'workflow', 'wait_agent', 'generate_image', 'office_render', 'office_convert', 'office_recalculate', 'job_output', 'web_search', 'web_fetch', 'ask_user_question']) {
     assert.ok(ROUTER_DENY.includes(name), name);
   }
   for (const name of ['read', 'read_image', 'skill', 'glob', 'grep', 'bot_send_message', 'bot_reply', 'bot_recall']) {
