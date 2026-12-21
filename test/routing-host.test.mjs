@@ -2154,7 +2154,7 @@ test('needs: the router names a request once for its parallel tasks; follow-ups 
   assert.deepEqual(v.tickets.map((t) => t.id), [a.ticket.id, b.ticket.id]);
   assert.deepEqual(v.asks.map((x) => x.text), ['帮我做一份 Q3 竞品定价对比，北美和欧洲都要']);
   assert.deepEqual([v.status, v.done, v.total, v.via], ['working', 0, 2, 'panel']);
-  assert.deepEqual(api.state().needs, { waiting: 0, working: 1 });
+  assert.deepEqual(api.state().needs, { waiting: 0, working: 1, review: 0 });
   // The person adds to it: their words join the need through the task it went to.
   await api.userSend(atlas, '欧洲那份加上英国');
   const header = textOfMsg(h.agentsById.get(sid).deliveries.at(-1).message);
@@ -2166,7 +2166,7 @@ test('needs: the router names a request once for its parallel tasks; follow-ups 
   await call('bot_send_message', { status: 'question', text: 'Include VAT in the European prices?' }, b.ticket.sessionId ?? api.tickets.get(b.ticket.id).sessionId);
   let row = (await api.request('GET', '/needs')).items[0];
   assert.deepEqual([row.status, row.waiting, row.latest.status, row.latest.preview], ['waiting', [b.ticket.id], 'question', 'Include VAT in the European prices?']);
-  assert.deepEqual(api.state().needs, { waiting: 1, working: 0 });
+  assert.deepEqual(api.state().needs, { waiting: 1, working: 0, review: 0 });
   // Both deliver: done, with the results in its detail.
   const sa = api.tickets.get(a.ticket.id).sessionId;
   const sb = api.tickets.get(b.ticket.id).sessionId;
@@ -2229,7 +2229,7 @@ test('needs: with no `need` the person\'s words name it; work nobody asked for g
   // Not done: it waits for the person too (the board's first group, and the rail's count).
   api.tickets.end(r.ticket.id, { by: 'system', outcome: 'failed', error: 'no access' });
   assert.equal((await api.request('GET', `/needs/${r.need.id}`)).status, 'failed');
-  assert.deepEqual(api.state().needs, { waiting: 1, working: 0 });
+  assert.deepEqual(api.state().needs, { waiting: 1, working: 0, review: 0 });
   env.dispose();
 });
 
@@ -2265,7 +2265,7 @@ test('needs: dropping one stops its open tasks; merging moves tasks and words; t
   assert.equal(v.status, 'stopped');
   assert.deepEqual(v.tickets.map((t) => t.stage), ['stopped', 'stopped']);
   assert.equal(v.closed.by, 'user');
-  assert.deepEqual(api.state().needs, { waiting: 0, working: 0 });
+  assert.deepEqual(api.state().needs, { waiting: 0, working: 0, review: 0 });
   await assert.rejects(api.request('GET', '/needs/nzzzzzzzz'), /no such need/);
   env.dispose();
 });
@@ -3118,6 +3118,7 @@ test('waiting cards: a card in To do waits for others and starts by itself with 
   await settle();
   const started = await api.request('GET', `/needs/${write.id}`);
   assert.equal(started.status, 'working');
+  assert.equal((await api.request('GET', `/needs/${research.id}`)).review, true, 'the next card starts before review');
   const wt = api.tickets.get(started.tickets[0].id);
   assert.equal(wt.botId, api.store.find('forge').id);
   assert.match(wt.text, /^Pricing page copy\n\nIt waited for OPC-1 \("Competitor research"\), which is done now: "Three tiers everywhere; Acme charges \$29\."$/);
@@ -3245,6 +3246,80 @@ test('board archive: a card that is done or dropped is put away and restored; Ar
   v = await api.request('POST', `/needs/${logo.id}/start`, {});
   assert.deepEqual([v.status, v.archivedAt], ['working', undefined]);
   env.dispose();
+});
+
+test('board: results stay done while awaiting review, separately for each card and completion', async (t) => {
+  const env = boardBoot();
+  t.after(env.dispose);
+  const { api, call } = env;
+  const create = (title) => api.request('POST', '/needs/create', { title, assignee: '@forge' });
+  const a = await create('Logo');
+  const b = await create('Banner');
+  const task = a.tickets[0].id;
+  const done = (id) => api.tickets.end(id, { by: 'worker', outcome: 'done' });
+  const list = (params) => api.request('GET', `/needs?${params}`);
+  const read = (row) => api.request('POST', `/needs/${row.id}/viewed`, { completion: row.completion });
+  done(task);
+  done(b.tickets[0].id);
+  const first = await api.request('GET', `/needs/${a.id}`);
+  assert.deepEqual([first.status, first.review, api.state().needs.review], ['done', true, 2]);
+  const manual = await create('Manual');
+  await api.request('POST', `/needs/${manual.id}/done`, {});
+  assert.equal((await list('status=done')).items.length, 3);
+  const page = await list('review=1&limit=1');
+  assert.equal(page.next_offset, 1);
+  const next = await list('review=1&limit=1&offset=1');
+  assert.deepEqual([...page.items, ...next.items].map((x) => x.id).sort(), [a.id, b.id].sort());
+  await api.request('POST', `/needs/${b.id}/archive`, {});
+  assert.equal(api.state().needs.review, 1);
+  assert.deepEqual((await list('review=1&archived=all')).items.map((x) => x.id), [a.id]);
+  assert.equal((await read(first)).review, false);
+  const reviewed = await api.request('GET', `/needs/${a.id}`);
+  assert.deepEqual([reviewed.status, reviewed.updatedAt, reviewed.finishedAt], ['done', first.updatedAt, first.finishedAt]);
+  assert.equal(api.state().needs.review, 0);
+  api.tickets.resume(task);
+  done(task);
+  assert.equal((await read(first)).review, true, 'an earlier view cannot acknowledge the new delivery');
+  const [again] = (await list('review=1')).items;
+  assert.notEqual(again.completion, first.completion);
+  await read(again);
+  const direct = await api.request('POST', '/needs/create', { title: 'Answered directly', start: false });
+  const { need } = await call('bot_need', { need: direct.id, action: 'done' }, api.store.find('atlas').sessionId);
+  assert.equal(need.review, true);
+  assert.deepEqual(api.state().needs, { waiting: 0, working: 0, review: 1 });
+});
+
+test('main chat: only the displayed bot’s incoming replies count, through the exact message read', async (t) => {
+  const env = boardBoot();
+  t.after(env.dispose);
+  const { api } = env;
+  const bot = env.atlas.id;
+  const worker = api.store.find('forge').id;
+  const reply = (fields = {}) => api.store.log({ from: worker, to: 'user', chat: bot, kind: 'reply', at: 123, text: 'Ready', ...fields });
+  const unread = (id) => api.state().bots.find((b) => b.id === id).unread;
+  const chat = (params = '') => api.request('GET', `/messages?bot=${bot}${params}`);
+  const read = (id) => api.request('POST', '/messages/seen', { bot, id });
+  const first = reply();
+  const other = reply({ chat: worker });
+  const thread = reply({ topic: first.id });
+  reply({ from: 'user', to: bot, kind: 'user' });
+  reply({ to: bot, kind: 'dm' });
+  reply({ kind: 'system' });
+  reply({ hidden: true });
+  reply({ movedTo: first.id });
+  assert.deepEqual([unread(bot), unread(worker)], [1, 1]);
+  const before = await chat('&limit=1&includeFrom=unread');
+  assert.equal(before.firstUnread, first.id);
+  assert.deepEqual(before.items.filter((m) => m.unread).map((m) => m.id), [first.id]);
+  assert.equal((await read(other.id)).ok, false);
+  assert.equal((await read(thread.id)).ok, false);
+  const last = reply();
+  assert.equal((await read(first.id)).unread, 1, 'a reply during the request, even in the same millisecond');
+  assert.equal((await chat()).firstUnread, last.id);
+  assert.equal((await chat()).threads[first.id].unread, 2);
+  await read(last.id);
+  await read(first.id);
+  assert.deepEqual([unread(bot), unread(worker), (await chat()).unread], [0, 1, 0]);
 });
 
 test('board order: a card done or dropped says when it finished (`finishedAt`); its tasks archived or a new title later do not change it', async () => {
