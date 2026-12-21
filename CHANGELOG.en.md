@@ -5,6 +5,13 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## 0.28.0 — 2026-12-22
+
+- **The board’s new To review column shows completed requests whose results you haven’t opened yet.** The sidebar counts **To review** and **Waiting for you** separately. Click **Only show results to review** to filter across all pages.
+  Open a card and it moves to **Done** once its details load. If you reopen a request, you’ll get another reminder when the team finishes it. Cards you mark done yourself and cards completed before the upgrade count as reviewed.
+- **The sidebar shows a separate unread count for each main chat.** When you return to a chat, a divider marks the first unread reply. New replies stay unread while the panel is in the background or you’ve scrolled up far enough to hide them.
+  Reading a report in chat leaves the reminder on the board until you open the card.
+
 ## 0.27.4 — 2026-12-20
 
 - **Fix Windows bots that could still use PowerShell after Run commands & code was turned off.** The ability now covers both `bash` and `pwsh`, so turning it off also prevents PowerShell; CLI bots on Windows hosts that only provide `pwsh` can still use the command ability.
