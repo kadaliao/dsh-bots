@@ -2880,6 +2880,37 @@ test('tasks: the rail badge counts what needs you; the view groups needs you, in
   }
 });
 
+test('tasks: where a task came from is said in the reader\'s language, and a stand-in for a name is left out (0.29)', async () => {
+  const saved = { origin: TICKET_DETAIL.tquestion.origin, threads: TICKET_DETAIL.tquestion.threads };
+  const from = async (origin) => {
+    Object.assign(TICKET_DETAIL.tquestion, { origin, threads: [{ key: origin.threadKey, kind: origin.via, label: origin.label }] });
+    const { exports, hooks } = await loadClient();
+    const { ctx, seen } = fakeContext();
+    exports.apply(ctx);
+    Object.assign(seen.locale.dict.en, seen.locale.dict.zh);
+    mockFetch();
+    const panel = seen.slots.find((s) => s.options.name === 'main').component;
+    let tree = await renderSettled(panel, {}, hooks);
+    for (const [attr, value] of [['data-dsh-bots-tasks-entry'], ['data-dsh-bots-task', 'tquestion']]) {
+      click(tree, attr, value);
+      for (let i = 0; i < 4; i += 1) {
+        hooks.rewind();
+        tree = panel({});
+        await flush();
+      }
+    }
+    hooks.runCleanups();
+    return collect(findAll(tree, (n) => n.props['data-dsh-bots-ticket-fact'] === 'from')[0]).join(' ');
+  };
+  try {
+    assert.match(await from({ threadKey: 'feishu:a/b:oc_1', via: 'feishu', who: 'Kada', label: 'Feishu · Kada' }), /^来源 飞书 · Kada$/);
+    assert.match(await from({ threadKey: 'feishu:a/b:oc_1', via: 'feishu', who: 'user bcb1ef', label: 'Feishu · user bcb1ef' }), /^来源 飞书$/);
+    assert.match(await from({ threadKey: 'feishu:a/b:oc_2:om_1', via: 'feishu', who: 'Kada', label: 'Feishu · Launch · thread' }), /^来源 飞书 · Launch · 讨论串 .*Kada$/);
+  } finally {
+    Object.assign(TICKET_DETAIL.tquestion, saved);
+  }
+});
+
 test('tasks: the detail shows who, where from, the reports and usage; each action posts to its route', async () => {
   const { exports, hooks } = await loadClient();
   const { ctx, seen } = fakeContext();
@@ -4892,9 +4923,9 @@ test('threads: a Host that runs another Bots than this page says to restart Harn
   const stale = await threadsChat({ state: { botsVersion: '0.9.0' } });
   const [banner] = findAll(stale.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined);
   assert.equal(banner?.props['data-dsh-bots-version-stale'], '0.9.0');
-  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.28\.0\. Quit and reopen Harness/);
+  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.29\.0\. Quit and reopen Harness/);
   stale.hooks.runCleanups();
-  for (const state of [{ botsVersion: '0.28.0' }, { version: 7 }, {}]) {
+  for (const state of [{ botsVersion: '0.29.0' }, { version: 7 }, {}]) {
     const v = await threadsChat({ state });
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined).length, 0, JSON.stringify(state));
     v.hooks.runCleanups();

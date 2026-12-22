@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.28.0';
+    const BOTS_VERSION = '0.29.0';
     /** The version and GitHub link at the foot of the rail, from the shared update block once apply(ctx) has run. */
     let About = null;
     /** What the page can ask of Harness for a file card (`canPreview`, `previewFile`), once apply(ctx) has run. */
@@ -1815,6 +1815,18 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const unescape = (s) => str(s).replace(/%(25|3A)/gi, (_, c) => (c === '25' ? '%' : ':'));
       const parts = [channelName(kind, t), names?.get(key) || unescape(chat)];
       if (root) parts.push(kind === 'telegram' ? t('threadTopic') : t('threadPart'));
+      return parts.join(' · ');
+    }
+
+    /** What the Feishu connector calls a person whose name it was not told. */
+    const isStandIn = (name) => /^user [\w-]{6}$/.test(str(name).trim());
+    /** The Host's label of a chat (`Feishu · Kada`, `Slack · #general · thread`) in the reader's language, without a stand-in for a name. */
+    function placeText(t, label, kind) {
+      const parts = str(label).split(' · ').filter((p) => p && !isStandIn(p));
+      if (parts[0] === CHANNEL_NAMES[kind]) parts[0] = channelName(kind, t);
+      const last = parts.length - 1;
+      if (last > 0 && parts[last] === 'thread') parts[last] = t('threadPart');
+      if (last > 0 && parts[last] === 'topic') parts[last] = t('threadTopic');
       return parts.join(' · ');
     }
 
@@ -5250,7 +5262,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const originThread = threads.find((x) => (x?.key ?? x) === origin.threadKey) ?? threads[0];
       const originKind = str(originThread?.kind) || str(origin.threadKey).split(':')[0];
       const fromPanelThread = originKind === 'panel';
-      const where = fromPanelThread ? '' : str(origin.label) || str(originThread?.label);
+      const where = fromPanelThread ? '' : placeText(t, str(origin.label) || str(originThread?.label), originKind);
       const via = v.via ?? origin.via ?? (fromPanelThread ? '' : originThread?.kind);
       const parentId = typeof v.parentId === 'string' ? v.parentId : typeof v.parent === 'string' ? v.parent : v.parent?.id;
       const children = (Array.isArray(v.children) ? v.children : []).map((c) => (typeof c === 'string' ? c : c?.id)).filter((c) => typeof c === 'string');
@@ -5263,7 +5275,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       else for (const r of runs) for (const [c, x] of Object.entries(r.cost ?? {})) cost[c] = (cost[c] ?? 0) + (Number(x) || 0);
       const fact = (label, value, attr) => (value ? h('div', { key: label, 'data-dsh-bots-ticket-fact': attr, style: { display: 'flex', gap: 12, alignItems: 'baseline', minWidth: 0 } }, h('span', { style: { width: 96, flex: 'none', fontSize: TINY, color: C.muted } }, label), h('span', { style: { flex: 1, minWidth: 0, fontSize: SMALL } }, value)) : null);
       // The Host writes "the user" for you; the page says it in your language or not at all.
-      const who = /^the user$/i.test(str(origin.who).trim()) ? '' : str(origin.who).trim();
+      const who = /^the user$/i.test(str(origin.who).trim()) || isStandIn(origin.who) ? '' : str(origin.who).trim();
       const fromValue = where
         ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } }, h('span', null, where), who && !where.includes(who) ? dotSep() : null, who && !where.includes(who) ? h('span', { style: { color: C.muted } }, who) : null)
         : via && via !== 'panel'
