@@ -4115,9 +4115,15 @@ test('live words: each kind of tool reads as what it does, in English and Chines
   const { en, zh } = seen.locale.dict;
   const acts = Object.keys(en).filter((k) => k.startsWith('act_'));
   assert.ok(acts.length >= 30);
-  for (const k of [...acts, 'workingPlain', 'liveTotal', 'elapsedS', 'elapsedM', 'elapsedH', 'avatarDrawing', 'setChat', 'setBotMessages', 'botMessages_line', 'botMessages_short', 'botMessages_full', 'setBotMessagesHint_line', 'setBotMessagesHint_short', 'setBotMessagesHint_full']) {
+  for (const k of [...acts, 'workingPlain', 'liveTotal', 'liveStepsShow', 'liveStepsHide', 'liveStepsEmpty', 'liveStepsEnded', 'liveStepsFailed', 'liveStepsTruncated', 'elapsedSubS', 'elapsedS', 'elapsedM', 'elapsedH', 'avatarDrawing', 'setChat', 'setBotMessages', 'botMessages_line', 'botMessages_short', 'botMessages_full', 'setBotMessagesHint_line', 'setBotMessagesHint_short', 'setBotMessagesHint_full']) {
     assert.ok(zh[k] && zh[k] !== en[k], `zh ${k}`);
     if (/\{detail\}/.test(en[k])) assert.match(zh[k], /\{detail\}/, `zh ${k} keeps the detail`);
+  }
+  const enLocale = JSON.parse(readFileSync(join(root, 'locale', 'en.json'), 'utf8'));
+  const zhLocale = JSON.parse(readFileSync(join(root, 'locale', 'zh.json'), 'utf8'));
+  for (const k of ['liveStepsShow', 'liveStepsHide', 'liveStepsEmpty', 'liveStepsEnded', 'liveStepsFailed', 'liveStepsTruncated', 'elapsedSubS']) {
+    assert.equal(enLocale[k], en[k], `locale/en.json ${k}`);
+    assert.equal(zhLocale[k], zh[k], `locale/zh.json ${k}`);
   }
   // Every kind of tool the client names has its words.
   for (const id of ['run', 'read', 'edit', 'write', 'find', 'search', 'fetch', 'helper', 'skill', 'memory', 'recall']) assert.ok(en[`act_${id}`] && en[`act_${id}_bare`], id);
@@ -5941,4 +5947,240 @@ test('Outputs opens the other conversation when a thread and home share the side
   click(v.tree, 'data-dsh-bots-workspace', 'chat');
   await v.rerender();
   assert.deepEqual(expanded(), []);
+});
+
+test('WorkingRow: expands and collapses current-turn steps in chat, updates live, and resets on bot switch or turn end', async (t) => {
+  const now = Date.now();
+  const homeA = { kind: 'tool', tool: 'bash', detail: 'npm test', startedAt: now - 15_000, stepAt: now - 4_000, steps: 2 };
+  const homeB = { kind: 'thinking', startedAt: now - 5_000, stepAt: now - 5_000, steps: 1 };
+  let traceA = {
+    ok: true,
+    at: now,
+    active: true,
+    activity: homeA,
+    truncated: true,
+    dropped: 3,
+    items: [
+      { id: 's1', kind: 'thinking', step: 1, startedAt: now - 15_000, endedAt: now - 12_000 },
+      { id: 's2', kind: 'tool', tool: 'read', detail: 'index.js', step: 1, startedAt: now - 12_000, endedAt: now - 11_700 },
+      { id: 's3', kind: 'tool', tool: 'bash', detail: 'npm test', step: 2, startedAt: now - 4_000 },
+    ],
+  };
+  const stepRequests = [];
+  const intervals = [];
+  let cleared = 0;
+  t.mock.method(globalThis, 'setInterval', (fn, ms) => {
+    const rec = { fn, ms, active: true };
+    intervals.push(rec);
+    return rec;
+  });
+  t.mock.method(globalThis, 'clearInterval', (rec) => {
+    if (rec && rec.active) {
+      rec.active = false;
+      cleared += 1;
+    }
+  });
+  await withLive({ state: { at: now }, bots: [{ status: 'running', activity: homeA }, { status: 'running', activity: homeB }] }, async () => {
+    mockFetch();
+    const baseFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      const path = String(url);
+      if (path.startsWith('/__dsh_bots/activity/steps')) {
+        stepRequests.push(path);
+        return { ok: true, json: async () => (path.includes('bot=bot-a') ? traceA : { ok: true, at: now, active: true, activity: homeB, items: [{ id: 'b1', kind: 'thinking', step: 1, startedAt: now - 5_000 }] }) };
+      }
+      return baseFetch(url, init);
+    };
+    const { exports, hooks } = await loadClient();
+    const { ctx, seen } = fakeContext();
+    exports.apply(ctx);
+    const panel = seen.slots.find((s) => s.options.name === 'main').component;
+    const render = () => {
+      hooks.rewind();
+      return panel({});
+    };
+    let tree = await renderSettled(panel, {}, hooks);
+    // Collapsed by default: no on-demand step request yet.
+    assert.equal(stepRequests.length, 0);
+    assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-working-steps']).length, 0);
+    const toggle = () => findAll(tree, (n) => n.props['data-dsh-bots-working-toggle'] === 'bot-a')[0];
+    assert.equal(toggle().props['aria-expanded'], 'false');
+
+    // Expand: fetches steps, renders completed (<1s + 3s) and active items plus truncated header.
+    toggle().props.onClick();
+    tree = render();
+    await flush();
+    await flush();
+    tree = render();
+    assert.deepEqual(stepRequests, ['/__dsh_bots/activity/steps?bot=bot-a']);
+    assert.equal(toggle().props['aria-expanded'], 'true');
+    const panelEl = findAll(tree, (n) => n.props['data-dsh-bots-working-steps'] === 'bot-a')[0];
+    assert.ok(panelEl);
+    assert.match(collect(findAll(panelEl, (n) => n.props['data-dsh-bots-steps-truncated'] === 3)[0]).join(''), /3 earlier hidden/);
+    const steps = findAll(panelEl, (n) => n.props['data-dsh-bots-step']);
+    assert.deepEqual(steps.map((s) => [s.props['data-dsh-bots-step'], s.props['data-state']]), [['s1', 'done'], ['s2', 'done'], ['s3', 'running']]);
+    assert.match(collect(steps[1]).join(''), /Reading index\.js<1s/);
+    assert.match(collect(steps[2]).join(''), /Running npm test[45]s/);
+
+    // Live poll updates the expanded step list when a new step arrives.
+    traceA = {
+      ...traceA,
+      items: [
+        ...traceA.items.slice(0, 2),
+        { id: 's3', kind: 'tool', tool: 'bash', detail: 'npm test', step: 2, startedAt: now - 4_000, endedAt: now - 1_000 },
+        { id: 's4', kind: 'writing', step: 3, startedAt: now - 1_000 },
+      ],
+    };
+    intervals.filter((x) => x.active && x.ms === 1500).forEach((x) => x.fn());
+    await flush();
+    await flush();
+    tree = render();
+    assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-step'] === 's4' && n.props['data-state'] === 'running').length, 1);
+
+    // Collapse stops the step polling timer and hides the steps panel.
+    const clearedBeforeCollapse = cleared;
+    toggle().props.onClick();
+    tree = render();
+    assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-working-steps']).length, 0);
+    assert.ok(cleared > clearedBeforeCollapse, 'collapsing clears the live step polling timer');
+
+    // Re-expand bot-a, then switch to bot-b: bot-b starts collapsed with no leaked steps from bot-a.
+    toggle().props.onClick();
+    tree = render();
+    await flush();
+    await flush();
+    tree = render();
+    assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-working-steps'] === 'bot-a').length, 1);
+    click(tree, 'data-dsh-bots-row', 'bot-b');
+    tree = render();
+    await flush();
+    tree = render();
+    assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-working-steps']).length, 0);
+    assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-working-toggle'] === 'bot-b')[0].props['aria-expanded'], 'false');
+    assert.doesNotMatch(collect(tree).join(''), /Reading index\.js/);
+
+    // Switch back to bot-a, expand, then turn ends (`active: false`) -> shows ended state and collapses cleanly on click.
+    click(tree, 'data-dsh-bots-row', 'bot-a');
+    tree = render();
+    await flush();
+    tree = render();
+    traceA = { ok: true, at: now, active: false, items: [] };
+    toggle().props.onClick();
+    tree = render();
+    await flush();
+    await flush();
+    tree = render();
+    assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-steps-ended']).length, 1);
+    toggle().props.onClick();
+    tree = render();
+    assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-working-steps']).length, 0);
+    hooks.runCleanups();
+  });
+});
+
+test('WorkingRow: task detail and thread pane reuse expandable steps and handle fetch errors cleanly', async () => {
+  const now = Date.now();
+  const task = { kind: 'thinking', startedAt: now - 20_000, stepAt: now - 5_000, steps: 2, botId: 'bot-b', title: 'Fix the login bug' };
+  const stepRequests = [];
+  let failSteps = false;
+  await withLive({ state: { at: now, taskActivity: { tworking1: task } } }, async () => {
+    mockFetch();
+    const baseFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      const path = String(url);
+      if (path.startsWith('/__dsh_bots/activity/steps')) {
+        stepRequests.push(path);
+        if (failSteps) return { ok: false, status: 500, json: async () => null };
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            at: now,
+            active: true,
+            activity: task,
+            items: [
+              { id: 'ts1', kind: 'tool', tool: 'grep', detail: 'login', step: 1, startedAt: now - 18_000, endedAt: now - 16_000 },
+              { id: 'ts2', kind: 'thinking', step: 2, startedAt: now - 5_000 },
+            ],
+          }),
+        };
+      }
+      return baseFetch(url, init);
+    };
+    const { exports, hooks } = await loadClient();
+    const { ctx, seen } = fakeContext();
+    exports.apply(ctx);
+    const panel = seen.slots.find((s) => s.options.name === 'main').component;
+    const render = () => {
+      hooks.rewind();
+      return panel({});
+    };
+    let tree = await renderSettled(panel, {}, hooks);
+    click(tree, 'data-dsh-bots-tasks-entry');
+    tree = render();
+    await flush();
+    await flush();
+    tree = render();
+    click(tree, 'data-dsh-bots-task', 'tworking1');
+    tree = render();
+    await flush();
+    await flush();
+    tree = render();
+    const toggle = () => findAll(tree, (n) => n.props['data-dsh-bots-working-toggle'] === 'tworking1')[0];
+    assert.ok(toggle(), 'task detail working row is expandable');
+    toggle().props.onClick();
+    tree = render();
+    await flush();
+    await flush();
+    tree = render();
+    assert.equal(stepRequests[0], '/__dsh_bots/activity/steps?ticket=tworking1&bot=bot-b');
+    assert.match(collect(findAll(tree, (n) => n.props['data-dsh-bots-working-steps'] === 'tworking1')[0]).join(''), /Looking for login2sThinking[56]s/);
+    toggle().props.onClick();
+    tree = render();
+    assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-working-steps'] === 'tworking1').length, 0);
+
+    // Fetch failure shows an inline fallback note without breaking the row.
+    failSteps = true;
+    toggle().props.onClick();
+    tree = render();
+    await flush();
+    await flush();
+    tree = render();
+    assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-steps-error']).length, 1);
+    hooks.runCleanups();
+  });
+
+  // Thread pane answering: expands discussion steps by bot + topic.
+  const state = { bots: BOTS.map((b) => (b.id === 'bot-a' ? { ...b, status: 'idle' } : b)) };
+  const threads = threadSummaries();
+  threads.pbeijing1 = { ...threads.pbeijing1, answering: true };
+  const threadStepReqs = [];
+  const v = await threadsChat({ threads, state });
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const path = String(url);
+    if (path.startsWith('/__dsh_bots/activity/steps')) {
+      threadStepReqs.push(path);
+      return {
+        ok: true,
+        json: async () => ({
+          ok: true,
+          at: now,
+          active: true,
+          activity: { kind: 'tool', tool: 'web_search', detail: 'Beijing permit', startedAt: now - 6_000, stepAt: now - 2_000, steps: 1 },
+          items: [{ id: 'd1', kind: 'tool', tool: 'web_search', detail: 'Beijing permit', step: 1, startedAt: now - 2_000 }],
+        }),
+      };
+    }
+    return prevFetch(url, init);
+  };
+  click(v.tree, 'data-dsh-bots-thread-bar', 'pbeijing1');
+  await v.rerender();
+  const threadToggle = findAll(pane(v.tree), (n) => n.props['data-dsh-bots-working-toggle'] === 'thread:pbeijing1')[0];
+  assert.ok(threadToggle, 'thread pane shows expandable working row while answering');
+  threadToggle.props.onClick();
+  await v.rerender();
+  assert.equal(threadStepReqs[0], '/__dsh_bots/activity/steps?bot=bot-a&topic=pbeijing1');
+  assert.match(collect(findAll(pane(v.tree), (n) => n.props['data-dsh-bots-working-steps'] === 'thread:pbeijing1')[0]).join(' '), /Beijing permit/);
+  v.hooks.runCleanups();
 });
