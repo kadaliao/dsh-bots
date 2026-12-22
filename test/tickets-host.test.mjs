@@ -718,6 +718,35 @@ test('a status on a message to another bot is ignored, and said so: models that 
   await api.routes.settings.post({ patch: { tickets: { maxWorking: 2 } } });
 });
 
+for (const status of ['done', 'blocked', 'question']) {
+  test(`from a bot's home, "${status}" on a message to another bot is ignored too: it opens a task and reports nothing`, async () => {
+    const before = api.tickets.list().map((t) => ({ id: t.id, reports: t.reports.length, ended: t.ended?.outcome }));
+    const r = await call('bot_send_message', { to: '@scout', status, text: `Look into it (${status}).` }, atlasSid);
+    assert.match(r.text, /^Opened task .*`status` was ignored: it is only for reports from a task conversation\.$/);
+    assert.equal(r.statusIgnored, true);
+    const t = api.tickets.get(r.ticket.id);
+    assert.equal(t.botId, scout().id);
+    assert.equal(t.reports.length, 0);
+    assert.equal(t.ended, undefined);
+    // One new task, and no other one reported on or ended.
+    const after = api.tickets.list().filter((x) => x.id !== t.id).map((x) => ({ id: x.id, reports: x.reports.length, ended: x.ended?.outcome }));
+    const byId = (a, b) => a.id.localeCompare(b.id);
+    assert.deepEqual(after.sort(byId), before.sort(byId));
+  });
+}
+
+test('a status on a message that opens no task is ignored too: to the dispatcher, and from a conversation of no bot', async () => {
+  const count = api.tickets.list().length;
+  await call('bot_send_message', { to: '@forge', text: 'Hello.' }, 'session-of-no-bot'); // gives Forge a home
+  const toRouter = await call('bot_send_message', { to: '@atlas', status: 'progress', text: 'The docs moved.' }, forge().sessionId);
+  assert.match(toRouter.text, /^Delivered to @atlas, the dispatcher.*`status` was ignored/);
+  assert.equal(toRouter.statusIgnored, true);
+  const outside = await call('bot_send_message', { to: '@forge', status: 'progress', text: 'Hello again.' }, 'session-of-no-bot');
+  assert.match(outside.text, /^Delivered to @forge\..*`status` was ignored/);
+  assert.equal(outside.statusIgnored, true);
+  assert.equal(api.tickets.list().length, count, 'neither opens a task');
+});
+
 test('after a restart: working tickets keep their slots, queued ones start, a pending assignment is not sent twice', async () => {
   const home = mkdtempSync(join(tmpdir(), 'bots-restart-'));
   const dir = join(home, 'cache', 'bots');
