@@ -142,7 +142,7 @@ App 在添加电脑时直接给出这一行，以及一条可以粘贴到终端�
 ## 代码放哪
 
 放在本仓库的 `mobile/` 目录里：接口改动和 App 一起提交、一起审，`API.md` 也只需要一份。npm 包的 `files` 是白名单，`mobile/` 不会被打进包里。
-App 单独打版本号，tag 用 `mobile-v*`，和插件的 `v*` 分开；CI 另加一个 Flutter workflow（`flutter analyze`、`flutter test`）。
+App 单独打版本号，tag 用 `app-v*`，和插件的 `v*` 分开；CI 另加一个 Flutter workflow（`flutter analyze`、`flutter test`）。
 
 插件这边手机端口的代码放 `lib/mobile.mjs`，测试放 `test/mobile.test.mjs`。
 

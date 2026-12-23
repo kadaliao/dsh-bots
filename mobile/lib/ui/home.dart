@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../push/push_state.dart';
 import '../state/providers.dart';
+import '../state/update_state.dart';
 import 'apps_page.dart';
 import 'board_tab.dart';
 import 'bots_page.dart';
@@ -19,6 +20,7 @@ import 'settings_page.dart';
 import 'task_page.dart';
 import 'teams_page.dart';
 import 'theme.dart';
+import 'update_sheet.dart';
 import 'usage_page.dart';
 import 'waiting_tab.dart';
 
@@ -45,6 +47,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   void initState() {
     super.initState();
     _taps = ref.read(nativePushProvider)?.taps().listen(_opened);
+    // Android-only: clean up installed APKs, resume any post-permission install, and check GitHub at most once a day.
+    unawaited(Future<void>.microtask(() {
+      if (mounted) unawaited(ref.read(updateProvider.notifier).start());
+    }));
   }
 
   @override
@@ -78,6 +84,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    ref.listen(updateProvider.select((v) => v.promptToken), (prev, next) {
+      if (next > (prev ?? 0) && mounted) unawaited(showUpdateSheet(context));
+    });
     final computers = ref.watch(computersProvider);
     final active = computers.value?.active;
     if (computers.isLoading && active == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -202,12 +211,59 @@ class ConnectedTab extends ConsumerWidget {
   }
 }
 
-class MoreTab extends StatelessWidget {
+class MoreTab extends ConsumerWidget {
   const MoreTab({super.key});
 
-  @override
-  Widget build(BuildContext context) {
+  String? _updateSubtitle(AppLocalizations l, UpdateView view, String currentVersion) {
+    final offer = view.offer;
+    return switch (view.phase) {
+      UpdatePhase.checking => l.updateChecking,
+      UpdatePhase.downloading => view.progress != null
+          ? l.updateDownloading((view.progress! * 100).round(), formatUpdateBytes(view.received), formatUpdateBytes(view.total))
+          : l.updateDownloadingUnknown(formatUpdateBytes(view.received)),
+      UpdatePhase.available || UpdatePhase.needsPermission || UpdatePhase.readyToInstall when offer != null => l.updateAvailableShort(offer.version),
+      UpdatePhase.upToDate when view.manual => l.updateUpToDate(currentVersion),
+      UpdatePhase.error when view.manual && offer == null => updateErrorMessage(l, view.error),
+      UpdatePhase.error when offer != null => l.updateAvailableShort(offer.version),
+      _ => null,
+    };
+  }
+
+  Future<void> _onCheckUpdate(BuildContext context, WidgetRef ref) async {
+    final view = ref.read(updateProvider);
+    if (view.offer != null &&
+        (view.phase == UpdatePhase.downloading || view.phase == UpdatePhase.needsPermission || view.phase == UpdatePhase.readyToInstall)) {
+      await showUpdateSheet(context);
+      return;
+    }
+    final res = await ref.read(updateProvider.notifier).checkManually();
+    if (!context.mounted) return;
     final l = AppLocalizations.of(context);
+    final currentVersion = ref.read(appVersionProvider);
+    if (res.phase == UpdatePhase.available) {
+      await showUpdateSheet(context);
+    } else if (res.phase == UpdatePhase.upToDate) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(l.updateUpToDate(currentVersion))));
+    } else if (res.phase == UpdatePhase.error) {
+      final cs = Theme.of(context).colorScheme;
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(l.updateCheckFailed(updateErrorMessage(l, res.error))),
+          backgroundColor: cs.error,
+        ));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final hasUpdater = ref.watch(nativeUpdaterProvider) != null;
+    final currentVersion = ref.watch(appVersionProvider);
+    final update = hasUpdater ? ref.watch(updateProvider) : const UpdateView();
     return ListView(
       padding: const EdgeInsets.only(top: 8, bottom: 24),
       children: [
@@ -223,9 +279,34 @@ class MoreTab extends StatelessWidget {
           MoreRow(icon: Icons.tune_rounded, color: const Color(0xFF64748B), title: l.settingsTitle, onTap: () => unawaited(push<void>(context, const SettingsPage()))),
           MoreRow(icon: Icons.computer_rounded, color: const Color(0xFF5B6B85), title: l.computers, onTap: () => openComputers(context)),
         ]),
+        if (hasUpdater) ...[
+          const SizedBox(height: 20),
+          Group(indent: 62, children: [
+            MoreRow(
+              key: const ValueKey('more-check-update'),
+              icon: Icons.system_update_rounded,
+              color: const Color(0xFF0EA5E9),
+              title: l.updateCheck,
+              subtitle: _updateSubtitle(l, update, currentVersion),
+              trailing: update.phase == UpdatePhase.checking
+                  ? const Padding(padding: EdgeInsets.only(right: 4), child: kSmallSpinner)
+                  : Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (update.offer != null)
+                        Container(
+                          width: 8,
+                          height: 8,
+                          margin: const EdgeInsets.only(right: 8),
+                          decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle),
+                        ),
+                      Icon(Icons.chevron_right_rounded, color: cs.outlineVariant),
+                    ]),
+              onTap: update.phase == UpdatePhase.checking ? null : () => unawaited(_onCheckUpdate(context, ref)),
+            ),
+          ]),
+        ],
         Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(l.appVersion(kAppVersion), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.outline)),
+          child: Text(l.appVersion(currentVersion), textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.outline)),
         ),
       ],
     );
