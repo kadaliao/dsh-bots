@@ -29,10 +29,14 @@ String connectErrorText(AppLocalizations l, Object error) {
       return l.errUnauthorizedDevice;
     case ConnectStep.forbidden:
       return l.errForbidden;
+    case ConnectStep.certMismatch:
+      return l.errCertMismatch(v('expected'), v('actual'));
     case ConnectStep.botsTooOld:
       return l.errBotsTooOld(v('have'), v('need'));
     case ConnectStep.tailscaleUnreachable:
       return l.errTailscaleUnreachable(v('host'), v('port'));
+    case ConnectStep.lanUnreachable:
+      return l.errLanUnreachable(v('host'), v('port'));
     case ConnectStep.dropped:
       return l.errDropped;
     case ConnectStep.other:

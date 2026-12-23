@@ -4,7 +4,9 @@ import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:dsh_bots/core/api.dart';
+import 'package:dsh_bots/core/pair_link.dart';
 import 'package:dsh_bots/core/sse.dart';
+import 'package:dsh_bots/transport/lan_link.dart';
 import 'package:dsh_bots/transport/link.dart';
 import 'package:dsh_bots/transport/local_forward.dart';
 import 'package:dsh_bots/transport/ssh_link.dart';
@@ -318,6 +320,78 @@ void main() {
         throwsA(isA<ConnectError>().having((e) => e.step, 'step', ConnectStep.tailscaleUnreachable).having((e) => e.args['port'], 'port', '$port')),
       );
       harness = await FakeHarness.start();
+    });
+  });
+
+  group('LanLink (HTTPS + pinned certificate)', () {
+    late FakeHarness tlsHarness;
+    setUp(() async => tlsHarness = await FakeHarness.startTls());
+    tearDown(() => tlsHarness.close());
+
+    test('claims pairing code and connects over HTTPS when certificate fingerprint matches', () async {
+      final fp = tlsHarness.tlsFingerprint;
+      final claimed = await claimPairing(tlsHarness.url, code: 'good', name: 'iPhone', tlsFingerprint: fp);
+      expect(claimed.ok, isTrue);
+      expect(claimed.token, 'device-token');
+      expect(claimed.deviceId, 'dev-1');
+
+      final link = await LanLink.connect(host: '127.0.0.1', port: tlsHarness.port, token: claimed.token, tlsFingerprint: fp);
+      expect(link.isPaired, isTrue);
+      expect(link.tlsFingerprint, fp);
+      expect(link.hello.via, 'lan');
+      expect((await link.api.state()).bots, hasLength(3));
+
+      // SSE event stream also works over the pinned TLS connection.
+      final abort = Completer<void>();
+      final answer = await link.api.open('events', abort: abort.future, accept: 'text/event-stream');
+      expect(answer.status, 200);
+      final events = StreamIterator(answer.body.transform(const SseDecoder()));
+      expect(await events.moveNext(), isTrue);
+      expect(events.current.event, 'hello');
+      abort.complete();
+      await events.cancel();
+      await link.close();
+      expect(link.isClosed, isTrue);
+    });
+
+    test('rejects a mismatched certificate on both claim and connect without sending credentials', () async {
+      final otherCert = TestSelfSignedCert.generate('MITM Impostor');
+      expect(otherCert.fingerprint, isNot(tlsHarness.tlsFingerprint));
+      final before = tlsHarness.requests.length;
+
+      await expectLater(
+        claimPairing(tlsHarness.url, code: 'good', name: 'iPhone', tlsFingerprint: otherCert.fingerprint),
+        throwsA(isA<ApiException>().having((e) => e.failure, 'failure', ApiFailure.certMismatch).having((e) => e.detail, 'detail', tlsHarness.tlsFingerprint)),
+      );
+      await expectLater(
+        LanLink.connect(host: '127.0.0.1', port: tlsHarness.port, token: 'tok', tlsFingerprint: otherCert.fingerprint),
+        throwsA(
+          isA<ConnectError>()
+              .having((e) => e.step, 'step', ConnectStep.certMismatch)
+              .having((e) => e.args['expected'], 'expected', shortFingerprint(otherCert.fingerprint))
+              .having((e) => e.args['actual'], 'actual', shortFingerprint(tlsHarness.tlsFingerprint)),
+        ),
+      );
+      expect(tlsHarness.requests.length, before, reason: 'TLS handshake aborts before any HTTP request or token is sent');
+    });
+
+    test('refuses empty or malformed pinned fingerprint, revoked device, and unreachable host', () async {
+      await expectLater(
+        LanLink.connect(host: '127.0.0.1', port: tlsHarness.port, token: 'tok', tlsFingerprint: ''),
+        throwsA(isA<ConnectError>().having((e) => e.step, 'step', ConnectStep.certMismatch)),
+      );
+      await expectLater(
+        LanLink.connect(host: '127.0.0.1', port: tlsHarness.port, token: 'revoked', tlsFingerprint: tlsHarness.tlsFingerprint),
+        throwsA(isA<ConnectError>().having((e) => e.step, 'step', ConnectStep.unauthorizedDevice)),
+      );
+      final port = tlsHarness.port;
+      final fp = tlsHarness.tlsFingerprint;
+      await tlsHarness.close();
+      await expectLater(
+        LanLink.connect(host: '127.0.0.1', port: port, token: 'tok', tlsFingerprint: fp),
+        throwsA(isA<ConnectError>().having((e) => e.step, 'step', ConnectStep.lanUnreachable).having((e) => e.args['port'], 'port', '$port')),
+      );
+      tlsHarness = await FakeHarness.startTls();
     });
   });
 

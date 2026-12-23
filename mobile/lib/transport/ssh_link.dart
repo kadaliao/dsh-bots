@@ -95,6 +95,10 @@ class SshLink implements Link {
   final BotsApi api;
   @override
   final Hello hello;
+  @override
+  bool get isPaired => false;
+  @override
+  String get tlsFingerprint => '';
   final Discovery discovery;
 
   /// The host key fingerprint of this connection (`SHA256:…`).

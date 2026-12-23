@@ -1,10 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:dsh_bots/core/api.dart';
 import 'package:dsh_bots/core/computer.dart';
+import 'package:dsh_bots/l10n/app_localizations.dart';
 import 'package:dsh_bots/state/providers.dart';
 import 'package:dsh_bots/transport/link.dart';
 import 'package:dsh_bots/ui/app.dart';
+import 'package:dsh_bots/ui/computers_page.dart';
+import 'package:dsh_bots/ui/connect_error.dart';
+import 'package:dsh_bots/ui/pair_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,7 +26,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Over SSH'), findsOneWidget);
-    expect(find.text('Tailscale direct'), findsOneWidget);
+    expect(find.text('Direct via QR'), findsOneWidget);
   });
 
   testWidgets('the bot list, grouped as in the panel, with what each does and what waits', (tester) async {
@@ -282,6 +287,122 @@ void main() {
     expect(c.toJson().keys, isNot(anyOf(contains('privateKey'), contains('passphrase'), contains('password'), contains('token'))));
     final back = Computer.fromJson(jsonDecode(json))!;
     expect(back.toJson(), c.toJson());
+
+    const lan = Computer(
+      id: 'lan-1',
+      name: 'Studio',
+      kind: ComputerKind.lan,
+      host: 'bots.home.arpa',
+      port: 8443,
+      deviceId: 'dev-9',
+      tlsFingerprint: '1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU',
+    );
+    expect(lan.toJson().keys, isNot(contains('token')));
+    final lanBack = Computer.fromJson(jsonDecode(jsonEncode(lan.toJson())))!;
+    expect(lanBack.toJson(), lan.toJson());
+    expect(lanBack.kind, ComputerKind.lan);
+    expect(lanBack.tlsFingerprint, lan.tlsFingerprint);
+  });
+
+  testWidgets('PairPage pairs a LAN QR link with custom hostname and pinned TLS fingerprint', (tester) async {
+    const fp = '1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU';
+    final m = await storeWith([]);
+    final api = FakeApi(sampleState());
+    final link = FakeLink(api);
+    await tester.pumpWidget(ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        prefsProvider.overrideWithValue(m),
+        secretsProvider.overrideWithValue(m),
+        connectorProvider.overrideWithValue((computer, store) async => link),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: PairPage(
+          scan: false,
+          claim: (parsed, {required name}) async {
+            expect(parsed.isLan, isTrue);
+            expect(parsed.host, 'bots.home.arpa');
+            expect(parsed.port, 8443);
+            expect(parsed.tlsFingerprint, fp);
+            return const ClaimResult.ok('lan-device-token', 'dev-lan-1');
+          },
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextField).first,
+      'dshbots://pair?h=bots.home.arpa&p=8443&c=paircode&fp=$fp&n=Studio',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pair with Studio at bots.home.arpa:8443'), findsOneWidget);
+    expect(find.text('HTTPS · Pinned certificate 1OhPSBS9Bl6S4geV…'), findsOneWidget);
+
+    await tester.tap(find.text('Pair'));
+    await tester.pumpAndSettle();
+
+    final container = ProviderScope.containerOf(tester.element(find.byType(PairPage)));
+    final saved = (await container.read(computersProvider.future)).active!;
+    expect(saved.kind, ComputerKind.lan);
+    expect(saved.name, 'Studio');
+    expect(saved.host, 'bots.home.arpa');
+    expect(saved.port, 8443);
+    expect(saved.deviceId, 'dev-lan-1');
+    expect(saved.tlsFingerprint, fp);
+    expect(await container.read(computerStoreProvider).secret(saved.id, 'token'), 'lan-device-token');
+
+    // Unmount first ProviderScope before mounting ComputersPage with its own scope.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(ProviderScope(
+      retry: (_, _) => null,
+      overrides: [
+        prefsProvider.overrideWithValue(m),
+        secretsProvider.overrideWithValue(m),
+      ],
+      child: const MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ComputersPage(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Studio'), findsOneWidget);
+    expect(find.text('bots.home.arpa:8443 · Local network'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('ConnectErrorView shows clear messages for LAN unreachable and TLS certificate mismatch', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: ConnectErrorView(
+          error: const ConnectError(ConnectStep.certMismatch, {'expected': 'AAAA…', 'actual': 'BBBB…'}),
+          onRetry: () {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('TLS certificate fingerprint changed'), findsOneWidget);
+    expect(find.textContaining('AAAA…'), findsOneWidget);
+    expect(find.textContaining('BBBB…'), findsOneWidget);
+
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: ConnectErrorView(
+          error: const ConnectError(ConnectStep.lanUnreachable, {'host': '192.168.2.205', 'port': '7878'}),
+          onRetry: () {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('192.168.2.205:7878'), findsOneWidget);
+    expect(find.textContaining('Local network, direct'), findsOneWidget);
   });
 
   testWidgets('a tapped notification opens its page; the icon badge is what Waiting shows', (tester) async {

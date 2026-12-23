@@ -31,16 +31,45 @@ void main() {
         '',
         'https://pair?h=100.1.2.3&p=7878&c=x',
         'dshbots://other?h=100.1.2.3&p=7878&c=x',
-        'dshbots://pair?h=mac.local&p=7878&c=x', // only an IP literal
+        'dshbots://pair?h=mac.local&p=7878&c=x', // plain HTTP Tailscale link only accepts an IP literal
         'dshbots://pair?h=300.1.2.3&p=7878&c=x',
         'dshbots://pair?h=100.1.2.3&p=0&c=x',
         'dshbots://pair?h=100.1.2.3&p=70000&c=x',
         'dshbots://pair?h=100.1.2.3&c=x',
         'dshbots://pair?h=100.1.2.3&p=7878',
         'dshbots://pair?h=100.1.2.3&p=7878&c=',
+        'dshbots://pair?h=192.168.1.10&p=7878&c=x&fp=too-short',
+        'dshbots://pair?h=300.1.2.3&p=7878&c=x&fp=1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU',
       ]) {
         expect(PairLink.parse(bad), isNull, reason: bad);
       }
+    });
+
+    test('reads LAN pairing links with pinned TLS fingerprint, including IPv4, IPv6, and custom hostnames', () {
+      const fp = '1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU';
+      final ip = PairLink.parse('dshbots://pair?h=192.168.2.205&p=7878&c=AbC-123&fp=$fp&n=Studio')!;
+      expect(ip.isLan, isTrue);
+      expect(ip.host, '192.168.2.205');
+      expect(ip.port, 7878);
+      expect(ip.tlsFingerprint, fp);
+      expect(ip.name, 'Studio');
+
+      final dns = PairLink.parse('dshbots://pair?h=Bots.Home.Arpa.&p=8443&c=AbC&fp=$fp&n=Home')!;
+      expect(dns.isLan, isTrue);
+      expect(dns.host, 'bots.home.arpa');
+      expect(dns.port, 8443);
+
+      final v6 = PairLink.parse('dshbots://pair?h=%5Bfd00::1%5D&p=7878&c=AbC&fp=$fp')!;
+      expect(v6.isLan, isTrue);
+      expect(v6.host, 'fd00::1');
+
+      expect(isHostname('mac.local'), isTrue);
+      expect(isHostname('bots.example.com'), isTrue);
+      expect(isHostname('300.1.2.3'), isFalse);
+      expect(isHostname('bad host'), isFalse);
+      expect(constantTimeEquals(fp, fp), isTrue);
+      expect(constantTimeEquals(fp, '${fp.substring(0, 42)}A'), isFalse);
+      expect(shortFingerprint(fp), '1OhPSBS9Bl6S4geV…');
     });
   });
 

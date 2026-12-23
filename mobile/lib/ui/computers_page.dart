@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/computer.dart';
+import '../core/pair_link.dart';
 import '../l10n/app_localizations.dart';
 import '../push/push_sheet.dart';
 import '../state/providers.dart';
@@ -25,8 +26,8 @@ List<Widget> addComputerChoices(BuildContext context) {
     Card(
       child: ListTile(
         leading: const Icon(Icons.qr_code_scanner),
-        title: Text(l.addViaTailscale),
-        subtitle: Text(l.addViaTailscaleHint),
+        title: Text(l.addViaQr),
+        subtitle: Text(l.addViaQrHint),
         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PairPage())),
       ),
     ),
@@ -76,12 +77,14 @@ class ComputersPage extends ConsumerWidget {
               leading: Icon(switch (c.kind) {
                 ComputerKind.ssh => Icons.terminal,
                 ComputerKind.tailscale => Icons.lan_outlined,
+                ComputerKind.lan => Icons.wifi,
                 ComputerKind.demo => Icons.auto_awesome_outlined,
               }),
               title: Text(c.name),
               subtitle: Text(switch (c.kind) {
                 ComputerKind.ssh => '${c.user}@${c.host}${c.port == 22 ? '' : ':${c.port}'}',
                 ComputerKind.tailscale => '${c.host} · ${l.addViaTailscale}',
+                ComputerKind.lan => '${hostPort(c.host, c.port)} · ${l.lanDirect}',
                 ComputerKind.demo => l.demoComputerHint,
               }),
               selected: c.id == activeId,

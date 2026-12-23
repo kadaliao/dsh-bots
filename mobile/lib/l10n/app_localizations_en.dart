@@ -52,6 +52,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Scan the code under Settings → Phone in the Bots panel.';
 
   @override
+  String get addViaQr => 'Direct via QR';
+
+  @override
+  String get addViaQrHint =>
+      'Same Wi‑Fi (HTTPS) or Tailscale: scan the code under Settings → Phone in the Bots panel.';
+
+  @override
+  String get lanDirect => 'Local network';
+
+  @override
   String get inUse => 'In use';
 
   @override
@@ -163,7 +173,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get connecting => 'Connecting…';
 
   @override
-  String get pairTitle => 'Pair over Tailscale';
+  String get pairTitle => 'Pair with QR code';
+
+  @override
+  String pairLanCert(String fp) {
+    return 'HTTPS · Pinned certificate $fp';
+  }
 
   @override
   String get scanCode => 'Point the camera at the code in the panel';
@@ -252,6 +267,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String errTailscaleUnreachable(String host, String port) {
     return 'Can\'t reach $host:$port. Is Tailscale on on this phone, and is Tailscale direct on under Settings → Phone in the panel?';
+  }
+
+  @override
+  String errLanUnreachable(String host, String port) {
+    return 'Can\'t reach $host:$port. Are this phone and computer on the same local network (or router subnet route), and is Local network, direct on under Settings → Phone in the panel?';
+  }
+
+  @override
+  String errCertMismatch(String expected, String actual) {
+    return 'This computer\'s TLS certificate fingerprint changed (expected $expected, got $actual). If the computer reset its certificate, remove it and pair again; otherwise something may be posing as it, so don\'t connect.';
   }
 
   @override

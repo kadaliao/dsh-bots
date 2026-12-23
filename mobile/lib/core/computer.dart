@@ -1,7 +1,7 @@
 import 'discovery.dart';
 
 /// `demo`: the made-up computer the app answers itself (lib/demo), to try the app without one.
-enum ComputerKind { ssh, tailscale, demo }
+enum ComputerKind { ssh, tailscale, lan, demo }
 
 /// How an SSH computer is signed in to.
 enum SshAuth {
@@ -30,13 +30,14 @@ class Computer {
     this.phonePort = kDefaultPhonePort,
     this.fingerprint = '',
     this.deviceId = '',
+    this.tlsFingerprint = '',
   });
 
   final String id;
   final String name;
   final ComputerKind kind;
 
-  /// SSH: the address and SSH port. Tailscale: the computer's Tailscale IP and phone port.
+  /// SSH: the address and SSH port. Tailscale / LAN: the computer's host/IP and phone port.
   final String host;
   final int port;
 
@@ -51,12 +52,27 @@ class Computer {
   /// The SSH host key fingerprint seen first (`SHA256:…`), empty until the first connection.
   final String fingerprint;
 
-  // Tailscale only: the id the panel lists this phone under.
+  // Paired direct links (Tailscale / LAN): the id the panel lists this phone under.
   final String deviceId;
+
+  // LAN direct only: pinned SHA-256 fingerprint (43-char base64url) of the computer's self-signed TLS certificate.
+  final String tlsFingerprint;
 
   static String secretKey(String id, String what) => 'computer.$id.$what';
 
-  Computer copyWith({String? name, String? host, int? port, String? user, SshAuth? auth, String? dataFolder, int? phonePort, String? fingerprint, String? deviceId}) => Computer(
+  Computer copyWith({
+    String? name,
+    String? host,
+    int? port,
+    String? user,
+    SshAuth? auth,
+    String? dataFolder,
+    int? phonePort,
+    String? fingerprint,
+    String? deviceId,
+    String? tlsFingerprint,
+  }) =>
+      Computer(
         id: id,
         name: name ?? this.name,
         kind: kind,
@@ -68,6 +84,7 @@ class Computer {
         phonePort: phonePort ?? this.phonePort,
         fingerprint: fingerprint ?? this.fingerprint,
         deviceId: deviceId ?? this.deviceId,
+        tlsFingerprint: tlsFingerprint ?? this.tlsFingerprint,
       );
 
   Map<String, Object?> toJson() => {
@@ -78,6 +95,7 @@ class Computer {
         'port': port,
         if (kind == ComputerKind.ssh) ...{'user': user, 'auth': auth.name, 'dataFolder': dataFolder, 'phonePort': phonePort, 'fingerprint': fingerprint},
         if (kind == ComputerKind.tailscale) 'deviceId': deviceId,
+        if (kind == ComputerKind.lan) ...{'deviceId': deviceId, 'tlsFingerprint': tlsFingerprint},
       };
 
   static Computer? fromJson(Object? v) {
@@ -99,6 +117,7 @@ class Computer {
       phonePort: n('phonePort', kDefaultPhonePort),
       fingerprint: s('fingerprint'),
       deviceId: s('deviceId'),
+      tlsFingerprint: s('tlsFingerprint'),
     );
   }
 }

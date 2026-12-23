@@ -7,6 +7,7 @@ import '../core/computer.dart';
 import '../core/pair_link.dart';
 import '../l10n/app_localizations.dart';
 import '../state/providers.dart';
+import '../transport/lan_link.dart';
 import '../transport/link.dart';
 import '../transport/tailscale_link.dart';
 import 'add_ssh_page.dart';
@@ -20,12 +21,26 @@ String claimFailureText(AppLocalizations l, String reason) => switch (reason) {
       _ => l.errOther(reason),
     };
 
-/// Pair this phone with a computer's Tailscale listener: scan the panel's code (or paste its link), then claim.
+/// Claims a pairing link against the computer; injectable in tests.
+typedef PairingClaimer = Future<ClaimResult> Function(PairLink link, {required String name});
+
+Future<ClaimResult> defaultClaimPairing(PairLink link, {required String name}) => claimPairing(
+      link.isLan ? LanLink.baseUrl(link.host, link.port) : TailscaleLink.baseUrl(link.host, link.port),
+      code: link.code,
+      name: name,
+      tlsFingerprint: link.isLan ? link.tlsFingerprint : null,
+    );
+
+/// Pair this phone with a computer's LAN (HTTPS + pinned certificate) or Tailscale listener:
+/// scan the panel's QR code (or paste its link), then claim.
 class PairPage extends ConsumerStatefulWidget {
-  const PairPage({super.key, this.scan = true});
+  const PairPage({super.key, this.scan = true, this.claim = defaultClaimPairing});
 
   /// Off in tests, where there is no camera.
   final bool scan;
+
+  /// Overridden in tests to avoid opening a real network connection.
+  final PairingClaimer claim;
 
   @override
   ConsumerState<PairPage> createState() => _PairPageState();
@@ -72,9 +87,18 @@ class _PairPageState extends ConsumerState<PairPage> {
     });
     String? error;
     try {
-      final r = await claimPairing(TailscaleLink.baseUrl(link.host, link.port), code: link.code, name: _phone.text.trim().isEmpty ? phoneName() : _phone.text.trim());
+      final phone = _phone.text.trim().isEmpty ? phoneName() : _phone.text.trim();
+      final r = await widget.claim(link, name: phone);
       if (r.ok) {
-        final c = Computer(id: newComputerId(), name: link.name, kind: ComputerKind.tailscale, host: link.host, port: link.port, deviceId: r.deviceId);
+        final c = Computer(
+          id: newComputerId(),
+          name: link.name,
+          kind: link.isLan ? ComputerKind.lan : ComputerKind.tailscale,
+          host: link.host,
+          port: link.port,
+          deviceId: r.deviceId,
+          tlsFingerprint: link.tlsFingerprint,
+        );
         await ref.read(computersProvider.notifier).add(c, secrets: {'token': r.token});
         if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
         return;
@@ -84,8 +108,11 @@ class _PairPageState extends ConsumerState<PairPage> {
       error = connectErrorText(
         l,
         e.failure == ApiFailure.unreachable
-            ? ConnectError(ConnectStep.tailscaleUnreachable, {'host': link.host, 'port': '${link.port}'})
-            : linkFailure(e, paired: true),
+            ? ConnectError(
+                link.isLan ? ConnectStep.lanUnreachable : ConnectStep.tailscaleUnreachable,
+                {'host': link.host, 'port': '${link.port}'},
+              )
+            : linkFailure(e, paired: true, expectedCert: link.tlsFingerprint),
       );
     }
     if (mounted) {
@@ -143,6 +170,21 @@ class _PairPageState extends ConsumerState<PairPage> {
           if (link != null) ...[
             const SizedBox(height: 16),
             Text(l.pairWith(link.name, hostPort(link.host, link.port)), style: theme.textTheme.titleSmall),
+            if (link.isLan) ...[
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Icon(Icons.verified_user_outlined, size: 16, color: theme.colorScheme.primary),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      l.pairLanCert(shortFingerprint(link.tlsFingerprint)),
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             TextField(controller: _phone, decoration: InputDecoration(labelText: l.phoneName, helperText: l.phoneNameHelp)),
             const SizedBox(height: 16),
