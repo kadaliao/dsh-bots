@@ -1,11 +1,14 @@
 # Bots
 
-[简体中文](README.md) | English · [Guide](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md) · [Video tutorials (Chinese)](https://space.bilibili.com/19229338/lists/9869907?type=season) · [Changelog](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.en.md)
+[简体中文](README.md) | English · [Guide](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md) · [Video tutorials](https://www.youtube.com/playlist?list=PLDNKAYcztqGA) · [Changelog](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.en.md)
 
 Grok-style bots inside DeepSeek Harness: a team of AI bots that work together, on your own computer. Each bot has its
 own avatar, persona, model, skills, scheduled tasks and memory. You tell the **dispatcher** what you want; it splits
 the work, hands it to the right bots, follows up and reports back. Use the panel at your desk, the phone app when you
 are out, or hand out work from Feishu, Telegram, Slack or Discord.
+
+**New here?** Watch the [video tutorials on YouTube](https://www.youtube.com/playlist?list=PLDNKAYcztqGA) (in Chinese, also on [Bilibili](https://space.bilibili.com/19229338/lists/9869907?type=season)): from installing Bots and
+handing out work to the phone app and Feishu, one topic per episode, two to three minutes each.
 
 ![Chat](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/en-chat.png)
 
