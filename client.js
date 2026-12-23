@@ -10855,15 +10855,28 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     function PhoneSection({ t, toast, row }) {
       const [v, setV] = useState(null);
       const [port, setPort] = useState('');
+      const [lanHost, setLanHost] = useState('');
       const [pairing, setPairing] = useState(null);
       const [busy, setBusy] = useState(false);
       const [now, setNow] = useState(Date.now());
+      const fmtAddr = (a) => (String(a ?? '').includes(':') ? `[${a}]` : String(a ?? ''));
+      const fmtEndpoint = (host, overridePort) => {
+        const h0 = String(host ?? '').trim();
+        if (!h0) return overridePort ? `:${overridePort}` : '';
+        return overridePort ? `${fmtAddr(h0)}:${overridePort}` : h0;
+      };
       const took = (r) => {
         if (r?.ok === false) return toast(r.reason || t('saveFailed'), 'error');
         if (!r) return toast(t('saveFailed'), 'error');
         setV(r);
         setPort(String(r.port ?? ''));
-        if (!r.tailscale?.on) setPairing(null);
+        setLanHost(fmtEndpoint(r.lan?.host, r.lan?.port));
+        setPairing((cur) => {
+          if (!cur) return null;
+          if (cur.via === 'tailscale' && !r.tailscale?.on) return null;
+          if (cur.via === 'lan' && !r.lan?.on) return null;
+          return cur;
+        });
       };
       const load = () => getJson('mobile').then((r) => r?.ok && took(r));
       useEffect(() => {
@@ -10888,11 +10901,31 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           .then(took)
           .finally(() => setBusy(false));
       };
-      const pair = () => {
+      const pair = async (via) => {
         setBusy(true);
-        postJson('mobile/pair', {})
-          .then((r) => (r?.ok ? (setPairing(r), setNow(Date.now())) : toast(r?.reason || t('saveFailed'), 'error')))
-          .finally(() => setBusy(false));
+        try {
+          if (via === 'lan') {
+            const saved = fmtEndpoint(v?.lan?.host, v?.lan?.port);
+            const draft = lanHost.trim();
+            if (draft !== saved) {
+              const savedRes = await postJson('mobile/settings', { lanHost: draft });
+              if (!savedRes || savedRes.ok === false) {
+                toast(savedRes?.reason || t('saveFailed'), 'error');
+                return;
+              }
+              took(savedRes);
+            }
+          }
+          const r = await postJson('mobile/pair', { via });
+          if (r?.ok) {
+            setPairing({ ...r, via: r.via || via });
+            setNow(Date.now());
+          } else {
+            toast(r?.reason || t('saveFailed'), 'error');
+          }
+        } finally {
+          setBusy(false);
+        }
       };
       const remove = (d) => postJson('mobile/revoke', { id: d.id }).then(took);
       // Phones that get notifications (Bots 0.24): subscribed from the app.
@@ -10909,10 +10942,28 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       };
       const unsubscribe = (p) => postJson('mobile/push/unsubscribe', { id: p.id }).then(() => loadPush());
       if (!v) return h(Section, { title: t('setPhone'), hint: t('setPhoneHint') }, h('div', { style: { fontSize: SMALL, color: C.faint } }, t('loading')));
-      const note = (text, color = C.faint) => h('div', { style: { fontSize: TINY, color, lineHeight: 1.5 } }, text);
+      const note = (text, color = C.faint, extra = {}) => h('div', { style: { fontSize: TINY, color, lineHeight: 1.5 }, ...extra }, text);
       const local = v.local ?? {};
+      const lan = v.lan ?? {};
       const ts = v.tailscale ?? {};
       const left = pairing ? Math.max(0, Math.ceil((pairing.expiresAt - now) / 1000)) : 0;
+      const savedLanEndpoint = fmtEndpoint(lan.host, lan.port);
+      const defaultLanAddr = lan.addresses?.find((a) => !a.includes(':')) ?? lan.addresses?.[0] ?? '';
+      const pairingCard = (via) =>
+        h(
+          'div',
+          { className: 'dshb-card', 'data-dsh-bots-phone-pairing': via, style: { display: 'flex', gap: 14, alignItems: 'center' } },
+          h('div', { style: { width: 168, height: 168, flex: '0 0 auto', background: '#fff', borderRadius: 8, overflow: 'hidden' }, dangerouslySetInnerHTML: { __html: pairing.svg } }),
+          h(
+            'div',
+            { style: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, flex: 1 } },
+            h('div', { style: { fontWeight: 600, fontSize: SMALL } }, t('phonePairScan')),
+            pairing.address ? note(t('phonePairTarget', { target: `${fmtAddr(pairing.address)}:${pairing.port}` })) : null,
+            note(t('phonePairLeft', { n: Math.floor(left / 60), s: String(left % 60).padStart(2, '0') })),
+            h('code', { style: { fontSize: TINY, color: C.muted, wordBreak: 'break-all', userSelect: 'all' } }, pairing.link),
+            h('div', { style: { marginTop: 2 } }, h(Btn, { size: 'sm', disabled: busy, onClick: () => void pair(via) }, t('phonePairRefresh'))),
+          ),
+        );
       return h(
         Section,
         { title: t('setPhone'), hint: t('setPhoneHint') },
@@ -10933,28 +10984,87 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             h(Btn, { size: 'sm', disabled: busy || String(v.port) === port.trim(), onClick: () => apply({ port: Number(port) }) }, t('phoneApply')),
           ),
         ),
+        row(t('phoneLan'), t('phoneLanHint'), h(Switch, { on: lan.on, disabled: busy, onChange: (on) => apply({ lan: on }), title: t('phoneLan'), 'data-dsh-bots-setting': 'phoneLan' })),
+        lan.on
+          ? h(
+              'div',
+              { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+              lan.addresses?.length
+                ? h(
+                    'div',
+                    { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+                    note(t('phoneLanOn', { addresses: lan.addresses.map(fmtAddr).join(', '), port: v.port })),
+                    lan.fingerprint ? note(t('phoneLanCert', { fp: `${lan.fingerprint.slice(0, 16)}…` }), C.faint, { title: lan.fingerprint, 'data-dsh-bots-phone-lan-cert': lan.fingerprint }) : null,
+                    lan.error ? note(t('phoneSshError', { error: lan.error }), C.warn) : null,
+                  )
+                : note(t('phoneLanNone', { error: lan.error && lan.error !== 'no LAN address' ? lan.error : '' }), C.warn),
+              h(
+                'div',
+                { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+                h('div', { style: { fontSize: SMALL, fontWeight: 500 } }, t('phoneLanHost')),
+                note(t('phoneLanHostHint', { fallback: defaultLanAddr ? `${fmtAddr(defaultLanAddr)}:${v.port}` : `:${v.port}` })),
+                h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+                  h(Input, {
+                    value: lanHost,
+                    placeholder: defaultLanAddr || '192.168.1.10 / mac.local',
+                    onChange: (e) => setLanHost(e.target.value),
+                    'data-dsh-bots-setting': 'phoneLanHost',
+                    style: { flex: '1 1 220px', minWidth: 180 },
+                  }),
+                  h(
+                    Btn,
+                    { size: 'sm', disabled: busy || lanHost.trim() === savedLanEndpoint, onClick: () => apply({ lanHost: lanHost.trim() }), 'data-dsh-bots-phone-lan-host-apply': true },
+                    t('phoneApply'),
+                  ),
+                  savedLanEndpoint
+                    ? h(
+                        Btn,
+                        { size: 'sm', kind: 'ghost', disabled: busy, onClick: () => apply({ lanHost: '', lanPort: null }), 'data-dsh-bots-phone-lan-host-reset': true },
+                        t('phoneLanReset'),
+                      )
+                    : null,
+                ),
+                lan.addresses?.length > 1
+                  ? h(
+                      'div',
+                      { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                      lan.addresses.map((addr) =>
+                        h(
+                          Btn,
+                          {
+                            key: addr,
+                            size: 'sm',
+                            kind: lanHost.trim() === addr ? 'primary' : 'default',
+                            disabled: busy,
+                            onClick: () => apply({ lanHost: addr, lanPort: null }),
+                            'data-dsh-bots-phone-lan-addr': addr,
+                          },
+                          fmtAddr(addr),
+                        ),
+                      ),
+                    )
+                  : null,
+              ),
+              lan.addresses?.length
+                ? pairing && pairing.via === 'lan' && left > 0
+                  ? pairingCard('lan')
+                  : h('div', null, h(Btn, { size: 'sm', disabled: busy, onClick: () => void pair('lan'), 'data-dsh-bots-phone-pair-lan': true }, t('phonePair')))
+                : null,
+            )
+          : null,
         row(t('phoneTailscale'), t('phoneTailscaleHint'), h(Switch, { on: ts.on, disabled: busy, onChange: (on) => apply({ tailscale: on }), title: t('phoneTailscale'), 'data-dsh-bots-setting': 'phoneTailscale' })),
         ts.on
           ? ts.addresses?.length
             ? h(
                 'div',
                 { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
-                note(t('phoneTailscaleOn', { addresses: ts.addresses.map((a) => (a.includes(':') ? `[${a}]` : a)).join(', '), port: v.port })),
+                note(t('phoneTailscaleOn', { addresses: ts.addresses.map(fmtAddr).join(', '), port: v.port })),
                 ts.error ? note(t('phoneSshError', { error: ts.error }), C.warn) : null,
-                pairing && left > 0
-                  ? h(
-                      'div',
-                      { className: 'dshb-card', 'data-dsh-bots-phone-pairing': true, style: { display: 'flex', gap: 14, alignItems: 'center' } },
-                      h('div', { style: { width: 168, height: 168, flex: '0 0 auto', background: '#fff', borderRadius: 8, overflow: 'hidden' }, dangerouslySetInnerHTML: { __html: pairing.svg } }),
-                      h(
-                        'div',
-                        { style: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 } },
-                        h('div', { style: { fontWeight: 600, fontSize: SMALL } }, t('phonePairScan')),
-                        note(t('phonePairLeft', { n: Math.floor(left / 60), s: String(left % 60).padStart(2, '0') })),
-                        h('code', { style: { fontSize: TINY, color: C.muted, wordBreak: 'break-all', userSelect: 'all' } }, pairing.link),
-                      ),
-                    )
-                  : h('div', null, h(Btn, { size: 'sm', disabled: busy, onClick: pair, 'data-dsh-bots-phone-pair': true }, t('phonePair'))),
+                pairing && pairing.via === 'tailscale' && left > 0
+                  ? pairingCard('tailscale')
+                  : h('div', null, h(Btn, { size: 'sm', disabled: busy, onClick: () => void pair('tailscale'), 'data-dsh-bots-phone-pair': true }, t('phonePair'))),
               )
             : note(t('phoneTailscaleNone', { error: ts.error && ts.error !== 'no Tailscale address' ? ts.error : '' }), C.warn)
           : null,
@@ -10963,14 +11073,21 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               'div',
               { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
               h('div', { style: { fontWeight: 600, fontSize: SMALL } }, t('phoneDevices')),
-              v.devices.map((d) =>
-                h(
+              v.devices.map((d) => {
+                const viaLabel = d.via === 'lan' ? t('phoneDeviceViaLan') : t('phoneDeviceViaTailscale');
+                const where = d.host ? `${viaLabel} (${d.host})` : viaLabel;
+                return h(
                   'div',
                   { key: d.id, 'data-dsh-bots-phone-device': d.id, style: { display: 'flex', alignItems: 'center', gap: 10 } },
-                  h('div', { style: { flex: 1, minWidth: 0 } }, h('div', { style: { fontSize: SMALL } }, d.name), note(t('phoneDeviceSeen', { paired: fmtDate(d.createdAt), seen: fmtAgo(t, d.lastSeenAt) }))),
+                  h(
+                    'div',
+                    { style: { flex: 1, minWidth: 0 } },
+                    h('div', { style: { fontSize: SMALL } }, d.name),
+                    note(`${where} · ${t('phoneDeviceSeen', { paired: fmtDate(d.createdAt), seen: fmtAgo(t, d.lastSeenAt) })}`),
+                  ),
                   h(Btn, { size: 'sm', kind: 'ghost', onClick: () => remove(d) }, t('phoneRemove')),
-                ),
-              ),
+                );
+              }),
             )
           : null,
         push
@@ -13670,16 +13787,28 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         phoneSshFallback: 'Port {want} is taken, so 127.0.0.1:{port} is used for now: a key the app made (allowed only port {want}) cannot connect. Bots switches back once the port is free.',
         phoneSshError: 'Not listening: {error}',
         phonePort: 'Port',
-        phonePortHint: 'Shared by SSH and Tailscale. If you change it, change the port in the key line the app gave you too.',
+        phonePortHint: 'Shared by SSH, local network, and Tailscale. If you change it, change the port in the SSH key line the app gave you too.',
         phoneApply: 'Apply',
+        phoneLan: 'Local network, direct',
+        phoneLanHint: 'Connect straight over the same Wi‑Fi or a router’s Tailscale subnet route (encrypted with HTTPS and a pinned certificate), with no Remote Login. Each phone pairs once.',
+        phoneLanOn: 'Listening on {addresses}, port {port} (HTTPS).',
+        phoneLanCert: 'Pinned TLS certificate fingerprint: {fp}',
+        phoneLanNone: 'No local network address found on this computer. Join a network or enter a local interface IP below. {error}',
+        phoneLanHost: 'Pairing address (optional)',
+        phoneLanHostHint: 'Leave empty to use {fallback}. Or enter a custom IP, hostname, or host:port (for a router subnet route, local DNS, or port forward).',
+        phoneLanReset: 'Use default',
         phoneTailscale: 'Tailscale, direct',
         phoneTailscaleHint: 'A phone in the same tailnet connects straight to this computer’s Tailscale address, with no Remote Login. Each phone pairs once.',
         phoneTailscaleOn: 'Listening on {addresses}, port {port}.',
-        phoneTailscaleNone: 'No Tailscale address found on this computer. Is Tailscale on? {error}',
+        phoneTailscaleNone: 'No Tailscale address found on this computer. Is Tailscale on? If Tailscale runs on your router (subnet router), turn on Local network, direct above instead. {error}',
         phonePair: 'Pair a phone',
         phonePairScan: 'Scan this with the DSH Bots app',
+        phonePairTarget: 'Address: {target}',
+        phonePairRefresh: 'Generate a new code',
         phonePairLeft: 'Good for one phone, {n}:{s} left.',
         phoneDevices: 'Paired phones',
+        phoneDeviceViaLan: 'Local network',
+        phoneDeviceViaTailscale: 'Tailscale',
         phoneDeviceSeen: 'Paired {paired} · last used {seen}',
         phoneRemove: 'Remove',
         phoneNotify: 'Notifications',
@@ -15038,16 +15167,28 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         phoneSshFallback: '端口 {want} 被占用，暂时用 127.0.0.1:{port}：App 生成的密钥只允许连 {want}，现在连不上。端口空出来后会自动换回。',
         phoneSshError: '没有在监听：{error}',
         phonePort: '端口',
-        phonePortHint: 'SSH 和 Tailscale 共用。改了以后，App 给你的那行密钥里的端口也要改。',
+        phonePortHint: 'SSH、局域网直连和 Tailscale 共用。改了以后，App 给你的那行 SSH 密钥里的端口也要改。',
         phoneApply: '应用',
+        phoneLan: '局域网直连',
+        phoneLanHint: '同一 Wi‑Fi 或路由器 Tailscale 子网路由下，手机扫码直连这台电脑（HTTPS 加密并固定证书指纹），不用开远程登录。每台手机配对一次。',
+        phoneLanOn: '正在监听 {addresses}，端口 {port}（HTTPS）。',
+        phoneLanCert: '已固定 TLS 证书指纹：{fp}',
+        phoneLanNone: '这台电脑上没找到局域网地址。连上局域网，或在下方填写本机网卡 IP。{error}',
+        phoneLanHost: '配对地址（可选）',
+        phoneLanHostHint: '留空默认使用 {fallback}。也可以填写自定义 IP、域名或 host:port（适用于路由器子网路由、内网 DNS 或端口映射）。',
+        phoneLanReset: '恢复默认',
         phoneTailscale: 'Tailscale 直连',
         phoneTailscaleHint: '手机和这台电脑在同一个 tailnet 里时，直接连这台电脑的 Tailscale 地址，不用开远程登录。每台手机配对一次。',
         phoneTailscaleOn: '正在监听 {addresses}，端口 {port}。',
-        phoneTailscaleNone: '这台电脑上没找到 Tailscale 地址，Tailscale 开了吗？{error}',
+        phoneTailscaleNone: '这台电脑上没找到 Tailscale 地址，Tailscale 开了吗？如果 Tailscale 跑在路由器上（子网路由），请打开上面的「局域网直连」。{error}',
         phonePair: '配对手机',
         phonePairScan: '用 DSH Bots App 扫这个码',
+        phonePairTarget: '配对地址：{target}',
+        phonePairRefresh: '重新生成',
         phonePairLeft: '只能配对一台手机，还剩 {n}:{s}。',
         phoneDevices: '已配对的手机',
+        phoneDeviceViaLan: '局域网',
+        phoneDeviceViaTailscale: 'Tailscale',
         phoneDeviceSeen: '{paired} 配对 · {seen}用过',
         phoneRemove: '移除',
         phoneNotify: '通知',

@@ -6624,3 +6624,133 @@ test('theme readability: fixed accent badges, warnings, and icons mix toward bod
   assert.match(dshChip.props.style.color, /^color-mix\(in srgb,\s*#2563eb\s+\d+%,\s*var\(--dsw-alias-label-primary\)\)$/);
   hooks.runCleanups();
 });
+
+test('settings → phone: LAN direct switch, custom host override, QR pairing without Tailscale, and locale sync', async () => {
+  const { exports, hooks } = await loadClient();
+  const { ctx, seen } = fakeContext();
+  exports.apply(ctx);
+  const { en, zh } = seen.locale.dict;
+  const enLocale = JSON.parse(readFileSync(join(root, 'locale', 'en.json'), 'utf8'));
+  const zhLocale = JSON.parse(readFileSync(join(root, 'locale', 'zh.json'), 'utf8'));
+  const phoneKeys = [
+    'phonePortHint',
+    'phoneLan',
+    'phoneLanHint',
+    'phoneLanOn',
+    'phoneLanCert',
+    'phoneLanNone',
+    'phoneLanHost',
+    'phoneLanHostHint',
+    'phoneLanReset',
+    'phoneTailscaleNone',
+    'phonePairTarget',
+    'phonePairRefresh',
+    'phoneDeviceViaLan',
+    'phoneDeviceViaTailscale',
+  ];
+  for (const k of phoneKeys) {
+    assert.ok(en[k] && zh[k], `client dictionary has ${k}`);
+    assert.equal(enLocale[k], en[k], `locale/en.json ${k}`);
+    assert.equal(zhLocale[k], zh[k], `locale/zh.json ${k}`);
+  }
+
+  let mobileState = {
+    ok: true,
+    apiVersion: 1,
+    port: 7878,
+    local: { on: true, running: true, port: 7878, file: '/tmp/mobile.json' },
+    lan: { on: false, addresses: [], host: '' },
+    tailscale: { on: true, addresses: [], error: 'no Tailscale address' },
+    devices: [
+      { id: 'dev-lan', name: 'Work iPhone', via: 'lan', host: 'bots.home.arpa', createdAt: Date.now() - 86_400_000, lastSeenAt: Date.now() - 60_000 },
+      { id: 'dev-ts', name: 'Travel Phone', via: 'tailscale', createdAt: Date.now() - 86_400_000, lastSeenAt: Date.now() - 60_000 },
+    ],
+  };
+  const posts = [];
+  mockFetch(posts);
+  const baseFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const path = new URL(url, 'http://x').pathname;
+    if (path === '/__dsh_bots/mobile') return { ok: true, json: async () => mobileState };
+    if (path === '/__dsh_bots/mobile/push') return { ok: true, json: async () => ({ ok: true, vapid: 'v', relay: 'https://r', phones: [] }) };
+    if (path === '/__dsh_bots/mobile/settings') {
+      const body = JSON.parse(init?.body ?? '{}');
+      posts.push({ path, body });
+      const nextLanOn = body.lan !== undefined ? body.lan : mobileState.lan.on;
+      let nextHost = mobileState.lan.host;
+      let nextPort = mobileState.lan.port;
+      if (body.lanHost !== undefined) {
+        const [h0, p0] = String(body.lanHost).split(':');
+        nextHost = h0 || '';
+        nextPort = p0 ? Number(p0) : undefined;
+      }
+      if (body.lanPort === null) nextPort = undefined;
+      mobileState = {
+        ...mobileState,
+        lan: {
+          on: nextLanOn,
+          addresses: nextLanOn ? ['192.168.2.205', '10.0.0.8'] : [],
+          host: nextHost,
+          ...(nextPort ? { port: nextPort } : {}),
+          ...(nextLanOn ? { fingerprint: '1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU' } : {}),
+        },
+      };
+      return { ok: true, json: async () => mobileState };
+    }
+    if (path === '/__dsh_bots/mobile/pair') {
+      const body = JSON.parse(init?.body ?? '{}');
+      posts.push({ path, body });
+      const addr = mobileState.lan.host || '192.168.2.205';
+      const pairPort = mobileState.lan.port || mobileState.port;
+      const link = `dshbots://pair?h=${encodeURIComponent(addr)}&p=${pairPort}&c=abc123&fp=${mobileState.lan.fingerprint}&n=mini`;
+      mobileState = { ...mobileState, pairing: { expiresAt: Date.now() + 300_000, via: 'lan' } };
+      return { ok: true, json: async () => ({ ok: true, via: 'lan', link, svg: '<svg/>', address: addr, port: pairPort, fingerprint: mobileState.lan.fingerprint, expiresAt: Date.now() + 300_000 }) };
+    }
+    return baseFetch(url, init);
+  };
+
+  const panel = seen.slots.find((s) => s.options.name === 'main').component;
+  const rerender = async (n = 3) => {
+    let t;
+    for (let i = 0; i < n; i += 1) {
+      await flush();
+      hooks.rewind();
+      t = panel({});
+    }
+    return t;
+  };
+  let tree = await renderSettled(panel, {}, hooks);
+  findAll(tree, (n) => n.props['data-dsh-bots-settings'])[0].props.onClick();
+  tree = await rerender(4);
+
+  // Without local Tailscale, the Tailscale note points to Local network, direct, and paired devices show their transport.
+  let text = collect(tree).join(' ');
+  assert.match(text, /Local network, direct/);
+  assert.match(text, /subnet router/);
+  assert.match(text, /Local network \(bots\.home\.arpa\)/);
+  assert.match(text, /Travel Phone/);
+
+  // Turn on Local network, direct: shows addresses, pinned TLS cert fingerprint, custom address input, and address chips.
+  findAll(tree, (n) => n.props['data-dsh-bots-setting'] === 'phoneLan')[0].props.onClick();
+  tree = await rerender(4);
+  text = collect(tree).join(' ');
+  assert.match(text, /192\.168\.2\.205, 10\.0\.0\.8/);
+  assert.ok(findAll(tree, (n) => n.props['data-dsh-bots-phone-lan-cert'] === '1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU').length);
+  assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-phone-lan-addr']).length, 2);
+
+  // Enter a custom domain:port and click Pair directly (auto-saves override then generates LAN QR card).
+  findAll(tree, (n) => n.props['data-dsh-bots-setting'] === 'phoneLanHost')[0].props.onChange({ target: { value: 'bots.home.arpa:8443' } });
+  tree = await rerender(2);
+  findAll(tree, (n) => n.props['data-dsh-bots-phone-pair-lan'])[0].props.onClick();
+  tree = await rerender(5);
+
+  const settingsPost = posts.find((p) => p.path === '/__dsh_bots/mobile/settings' && p.body.lanHost === 'bots.home.arpa:8443');
+  const pairPost = posts.find((p) => p.path === '/__dsh_bots/mobile/pair');
+  assert.ok(settingsPost, 'saves custom lanHost before generating pairing QR');
+  assert.deepEqual(pairPost?.body, { via: 'lan' });
+  const card = findAll(tree, (n) => n.props['data-dsh-bots-phone-pairing'] === 'lan')[0];
+  assert.ok(card, 'renders the LAN QR pairing card');
+  assert.match(collect(card).join(' '), /Address: bots\.home\.arpa:8443/);
+  assert.match(collect(card).join(' '), /fp=1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU/);
+  hooks.runCleanups();
+});
