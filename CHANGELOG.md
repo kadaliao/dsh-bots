@@ -4,6 +4,10 @@
 
 Bots 每个版本改了什么、升级后要做什么，新版本在前。有新版本时 Bots 会提醒你（见[更新](docs/guide.md#更新)）。
 
+## 0.32.2 — 2026-12-23
+
+- **文档里加了视频教程。** 从安装、派活、看板到手机 App、飞书和数据安全，一集讲一件事，每集两三分钟，在 [B 站](https://space.bilibili.com/19229338/lists/9869907?type=season)和 [YouTube](https://www.youtube.com/playlist?list=PLDNKAYcztqGA) 都能看；每一集对应手册的哪一章，见[视频教程](docs/guide.md#视频教程)。这一版只更新文档，功能没有变化。
+
 ## 0.32.1 — 2026-12-23
 
 - **修复：Claude Code 模型的上下文窗口不再写死为 200k，改为跟随 CLI 实际报告的值。** 原来每个 Claude Code 模型都固定报 200k，模型选择器里显示的数字不对，Harness 也会在远未达到 1M 上限时过早压缩对话。现在默认按 1M 显示，并在每次运行后按各模型记录 Claude Code 实际报告的上下文窗口（重启后保留），会随所用模型及 `CLAUDE_CODE_DISABLE_1M_CONTEXT` 等设置自动更新；如果某个模型实际窗口更小，在它首次成功运行前会先显示 1M。此外，遇到上下文超长报错时，现在会正确告知 Harness 触发压缩并重试，而不再直接报未知错误。更新后重启 Harness 即可生效，无需修改设置。

@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## 0.32.2 — 2026-12-23
+
+- **Video tutorials, linked from the docs.** From installing Bots, handing out work and the board to the phone app, Feishu and where your data goes: one topic per episode, two to three minutes each, in Chinese, on [YouTube](https://www.youtube.com/playlist?list=PLDNKAYcztqGA) and [Bilibili](https://space.bilibili.com/19229338/lists/9869907?type=season). This version only updates the documentation; nothing about how Bots works has changed.
+
 ## 0.32.1 — 2026-12-23
 
 - **Fixed: Claude Code models now use the context window reported by the CLI instead of a fixed 200k.** Every Claude Code model previously reported a fixed 200k window, so the model picker showed the wrong size and Harness compacted conversations far too early on 1M models. Each model now starts at 1M and follows the context window Claude Code actually reports after a run (remembered per model across restarts), reflecting the actual model and settings such as `CLAUDE_CODE_DISABLE_1M_CONTEXT`; if a model alias actually has a smaller window, 1M is shown until its first successful run. In addition, an over-long prompt error is now reported as a context-window-exceeded error so Harness can compact and retry instead of failing as an unknown error. Update Bots and restart Harness to pick up the fix; no settings need to be changed.
