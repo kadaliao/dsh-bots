@@ -5,9 +5,9 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
-## Unreleased
+## 0.32.5 — 2026-12-23
 
-- **Fixed: several badges, warnings, and icons were too dark to read in dark mode.** The Bots panel already follows Harness's light and dark appearance (and the phone app follows the system appearance), but fixed accent colours on channel badges such as Slack and GitHub, imported skill badges, risky ability icons, auto-approve warnings, app setup errors, external import icons, and team skill chips had low contrast on dark backgrounds. They now mix toward the current theme's body text colour so they stay legible in both light and dark modes, while Harness's own semantic tokens and fixed surfaces (avatars, lightbox, QR codes, HTML preview) remain unchanged.
+- **Fixed: several badges, warnings, and icons were too dark to read in dark mode.** The Bots panel already follows Harness's light and dark appearance (and the phone app follows the system appearance), but fixed accent colours on channel badges such as Slack and GitHub, imported skill badges, team skill chips, risky ability icons, auto-approve warnings, app setup errors, and external import icons had low contrast on dark backgrounds, and loading spinners inside primary buttons were invisible in dark mode. They now adapt to the current theme so they stay legible in both light and dark modes, while Harness's own semantic tokens and fixed surfaces (avatars, lightbox, QR codes, HTML preview) remain unchanged.
 
 ## 0.32.4 — 2026-12-23
 
