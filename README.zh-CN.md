@@ -24,4 +24,6 @@ Bots 面板配色跟随 Harness 的浅色与深色外观，手机 App 跟随系�
 
 Android 版 DSH Bots App 支持在应用内检查、下载并校验新版本 APK 后拉起系统安装（1.0.2 及更早版本需先手动安装一次），见[在手机上用 Bots](docs/guide.md#在手机上用-bots)。
 
+手机 App 的看板支持「待查看」分栏与底栏计数，打开卡片后已读状态与电脑面板双向同步（随新版 App 发布生效），见[看板](docs/guide.md#看板每件事一张卡按项目归档)和[在手机上用 Bots](docs/guide.md#在手机上用-bots)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).

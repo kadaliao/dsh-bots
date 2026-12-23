@@ -3,7 +3,7 @@
 Bots 插件的手机客户端，Flutter 写的，iOS 和 Android 一套代码。它连的是你自己电脑上运行着的 DeepSeek Harness，
 方案和分阶段见 [docs/plans/mobile-client.md](../docs/plans/mobile-client.md)。
 
-面板上能做的事手机上都能做：聊天、待处理、看板和任务、团队和 bot 资料、应用、定时任务、记忆、用量、设置，加上锁屏通知。
+面板上能做的事手机上都能做：聊天、待处理、看板（含「待查看」分栏、底栏计数及与面板同步已读）和任务、团队和 bot 资料、应用、定时任务、记忆、用量、设置，加上锁屏通知。
 iPhone 版在 App Store（[DSH Bots](https://apps.apple.com/app/id6843223617)），安卓版在[发布页](https://github.com/kadaliao/dsh-bots/releases)下载 APK（不上 Google Play 和国内商店）。
 安卓版支持在 App 内检查更新（启动时每天最多检查一次，也可在「更多」页手动检查），确认后下载并校验大小和 SHA-256，再拉起系统安装界面；1.0.2 及更早版本仍需先手动安装一次新版 APK。iOS 版仍由 App Store 更新。
 
