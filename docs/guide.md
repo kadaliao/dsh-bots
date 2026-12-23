@@ -4,11 +4,12 @@
 
 这里是 Bots 的完整说明，概览见[项目首页](../README.md)。
 
+- 入门：[视频教程](#视频教程) · [安装](#安装)
 - 团队：[一键雇用一支团队](#一键雇用一支团队) · [一段示例](#一段示例一人公司)
 - 日常使用：[聊天与讨论串](#聊天回复一条消息就开一个讨论串) · [看板](#看板每件事一张卡按项目归档) · [任务](#任务分派出去的工作各有各的会话) · [话题](#话题对话不会无限变长) · [记忆](#记忆) · [用量](#用量)
 - 配置：[能力、技能、应用、定时任务](#充分利用-harness-已有的能力) · [每个 bot 用自己的模型](#每个-bot-用自己的模型) · [Computer Use 与 Axline](#computer-use-与-axline) · [图片](#图片)
 - 在别处用：[手机 App](#在手机上用-bots) · [飞书、Telegram、Slack、Discord](#在飞书telegramslack-或-discord-里给团队发消息) · [GitHub issue](#从-github-issue-派活)
-- 其他：[原理](#原理) · [存储与外发](#存储与外发) · [安装](#安装) · [更新](#更新) · [限制](#限制)
+- 其他：[原理](#原理) · [存储与外发](#存储与外发) · [更新](#更新) · [限制](#限制)
 
 把 Grok bot 搬进 DeepSeek Harness：一支能互相协作的 bot 团队。每个 bot 有自己的**头像、人设、模型、技能、能力、定时任务和记忆**，
 连着团队共用的**应用**，也有自己的会话；bot 之间**私信协作**，其中一个是**调度员**，负责拆解需求、分派、跟进、汇报。
@@ -22,6 +23,25 @@ bot 在它的**讨论串**里回答，只看得到这条消息和它之前的内
 - **需要分工协作的工作**：开发要有人写、有人测、有人审；内容要有人调研、有人写、有人做图；研究要有人挑刺。
 
 ![聊天](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/chat.png)
+
+## 视频教程
+
+B 站合集[《DSH-Bots 插件实战教程》](https://space.bilibili.com/19229338/lists/9869907?type=season)，一集讲一件事，每集两三分钟：
+
+| 视频 | 对应章节 |
+| --- | --- |
+| [预告：一支 AI 团队，住进你的电脑](https://www.bilibili.com/video/BV1jzU6zUEBi/) | — |
+| [01 安装 Bots，雇用你的第一支 AI 团队](https://www.bilibili.com/video/BV1ozU6zmEET/) | [安装](#安装) · [一键雇用一支团队](#一键雇用一支团队) |
+| [02 一句话派活，AI 团队分头干，交回一份汇报](https://www.bilibili.com/video/BV1ozU6zmEY7/) | [一段示例](#一段示例一人公司) · [任务](#任务分派出去的工作各有各的会话) |
+| [03 跟 AI 聊天，就像用聊天软件：贴图、引用文件、讨论串](https://www.bilibili.com/video/BV1ozU6zmEEy/) | [聊天与讨论串](#聊天回复一条消息就开一个讨论串) |
+| [04 AI 团队的看板：每件事一张卡，做到哪一眼看清](https://www.bilibili.com/video/BV1ozU6zmEGR/) | [看板](#看板每件事一张卡按项目归档) |
+| [05 自己建 bot、自己组队：给 AI 写人设、配技能、排定时任务](https://www.bilibili.com/video/BV1ozU6zmEGX/) | [能力、技能、应用、定时任务](#充分利用-harness-已有的能力) |
+| [06 给每个 AI 配不同的模型，还能让 Claude Code 来跑](https://www.bilibili.com/video/BV1ozU6zmEGr/) | [每个 bot 用自己的模型](#每个-bot-用自己的模型) |
+| [07 把你的工具接进 AI 团队：数据库、MCP、GitHub Issue 派活](https://www.bilibili.com/video/BV1dzU6zmE2F/) | [能力、技能、应用、定时任务](#充分利用-harness-已有的能力) · [GitHub issue](#从-github-issue-派活) |
+| [08 AI 记错了怎么办？记忆、话题和用量一次讲清](https://www.bilibili.com/video/BV1jzU6zUEYh/) | [记忆](#记忆) · [话题](#话题对话不会无限变长) · [用量](#用量) |
+| [09 把 AI 团队装进手机：派活、批准、收文件](https://www.bilibili.com/video/BV1jzU6zUEq1/) | [手机 App](#在手机上用-bots) |
+| [10 在飞书里给 AI 团队派活，问你问题也在飞书里回](https://www.bilibili.com/video/BV1ozU6zmEnF/) | [飞书、Telegram、Slack、Discord](#在飞书telegramslack-或-discord-里给团队发消息) |
+| [11 AI 团队的数据发到哪儿了？会不会自己乱跑？](https://www.bilibili.com/video/BV1ozU6zmE8t/) | [存储与外发](#存储与外发) |
 
 ## 一键雇用一支团队
 

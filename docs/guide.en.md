@@ -3,6 +3,7 @@
 [简体中文](guide.md) | English · [Project home](../README.en.md) · [Changelog](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.en.md)
 
 This is the full guide to Bots. For the overview, see the [project home](../README.en.md).
+There is also a [video series on Bilibili](https://space.bilibili.com/19229338/lists/9869907?type=season) (in Chinese): one topic per episode, two to three minutes each.
 
 - Teams: [Hire a whole team in one click](#hire-a-whole-team-in-one-click) · [An example](#an-example-one-person-company)
 - Day to day: [The chat and threads](#the-chat-reply-to-a-message-to-open-a-thread) · [The board](#the-board-every-request-as-a-card-filed-under-projects) · [Tasks](#tasks-delegated-work-in-conversations-of-their-own) · [Topics](#topics-conversations-that-dont-grow-forever) · [Memory](#memory) · [Usage](#usage)

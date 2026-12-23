@@ -1,10 +1,12 @@
 # Bots
 
-简体中文 | [English](README.en.md) · [使用手册](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md) · [更新日志](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.md)
+简体中文 | [English](README.en.md) · [使用手册](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md) · [视频教程](https://space.bilibili.com/19229338/lists/9869907?type=season) · [更新日志](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.md)
 
 把 Grok bot 搬进 DeepSeek Harness：在你自己的电脑上雇一支能互相协作的 AI 团队。每个 bot 有自己的头像、人设、模型、技能、定时任务和记忆。
 你把要做的事告诉**调度员**，它拆解需求、分派给对口的 bot、跟进，再向你汇报。电脑上用面板，出门用手机 App，
 在飞书、Telegram、Slack、Discord 里也能派活。
+
+**第一次用？** 看 B 站的[《DSH-Bots 插件实战教程》](https://space.bilibili.com/19229338/lists/9869907?type=season)：从安装、派活到手机 App 和飞书，一集讲一件事，每集两三分钟。
 
 ![聊天](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/chat.png)
 
@@ -102,7 +104,7 @@ https://raw.githubusercontent.com/kadaliao/dsh-plugins/main/marketplace.json
 
 ## 文档
 
-[使用手册](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md)里有每个功能的完整说明：
+[使用手册](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md)里有每个功能的完整说明；想看着视频学，[视频教程](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#视频教程)一节列出了每一集讲什么：
 
 - [团队、负责人和调度员](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#一键雇用一支团队)
 - [聊天与讨论串](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#聊天回复一条消息就开一个讨论串) · [看板](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#看板每件事一张卡按项目归档) · [任务](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#任务分派出去的工作各有各的会话)
