@@ -738,16 +738,23 @@ Android. The share button beside it saves it on the phone or sends it to another
 
 ![The phone app: the bot list, a chat, what waits for you, and the board](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/en-mobile.png)
 
-A phone reaches Bots on your computer in one of two ways, both explained under **Settings → Phone** in the panel:
+A phone reaches Bots on your computer in one of three ways, all explained under **Settings → Phone** in the panel:
 
 - **Over SSH**: any way the phone can SSH to this computer will do: the local network, Tailscale, a jump host (on a
   Mac, turn on System Settings → General → Sharing → Remote Login). In the app, add the computer **Over SSH** and fill in
   its address and your user name. The app can make a key that only reaches Bots and gives you the line to add to
   `~/.ssh/authorized_keys`: that key opens no shell and forwards only to the port Bots opens for phones
   (`127.0.0.1:7878` by default). A password or your own key works too, but then the phone holds your whole account.
-- **Tailscale, direct**: with the phone and the computer in the same tailnet, turn it on under **Settings → Phone** and
-  scan the QR code in the panel with the app. Each phone pairs once and can be revoked on its own. No Remote Login
-  needed.
+- **Local network, direct (QR, HTTPS)**: when the phone and computer are on the same Wi‑Fi, or when Tailscale runs on
+  your router as a subnet router (with no local Tailscale client on the computer), turn on **Local network, direct**
+  under **Settings → Phone** and scan the QR code in the app (**Direct via QR**). Bots detects private LAN IP addresses
+  automatically and also lets you enter a custom IP, hostname, or `host:port` under **Pairing address (optional)**.
+  Traffic is encrypted with a self-signed TLS certificate (`mobile-cert.pem` / `mobile-key.pem`) whose SHA-256
+  fingerprint is embedded in the QR code and strictly pinned by the app. Each phone pairs once and can be revoked on its
+  own, with no Remote Login needed.
+- **Tailscale, direct (QR)**: with the phone and the computer in the same tailnet, turn it on under **Settings → Phone**
+  and scan the QR code in the app (**Direct via QR**). Each phone pairs once and can be revoked on its own. No Remote
+  Login needed.
 
 **From outside, with frp**: if the computer has no public address and the phone doesn't run Tailscale, a tunnel such
 as [frp](https://github.com/fatedier/frp) does it. Forward the computer's **SSH port** (22) to a server with a public
@@ -1090,9 +1097,10 @@ Connections tab turns it back on.
   you have read), `needs.json` (your requests: the cards on the board, with your words and descriptions) and
   `projects.json` (projects, with their folders and briefs), both readable by your user only, `settings.json`
   (with your own teams' names), `images.json` (which images messages and tasks carry, by id), `price-catalog.json`, and for phones `mobile.json`
-  (the phone port and its token, removed when Harness quits), `devices.json` (phones paired for Tailscale direct, as
-  hashes of their tokens), `push.json` (the phones that get notifications: their push addresses and encryption keys)
-  and `push-key.pem` (the key this computer signs notifications with), those four readable by your user only. If `tickets.json` cannot be read
+  (the phone port and its token, removed when Harness quits), `devices.json` (phones paired for LAN or Tailscale direct,
+  as hashes of their tokens), `mobile-cert.pem` and `mobile-key.pem` (the self-signed TLS certificate and key for LAN
+  direct), `push.json` (the phones that get notifications: their push addresses and encryption keys)
+  and `push-key.pem` (the key this computer signs notifications with), all readable by your user only. If `tickets.json` cannot be read
   (permissions, say), Bots does not start and says why in the Harness log, so the file is never written over;
   a damaged one is kept as `tickets.json.corrupt-<time>` and tasks start empty.
 - Images you send are stored by Harness's own attachment store (`~/.dsh/attachments/`), as images pasted into a
@@ -1124,8 +1132,9 @@ Connections tab turns it back on.
   notifications on, the push relay `dshbots.cclsp.top`, which hands the encrypted notifications to Apple or Google
   (the relay and they see only ciphertext).
 - The port for phones (`127.0.0.1:7878` by default) listens on the loopback address only, so a phone reaches it
-  forwarded over SSH; with Tailscale direct on, it also listens on this computer's Tailscale address, for paired
-  phones only. The only files of this computer a phone can download are the ones bots handed over and the ones
+  forwarded over SSH; with Local network, direct on, it also listens over HTTPS on private LAN addresses (with a
+  self-signed certificate pinned via the pairing QR code, for paired LAN phones only); with Tailscale direct on, it also
+  listens on this computer's Tailscale address, for paired Tailscale phones only. The only files of this computer a phone can download are the ones bots handed over and the ones
   messages and tasks reference; but a message may reference any file here, so a phone that reaches Bots can read
   whatever your account can read (as it could by asking a bot to read it).
 

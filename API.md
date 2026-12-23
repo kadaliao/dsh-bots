@@ -1786,10 +1786,11 @@ The DSH Bots app (Bots 0.24, `mobile/`) does not use Harness's web server: its s
 traded for a cookie bound to a host and port that change on every start. Bots opens a port of its own instead
 (`lib/mobile.mjs`) and registers every route there too, the same paths under `/__dsh_bots/` with the same answers.
 
-| Listener | Address | Token | Host header |
+| Listener | Address | Protocol & token | Host header |
 |---|---|---|---|
-| local | `127.0.0.1:<port>` (7878 unless set; a free port while that one is taken, and 7878 again once it is free, checked every minute) | the one in `mobile.json`, new at every start | `127.0.0.1`, `localhost` or `[::1]`, any port |
-| Tailscale | each Tailscale address (in `100.64.0.0/10` or `fd7a:115c:a1e0::/48` and on Tailscale's interface: `utun*`, `tailscale*`), same port number; switched on in the panel | a paired phone's | that address, any port |
+| local | `127.0.0.1:<port>` (7878 unless set; a free port while that one is taken, and 7878 again once it is free, checked every minute) | HTTP; the token in `mobile.json`, new at every start | `127.0.0.1`, `localhost` or `[::1]`, any port |
+| LAN | each private LAN address (RFC 1918 IPv4 and non-Tailscale ULA IPv6 on non-virtual interfaces, plus a custom `lanHost` IP if it belongs to a local non-loopback interface), same port number; switched on in the panel | HTTPS with a persisted self-signed ECDSA P-256 certificate (`mobile-cert.pem` / `mobile-key.pem`, pinned by SHA-256 fingerprint in the QR link); a paired LAN phone's token | that address, the configured `lanHost`, an active LAN pairing override, or a paired LAN device's recorded host, any port |
+| Tailscale | each Tailscale address (in `100.64.0.0/10` or `fd7a:115c:a1e0::/48` and on Tailscale's interface: `utun*`, `tailscale*`), same port number; switched on in the panel | HTTP (encrypted by Tailscale); a paired Tailscale phone's token | that address, any port |
 
 A phone reaches the local listener over SSH: it reads `mobile.json` (`cat .dsh/cache/bots/mobile.json`, else SFTP) and
 forwards to `127.0.0.1:<port>`. The SSH key the app makes is limited to that in `authorized_keys`:
@@ -1801,11 +1802,11 @@ is 403 `{ ok: false, reason: 'forbidden' }`. No CORS header is ever sent. Paths 
 
 | Method | Path | Where | Body | Answer |
 |---|---|---|---|---|
-| GET | `mobile/hello` | phone port | – | `{ ok, apiVersion: 1, botsVersion, host: { name, os }, via: 'local' \| 'tailscale' }`; the app asks Bots to be updated when `apiVersion` is lower than it needs |
-| POST | `mobile/claim` | Tailscale listener, no token | `{ code, name }` | `{ ok: true, token, deviceId }`, or `{ ok: false, reason: 'invalid' \| 'expired' \| 'too many tries' }`: a code is good once, for 5 minutes; 10 wrong codes in a minute stop the rest of that minute |
+| GET | `mobile/hello` | phone port | – | `{ ok, apiVersion: 1, botsVersion, host: { name, os }, via: 'local' \| 'lan' \| 'tailscale' }`; the app asks Bots to be updated when `apiVersion` is lower than it needs |
+| POST | `mobile/claim` | LAN or Tailscale listener, no token | `{ code, name }` | `{ ok: true, token, deviceId }`, or `{ ok: false, reason: 'invalid' \| 'expired' \| 'too many tries' }`: a code is good once, for 5 minutes, and only on the listener (`lan` or `tailscale`) it was generated for; 10 wrong codes in a minute stop the rest of that minute |
 | GET | `mobile` | everywhere | – | `MobileView` |
-| POST | `mobile/settings` | everywhere | `{ local?: boolean, tailscale?: boolean, port?: 1024–65535 }` | `MobileView`; the listeners follow at once |
-| POST | `mobile/pair` | everywhere | – | `{ ok: true, link, svg, expiresAt, address, port }`: `link` is `dshbots://pair?h=<address>&p=<port>&c=<code>&n=<computer name>`, `svg` its QR code (`lib/qr.mjs`); a new code replaces the last. `{ ok: false, reason }` while Tailscale is off or has no address |
+| POST | `mobile/settings` | everywhere | `{ local?: boolean, lan?: boolean, lanHost?: string, lanPort?: number \| null, tailscale?: boolean, port?: 1024–65535 }` | `MobileView`; the listeners follow at once. `lanHost` accepts an IPv4, IPv6, hostname, `host:port`, `[ipv6]:port`, `:port`, or `''` to clear; `lanPort` (1–65535 or `null`) overrides the advertised pairing port |
+| POST | `mobile/pair` | everywhere | `{ via?: 'lan' \| 'tailscale', host?: string, port?: 1–65535 }` | `{ ok: true, via, link, svg, expiresAt, address, port, fingerprint? }`: `link` is `dshbots://pair?h=<address>&p=<port>&c=<code>&n=<computer name>` for Tailscale, or includes `&fp=<43-char base64url cert SHA-256>` for LAN HTTPS (`svg` from `lib/qr.mjs`); a new code replaces the last. Omitting `via` picks Tailscale when on with an address, else LAN when on. `{ ok: false, reason }` when the chosen listener is off or has no address |
 | POST | `mobile/revoke` | everywhere | `{ id }` | `MobileView`; that phone's token is refused from the next request |
 | GET | `mobile/push` | everywhere | – | `{ ok, vapid, relay, phones: PushPhone[] }`: this computer's VAPID public key (base64url, uncompressed P-256) and the relay a phone registers with |
 | POST | `mobile/push/subscribe` | everywhere | `{ endpoint, keys: { p256dh, auth }, name?, lang?: 'zh' \| 'en', kinds?: ('asks' \| 'tasks' \| 'messages')[] }` | `{ ok: true, phone: PushPhone }`; the same `endpoint` again updates that phone. `kinds`: all three unless given |
@@ -1852,17 +1853,19 @@ PushPhone = { id, name, lang, kinds, createdAt, okAt?, failedAt?, failure? }
 MobileView = {
   ok: true, apiVersion: 1, port,                       // the port set (7878 by default)
   local: { on, running, port?, fallback?: 'in use', error?, file },   // file: where mobile.json is
+  lan: { on, addresses: string[], host: string, port?: number, fingerprint?: string, error? }, // HTTPS LAN listener
   tailscale: { on, addresses: string[], error? },      // 'no Tailscale address', 'in use', …
-  devices: { id, name, createdAt, lastSeenAt }[],      // phones paired over Tailscale, at most 20
-  pairing?: { expiresAt },                             // a code waits to be claimed
+  devices: { id, name, via: 'lan' | 'tailscale', host?, createdAt, lastSeenAt }[], // paired phones, at most 20
+  pairing?: { expiresAt, via: 'lan' | 'tailscale' },   // a code waits to be claimed
 }
 ```
 
 `mobile.json` (mode 0600): `{ v: 1, apiVersion, port, token, botsVersion, pid, startedAt }`; with SSH access switched off,
 `{ v: 1, off: true, apiVersion, botsVersion, pid }`, so the app can tell that from a Harness that is not running. It is
-removed when Bots stops, if it is still this process's (`pid`): another Harness on the same folder may have written its own. `devices.json` (mode 0600): `{ version: 1, local, tailscale, port, devices: {
-id, name, hash /* SHA-256 of the token */, createdAt, lastSeenAt }[] }`; `lastSeenAt` is written at most every 10
-minutes.
+removed when Bots stops, if it is still this process's (`pid`): another Harness on the same folder may have written its own. `devices.json` (mode 0600): `{ version: 1, local, lan, lanHost?, lanPort?, tailscale, port, devices: {
+id, name, hash /* SHA-256 of the token */, via: 'lan' | 'tailscale', host?, createdAt, lastSeenAt }[] }`; `lastSeenAt` is written at most every 10
+minutes. `mobile-cert.pem` and `mobile-key.pem` (mode 0600) hold the self-signed ECDSA P-256 TLS certificate and private
+key for the LAN listener, generated on first enable and reused across restarts until within 30 days of expiry.
 
 ## Storage
 
@@ -1889,7 +1892,8 @@ JSON in its shape is set aside as `<name>.corrupt-<ms>` and starts empty; a `tic
 | `skills/` | the files of imported skills |
 | `avatars/` | avatar pictures |
 | `seeded` | written once the first team was made, so an emptied roster is not seeded again |
-| `mobile.json`, `devices.json` | [the phone](#the-phone): where the local listener is and its token; the switches, the port and the paired phones |
+| `mobile.json`, `devices.json` | [the phone](#the-phone): where the local listener is and its token; the switches, LAN endpoint override, the port and the paired phones |
+| `mobile-cert.pem`, `mobile-key.pem` | [the phone](#the-phone) (mode 0600): self-signed ECDSA P-256 certificate and private key for the HTTPS LAN listener |
 | `push.json`, `push-key.pem` | [notifications](#notifications) (mode 0600): the phones that get them, with their endpoints and keys; this computer's VAPID key |
 
 ```ts
