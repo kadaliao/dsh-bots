@@ -6517,3 +6517,110 @@ test('preview: Markdown documents fill the preview pane width while keeping padd
   assert.match(css, /\.dshb-mdf-table\{[^}]*\boverflow-x\s*:\s*auto\b/i);
   v.hooks.runCleanups();
 });
+
+test('theme readability: fixed accent badges, warnings, and icons mix toward body text while theme tokens stay unchanged (#58)', async () => {
+  const { exports, hooks } = await loadClient();
+  const { ctx, seen } = fakeContext();
+  exports.apply(ctx);
+  mockFetch();
+  const baseFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).startsWith('/__dsh_bots/state') && !init?.method) {
+      return {
+        ok: true,
+        json: async () => ({
+          ...STATE,
+          bots: STATE.bots.map((b) =>
+            b.id === 'bot-b'
+              ? { ...b, skills: [{ id: 's-imp', name: 'gh-skill', description: 'Imported', source: 'import', origin: 'https://github.com/anthropics/skills', enabled: true }] }
+              : b,
+          ),
+        }),
+      };
+    }
+    return baseFetch(url, init);
+  };
+  const panel = seen.slots.find((s) => s.options.name === 'main').component;
+  const rerender = async (n = 3) => {
+    let t;
+    for (let i = 0; i < n; i += 1) {
+      await flush();
+      hooks.rewind();
+      t = panel({});
+    }
+    return t;
+  };
+  let tree = await renderSettled(panel, {}, hooks);
+
+  // Panel CSS adapts the interactive artifact icon colour instead of leaving raw #0d9488.
+  const styleNode = findAll(tree, (n) => n.type === 'style' && n.props['data-dsh-bots-style'])[0];
+  const css = collect(styleNode).join('');
+  assert.match(css, /\.dshb-oaa\s+\.dshb-result-icon\{[^}]*color:color-mix\(in srgb,\s*#0d9488\s+\d+%,\s*var\(--dsw-alias-label-primary\)\)/);
+
+  // Tasks view: Slack source badge mixes #4a154b toward C.primary while keeping raw tint background; C.* stage chips stay unchanged.
+  findAll(tree, (n) => n.props['data-dsh-bots-tasks-entry'])[0].props.onClick();
+  tree = await rerender();
+  const slackVia = findAll(tree, (n) => n.props['data-dsh-bots-task-via'] === 'slack')[0];
+  assert.ok(slackVia, 'renders the Slack source badge on the task row');
+  assert.notEqual(slackVia.props.style.color, '#4a154b');
+  assert.match(slackVia.props.style.color, /^color-mix\(in srgb,\s*#4a154b\s+\d+%,\s*var\(--dsw-alias-label-primary\)\)$/);
+  assert.equal(slackVia.props.style.background, 'color-mix(in srgb, #4a154b 13%, transparent)');
+  const workingStage = findAll(tree, (n) => n.props['data-dsh-bots-stage'] === 'working')[0];
+  assert.equal(workingStage.props.style.color, 'var(--dsw-alias-state-success-primary, #22c55e)');
+
+  // Apps view: needs-setup badge, issue text (#b45309), and external import icon (#0f766e) adapt to theme text.
+  findAll(tree, (n) => n.props['data-dsh-bots-apps-entry'])[0].props.onClick();
+  tree = await rerender();
+  const appIssueBadge = findAll(tree, (n) => n.props['data-dsh-bots-app-issue'] === 'app2')[0];
+  assert.ok(appIssueBadge, 'renders the needs-setup badge');
+  assert.notEqual(appIssueBadge.props.style.color, '#d97706');
+  assert.match(appIssueBadge.props.style.color, /^color-mix\(in srgb,\s*#d97706\s+\d+%,\s*var\(--dsw-alias-label-primary\)\)$/);
+  const appIssueLine = findAll(tree, (n) => n.type === 'div' && n.props.title === 'Tavily Search needs: API key')[0];
+  assert.ok(appIssueLine, 'renders the app setup issue message');
+  assert.notEqual(appIssueLine.props.style.color, '#b45309');
+  assert.match(appIssueLine.props.style.color, /^color-mix\(in srgb,\s*#b45309\s+\d+%,\s*var\(--dsw-alias-label-primary\)\)$/);
+  const extCard = findAll(tree, (n) => n.props['data-dsh-bots-external'])[0];
+  assert.ok(extCard, 'renders the external MCP import banner');
+  const extIcon = findAll(extCard, (n) => n.type === 'span' && n.props.style?.width === 38 && n.props.style?.height === 38)[0];
+  assert.ok(extIcon, 'renders the external import icon box');
+  assert.notEqual(extIcon.props.style.color, '#0f766e');
+  assert.match(extIcon.props.style.color, /^color-mix\(in srgb,\s*#0f766e\s+\d+%,\s*var\(--dsw-alias-label-primary\)\)$/);
+
+  // Bot profile (Bob): risky ability icon (#b45309) and auto-approve warning note (#b45309) adapt when enabled.
+  findAll(tree, (n) => n.props['data-dsh-bots-row'] === 'bot-b')[0].props.onClick();
+  tree = await rerender();
+  findAll(tree, (n) => n.props['data-dsh-bots-tab'] === 'profile')[0].props.onClick();
+  tree = await rerender();
+  const pluginsRow = findAll(tree, (n) => n.props['data-dsh-bots-ability'] === 'plugins')[0];
+  assert.ok(pluginsRow, 'renders the risky plugins ability row');
+  const pluginsIcon = findAll(pluginsRow, (n) => n.type === 'span' && n.props.style?.width === 30 && n.props.style?.height === 30)[0];
+  assert.ok(pluginsIcon, 'renders the risky ability icon box');
+  assert.notEqual(pluginsIcon.props.style.color, '#b45309');
+  assert.match(pluginsIcon.props.style.color, /^color-mix\(in srgb,\s*#b45309\s+\d+%,\s*var\(--dsw-alias-label-primary\)\)$/);
+  findAll(tree, (n) => n.props['data-dsh-bots-auto-approve-switch'])[0].props.onClick();
+  tree = await rerender(2);
+  const autoNote = findAll(tree, (n) => n.props['data-dsh-bots-auto-approve-note'])[0];
+  assert.ok(autoNote, 'renders the auto-approve note');
+  assert.notEqual(autoNote.props.style.color, '#b45309');
+  assert.match(autoNote.props.style.color, /^color-mix\(in srgb,\s*#b45309\s+\d+%,\s*var\(--dsw-alias-label-primary\)\)$/);
+
+  // Skills tab (Bob): imported skill source badge adapts #475569 toward body text.
+  findAll(tree, (n) => n.props['data-dsh-bots-tab'] === 'skills')[0].props.onClick();
+  tree = await rerender();
+  const importBadge = findAll(tree, (n) => n.props['data-dsh-bots-skill-source'] === 'import')[0];
+  assert.ok(importBadge, 'renders the imported skill source badge');
+  assert.notEqual(importBadge.props.style.color, '#475569');
+  assert.match(importBadge.props.style.color, /^color-mix\(in srgb,\s*#475569\s+\d+%,\s*var\(--dsw-alias-label-primary\)\)$/);
+  assert.equal(importBadge.props.style.background, 'color-mix(in srgb, #475569 13%, transparent)');
+
+  // Team template detail modal: Harness SkillChip adapts #2563eb toward body text.
+  findAll(tree, (n) => n.props['data-dsh-bots-teams-entry'])[0].props.onClick();
+  tree = await rerender();
+  findAll(tree, (n) => n.props['data-dsh-bots-team-detail'] === 'opc')[0].props.onClick();
+  tree = await rerender();
+  const dshChip = findAll(tree, (n) => n.props['data-dsh-bots-team-skill'] === 'deep-research')[0];
+  assert.ok(dshChip, 'renders the Harness skill chip in the team modal');
+  assert.notEqual(dshChip.props.style.color, '#2563eb');
+  assert.match(dshChip.props.style.color, /^color-mix\(in srgb,\s*#2563eb\s+\d+%,\s*var\(--dsw-alias-label-primary\)\)$/);
+  hooks.runCleanups();
+});

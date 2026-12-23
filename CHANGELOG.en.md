@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **Fixed: several badges, warnings, and icons were too dark to read in dark mode.** The Bots panel already follows Harness's light and dark appearance (and the phone app follows the system appearance), but fixed accent colours on channel badges such as Slack and GitHub, imported skill badges, risky ability icons, auto-approve warnings, app setup errors, external import icons, and team skill chips had low contrast on dark backgrounds. They now mix toward the current theme's body text colour so they stay legible in both light and dark modes, while Harness's own semantic tokens and fixed surfaces (avatars, lightbox, QR codes, HTML preview) remain unchanged.
+
 ## 0.32.4 — 2026-12-23
 
 - **Fixed: when Google refused the Antigravity CLI's request, the bot said nothing and its task showed as done.** The task now fails with the reason, and the bot that handed it out is told. Google's service currently answers 429 to requests that carry some of Harness's system prompt, whatever quota is left; Bots does not solve that. Give such a bot a model from another source; see [Limits](docs/guide.en.md#limits).
