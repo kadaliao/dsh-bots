@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart' show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/app_localizations.dart';
 import '../push/push_state.dart';
 import '../state/providers.dart';
+import '../state/update_state.dart';
 import 'home.dart';
 import 'theme.dart';
 
@@ -53,6 +56,7 @@ class _LifecycleGateState extends ConsumerState<LifecycleGate> {
       onResume: () {
         ref.read(foregroundProvider.notifier).set(true);
         ref.read(connectionProvider.notifier).ensureAlive();
+        unawaited(ref.read(updateProvider.notifier).onAppResumed());
       },
       onHide: () => ref.read(foregroundProvider.notifier).set(false),
     );

@@ -2613,5 +2613,104 @@
   "@pushNoGms": {},
   "pushUseFeishu": "Use Feishu",
   "@pushUseFeishu": {},
-  "@pushToken": {}
+  "@pushToken": {},
+  "updateCheck": "Check for updates",
+  "@updateCheck": {},
+  "updateChecking": "Checking for updates…",
+  "@updateChecking": {},
+  "updateUpToDate": "You’re on the latest version ({version}).",
+  "@updateUpToDate": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateAvailableShort": "Version {version} available",
+  "@updateAvailableShort": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateAvailableTitle": "DSH Bots {version} is available",
+  "@updateAvailableTitle": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateVersions": "{from} → {to}",
+  "@updateVersions": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "updateNow": "Update",
+  "@updateNow": {},
+  "updateSkip": "Skip this version",
+  "@updateSkip": {},
+  "updateDownloading": "Downloading {pct}% ({got} / {total})",
+  "@updateDownloading": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      },
+      "got": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "updateDownloadingUnknown": "Downloading… ({got})",
+  "@updateDownloadingUnknown": {
+    "placeholders": {
+      "got": {
+        "type": "String"
+      }
+    }
+  },
+  "updatePermissionNeeded": "Android needs permission for DSH Bots to install apps. Turn on “Allow from this source” in Settings, then come back here to finish installing.",
+  "@updatePermissionNeeded": {},
+  "updateReadyToInstall": "Update package downloaded. Confirm the update in the Android installer.",
+  "@updateReadyToInstall": {},
+  "updateInstall": "Install",
+  "@updateInstall": {},
+  "updateOpenReleases": "Open releases page",
+  "@updateOpenReleases": {},
+  "updateErrNetwork": "Could not reach GitHub. Check your network and try again.",
+  "@updateErrNetwork": {},
+  "updateErrRateLimit": "GitHub rate limit reached. Try again later or open the releases page.",
+  "@updateErrRateLimit": {},
+  "updateErrChecksum": "The downloaded package failed verification and was deleted. Try again or download it from the releases page.",
+  "@updateErrChecksum": {},
+  "updateErrStorage": "Could not save the update package. Check your phone’s free storage.",
+  "@updateErrStorage": {},
+  "updateErrInstall": "Could not open the Android installer. You can download and install it from the releases page.",
+  "@updateErrInstall": {},
+  "updateErrOther": "Update failed ({detail}).",
+  "@updateErrOther": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "updateCheckFailed": "Could not check for updates: {reason}",
+  "@updateCheckFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  }
 }

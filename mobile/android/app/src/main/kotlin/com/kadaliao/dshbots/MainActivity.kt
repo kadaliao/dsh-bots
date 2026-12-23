@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.webkit.MimeTypeMap
@@ -90,17 +91,28 @@ class MainActivity : FlutterActivity() {
         }
         PushService.ensureChannels(this)
         // Files (`dshbots/files`, lib/ui/file_preview.dart): `preview { path }` opens a downloaded file in the app that
-        // opens its type; false when there is none, and the app opens the share sheet instead.
+        // opens its type; false when there is none (or for APKs, which fall back to the share sheet).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dshbots/files").setMethodCallHandler { call, result ->
             when (call.method) {
                 "preview" -> result.success(((call.arguments as? Map<*, *>)?.get("path") as? String)?.let { openFile(File(it)) } ?: false)
                 else -> result.notImplemented()
             }
         }
+        // Self-updates (`dshbots/update`, lib/core/update.dart): only verified APKs inside cacheDir/updates/.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dshbots/update").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "canInstall" -> result.success(packageManager.canRequestPackageInstalls())
+                "openInstallSettings" -> result.success(openUnknownAppSourcesSettings())
+                "install" -> result.success(((call.arguments as? Map<*, *>)?.get("path") as? String)?.let { installUpdateApk(File(it)) } ?: false)
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private fun openFile(file: File): Boolean {
+        if (!UpdateFiles.isPreviewAllowed(cacheDir, file, null)) return false
         val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: return false
+        if (!UpdateFiles.isPreviewAllowed(cacheDir, file, type)) return false
         val uri = try {
             FileProvider.getUriForFile(this, "$packageName.preview", file)
         } catch (e: IllegalArgumentException) {
@@ -109,6 +121,41 @@ class MainActivity : FlutterActivity() {
         val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         return try {
             startActivity(view)
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        }
+    }
+
+    private fun openUnknownAppSourcesSettings(): Boolean {
+        val packageUri = Uri.parse("package:$packageName")
+        return try {
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri))
+            true
+        } catch (e: ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri))
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            }
+        }
+    }
+
+    private fun installUpdateApk(file: File): Boolean {
+        if (!UpdateFiles.isInstallableUpdateApk(cacheDir, file)) return false
+        if (!packageManager.canRequestPackageInstalls()) return false
+        val uri = try {
+            FileProvider.getUriForFile(this, "$packageName.preview", file)
+        } catch (e: IllegalArgumentException) {
+            return false
+        }
+        val install = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, UpdateFiles.APK_MIME)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return try {
+            startActivity(install)
             true
         } catch (e: ActivityNotFoundException) {
             false

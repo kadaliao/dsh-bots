@@ -102,3 +102,69 @@ class ComputerStore {
     }
   }
 }
+
+/// Persisted state for Android in-app update checks: when we last checked, which version was snoozed or skipped, and
+/// any downloaded APK waiting for installation (for example across an Android permission-grant restart).
+class UpdatePrefs {
+  const UpdatePrefs({
+    this.lastCheckedAt = 0,
+    this.snoozedVersion = '',
+    this.snoozedUntil = 0,
+    this.skippedVersion = '',
+    this.pending,
+  });
+
+  final int lastCheckedAt;
+  final String snoozedVersion;
+  final int snoozedUntil;
+  final String skippedVersion;
+  final Map<String, Object?>? pending;
+}
+
+class UpdateStore {
+  UpdateStore(this.prefs);
+
+  final Prefs prefs;
+
+  static const _lastCheckedKey = 'update.lastCheckedAt';
+  static const _snoozedVersionKey = 'update.snoozedVersion';
+  static const _snoozedUntilKey = 'update.snoozedUntil';
+  static const _skippedVersionKey = 'update.skippedVersion';
+  static const _pendingKey = 'update.pending';
+
+  Future<UpdatePrefs> load() async {
+    final lastCheckedAt = int.tryParse(await prefs.read(_lastCheckedKey) ?? '') ?? 0;
+    final snoozedVersion = await prefs.read(_snoozedVersionKey) ?? '';
+    final snoozedUntil = int.tryParse(await prefs.read(_snoozedUntilKey) ?? '') ?? 0;
+    final skippedVersion = await prefs.read(_skippedVersionKey) ?? '';
+    Map<String, Object?>? pending;
+    final rawPending = await prefs.read(_pendingKey);
+    if (rawPending != null && rawPending.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawPending);
+        if (decoded is Map) pending = decoded.map((k, v) => MapEntry('$k', v));
+      } on FormatException {
+        pending = null;
+      }
+    }
+    return UpdatePrefs(
+      lastCheckedAt: lastCheckedAt,
+      snoozedVersion: snoozedVersion,
+      snoozedUntil: snoozedUntil,
+      skippedVersion: skippedVersion,
+      pending: pending,
+    );
+  }
+
+  Future<void> setLastCheckedAt(int ms) => prefs.write(_lastCheckedKey, '$ms');
+
+  Future<void> snooze(String version, int untilMs) async {
+    await prefs.write(_snoozedVersionKey, version);
+    await prefs.write(_snoozedUntilKey, '$untilMs');
+  }
+
+  Future<void> skip(String version) => prefs.write(_skippedVersionKey, version);
+
+  Future<void> setPending(Map<String, Object?>? pending) =>
+      prefs.write(_pendingKey, pending == null ? null : jsonEncode(pending));
+}
