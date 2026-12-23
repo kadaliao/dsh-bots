@@ -761,6 +761,8 @@
   "needsYou": "Waiting for you",
   "needsWorking": "In progress",
   "needsWorkingEmpty": "Nothing is in progress.",
+  "needsReview": "To review",
+  "needsReviewEmpty": "No results to review.",
   "needsDone": "Done",
   "needsDoneEmpty": "Nothing delivered yet.",
   "needsShowStopped": "Show dropped ({n})",

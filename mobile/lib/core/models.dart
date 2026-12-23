@@ -260,6 +260,7 @@ class BotsState {
     this.askList = const [],
     this.attentionRows = const [],
     this.taskLive = const {},
+    this.needsReview = 0,
     this.botMessages = 'line',
     this.at = 0,
     this.raw = const {},
@@ -292,6 +293,9 @@ class BotsState {
 
   /// Open tasks whose Session runs now (`state.taskActivity`).
   final Map<String, TaskLive> taskLive;
+
+  /// Completed cards awaiting review (`state.needs.review`).
+  final int needsReview;
 
   /// How much of what bots say to each other a chat shows: `line`, `short` or `full`.
   final String botMessages;
@@ -338,6 +342,7 @@ class BotsState {
       for (final b in _list(m['bots']).map(Bot.parse).whereType<Bot>()) primary.isNotEmpty && b.id == primary && !b.isDispatcher ? b.asDispatcher() : b,
     ];
     final level = _str(_map(m['display'])['botMessages']);
+    final review = _int(_map(m['needs'])['review']);
     return BotsState(
       bots: bots,
       teams: _list(m['teams']).map(TeamView.parse).whereType<TeamView>().toList(),
@@ -347,6 +352,7 @@ class BotsState {
       askList: [for (final a in _list(m['asks'])) ?Ask.parse(a)],
       attentionRows: [for (final r in _list(m['attention'])) ?TicketRow.parse(r)],
       taskLive: TaskLive.parseAll(m['taskActivity']),
+      needsReview: review > 0 ? review : 0,
       botMessages: level == 'short' || level == 'full' ? level : 'line',
       at: jMs(m['at']),
       raw: {for (final b in _list(m['bots'])) if (b is Map && _str(b['id']).isNotEmpty) _str(b['id']): b.cast<String, Object?>()},
@@ -367,6 +373,7 @@ class BotsState {
       askList: askList,
       attentionRows: attentionRows,
       taskLive: live.tasks,
+      needsReview: needsReview,
       botMessages: botMessages,
       at: live.at > at ? live.at : at,
       raw: raw,

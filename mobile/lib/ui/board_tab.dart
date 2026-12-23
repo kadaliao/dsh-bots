@@ -17,9 +17,9 @@ import 'tasks_list_page.dart';
 const kDonePage = 20;
 
 /// The board (看板): every request of the person's as a card, by project, in the panel's columns (To do, In progress,
-/// Waiting for you, Done; dropped ones folded under Done), narrowed by when a card was filed and by words in it. New
-/// card files one; a long press starts a card or marks it done, as dragging does in the panel. Archived cards are a
-/// list of their own, restored from there.
+/// Waiting for you, To review, Done; dropped ones folded under Done), narrowed by when a card was filed and by words in
+/// it. New card files one; a long press starts a card or marks it done, as dragging does in the panel. Archived cards
+/// are a list of their own, restored from there.
 class BoardTab extends ConsumerStatefulWidget {
   const BoardTab({super.key});
 
@@ -303,7 +303,11 @@ class _BoardTabState extends ConsumerState<BoardTab> with SingleTickerProviderSt
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(columnLabel(l, c)),
                   const SizedBox(width: 6),
-                  _Count(cols.columns[c]!.length, warn: c == BoardColumn.needs && cols.columns[c]!.isNotEmpty),
+                  _Count(
+                    cols.columns[c]!.length,
+                    warn: c == BoardColumn.needs && cols.columns[c]!.isNotEmpty,
+                    accent: c == BoardColumn.review && cols.columns[c]!.isNotEmpty,
+                  ),
                 ]),
               ),
           ],
@@ -376,23 +380,26 @@ class _Note extends StatelessWidget {
 }
 
 class _Count extends StatelessWidget {
-  const _Count(this.n, {this.warn = false});
+  const _Count(this.n, {this.warn = false, this.accent = false});
 
   final int n;
   final bool warn;
+  final bool accent;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    // In the tab's colour: on the selected pill and off it alike. Waiting for you, when something waits, in red.
+    // In the tab's colour: on the selected pill and off it alike. Waiting for you, when something waits, in red;
+    // To review, when results await, in the brand accent (matching the panel's NeedsBadge).
     final fg = DefaultTextStyle.of(context).style.color ?? cs.onSurfaceVariant;
     final selected = fg == Theme.of(context).tabBarTheme.labelColor;
-    final bg = warn && !selected ? cs.error : fg.withValues(alpha: 0.16);
+    final bg = !selected && warn ? cs.error : (!selected && accent ? cs.primary : fg.withValues(alpha: 0.16));
+    final text = !selected && warn ? cs.onError : (!selected && accent ? cs.onPrimary : fg);
     return Container(
       constraints: const BoxConstraints(minWidth: 20),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(99)),
-      child: Text('$n', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: warn && !selected ? cs.onError : fg)),
+      child: Text('$n', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: text)),
     );
   }
 }

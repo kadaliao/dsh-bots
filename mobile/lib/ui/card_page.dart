@@ -28,8 +28,23 @@ class CardPage extends ConsumerStatefulWidget {
 
 class _CardPageState extends ConsumerState<CardPage> {
   bool _busy = false;
+  bool _viewScheduled = false;
 
   NeedNotifier get _need => ref.read(needProvider(widget.needRef).notifier);
+
+  void _scheduleViewCheck(ModalRoute<dynamic>? route) {
+    if (_viewScheduled) return;
+    _viewScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _viewScheduled = false;
+      if (!mounted || !ref.read(foregroundProvider)) return;
+      if (route != null && (!route.isCurrent || !route.isActive)) return;
+      final data = ref.read(needProvider(widget.needRef));
+      final v = data.view;
+      if (data.failed || v == null || v.row.archived || v.row.status != 'done' || !v.row.review || v.row.completion <= 0) return;
+      unawaited(ref.read(needProvider(widget.needRef).notifier).markViewed(v.id, v.row.completion));
+    });
+  }
 
   Future<void> _run(Future<Refusal?> Function() action, String okText) async {
     if (_busy) return;
@@ -205,12 +220,17 @@ class _CardPageState extends ConsumerState<CardPage> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
+    final route = ModalRoute.of(context);
+    final foreground = ref.watch(foregroundProvider);
     final data = ref.watch(needProvider(widget.needRef));
     final s = ref.watch(botsProvider.select((x) => x.shown));
     final projects = ref.watch(projectsProvider).items ?? const <Project>[];
     // The other cards, for merging and waiting.
     ref.watch(boardProvider);
     final v = data.view;
+    if (!data.failed && v != null && !v.row.archived && v.row.status == 'done' && v.row.review && v.row.completion > 0 && foreground && (route == null || (route.isCurrent && route.isActive))) {
+      _scheduleViewCheck(route);
+    }
     if (v == null) {
       return Scaffold(
         appBar: AppBar(title: Text(l.needs)),

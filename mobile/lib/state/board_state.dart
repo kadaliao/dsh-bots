@@ -249,9 +249,11 @@ class NeedNotifier extends Notifier<NeedData> with Reading<NeedData> {
 
   /// Its id or reference.
   final String ref_;
+  String _viewedKey = '';
 
   @override
   NeedData build() {
+    _viewedKey = '';
     startReading(ref.watch(currentLinkProvider));
     return const NeedData();
   }
@@ -290,6 +292,33 @@ class NeedNotifier extends Notifier<NeedData> with Reading<NeedData> {
 
   /// `needs/<id>/save` with only [fields].
   Future<Refusal?> save(Map<String, Object?> fields) => post('save', fields);
+
+  /// Tells the Host the loaded result was opened (`needs/<id>/viewed`), once per completion round.
+  /// Always uses the card's canonical [id] (not a reference like `OPC-12`), retries after a failure,
+  /// and refreshes the card, board and state once acknowledged.
+  Future<void> markViewed(String id, int completion) async {
+    final link = this.link;
+    if (link == null || id.isEmpty || completion <= 0) return;
+    final key = '$id:$completion';
+    if (key == _viewedKey) return;
+    _viewedKey = key;
+    final bots = ref.read(botsProvider.notifier);
+    final board = ref.read(boardProvider.exists) ? ref.read(boardProvider.notifier) : null;
+    try {
+      final r = await link.api.post('needs/${Uri.encodeComponent(id)}/viewed', {'completion': completion});
+      if (!identical(link, bots.link)) return;
+      if (r['ok'] != true) {
+        if (ref.mounted && identical(link, this.link) && _viewedKey == key) _viewedKey = '';
+        return;
+      }
+      if (ref.mounted && identical(link, this.link)) unawaited(reload());
+      if (board != null && identical(link, board.link)) unawaited(board.reload());
+      unawaited(bots.refreshState());
+    } on ApiException catch (e) {
+      if (ref.mounted && identical(link, this.link) && _viewedKey == key) _viewedKey = '';
+      if (ref.mounted) reportCallFailure(ref, link, e);
+    }
+  }
 }
 
 final needProvider = NotifierProvider.autoDispose.family<NeedNotifier, NeedData, String>(NeedNotifier.new);

@@ -37,6 +37,7 @@ String columnLabel(AppLocalizations l, BoardColumn c) => switch (c) {
       BoardColumn.todo => l.boardTodo,
       BoardColumn.working => l.needsWorking,
       BoardColumn.needs => l.needsYou,
+      BoardColumn.review => l.needsReview,
       BoardColumn.done => l.needsDone,
     };
 
@@ -45,6 +46,7 @@ String columnEmpty(AppLocalizations l, BoardColumn c) => switch (c) {
       BoardColumn.todo => l.boardTodoEmpty,
       BoardColumn.working => l.needsWorkingEmpty,
       BoardColumn.needs => l.needsYouEmpty,
+      BoardColumn.review => l.needsReviewEmpty,
       BoardColumn.done => l.needsDoneEmpty,
     };
 

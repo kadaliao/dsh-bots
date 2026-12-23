@@ -1832,6 +1832,18 @@ abstract class AppLocalizations {
   /// **'Nothing is in progress.'**
   String get needsWorkingEmpty;
 
+  /// No description provided for @needsReview.
+  ///
+  /// In en, this message translates to:
+  /// **'To review'**
+  String get needsReview;
+
+  /// No description provided for @needsReviewEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No results to review.'**
+  String get needsReviewEmpty;
+
   /// No description provided for @needsDone.
   ///
   /// In en, this message translates to:

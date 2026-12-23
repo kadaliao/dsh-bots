@@ -92,6 +92,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     if (computers.isLoading && active == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (active == null) return const WelcomePage();
     final waiting = ref.watch(botsProvider.select((v) => v.state?.waiting ?? 0));
+    final review = ref.watch(botsProvider.select((v) => v.state?.needsReview ?? 0));
     // The app icon shows what Waiting does; notifications set it while the app is closed.
     ref.listen(botsProvider.select((v) => v.state?.waiting), (_, n) {
       if (n != null) unawaited(ref.read(nativePushProvider)?.setBadge(n).catchError((_) {}));
@@ -131,11 +132,52 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               selectedIcon: Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.inbox)),
               label: l.tabWaiting,
             ),
-            NavigationDestination(icon: const Icon(Icons.view_kanban_outlined), selectedIcon: const Icon(Icons.view_kanban_rounded), label: l.tabBoard),
+            NavigationDestination(
+              icon: _ReviewBadge(count: review, child: const Icon(Icons.view_kanban_outlined)),
+              selectedIcon: _ReviewBadge(count: review, child: const Icon(Icons.view_kanban_rounded)),
+              label: l.tabBoard,
+            ),
             NavigationDestination(icon: const Icon(Icons.more_horiz_rounded), label: l.tabMore),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The review count pill on the Board nav icon: uses the brand accent (distinct from Waiting's red) with a cutout
+/// ring matching the navigation bar so it stays crisp over the selected primary-coloured icon.
+class _ReviewBadge extends StatelessWidget {
+  const _ReviewBadge({required this.count, required this.child});
+
+  final int count;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (count <= 0) return child;
+    final cs = Theme.of(context).colorScheme;
+    final label = count > 99 ? '99+' : '$count';
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        child,
+        Positioned(
+          top: -4,
+          right: -8,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: cs.primary,
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: cs.surfaceContainerLowest, width: 1.5, strokeAlign: BorderSide.strokeAlignOutside),
+            ),
+            child: Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, height: 1.1, color: cs.onPrimary)),
+          ),
+        ),
+      ],
     );
   }
 }

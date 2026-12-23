@@ -465,6 +465,8 @@ class DemoWorld {
       List<Map<String, Object?>> after = const [],
       String said = '',
       String saidTo = atlas,
+      int completion = 0,
+      int viewed = 0,
     }) {
       needs.add({
         'id': id,
@@ -475,6 +477,8 @@ class DemoWorld {
         'description': description,
         'tickets': ticketIds,
         'createdAt': createdAt,
+        if (completion > 0) 'completion': completion,
+        if (viewed > 0) 'viewed': viewed,
         // What the person said that made the card (the panel's "In your words").
         if (said.isNotEmpty) 'asks': [{'at': createdAt - 60000, 'text': said, 'via': 'chat', 'from': saidTo}],
       });
@@ -484,15 +488,15 @@ class DemoWorld {
         description: t('iPhone 15, iOS 17.5: sign in with Apple, the screen stays white. Pulling down shows the home screen.', 'iPhone 15、iOS 17.5：用 Apple 登录后屏幕一直是白的，下拉一下才出现首页。'));
     add('nd-demo-2', ref: 'BL-2', number: 2, title: t('The 2.0 launch post', '2.0 发布公告'), status: 'working', ticketIds: [t2], createdAt: clock(1, 21, 41), said: launchAsk);
     add('nd-demo-3', ref: 'BL-3', number: 3, title: t('Plan the launch week', '排下周的发布计划'), status: 'waiting', ticketIds: [t4], createdAt: clock(1, 21, 41), said: launchAsk);
-    add('nd-demo-4', ref: 'BL-4', number: 4, title: t('A yearly option on the plans page', '订阅页加年付选项'), status: 'done', ticketIds: [t6], createdAt: clock(2, 10, 15));
+    add('nd-demo-4', ref: 'BL-4', number: 4, title: t('A yearly option on the plans page', '订阅页加年付选项'), status: 'done', ticketIds: [t6], createdAt: clock(2, 10, 15), completion: 1, viewed: 1);
     add('nd-demo-5', ref: 'BL-5', number: 5, title: t('App Store screenshots for 2.0', '2.0 的 App Store 截图'), status: 'todo', createdAt: clock(1, 21, 41), said: launchAsk,
         description: t('Six screenshots, light mode, with the new logging screen first.', '六张截图，浅色模式，新的记录页放第一张。'),
         after: [
           {'id': 'nd-demo-1', 'title': t('Blank screen after signing in on iOS', 'iOS 登录后白屏'), 'status': 'working', 'ref': 'BL-1'},
         ]);
     add('nd-demo-6', title: t('Answer this week\'s customer emails', '回复本周的客户邮件'), status: 'waiting', ticketIds: [t3], createdAt: clock(0, 8, 30));
-    add('nd-demo-7', title: t('November revenue and spend', '整理 11 月收入和支出'), status: 'done', ticketIds: [t5], createdAt: clock(1, 19, 30), said: jStr(tickets[t5]!['text']), saidTo: ledger);
-    add('nd-demo-8', ref: 'GR-1', number: 1, title: t('What do others charge?', '竞品定价调研'), status: 'done', ticketIds: [t7], createdAt: clock(3, 14, 0));
+    add('nd-demo-7', title: t('November revenue and spend', '整理 11 月收入和支出'), status: 'done', ticketIds: [t5], createdAt: clock(1, 19, 30), said: jStr(tickets[t5]!['text']), saidTo: ledger, completion: 1);
+    add('nd-demo-8', ref: 'GR-1', number: 1, title: t('What do others charge?', '竞品定价调研'), status: 'done', ticketIds: [t7], createdAt: clock(3, 14, 0), completion: 1, viewed: 1);
     needs.last['projectId'] = 'pj-demo-growth';
   }
 
