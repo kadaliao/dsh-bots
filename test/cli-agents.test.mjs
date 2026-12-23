@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createToolBridge } from '../lib/cli-bridge.mjs';
-import { acpAllows, acpMode, allowedAbilities, blockText, bridgedTools, chainHash, chainOf, claudeArgs, claudeWindow, cliAgent, createCliAdapter, createCliSessions, envFor, failureCode, findBinary, hostPreamble, imageNote, MAX_PROMPT_IMAGES, parseAgyModels, planTurn, renderLog, systemOf } from '../lib/cli-agents.mjs';
+import { isTransient } from '../lib/watchdog.mjs';
+import { acpAllows, acpFailure, acpMode, allowedAbilities, blockText, bridgedTools, chainHash, chainOf, claudeArgs, claudeWindow, cliAgent, createCliAdapter, createCliSessions, envFor, failureCode, findBinary, hostPreamble, imageNote, MAX_PROMPT_IMAGES, parseAgyModels, planTurn, renderLog, systemOf } from '../lib/cli-agents.mjs';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'bots-cli-'));
 const text = (t) => [{ type: 'text', text: t }];
@@ -353,6 +354,10 @@ async function handle(m) {
       await mcp(server, { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
       const r = await mcp(server, { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'bot_reply', arguments: { text: 'hi' } } });
       note({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'tool said: ' + r.result.content.map((c) => c.text).join('') + '; own=' + own.outcome.optionId + ' host=' + host.outcome.optionId + ' mode=' + seen.mode } });
+    } else if (text.startsWith('refuse')) {
+      note({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '\\n⚠ RESOURCE_EXHAUSTED (code 429): Resource has been exhausted (e.g. check quota).\\n' } });
+      if (text.includes('recover')) note({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'here after all' } });
+      return ok({ stopReason: 'end_turn', usage: { inputTokens: 0, outputTokens: 0 } });
     } else note({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: JSON.stringify({ prompt: text, ...seen, pictures: m.params.prompt.filter((c) => c.type === 'image').map((c) => c.mimeType + ':' + c.data) }) } });
     return ok({ stopReason: 'end_turn', usage: { inputTokens: 100, outputTokens: 20, cachedReadTokens: 50, cachedWriteTokens: 0, thoughtTokens: 4 } });
   }
@@ -547,6 +552,28 @@ test('the Antigravity CLI runs a turn over ACP: model, mode, instructions, a hos
   } finally {
     h.end();
   }
+});
+
+test('a turn the Antigravity service refused fails with the reason, instead of ending as an answer', async () => {
+  const h = setup();
+  const base = { provider: 'antigravity', model: 'gemini-4-neon-high', tools: TOOLS };
+  try {
+    const error = await step(h.adapter, { ...base, sessionId: 'S1', messages: [SYSTEM, user('m1', 'refuse')] }).then(
+      () => undefined,
+      (e) => e,
+    );
+    assert.match(String(error?.message), /RESOURCE_EXHAUSTED[^]*agy usage/);
+    assert.equal(h.cli.liveCount(), 0);
+    assert.equal(isTransient(error), false, 'the CLI has retried already');
+    // An error it got over is a working note; the answer after it counts.
+    const two = await step(h.adapter, { ...base, sessionId: 'S2', messages: [SYSTEM, user('m1', 'refuse, then recover')] });
+    assert.equal(two.finish, 'stop');
+    assert.deepEqual(two.blocks.at(-1), { type: 'text', text: 'here after all' });
+  } finally {
+    h.end();
+  }
+  assert.match(acpFailure('⚠ INTERNAL (code 500): try later').message, /code 500/);
+  assert.equal(acpFailure('The log says ⚠ RESOURCE_EXHAUSTED (code 429): why?'), undefined);
 });
 
 test('a picture reaches both programs as its bytes, with a message and in a tool\'s result', async () => {

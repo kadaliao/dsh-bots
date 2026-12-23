@@ -1183,5 +1183,8 @@ What each version changed, and what to do after upgrading, is in the [changelog]
   (Google's explicitly permit running the unmodified Antigravity CLI headless or through ACP; `claude -p` is
   Anthropic's documented scripting interface), but terms change: check them before you rely on it. Bots does
   not use either program as a bare model behind Harness's own loop.
+- Running a bot with the Antigravity CLI may not work at present: tested with agy 1.6.3 on 2026-12-23, Google's service
+  refuses requests that carry some of Harness's system prompt with `RESOURCE_EXHAUSTED` (429), with quota left and
+  whichever Antigravity model is picked. The task then fails with the reason; give that bot a model from another source.
 - Harness skills a team template names that you don't have are skipped; import them from GitHub or have
   the bot write them later.

@@ -884,4 +884,6 @@ Harness 启动或窗口刷新时，插件会检查一次自己有没有新版本
   它用自己的工具做的事不计入 Harness 的工具记录，用量页里 Antigravity 的 tokens 只在每轮结束时记一次。
   这两个程序的条款目前允许这样用（Google 明文允许无界面和 ACP 方式运行未修改的 Antigravity CLI，
   Anthropic 的 `claude -p` 是官方的脚本接口），但条款会变，用之前请自己确认；Bots 不会把它们当成 Harness 循环背后的裸模型来用。
+- 用 Antigravity CLI 跑 bot 目前可能不可用：2026-12-23 用 agy 1.6.3 实测，Google 的服务会以 `RESOURCE_EXHAUSTED`（429）
+  拒绝带有某些 Harness 系统提示词的请求，额度充足、换 Antigravity 里的其他模型也一样。遇到时任务会显示失败和原因，请给这个 bot 换一个其他来源的模型。
 - 团队模板引用的 Harness 技能，你没装的会被跳过；可以之后再从 GitHub 导入或让 bot 自己写。
