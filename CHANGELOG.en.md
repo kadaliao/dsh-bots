@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## 0.32.3 — 2026-12-23
+
+- **Fixed: the npm page only showed a "moved to README.md" note.** It now shows the full introduction and the link to the video tutorials. Nothing about how Bots works has changed.
+
 ## 0.32.2 — 2026-12-23
 
 - **Video tutorials, linked from the docs.** From installing Bots, handing out work and the board to the phone app, Feishu and where your data goes: one topic per episode, two to three minutes each, in Chinese, on [YouTube](https://www.youtube.com/playlist?list=PLDNKAYcztqGA) and [Bilibili](https://space.bilibili.com/19229338/lists/9869907?type=season). This version only updates the documentation; nothing about how Bots works has changed.

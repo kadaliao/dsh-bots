@@ -4,6 +4,10 @@
 
 Bots 每个版本改了什么、升级后要做什么，新版本在前。有新版本时 Bots 会提醒你（见[更新](docs/guide.md#更新)）。
 
+## 0.32.3 — 2026-12-23
+
+- **修复：npm 页面显示的是一句“已移到 README.md”。** 现在显示完整的项目介绍和视频教程入口。功能没有变化。
+
 ## 0.32.2 — 2026-12-23
 
 - **文档里加了视频教程。** 从安装、派活、看板到手机 App、飞书和数据安全，一集讲一件事，每集两三分钟，在 [B 站](https://space.bilibili.com/19229338/lists/9869907?type=season)和 [YouTube](https://www.youtube.com/playlist?list=PLDNKAYcztqGA) 都能看；每一集对应手册的哪一章，见[视频教程](docs/guide.md#视频教程)。这一版只更新文档，功能没有变化。
