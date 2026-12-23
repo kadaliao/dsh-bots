@@ -58,6 +58,9 @@ usage and apps. The app follows your phone's light and dark appearance.
   stalls, or a bot answers you. Each notification is encrypted on your computer and only your phone can read it.
 - **Files open with a tap.** A file a bot handed you, or a file of your computer referenced in a message, opens in the
   app.
+- **In-app updates on Android.** Checks GitHub Releases for newer APKs (at most once a day on launch, or manually under
+  **More**), verifies the size and SHA-256 after you confirm, and opens the Android installer (1.0.2 and earlier still
+  need one manual APK install).
 
 For the ways to connect, reaching it from outside (frp) and the details of notifications, see
 [Bots on your phone](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#bots-on-your-phone).
