@@ -5,7 +5,7 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
-## Unreleased
+## 0.32.4 — 2026-12-23
 
 - **Fixed: when Google refused the Antigravity CLI's request, the bot said nothing and its task showed as done.** The task now fails with the reason, and the bot that handed it out is told. Google's service currently answers 429 to requests that carry some of Harness's system prompt, whatever quota is left; Bots does not solve that. Give such a bot a model from another source; see [Limits](docs/guide.en.md#limits).
 
