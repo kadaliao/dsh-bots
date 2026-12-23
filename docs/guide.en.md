@@ -132,7 +132,8 @@ it shows left and right arrows, and drag. Both sides move together, and the mess
 pixels to the whole chat. Double-click to go back to the default width; the keyboard works on it as on the other
 dividers. This browser remembers each of these four widths separately. When space is tight, the thread opens over the
 chat, the file preview moves below it and the chat narrows for the time being. Widen the window to restore your
-widths. The Harness sidebar stays as you left it.
+widths. The Harness sidebar stays as you left it. The panel follows Harness's appearance (**Settings → General →
+Appearance**: Light, Dark, or System) rather than keeping a separate theme of its own.
 
 <!-- screenshot: a quoted reply in the chat -->
 
@@ -728,7 +729,8 @@ tokens only.
 With the **DSH Bots** app (for iPhone on the [App Store](https://apps.apple.com/app/id6843223617), for Android the APK
 on the [releases page](https://github.com/kadaliao/dsh-bots/releases)), the phone does what the panel does: chat with
 each bot, send pictures, carry on in threads; answer questions and approve tools; the board, cards and tasks; teams,
-bot profiles, scheduled tasks, memory, usage and apps. There is no account to sign up for. Tap **Try the demo** on the
+bot profiles, scheduled tasks, memory, usage and apps. There is no account to sign up for, and the app follows your
+phone's light and dark appearance. Tap **Try the demo** on the
 first screen to watch a made-up team at work before connecting a computer. A file a bot handed you, or a file of your
 computer you referenced in a message, opens in the app with a tap: Markdown, text, code and pictures show right there;
 PDFs, Office documents, audio and video open in the system's preview on iPhone and in the app that opens them on

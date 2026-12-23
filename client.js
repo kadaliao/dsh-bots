@@ -58,6 +58,8 @@ window.__ModuleLoader__.load({
     const SMALL = 'var(--dsh-content-font-size-secondary, 12.5px)';
     const TINY = '11.5px';
     const tint = (color, pct) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
+    /** Mix a fixed accent colour toward the theme's body text so it stays readable on both light and dark surfaces. */
+    const ink = (color, pct = 55) => (typeof color === 'string' && color.startsWith('var(') ? color : `color-mix(in srgb, ${color} ${pct}%, ${C.primary})`);
 
     const COLORS = ['#7c5cff', '#3b82f6', '#06b6d4', '#10b981', '#84cc16', '#f59e0b', '#f97316', '#ef4444', '#ec4899', '#64748b'];
     const PERSONAS = [
@@ -761,6 +763,7 @@ select.dshb-input{padding-right:6px}
 .dshb-chip[data-active=true]{color:${C.label};border-color:${C.label};background:${tint(C.label, 10)}}
 .dshb-scroll{overflow:auto;scrollbar-width:thin;min-height:0}
 .dshb-spinner{display:inline-block;flex:none;width:14px;height:14px;border-radius:50%;corner-shape:round;border:2px solid ${tint(C.label, 25)};border-top-color:${C.label};animation:dshb-spin .8s linear infinite}
+.dshb-btn-primary .dshb-spinner{border-color:${tint(C.onLabel, 35)};border-top-color:${C.onLabel}}
 .dshb-appcard{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid ${C.border1};border-radius:12px;background:${C.layer1};transition:border-color .12s,box-shadow .12s;min-width:0}
 .dshb-appcard:hover{border-color:${C.border};box-shadow:0 2px 10px rgba(0,0,0,.06)}
 .dshb-clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -959,7 +962,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
 .dshb-result-row{padding:4px 6px;border-radius:9px}
 .dshb-result-row:hover{background:${C.hover}}
 .dshb-result-file.dshb-oaa{display:flex;flex:none;max-width:100%;width:100%;padding:10px;border:1px solid ${C.border};border-radius:10px;background:${C.base}}
-.dshb-oaa .dshb-result-icon{background:${tint('#0d9488', 12)};color:#0d9488}
+.dshb-oaa .dshb-result-icon{background:${tint('#0d9488', 12)};color:${ink('#0d9488')}}
 .dshb-oaa:hover{background:${C.layer1}}
 .dshb-oa-versions{display:flex;align-items:center;gap:4px;overflow:auto;padding:7px 12px;flex:none;color:${C.muted};font-size:${SMALL};border-bottom:1px solid ${C.border1}}
 .dshb-oa-versions button{color:inherit;font:inherit;font-variant-numeric:tabular-nums;border:0;background:none;white-space:nowrap;border-radius:6px;padding:4px 9px;cursor:pointer}
@@ -1084,7 +1087,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     const Badge = ({ children, color = C.label, title, ...rest }) =>
       h(
         'span',
-        { title, ...rest, style: { display: 'inline-flex', alignItems: 'center', gap: 4, height: 20, padding: '0 7px', borderRadius: 999, fontSize: TINY, fontWeight: 600, color, background: tint(color, 13), whiteSpace: 'nowrap', flex: 'none' } },
+        { title, ...rest, style: { display: 'inline-flex', alignItems: 'center', gap: 4, height: 20, padding: '0 7px', borderRadius: 999, fontSize: TINY, fontWeight: 600, color: ink(color), background: tint(color, 13), whiteSpace: 'nowrap', flex: 'none' } },
         children,
       );
 
@@ -7667,7 +7670,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                       return h(
                         'div',
                         { key: ab.id, 'data-dsh-bots-ability': ab.id, 'data-on': on, style: { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderTop: i ? `1px solid ${C.border1}` : 'none', background: warn ? tint(C.warn, 8) : 'transparent' } },
-                        h('span', { style: { width: 30, height: 30, borderRadius: 9, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', background: on ? tint(ab.risky ? C.warn : C.label, 14) : C.layer2, color: on ? (ab.risky ? '#b45309' : C.label) : C.faint } }, ABILITY_ICON[ab.id]?.() ?? Icon.sparkle(14)),
+                        h('span', { style: { width: 30, height: 30, borderRadius: 9, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', background: on ? tint(ab.risky ? C.warn : C.label, 14) : C.layer2, color: on ? (ab.risky ? ink('#b45309') : C.label) : C.faint } }, ABILITY_ICON[ab.id]?.() ?? Icon.sparkle(14)),
                         h(
                           'div',
                           { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 1 } },
@@ -7742,7 +7745,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                   'div',
                   { style: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 } },
                   h('span', { style: { fontSize: SMALL, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 } }, t('autoApproveSwitch'), draft.autoApprove ? h(Badge, { color: '#d97706' }, Icon.alert(10), t('risky')) : null),
-                  h('span', { 'data-dsh-bots-auto-approve-note': true, style: { fontSize: TINY, color: draft.autoApprove ? '#b45309' : C.muted, lineHeight: 1.5 } }, draft.autoApprove ? t('autoApproveOn', { name: botLabel }) : t('autoApproveOff')),
+                  h('span', { 'data-dsh-bots-auto-approve-note': true, style: { fontSize: TINY, color: draft.autoApprove ? ink('#b45309') : C.muted, lineHeight: 1.5 } }, draft.autoApprove ? t('autoApproveOn', { name: botLabel }) : t('autoApproveOff')),
                 ),
               ),
             ),
@@ -8955,7 +8958,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             issue ? h(Badge, { color: '#d97706', title: issue, 'data-dsh-bots-app-issue': app.id }, Icon.alert(11), t('needsSetup')) : null,
           ),
           issue
-            ? h('div', { style: { fontSize: TINY, color: '#b45309', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: issue }, issue)
+            ? h('div', { style: { fontSize: TINY, color: ink('#b45309'), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: issue }, issue)
             : h('div', { className: custom ? 'dshb-mono' : undefined, style: { fontSize: TINY, color: C.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, title: detail }, detail),
           extra ?? null,
         ),
@@ -9587,7 +9590,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       return h(
         'div',
         { className: 'dshb-card', 'data-dsh-bots-external': items.length, style: { display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', background: `linear-gradient(135deg, ${tint('#0f766e', 10)}, ${C.layer1} 65%)`, borderColor: tint('#0f766e', 30) } },
-        h('span', { style: { width: 38, height: 38, borderRadius: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: tint('#0f766e', 15), color: '#0f766e', flex: 'none' } }, Icon.download(18)),
+        h('span', { style: { width: 38, height: 38, borderRadius: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: tint('#0f766e', 15), color: ink('#0f766e'), flex: 'none' } }, Icon.download(18)),
         h(
           'div',
           { style: { flex: 1, minWidth: 0 } },
@@ -9713,7 +9716,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const state = !cu.offered && cu.canEnable ? 'missing' : !cu.enabled ? 'off' : !cu.loaded ? 'restart' : missing.length ? 'permissions' : str(cu.mode) && cu.mode !== cu.preset ? 'mode' : 'ready';
       const badge = { ready: [C.ok, 'cuReadyBadge'], missing: [C.warn, 'cuMissing'], off: [C.warn, 'cuOff'], restart: [C.warn, 'imagesRestart'], permissions: [C.warn, 'cuNeedsPermission'], mode: [C.warn, 'cuNeedsMode'] }[state];
       const helper = str(cu.helper);
-      const spinner = h('span', { className: 'dshb-spinner', style: { borderColor: 'rgba(255,255,255,.35)', borderTopColor: '#fff' } });
+      const spinner = h('span', { className: 'dshb-spinner', style: { borderColor: tint(C.onLabel, 35), borderTopColor: C.onLabel } });
       const recheck = h(Btn, { size: 'sm', kind: 'ghost', disabled: busy, onClick: onRecheck, 'data-dsh-bots-cu-recheck': true }, t('ocuRecheck'));
       const box = (title, actions, ...lines) =>
         h(
@@ -9816,7 +9819,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 { style: { display: 'flex', alignItems: 'center', gap: 10 } },
                 h('div', { style: { fontWeight: 600, color: C.primary, flex: 1 } }, added ? t('ocuAddedNotInstalled') : t('ocuInstallTitle')),
                 h(Btn, { size: 'sm', kind: 'ghost', disabled: installing, onClick: onRecheck, 'data-dsh-bots-axline-recheck': true }, t('ocuRecheck')),
-                h(Btn, { size: 'sm', kind: 'primary', icon: installing ? h('span', { className: 'dshb-spinner', style: { borderColor: 'rgba(255,255,255,.35)', borderTopColor: '#fff' } }) : Icon.download(12), disabled: installing, onClick: onInstall, 'data-dsh-bots-axline-install': true }, installing ? t('ocuInstalling') : t('ocuInstallNow')),
+                h(Btn, { size: 'sm', kind: 'primary', icon: installing ? h('span', { className: 'dshb-spinner', style: { borderColor: tint(C.onLabel, 35), borderTopColor: C.onLabel } }) : Icon.download(12), disabled: installing, onClick: onInstall, 'data-dsh-bots-axline-install': true }, installing ? t('ocuInstalling') : t('ocuInstallNow')),
               ),
               h('div', null, t('ocuInstallWhat'), ' ', h('code', { className: 'dshb-mono' }, ocu.path || '~/.local/share/axline/axline')),
               h('div', null, t('ocuStep3')),
@@ -9835,7 +9838,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     function ImagesCard({ t, lang, images, on, busy, installing, onAdd, onInstall, onRecheck }) {
       const state = images.ready ? 'ready' : !images.installed ? 'missing' : !images.enabled ? 'off' : 'restart';
       const badge = { ready: [C.ok, 'ocuInstalled'], missing: [C.warn, 'ocuMissing'], off: [C.warn, 'imagesOff'], restart: [C.warn, 'imagesRestart'] }[state];
-      const spinner = h('span', { className: 'dshb-spinner', style: { borderColor: 'rgba(255,255,255,.35)', borderTopColor: '#fff' } });
+      const spinner = h('span', { className: 'dshb-spinner', style: { borderColor: tint(C.onLabel, 35), borderTopColor: C.onLabel } });
       const recheck = h(Btn, { size: 'sm', kind: 'ghost', disabled: installing, onClick: onRecheck, 'data-dsh-bots-images-recheck': true }, t('ocuRecheck'));
       const box = (title, actions, ...lines) =>
         h(
@@ -10682,7 +10685,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                         h('span', { style: { fontSize: SMALL, color: C.primary, lineHeight: 1.5, wordBreak: 'break-word', cursor: 'text' }, onClick: () => setEditing({ id: n.id, text: n.text, until: str(n.until) }) }, n.text),
                         h('span', { style: { fontSize: TINY, color: C.faint } }, [t(`src_${n.source}`), fmtAgo(t, n.updated), untilText(t, n, today)].filter(Boolean).join(' · ')),
                       ),
-                  h('button', { type: 'button', className: 'dshb-link', title: n.pinned ? t('unpin') : t('pin'), 'data-dsh-bots-note-pin': n.id, onClick: () => put({ id: n.id, pinned: !n.pinned }), style: { color: n.pinned ? '#d99a00' : C.faint, display: 'inline-flex', paddingTop: 2 } }, Icon.star(13)),
+                  h('button', { type: 'button', className: 'dshb-link', title: n.pinned ? t('unpin') : t('pin'), 'data-dsh-bots-note-pin': n.id, onClick: () => put({ id: n.id, pinned: !n.pinned }), style: { color: n.pinned ? ink('#d99a00') : C.faint, display: 'inline-flex', paddingTop: 2 } }, Icon.star(13)),
                   h('button', { type: 'button', className: 'dshb-link', title: t('delete'), 'data-dsh-bots-note-delete': n.id, onClick: () => remove(n.id), style: { color: C.faint, display: 'inline-flex', paddingTop: 2 } }, Icon.trash(13)),
                 ),
               ),
@@ -11727,7 +11730,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             fontSize: TINY,
             fontFamily: 'var(--dsh-code-font, ui-monospace, SFMono-Regular, Menlo, monospace)',
             whiteSpace: 'nowrap',
-            color: off ? C.faint : dsh ? '#2563eb' : C.primary,
+            color: off ? C.faint : dsh ? ink('#2563eb') : C.primary,
             background: off ? 'transparent' : dsh ? 'rgba(37,99,235,.09)' : C.layer1,
             border: `1px ${off ? 'dashed' : 'solid'} ${off ? C.border : dsh ? 'rgba(37,99,235,.25)' : C.border}`,
             textDecoration: off ? 'line-through' : 'none',
@@ -11984,7 +11987,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 h(
                   'div',
                   { key: x.app.id ?? x.app.serverName, style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: SMALL } },
-                  h('span', { style: { color: '#d97706', display: 'inline-flex' } }, Icon.alert(13)),
+                  h('span', { style: { color: ink('#d97706'), display: 'inline-flex' } }, Icon.alert(13)),
                   h('span', { style: { fontWeight: 600 } }, x.name),
                   h('span', { style: { color: C.faint } }, '·'),
                   h('span', { style: { color: C.muted } }, x.bots.map((b) => b.name).join(t('listSep'))),

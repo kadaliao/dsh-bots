@@ -29,7 +29,7 @@ handing out work to the phone app and Feishu, one topic per episode, two to thre
   message, a **Latest messages** button jumps back when you scroll up, and structured question reports offer clickable choices.
   Send pictures and reference any file on your computer; the files a bot hands you show as
   cards and preview beside the chat (Markdown fills the preview pane width as you resize it). The panel shows an unread count for each bot’s main chat and a divider at the first unread reply;
-  while a bot is working, click its live status row to expand the current turn’s steps and timings in place without opening its Harness session.
+  while a bot is working, click its live status row to expand the current turn’s steps and timings in place without opening its Harness session. The panel follows Harness's light and dark appearance.
 - **Memory that builds up.** Four layers of notes (a bot's own, global, squad, project), written after each piece of
   work and tidied every night, all yours to read and edit in the panel.
 - **Each bot on its own model.** The models Harness already has, any OpenAI-, Anthropic- or Gemini-compatible
@@ -46,7 +46,7 @@ handing out work to the phone app and Feishu, one topic per episode, two to thre
 Get the **DSH Bots** app: for iPhone on the [App Store](https://apps.apple.com/app/id6843223617), for Android the APK
 on the [releases page](https://github.com/kadaliao/dsh-bots/releases). The phone does what the panel does: chat with
 each bot, send pictures, carry on in threads, answer questions and approve tools, and see the board, tasks, memory,
-usage and apps.
+usage and apps. The app follows your phone's light and dark appearance.
 
 ![The phone app: the bot list, a chat, what waits for you, and the board](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/en-mobile.png)
 
