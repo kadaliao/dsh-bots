@@ -40,6 +40,14 @@ version is out ([Updates](docs/guide.en.md#updates)).
   The main chat also offers the built-in `/new`. In a chat or a thread, `@` lists the other bots and the teams: a bot is
   named for the work, a team goes to its lead, and for a team without one the dispatcher picks who. This is in the panel;
   the phone app's message box does not have the menu yet. (#67)
+- **A task that is blocked, fails or gets stuck goes to the bot that handed it out first, and to you only when that does not
+  help.** That bot is woken and can supply what is missing, retry, or give the work to another bot; meanwhile the request
+  stays **In progress**, the task reads **Bot on it**, and it neither counts as waiting for you nor notifies your phone. The
+  report or error goes where the request came from, once per problem, when that bot passes it on, leaves it alone in that
+  turn, or takes longer than the "stuck after" minutes; after a Harness restart; or when trouble comes back after it dealt
+  with it twice in a row. What only you can settle (an account, a permission, a payment, an approval, a decision), the bot
+  doing the task asks you directly. Tasks you hand out from the board yourself still come straight to you. The mark in the
+  phone app comes with its next release. (#68)
 
 ## 0.32.5 — 2026-12-23
 
