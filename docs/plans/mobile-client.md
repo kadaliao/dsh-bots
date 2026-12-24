@@ -7,7 +7,7 @@
 > - 第 3 阶段：「更多」里的团队（新建、改名换色、定负责人、删除、雇用模板团队）、新建 bot（从预设开始）、bot 资料（头像：相册、AI 生成、字母和颜色；名字、用户名、简介、人设、模型和思考强度、团队、负责人、技能、能力、应用、定时任务、记忆、自动批准、设为调度者、删除）、应用（应用库、填 Key、连给哪些 bot、聊天应用的配对）、定时任务、记忆（共享笔记、项目记忆、每个 bot 的、每日摘要和立即整理）、用量、Bots 设置和模型来源。聊天页点顶部的 bot 打开它的资料。插件不用改：手机端口本来就转发面板的全部路由。
 > - 推送：见[通知](#通知)。
 > - 演示模式：首屏「先看看演示」加一台「演示电脑」，由手机自己回答（`mobile/lib/demo/`）：一个虚构团队正在做「豆记 2.0」的发布，聊天、待处理、看板、团队、定时任务、记忆、用量、应用和设置都有内容，可以发消息、回答提问，改动不保存。给没有电脑的人试用，也给苹果审核和商店截图用（`mobile/integration_test/demo_tour_test.dart` 截每个主要页面）。
-> - 局域网直连与扫码配对（2026-12-23 新增）：插件新增局域网 HTTPS 直连（`lib/mobile-tls.mjs` 零依赖生成自签 ECDSA P-256 证书，持久化在 `mobile-cert.pem` / `mobile-key.pem`），支持自动发现私网 IP 与手动覆盖自定义 IP/域名/端口（适用于纯局域网 Wi-Fi、路由器 Tailscale 子网路由、内网 DNS 或端口映射），二维码携带证书 SHA-256 指纹（`fp=`），App 端采用空信任库强证书固定（`SecurityContext(withTrustedRoots: false)` + DER SHA-256 常量时间比对），与既有 SSH / Tailscale 直连完全隔离且向后兼容。
+> - 局域网直连与统一扫码配对（2026-12-23 新增，2026-12-24 合并入口）：插件新增局域网 HTTPS 直连（`lib/mobile-tls.mjs` 零依赖生成自签 ECDSA P-256 证书，持久化在 `mobile-cert.pem` / `mobile-key.pem`），并在面板「设置 → 手机」中将局域网直连与 Tailscale 直连合并为统一的「扫码直连」开关与配对区：自动发现本机 Tailscale 与局域网私网 IP，支持点选切换及手动覆盖自定义 IP/域名/端口（适用于纯局域网 Wi-Fi、路由器 Tailscale 子网路由、内网 DNS 或端口映射），局域网二维码携带证书 SHA-256 指纹（`fp=`），App 端采用空信任库强证书固定（`SecurityContext(withTrustedRoots: false)` + DER SHA-256 常量时间比对），与既有 SSH / Tailscale 直连完全隔离且向后兼容。
 > 验证过：插件和 App 的测试；Node 真实局域网 HTTPS ↔ Dart `LanLink` 跨进程握手与证书固定测试；iOS 模拟器上经 SSH 连真 Harness，走真实界面（`mobile/integration_test/`：连接、看板全流程、管理：新建 bot、改简介、关一项能力、定时任务的新建暂停删除、新建团队并定负责人、共享笔记的增删、用量、设置、模型来源、应用库；雇用「研究台」模板团队）。
 > 还没验证：Tailscale 直连和扫码（这台 Mac mini 上没有 Tailscale 地址）、真机；第 3 阶段里要联网或要模型的几步没在真 Harness 上走过：从 GitHub 导入技能（包括雇用要导入技能的模板团队）、AI 生成头像、聊天应用上线和配对、立即整理。
 
@@ -30,10 +30,9 @@
 | 方式 | 手机怎么连 | 凭据 | 适合 |
 |---|---|---|---|
 | **SSH** | SSH 登录电脑，转发到 `127.0.0.1:<手机端口>` | SSH 密钥或密码；连上后读 `~/.dsh/cache/bots/mobile.json` 里的端口和 token | 能 SSH 到这台电脑的情况：Tailscale、局域网、公网跳板、frp 这类内网穿透（转发电脑的 SSH 端口），以及云服务器上用 `dsh web` 跑的 Harness |
-| **局域网直连（HTTPS）** | 经 HTTPS 直接连电脑局域网 IP 或自定义地址/域名/端口 | 在面板上扫码配对（二维码含一次性配对码与 TLS 证书 SHA-256 指纹 `fp=`），每台手机一个 token，App 严格固定该证书指纹 | 同一个 Wi-Fi 局域网、路由器跑 Tailscale 子网路由（电脑本机不装 Tailscale）、或有内网 DNS/端口映射，且不想开远程登录 |
-| **Tailscale 直连** | 直接连电脑 Tailscale IP（100.x）上的手机端口 | 在面板上扫码配对，每台手机一个 token | 手机和电脑都装了 Tailscale 客户端，不想开远程登录 |
+| **扫码直连（局域网 HTTPS / Tailscale）** | 在面板打开统一的「扫码直连」后，经 HTTPS 直连电脑局域网 IP 或自定义地址/域名/端口，或直接连电脑 Tailscale IP（100.x）上的手机端口 | 在面板上扫码配对，每台手机一个 token；局域网二维码同时携带 TLS 证书 SHA-256 指纹 `fp=`，App 严格固定该证书指纹 | 同一个 Wi-Fi 局域网、路由器跑 Tailscale 子网路由（电脑本机不装 Tailscale）、有内网 DNS/端口映射，或手机和电脑都装了 Tailscale 且不想开远程登录 |
 
-SSH 是主要方式：不用在面板上配对，Harness 重启了也不用重新设置。Tailscale 直连给不想开远程登录的人用。
+SSH 是主要方式：不用在面板上配对，Harness 重启了也不用重新设置。扫码直连给不想开远程登录的人用。
 
 ### SSH 密钥只能连 Bots
 

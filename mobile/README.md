@@ -13,14 +13,12 @@ iPhone 版在 App Store（[DSH Bots](https://apps.apple.com/app/id6843223617)）
 
 ## 怎么连上电脑
 
-电脑上的 Bots（0.24 起）在 `127.0.0.1:7878` 开一个手机端口，把端口和 token 写进 `~/.dsh/cache/bots/mobile.json`。App 有三种连法：
+电脑上的 Bots（0.24 起）在 `127.0.0.1:7878` 开一个手机端口，把端口和 token 写进 `~/.dsh/cache/bots/mobile.json`。App 有两种连法：
 
 - **SSH**：App 登录电脑，先运行 `cat .dsh/cache/bots/mobile.json` 读出端口和 token（不行再用 SFTP 读），然后把请求经 SSH 转发到
   `127.0.0.1:<端口>`。推荐用 App 生成的密钥：App 给出一行带限制的 authorized_keys，这把密钥只能转发到手机端口、只能读这一个文件，
   拿到它也登录不了 shell。也可以用密码或导入自己的私钥，但那样就能做这个账户能做的任何事。
-- **局域网直连（扫码，HTTPS 加密）**：电脑在面板 设置 → 手机 里打开「局域网直连」后，在局域网私有 IP 上以自签 TLS 证书（`mobile-cert.pem` / `mobile-key.pem`）监听手机端口，支持自动发现局域网 IP 或手动覆盖自定义 IP/域名/端口（也适用于路由器跑 Tailscale 子网路由、电脑本机没装 Tailscale 的场景）。在 App 里选「扫码直连」扫面板二维码，二维码带一次性配对码和证书 SHA-256 指纹（`fp=`），App 每次连接都严格校验该证书指纹，防中间人攻击。
-- **Tailscale 直连（扫码）**：电脑在面板 设置 → 手机 里打开「Tailscale 直连」后，在本机 Tailscale 100.x 地址上监听手机端口。在 App 里选「扫码直连」扫面板上的二维码配对，
-  每台手机一个 token，可以在面板上单独撤销。
+- **扫码直连（局域网 HTTPS / Tailscale）**：电脑在面板 设置 → 手机 里打开「扫码直连」后，会在局域网私有 IP 上以自签 TLS 证书（`mobile-cert.pem` / `mobile-key.pem`）监听手机端口，并在本机装有 Tailscale 时同时监听 Tailscale 100.x 地址；支持自动发现并在多个地址间点选切换，或手动覆盖自定义 IP/域名/端口（也适用于路由器跑 Tailscale 子网路由、电脑本机没装 Tailscale 的场景）。在 App 里选「扫码直连」扫面板二维码即可配对，局域网二维码自带证书 SHA-256 指纹（`fp=`），App 每次连接都严格校验该指纹；每台手机一个 token，可以在面板上单独撤销。
 
 主机指纹第一次连接时记下，之后变了会拦住。私钥、密码和 token 只存在 Keychain / Keystore 里。
 
