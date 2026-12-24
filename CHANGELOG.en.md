@@ -30,6 +30,11 @@ version is out ([Updates](docs/guide.en.md#updates)).
 - **The phone app's card and task pages now show the newest first.** What was delivered and what a task reported run from
   newest to oldest, the latest open in full and older ones folded; once something was delivered, **What you said** is folded
   until you tap its heading. It comes with the next version of the app. (#66)
+- **A task's sub-tasks open and look like a request's tasks, and both lists are open from the start where there is room.**
+  A task with sub-tasks has a **Sub-tasks** button in its header, and the list shows each one's stage, bot and last report as
+  **Tasks** does on a request's page; they are no longer repeated in the page itself. On a wide enough page the list stands
+  beside the content without covering what was delivered, and once you close it, it stays closed while you are on that
+  page. On a narrower page, or once History or Outputs leave too little room, the button opens a floating card. (#69)
 
 ## 0.32.5 — 2026-12-23
 

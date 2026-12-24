@@ -88,6 +88,7 @@
   "needAsksShow": "展开原话",
   "needAsksHide": "收起原话",
   "needTasksClose": "关闭任务列表",
+  "subtasks": "子任务",
   "taskBackToNeed": "返回需求",
   "markDeliveryRead": "已读",
   "markDeliveryReadHint": "将「{title}」标为已读",

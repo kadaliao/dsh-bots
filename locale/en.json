@@ -88,6 +88,7 @@
   "needAsksShow": "Show what you said",
   "needAsksHide": "Hide what you said",
   "needTasksClose": "Close tasks",
+  "subtasks": "Sub-tasks",
   "taskBackToNeed": "Back to request",
   "markDeliveryRead": "Mark read",
   "markDeliveryReadHint": "Mark {title} as read",
