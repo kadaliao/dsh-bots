@@ -565,7 +565,7 @@ bot 知道的事靠记忆延续。下面几种情况会开新话题：
 
 ## 在手机上用 Bots
 
-装上 **DSH Bots** App（iPhone 版在 [App Store](https://apps.apple.com/app/id6843223617)，安卓版在[发布页](https://github.com/kadaliao/dsh-bots/releases)下载 APK），
+装上 **DSH Bots** App（iPhone 版在 [App Store](https://apps.apple.com/app/id6843223617)，安卓版在[发布页](https://github.com/kadaliao/dsh-bots/releases)下载 APK，找 `app-v` 开头的最新版本；`v` 开头的是插件，不带安装包），
 面板上能做的事，手机上都能做：和每个 bot 聊天、发图片、在讨论串里接着聊；回答提问、批准工具；看板（含「待查看」分栏、底栏计数及与面板双向同步的已读状态）、卡片和任务；
 团队、bot 资料、定时任务、记忆、用量和应用。卡片页的交付结果和任务页的汇报都是最新的在最上面，只有最新一条默认展开；有了交付结果，**你的原话** 就先折叠，点标题展开。App 不用注册账号，界面跟随手机系统的浅色和深色模式。首屏点「先看看演示」，不连电脑也能先看一个虚构的团队怎么干活。
 bot 交给你的文件、你在消息里引用的电脑上的文件，点一下就在 App 里打开：Markdown、文本、代码和图片直接显示，
@@ -608,7 +608,7 @@ App 里地址填 `frp.example.com`，SSH 端口填 `6022`。这样一来谁都�
 **更新（仅 Android）**：安卓版不在应用商店分发，App 启动时会自动向 GitHub 检查一次新版本（每天最多一次，失败不打扰），
 也可以随时在「更多」页点「检查更新」（未连上电脑也能用）。有新版本时会展示版本号和更新说明，可选择「更新」「稍后」（24 小时内不再提醒）或「跳过此版本」；
 确认后在应用内下载并校验文件大小与 SHA-256，再打开系统安装界面（首次更新会引导开启「允许安装未知应用」权限）。
-1.0.2 及更早版本不含应用内检查更新，需先从[发布页](https://github.com/kadaliao/dsh-bots/releases)手动安装一次包含此功能的 APK，之后的新版即可在应用内更新。iOS 版仍由 App Store 更新。
+1.0.2 及更早版本不含应用内检查更新，需先从[发布页](https://github.com/kadaliao/dsh-bots/releases)里 `app-v` 开头的最新版本手动安装一次包含此功能的 APK，之后的新版即可在应用内更新。iOS 版仍由 App Store 更新。
 
 ## 在飞书、Telegram、Slack 或 Discord 里给团队发消息
 

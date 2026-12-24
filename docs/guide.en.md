@@ -750,7 +750,8 @@ tokens only.
 ## Bots on your phone
 
 With the **DSH Bots** app (for iPhone on the [App Store](https://apps.apple.com/app/id6843223617), for Android the APK
-on the [releases page](https://github.com/kadaliao/dsh-bots/releases)), the phone does what the panel does: chat with
+on the [releases page](https://github.com/kadaliao/dsh-bots/releases), under the newest `app-v*` release; the `v*` ones are
+the plugin and carry no APK), the phone does what the panel does: chat with
 each bot, send pictures, carry on in threads; answer questions and approve tools; the board (including **To review**,
 its bottom-bar count, and reviewed-status sync with the web panel), cards and tasks; teams,
 bot profiles, scheduled tasks, memory, usage and apps. Deliveries on a card's page and reports on a task's run newest
@@ -814,7 +815,8 @@ under **More** at any time (even without a computer connected). When a newer ver
 and release notes with **Update**, **Later** (hides automatic prompts for a day), and **Skip this version**. After you
 confirm, the app downloads the APK with progress, verifies its byte size and SHA-256 checksum, and opens the Android
 installer (guiding you to enable **Install unknown apps** the first time). Versions 1.0.2 and earlier still need one
-manual APK install from the [releases page](https://github.com/kadaliao/dsh-bots/releases); later releases can update
+manual APK install from the newest `app-v*` release on the
+[releases page](https://github.com/kadaliao/dsh-bots/releases); later releases can update
 from inside the app. iOS continues to update through the App Store.
 
 ## Message your team from Feishu, Telegram, Slack or Discord
