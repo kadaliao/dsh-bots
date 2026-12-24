@@ -253,12 +253,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String errTailscaleUnreachable(String host, String port) {
-    return '连不上 $host:$port。手机上的 Tailscale 开着吗？面板 设置 → 手机 里打开 Tailscale 直连了吗？';
+    return '连不上 $host:$port。手机上的 Tailscale 开着吗？面板 设置 → 手机 里打开「扫码直连」了吗？';
   }
 
   @override
   String errLanUnreachable(String host, String port) {
-    return '连不上 $host:$port。手机和电脑在同一个局域网（或路由器子网路由已连通）吗？面板 设置 → 手机 里打开「局域网直连」了吗？';
+    return '连不上 $host:$port。手机和电脑在同一个局域网（或路由器子网路由已连通）吗？面板 设置 → 手机 里打开「扫码直连」了吗？';
   }
 
   @override

@@ -266,12 +266,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String errTailscaleUnreachable(String host, String port) {
-    return 'Can\'t reach $host:$port. Is Tailscale on on this phone, and is Tailscale direct on under Settings → Phone in the panel?';
+    return 'Can\'t reach $host:$port. Is Tailscale on on this phone, and is Direct via QR on under Settings → Phone in the panel?';
   }
 
   @override
   String errLanUnreachable(String host, String port) {
-    return 'Can\'t reach $host:$port. Are this phone and computer on the same local network (or router subnet route), and is Local network, direct on under Settings → Phone in the panel?';
+    return 'Can\'t reach $host:$port. Are this phone and computer on the same local network (or router subnet route), and is Direct via QR on under Settings → Phone in the panel?';
   }
 
   @override

@@ -402,7 +402,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.textContaining('192.168.2.205:7878'), findsOneWidget);
-    expect(find.textContaining('Local network, direct'), findsOneWidget);
+    expect(find.textContaining('Direct via QR'), findsOneWidget);
   });
 
   testWidgets('a tapped notification opens its page; the icon badge is what Waiting shows', (tester) async {

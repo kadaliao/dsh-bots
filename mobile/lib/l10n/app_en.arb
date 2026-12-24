@@ -139,7 +139,7 @@
       }
     }
   },
-  "errTailscaleUnreachable": "Can't reach {host}:{port}. Is Tailscale on on this phone, and is Tailscale direct on under Settings → Phone in the panel?",
+  "errTailscaleUnreachable": "Can't reach {host}:{port}. Is Tailscale on on this phone, and is Direct via QR on under Settings → Phone in the panel?",
   "@errTailscaleUnreachable": {
     "placeholders": {
       "host": {
@@ -150,7 +150,7 @@
       }
     }
   },
-  "errLanUnreachable": "Can't reach {host}:{port}. Are this phone and computer on the same local network (or router subnet route), and is Local network, direct on under Settings → Phone in the panel?",
+  "errLanUnreachable": "Can't reach {host}:{port}. Are this phone and computer on the same local network (or router subnet route), and is Direct via QR on under Settings → Phone in the panel?",
   "@errLanUnreachable": {
     "placeholders": {
       "host": {

@@ -6625,7 +6625,7 @@ test('theme readability: fixed accent badges, warnings, and icons mix toward bod
   hooks.runCleanups();
 });
 
-test('settings → phone: LAN direct switch, custom host override, QR pairing without Tailscale, and locale sync', async () => {
+test('settings → phone: unified Direct via QR switch merges LAN and Tailscale, supports custom host override and address chips, and syncs locale', async () => {
   const { exports, hooks } = await loadClient();
   const { ctx, seen } = fakeContext();
   exports.apply(ctx);
@@ -6634,16 +6634,18 @@ test('settings → phone: LAN direct switch, custom host override, QR pairing wi
   const zhLocale = JSON.parse(readFileSync(join(root, 'locale', 'zh.json'), 'utf8'));
   const phoneKeys = [
     'phonePortHint',
-    'phoneLan',
-    'phoneLanHint',
-    'phoneLanOn',
-    'phoneLanCert',
-    'phoneLanNone',
-    'phoneLanHost',
-    'phoneLanHostHint',
-    'phoneLanReset',
-    'phoneTailscaleNone',
+    'phoneDirect',
+    'phoneDirectHint',
+    'phoneDirectLanOn',
+    'phoneDirectTailscaleOn',
+    'phoneDirectCert',
+    'phoneDirectNone',
+    'phoneDirectHost',
+    'phoneDirectHostHint',
+    'phoneDirectReset',
     'phonePairTarget',
+    'phonePairModeLan',
+    'phonePairModeTailscale',
     'phonePairRefresh',
     'phoneDeviceViaLan',
     'phoneDeviceViaTailscale',
@@ -6659,8 +6661,7 @@ test('settings → phone: LAN direct switch, custom host override, QR pairing wi
     apiVersion: 1,
     port: 7878,
     local: { on: true, running: true, port: 7878, file: '/tmp/mobile.json' },
-    lan: { on: false, addresses: [], host: '' },
-    tailscale: { on: true, addresses: [], error: 'no Tailscale address' },
+    direct: { on: false, lan: [], tailscale: [], host: '' },
     devices: [
       { id: 'dev-lan', name: 'Work iPhone', via: 'lan', host: 'bots.home.arpa', createdAt: Date.now() - 86_400_000, lastSeenAt: Date.now() - 60_000 },
       { id: 'dev-ts', name: 'Travel Phone', via: 'tailscale', createdAt: Date.now() - 86_400_000, lastSeenAt: Date.now() - 60_000 },
@@ -6676,23 +6677,25 @@ test('settings → phone: LAN direct switch, custom host override, QR pairing wi
     if (path === '/__dsh_bots/mobile/settings') {
       const body = JSON.parse(init?.body ?? '{}');
       posts.push({ path, body });
-      const nextLanOn = body.lan !== undefined ? body.lan : mobileState.lan.on;
-      let nextHost = mobileState.lan.host;
-      let nextPort = mobileState.lan.port;
-      if (body.lanHost !== undefined) {
-        const [h0, p0] = String(body.lanHost).split(':');
+      const nextDirectOn = body.direct !== undefined ? body.direct : mobileState.direct.on;
+      let nextHost = mobileState.direct.host;
+      let nextPort = mobileState.direct.port;
+      if (body.directHost !== undefined) {
+        const [h0, p0] = String(body.directHost).split(':');
         nextHost = h0 || '';
         nextPort = p0 ? Number(p0) : undefined;
       }
-      if (body.lanPort === null) nextPort = undefined;
+      if (body.directPort === null) nextPort = undefined;
       mobileState = {
         ...mobileState,
-        lan: {
-          on: nextLanOn,
-          addresses: nextLanOn ? ['192.168.2.205', '10.0.0.8'] : [],
+        pairing: undefined,
+        direct: {
+          on: nextDirectOn,
+          tailscale: nextDirectOn ? ['100.101.102.103'] : [],
+          lan: nextDirectOn ? ['192.168.2.205', '10.0.0.8'] : [],
           host: nextHost,
           ...(nextPort ? { port: nextPort } : {}),
-          ...(nextLanOn ? { fingerprint: '1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU' } : {}),
+          ...(nextDirectOn ? { fingerprint: '1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU' } : {}),
         },
       };
       return { ok: true, json: async () => mobileState };
@@ -6700,11 +6703,28 @@ test('settings → phone: LAN direct switch, custom host override, QR pairing wi
     if (path === '/__dsh_bots/mobile/pair') {
       const body = JSON.parse(init?.body ?? '{}');
       posts.push({ path, body });
-      const addr = mobileState.lan.host || '192.168.2.205';
-      const pairPort = mobileState.lan.port || mobileState.port;
-      const link = `dshbots://pair?h=${encodeURIComponent(addr)}&p=${pairPort}&c=abc123&fp=${mobileState.lan.fingerprint}&n=mini`;
-      mobileState = { ...mobileState, pairing: { expiresAt: Date.now() + 300_000, via: 'lan' } };
-      return { ok: true, json: async () => ({ ok: true, via: 'lan', link, svg: '<svg/>', address: addr, port: pairPort, fingerprint: mobileState.lan.fingerprint, expiresAt: Date.now() + 300_000 }) };
+      const host = mobileState.direct.host;
+      const isTs = host ? mobileState.direct.tailscale.includes(host) : mobileState.direct.tailscale.length > 0;
+      const via = isTs ? 'tailscale' : 'lan';
+      const addr = host || (isTs ? mobileState.direct.tailscale[0] : mobileState.direct.lan[0]);
+      const pairPort = mobileState.direct.port || mobileState.port;
+      const link = isTs
+        ? `dshbots://pair?h=${encodeURIComponent(addr)}&p=${pairPort}&c=ts123&n=mini`
+        : `dshbots://pair?h=${encodeURIComponent(addr)}&p=${pairPort}&c=abc123&fp=${mobileState.direct.fingerprint}&n=mini`;
+      mobileState = { ...mobileState, pairing: { expiresAt: Date.now() + 300_000, via } };
+      return {
+        ok: true,
+        json: async () => ({
+          ok: true,
+          via,
+          link,
+          svg: '<svg/>',
+          address: addr,
+          port: pairPort,
+          ...(isTs ? {} : { fingerprint: mobileState.direct.fingerprint }),
+          expiresAt: Date.now() + 300_000,
+        }),
+      };
     }
     return baseFetch(url, init);
   };
@@ -6723,34 +6743,51 @@ test('settings → phone: LAN direct switch, custom host override, QR pairing wi
   findAll(tree, (n) => n.props['data-dsh-bots-settings'])[0].props.onClick();
   tree = await rerender(4);
 
-  // Without local Tailscale, the Tailscale note points to Local network, direct, and paired devices show their transport.
+  // Only one direct switch exists (no separate Tailscale direct switch), and paired devices show their transport.
+  assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-setting'] === 'phoneDirect').length, 1);
+  assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-setting'] === 'phoneTailscale').length, 0);
+  assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-setting'] === 'phoneLan').length, 0);
   let text = collect(tree).join(' ');
-  assert.match(text, /Local network, direct/);
-  assert.match(text, /subnet router/);
+  assert.match(text, /Direct via QR/);
   assert.match(text, /Local network \(bots\.home\.arpa\)/);
   assert.match(text, /Travel Phone/);
 
-  // Turn on Local network, direct: shows addresses, pinned TLS cert fingerprint, custom address input, and address chips.
-  findAll(tree, (n) => n.props['data-dsh-bots-setting'] === 'phoneLan')[0].props.onClick();
+  // Turn on Direct via QR: shows both Tailscale and LAN listening addresses, pinned cert fingerprint, and 3 address chips.
+  findAll(tree, (n) => n.props['data-dsh-bots-setting'] === 'phoneDirect')[0].props.onClick();
   tree = await rerender(4);
   text = collect(tree).join(' ');
+  assert.match(text, /100\.101\.102\.103/);
   assert.match(text, /192\.168\.2\.205, 10\.0\.0\.8/);
-  assert.ok(findAll(tree, (n) => n.props['data-dsh-bots-phone-lan-cert'] === '1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU').length);
-  assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-phone-lan-addr']).length, 2);
+  assert.ok(findAll(tree, (n) => n.props['data-dsh-bots-phone-direct-cert'] === '1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU').length);
+  const chips = findAll(tree, (n) => n.props['data-dsh-bots-phone-direct-addr']);
+  assert.equal(chips.length, 3);
+  assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-phone-pair']).length, 1);
 
-  // Enter a custom domain:port and click Pair directly (auto-saves override then generates LAN QR card).
-  findAll(tree, (n) => n.props['data-dsh-bots-setting'] === 'phoneLanHost')[0].props.onChange({ target: { value: 'bots.home.arpa:8443' } });
+  // Clicking Pair with default empty host pairs over Tailscale when present.
+  findAll(tree, (n) => n.props['data-dsh-bots-phone-pair'])[0].props.onClick();
+  tree = await rerender(4);
+  let card = findAll(tree, (n) => n.props['data-dsh-bots-phone-pairing'] === 'tailscale')[0];
+  assert.ok(card, 'renders Tailscale QR pairing card by default when Tailscale is available');
+  assert.match(collect(card).join(' '), /Address: 100\.101\.102\.103:7878 \(Tailscale\)/);
+
+  // Clicking a LAN chip updates directHost and clears the stale Tailscale QR card.
+  findAll(tree, (n) => n.props['data-dsh-bots-phone-direct-addr'] === '192.168.2.205')[0].props.onClick();
+  tree = await rerender(4);
+  assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-phone-pairing']).length, 0);
+
+  // Enter a custom domain:port and click Pair directly (auto-saves directHost then generates LAN HTTPS QR card).
+  findAll(tree, (n) => n.props['data-dsh-bots-setting'] === 'phoneDirectHost')[0].props.onChange({ target: { value: 'bots.home.arpa:8443' } });
   tree = await rerender(2);
-  findAll(tree, (n) => n.props['data-dsh-bots-phone-pair-lan'])[0].props.onClick();
+  findAll(tree, (n) => n.props['data-dsh-bots-phone-pair'])[0].props.onClick();
   tree = await rerender(5);
 
-  const settingsPost = posts.find((p) => p.path === '/__dsh_bots/mobile/settings' && p.body.lanHost === 'bots.home.arpa:8443');
-  const pairPost = posts.find((p) => p.path === '/__dsh_bots/mobile/pair');
-  assert.ok(settingsPost, 'saves custom lanHost before generating pairing QR');
-  assert.deepEqual(pairPost?.body, { via: 'lan' });
-  const card = findAll(tree, (n) => n.props['data-dsh-bots-phone-pairing'] === 'lan')[0];
-  assert.ok(card, 'renders the LAN QR pairing card');
-  assert.match(collect(card).join(' '), /Address: bots\.home\.arpa:8443/);
+  const settingsPost = posts.find((p) => p.path === '/__dsh_bots/mobile/settings' && p.body.directHost === 'bots.home.arpa:8443');
+  const pairPost = posts.filter((p) => p.path === '/__dsh_bots/mobile/pair').at(-1);
+  assert.ok(settingsPost, 'saves custom directHost before generating pairing QR');
+  assert.deepEqual(pairPost?.body, {});
+  card = findAll(tree, (n) => n.props['data-dsh-bots-phone-pairing'] === 'lan')[0];
+  assert.ok(card, 'renders the LAN HTTPS QR pairing card');
+  assert.match(collect(card).join(' '), /Address: bots\.home\.arpa:8443 \(Local network · HTTPS\)/);
   assert.match(collect(card).join(' '), /fp=1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU/);
   hooks.runCleanups();
 });

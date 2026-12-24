@@ -545,13 +545,13 @@ abstract class AppLocalizations {
   /// No description provided for @errTailscaleUnreachable.
   ///
   /// In en, this message translates to:
-  /// **'Can\'t reach {host}:{port}. Is Tailscale on on this phone, and is Tailscale direct on under Settings → Phone in the panel?'**
+  /// **'Can\'t reach {host}:{port}. Is Tailscale on on this phone, and is Direct via QR on under Settings → Phone in the panel?'**
   String errTailscaleUnreachable(String host, String port);
 
   /// No description provided for @errLanUnreachable.
   ///
   /// In en, this message translates to:
-  /// **'Can\'t reach {host}:{port}. Are this phone and computer on the same local network (or router subnet route), and is Local network, direct on under Settings → Phone in the panel?'**
+  /// **'Can\'t reach {host}:{port}. Are this phone and computer on the same local network (or router subnet route), and is Direct via QR on under Settings → Phone in the panel?'**
   String errLanUnreachable(String host, String port);
 
   /// No description provided for @errCertMismatch.
