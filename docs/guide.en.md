@@ -270,7 +270,10 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   the count beside **Requests**. Choose **Only show results to review** to find them across pages. When you open a
   card and its details load, it moves to **Done**. A reopened card returns to **To review** when it finishes again.
   Cards you mark done yourself and cards already done before the upgrade count as read. Archived cards are excluded.
-  Work that depends on a card can start as soon as it finishes, even before you review it.
+  Work that depends on a card can start as soon as it finishes, even before you review it. The mobile app's board also
+  shows a **To review** tab and puts the unreviewed count on the **Board** tab icon; opening a loaded card in the
+  foreground on your phone marks it reviewed on the host so both the phone and web panel stay in sync (available in the
+  next mobile app release).
 - **Order and dragging.** The first three columns show the latest change on top. To review, Done, dropped cards and
   **Archived** show the last to finish first. Viewing a result, archiving a task or renaming a card keeps its finish time.
   Drag a card from **To do** to **In progress** to start it, or onto **Done** to mark it done (its tasks still under way
@@ -728,7 +731,8 @@ tokens only.
 
 With the **DSH Bots** app (for iPhone on the [App Store](https://apps.apple.com/app/id6843223617), for Android the APK
 on the [releases page](https://github.com/kadaliao/dsh-bots/releases)), the phone does what the panel does: chat with
-each bot, send pictures, carry on in threads; answer questions and approve tools; the board, cards and tasks; teams,
+each bot, send pictures, carry on in threads; answer questions and approve tools; the board (including **To review**,
+its bottom-bar count, and reviewed-status sync with the web panel), cards and tasks; teams,
 bot profiles, scheduled tasks, memory, usage and apps. There is no account to sign up for, and the app follows your
 phone's light and dark appearance. Tap **Try the demo** on the
 first screen to watch a made-up team at work before connecting a computer. A file a bot handed you, or a file of your

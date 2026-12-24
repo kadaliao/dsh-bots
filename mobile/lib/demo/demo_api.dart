@@ -133,7 +133,11 @@ class DemoApi extends BotsApi {
           if (const {'question', 'failed', 'stalled'}.contains(x['stage']) || x['asking'] == true) _ticketRow(x),
       ],
       'taskActivity': _taskActivity(),
-      'needs': {'waiting': rows.where((r) => r['status'] == 'waiting').length, 'working': rows.where((r) => r['status'] == 'working').length},
+      'needs': {
+        'waiting': rows.where((r) => r['status'] == 'waiting' || r['status'] == 'failed').length,
+        'working': rows.where((r) => r['status'] == 'working').length,
+        'review': rows.where((r) => r['review'] == true).length,
+      },
       'display': jMap(w.settings['display']),
       'at': appNow().millisecondsSinceEpoch,
     };
@@ -183,6 +187,11 @@ class DemoApi extends BotsApi {
     return n == null ? null : {'id': n['id'], 'title': n['title'], if (jStr(n['ref']).isNotEmpty) 'ref': n['ref']};
   }
 
+  bool _awaitingReview(Map<String, Object?> n) {
+    final completion = jInt(n['completion']);
+    return n['status'] == 'done' && jMs(n['archivedAt']) == 0 && completion > 0 && completion != jInt(n['viewed']);
+  }
+
   Map<String, Object?> _needRow(Map<String, Object?> n) {
     final list = [for (final id in jStrings(n['tickets'])) ?world.tickets[id]];
     final reports = [
@@ -193,9 +202,11 @@ class DemoApi extends BotsApi {
     final done = list.where((x) => x['stage'] == 'done').length;
     final updated = [jMs(n['createdAt']), for (final x in list) jMs(x['updatedAt'])].reduce((a, b) => a > b ? a : b);
     final latest = reports.isEmpty ? null : reports.last;
+    final review = _awaitingReview(n);
     return {
       for (final k in const ['id', 'title', 'ref', 'projectId', 'number', 'after']) if (n.containsKey(k)) k: n[k],
       'status': n['status'],
+      if (review) ...{'review': true, 'completion': jInt(n['completion'])},
       'done': done,
       'total': list.length,
       if (waiting.isNotEmpty) 'waiting': waiting,
@@ -203,7 +214,7 @@ class DemoApi extends BotsApi {
       if (latest != null) 'latest': {'status': latest['status'], 'at': latest['at'], 'botId': latest['botId'], 'ticket': latest['ticket'], 'preview': _preview(jStr(latest['text']))},
       'createdAt': n['createdAt'],
       'updatedAt': updated,
-      if (n['status'] == 'done') 'endedAt': updated,
+      if (n['status'] == 'done') ...{'endedAt': updated, 'finishedAt': updated},
     };
   }
 
@@ -240,9 +251,10 @@ class DemoApi extends BotsApi {
 
   List<Map<String, Object?>> _needs(Map<String, String> q) {
     final archived = q['archived'] == '1' || q['archived'] == 'true';
+    final reviewOnly = q['review'] == '1' || q['review'] == 'true';
     final words = (q['q'] ?? '').toLowerCase().split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
     bool says(Map<String, Object?> n) => words.every('${n['ref'] ?? ''}\n${n['title']}\n${n['description'] ?? ''}'.toLowerCase().contains);
-    return archived ? const [] : ([for (final n in world.needs) if (says(n)) _needRow(n)]..sort((a, b) => jMs(b['updatedAt']).compareTo(jMs(a['updatedAt']))));
+    return archived ? const [] : ([for (final n in world.needs) if (says(n) && (!reviewOnly || _awaitingReview(n))) _needRow(n)]..sort((a, b) => jMs(b['updatedAt']).compareTo(jMs(a['updatedAt']))));
   }
 
   static String _preview(String text) {
@@ -256,9 +268,24 @@ class DemoApi extends BotsApi {
   Future<Map<String, Object?>> post(String path, Map<String, Object?> body, {Duration? timeout}) async {
     if (path == 'send') return _send(body);
     if (path == 'threads/seen') return {'ok': true};
+    final viewed = RegExp(r'^needs/([^/]+)/viewed$').firstMatch(path);
+    if (viewed != null) return _viewed(Uri.decodeComponent(viewed[1]!), body);
     final answer = RegExp(r'^asks/([^/]+)/answer$').firstMatch(path);
     if (answer != null) return _answer(Uri.decodeComponent(answer[1]!), body);
     return {'ok': false, 'reason': refusal};
+  }
+
+  Map<String, Object?> _viewed(String id, Map<String, Object?> body) {
+    final n = _need(id);
+    if (n == null) return {'ok': false, 'reason': 'no such card'};
+    final raw = body['completion'];
+    final completion = raw is int ? raw : -1;
+    if (_awaitingReview(n) && n['id'] == id && jInt(n['completion']) == completion) {
+      n['viewed'] = completion;
+      world.version++;
+      scheduleMicrotask(() => _tell('state', {'stamp': '${world.version}'}));
+    }
+    return {'ok': true, 'review': _awaitingReview(n)};
   }
 
   Map<String, Object?> _send(Map<String, Object?> body) {
@@ -357,6 +384,7 @@ class DemoApi extends BotsApi {
       (ticket['reports'] as List).add({'at': now, 'status': 'done', 'text': said});
       ticket['lastReport'] = {'status': 'done', 'preview': _preview(said)};
       for (final n in w.needs.where((n) => jStrings(n['tickets']).contains(ticket['id']))) {
+        if (n['status'] != 'done') n['completion'] = jInt(n['completion']) + 1;
         n['status'] = 'done';
       }
       final counts = jMap(bot['tickets']);

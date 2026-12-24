@@ -7,6 +7,15 @@ version is out ([Updates](docs/guide.en.md#updates)).
 
 ## Unreleased
 
+- **Mobile board adds "To review" tab and syncs reviewed status with the web panel.** The mobile board now includes a
+  fixed **To review** tab between **Waiting for you** and **Done**, sorting unreviewed completed cards newest-finished
+  first, and shows the pending review count on the bottom **Board** icon (keeping **Waiting** and the app icon badge
+  strictly for items needing action). Opening a card in the foreground when it is the active route and loaded sends
+  `POST needs/<id>/viewed` with the canonical card id and loaded completion round (once per round, retrying on failure)
+  and refreshes the card, board, and state so the web panel clears the reminder and cards reviewed on the web leave
+  **To review** on mobile too. Reopened cards remind again on a new completion round, older Bots hosts without `review`
+  still list finished cards under **Done**, and demo mode now includes a card awaiting review. Available in the next
+  mobile app release.
 - **In-app update check, download, and installation for the Android app.** On launch the Android app checks GitHub
   Releases (`app-v*` published builds with an APK asset) at most once a day quietly, and **More** adds a manual
   **Check for updates** button that works even when no computer is connected and reports up-to-date or failure details.

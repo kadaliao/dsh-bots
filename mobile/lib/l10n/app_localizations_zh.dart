@@ -1006,6 +1006,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get needsWorkingEmpty => '没有进行中的事。';
 
   @override
+  String get needsReview => '待查看';
+
+  @override
+  String get needsReviewEmpty => '没有待查看的结果。';
+
+  @override
   String get needsDone => '已完成';
 
   @override

@@ -7,14 +7,14 @@ import 'timeline.dart';
 const kNeedStatuses = ['todo', 'waiting', 'working', 'failed', 'done', 'stopped'];
 
 /// The board's columns, as the panel has them: To do, In progress, Waiting for you (a question, or it did not get
-/// done), Done. Dropped cards fold away under Done.
-enum BoardColumn { todo, working, needs, done }
+/// done), To review (done with a result not yet opened), Done. Dropped cards fold away under Done.
+enum BoardColumn { todo, working, needs, review, done }
 
 /// A card's column (the panel's `needGroupOf`); null for a dropped one.
 BoardColumn? columnOf(NeedRow r) => switch (r.status) {
       'todo' => BoardColumn.todo,
       'waiting' || 'failed' => BoardColumn.needs,
-      'done' => BoardColumn.done,
+      'done' => r.review ? BoardColumn.review : BoardColumn.done,
       'stopped' => null,
       _ => BoardColumn.working,
     };
@@ -98,6 +98,8 @@ class NeedRow {
     this.endedAt = 0,
     this.finishedAt = 0,
     this.archivedAt = 0,
+    this.review = false,
+    this.completion = 0,
   });
 
   final String id;
@@ -135,6 +137,12 @@ class NeedRow {
   final int finishedAt;
   final int archivedAt;
 
+  /// Done with a result not yet opened (Bots 0.28; false from an older Bots).
+  final bool review;
+
+  /// Completion round awaiting review (positive integer when [review] is true; 0 otherwise).
+  final int completion;
+
   bool get archived => archivedAt > 0;
 
   /// Its tasks are under way: marking it done closes them, so the panel asks first.
@@ -154,6 +162,8 @@ class NeedRow {
     final id = jStr(m['id']);
     final status = jStr(m['status']);
     if (id.isEmpty || status.isEmpty) return null;
+    final rawCompletion = m['completion'];
+    final completion = rawCompletion is num && rawCompletion.isFinite && rawCompletion > 0 && rawCompletion == rawCompletion.truncateToDouble() ? rawCompletion.toInt() : 0;
     return NeedRow(
       id: id,
       title: jStr(m['title']),
@@ -181,6 +191,8 @@ class NeedRow {
       endedAt: jMs(m['endedAt']),
       finishedAt: jMs(m['finishedAt']),
       archivedAt: jMs(m['archivedAt']),
+      review: jTrue(m['review']),
+      completion: completion,
     );
   }
 }
@@ -408,7 +420,7 @@ int byNewest(NeedRow a, NeedRow b) => b.updatedAt.compareTo(a.updatedAt);
 int byFinished(NeedRow a, NeedRow b) => _finished(b).compareTo(_finished(a));
 int _finished(NeedRow r) => r.finishedAt > 0 ? r.finishedAt : (r.endedAt > 0 ? r.endedAt : r.updatedAt);
 
-/// The board's columns of [rows], each newest change first (Done: the last to finish first), and the dropped cards apart.
+/// The board's columns of [rows], each newest change first (To review and Done: the last to finish first), and the dropped cards apart.
 ({Map<BoardColumn, List<NeedRow>> columns, List<NeedRow> stopped}) boardColumns(List<NeedRow> rows) {
   final columns = {for (final c in BoardColumn.values) c: <NeedRow>[]};
   final stopped = <NeedRow>[];
@@ -421,7 +433,7 @@ int _finished(NeedRow r) => r.finishedAt > 0 ? r.finishedAt : (r.endedAt > 0 ? r
     }
   }
   for (final e in columns.entries) {
-    e.value.sort(e.key == BoardColumn.done ? byFinished : byNewest);
+    e.value.sort(e.key == BoardColumn.review || e.key == BoardColumn.done ? byFinished : byNewest);
   }
   stopped.sort(byFinished);
   return (columns: columns, stopped: stopped);

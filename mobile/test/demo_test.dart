@@ -59,11 +59,22 @@ void main() {
     expect(find.text('Which day should Brewlog 2.0 launch?'), findsNothing);
     expect(api.world.tickets[DemoWorld.t4]!['stage'], 'done');
 
-    // The board.
+    // The board: To review holds November revenue and spend (plus BL-3 after answering Compass's question).
     await tester.tap(find.text(l.tabBoard));
     await settle(tester);
     expect(tester.takeException(), isNull, reason: 'board');
     expect(find.textContaining('Blank screen after signing in'), findsWidgets);
+    final reviewTab = find.descendant(of: find.byType(TabBar), matching: find.text(l.needsReview));
+    await tester.ensureVisible(reviewTab);
+    await tester.tap(reviewTab);
+    await settle(tester);
+    expect(find.text('November revenue and spend'), findsOneWidget);
+    await tester.tap(find.text('November revenue and spend'));
+    await settle(tester);
+    expect(api.world.needs.firstWhere((n) => n['id'] == 'nd-demo-7')['viewed'], 1);
+    await tester.tap(find.byType(BackButton).last);
+    await settle(tester);
+    expect(find.text('November revenue and spend'), findsNothing, reason: 'moved out of To review once opened');
 
     // Everything under More.
     await tester.tap(find.text(l.tabMore));
@@ -96,5 +107,27 @@ void main() {
       expect((u['series'] as List).length, {'today': 1, '7d': 7, '30d': 30, '90d': 90, 'all': 120}[r]);
       expect(BotsState.parse({'bots': [for (final id in w.order) w.bots[id]]}).bots.length, 6);
     }
+  });
+
+  test('demo API reports needs.review, filters review=1, and marks viewed only by exact id and completion', () async {
+    final w = DemoWorld(zh: false, catalog: const {'models': []}, templates: const []);
+    final api = DemoApi(w);
+    addTearDown(api.close);
+
+    final st1 = BotsState.parse(await api.get('state'));
+    expect(st1.needsReview, 1);
+
+    final reviewList = ((await api.get('needs?review=1'))! as Map)['items'] as List;
+    expect(reviewList.map((x) => (x as Map)['id']), ['nd-demo-7']);
+
+    // Stale completion does not clear review.
+    final stale = await api.post('needs/nd-demo-7/viewed', {'completion': 99});
+    expect(stale, {'ok': true, 'review': true});
+    expect(BotsState.parse(await api.get('state')).needsReview, 1);
+
+    // Matching id and completion clears review.
+    final ok = await api.post('needs/nd-demo-7/viewed', {'completion': 1});
+    expect(ok, {'ok': true, 'review': false});
+    expect(BotsState.parse(await api.get('state')).needsReview, 0);
   });
 }

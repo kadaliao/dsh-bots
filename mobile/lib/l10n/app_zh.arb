@@ -289,6 +289,8 @@
   "needsYou": "等你处理",
   "needsWorking": "进行中",
   "needsWorkingEmpty": "没有进行中的事。",
+  "needsReview": "待查看",
+  "needsReviewEmpty": "没有待查看的结果。",
   "needsDone": "已完成",
   "needsDoneEmpty": "还没有交付的事。",
   "needsShowStopped": "显示已取消的（{n}）",

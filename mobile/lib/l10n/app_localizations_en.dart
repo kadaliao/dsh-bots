@@ -1038,6 +1038,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get needsWorkingEmpty => 'Nothing is in progress.';
 
   @override
+  String get needsReview => 'To review';
+
+  @override
+  String get needsReviewEmpty => 'No results to review.';
+
+  @override
   String get needsDone => 'Done';
 
   @override
