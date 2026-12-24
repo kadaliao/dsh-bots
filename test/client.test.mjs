@@ -2950,9 +2950,17 @@ test('tasks: the detail shows who, where from, the reports and usage; each actio
   assert.match(tile('ticket-tokens'), /Tokens 16K/);
   assert.match(tile('ticket-cost'), /\$0\.030/);
   assert.match(tile('ticket-runs'), /Runs 2/);
-  // The parent and the sub-task show as cards with their own titles.
+  // The parent shows as a card with its title; the sub-tasks open from the header, listed as a request's tasks are.
   assert.match(collect(findAll(tree, (n) => n.props['data-dsh-bots-ticket-parent'] === 'tworking1')[0]).join(' '), /Fix the login bug/);
-  assert.match(collect(findAll(tree, (n) => n.props['data-dsh-bots-ticket-children'] === 1)[0]).join(' '), /Translate the docs .*Queued/);
+  const subtasks = () => findAll(tree, (n) => n.props['data-dsh-bots-ticket-tasks-popover'] === 'tquestion')[0];
+  assert.equal(subtasks(), undefined, 'not measured: closed, as on a narrow page');
+  assert.match(collect(findAll(tree, (n) => n.props['data-dsh-bots-ticket-tasks-toggle'] === 'tquestion')[0]).join(' '), /Sub-tasks 1/);
+  click(tree, 'data-dsh-bots-ticket-tasks-toggle', 'tquestion');
+  await rerender();
+  assert.match(collect(subtasks()).join(' '), /Sub-tasks \(1\) .*Translate the docs .*Queued/);
+  click(tree, 'data-dsh-bots-ticket-tasks-close', 'tquestion');
+  await rerender();
+  assert.equal(subtasks(), undefined);
   // A question asks for an answer; no Retry for an open question.
   assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-ticket-composer'])[0].props.placeholder, 'Answer Bob…');
   assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-ticket-retry']).length, 0);
@@ -3140,6 +3148,65 @@ test('requests: one request shows your words, the question waiting for you, what
   w.hooks.runCleanups();
 });
 
+test('requests and tasks: with room for it the list of tasks stands beside the page, open until closed; narrower, it floats (#69)', async (t) => {
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
+  globalThis.ResizeObserver = class {
+    constructor(measure) { this.measure = measure; }
+    observe(el) {
+      el.resize = (width) => this.measure([{ contentRect: { width } }]);
+      el.resize(el.width);
+    }
+    disconnect() {}
+  };
+  t.after(() => old ? Object.defineProperty(globalThis, 'ResizeObserver', old) : delete globalThis.ResizeObserver);
+  for (const [entry, row, kind, id, task] of [
+    ['data-dsh-bots-needs-entry', 'data-dsh-bots-need', 'need', 'nwaiting1', 'tquestion'],
+    ['data-dsh-bots-tasks-entry', 'data-dsh-bots-task', 'ticket', 'tquestion', 'tqueued01'],
+  ]) {
+    const v = await openView(entry);
+    click(v.tree, row, id);
+    await v.rerender();
+    const shown = (how) => findAll(v.tree, (n) => n.props[`data-dsh-bots-${kind}-tasks-${how}`] === id)[0];
+    const toggle = async () => (click(v.tree, `data-dsh-bots-${kind}-tasks-toggle`, id), v.rerender());
+    const page = { width: 1200 };
+    const resize = async (width) => (page.resize(width), v.rerender());
+    findAll(v.tree, (n) => n.props.className === 'dshb-taskwrap')[0].props.ref(page);
+    await v.rerender();
+    // Wide: open from the start, beside the page, with the same rows as anywhere else.
+    assert.ok(shown('dock'), kind);
+    assert.equal(shown('popover'), undefined);
+    assert.equal(findAll(shown('dock'), (n) => n.props['data-dsh-bots-task'] === task).length, 1);
+    assert.equal(shown('toggle').props['aria-expanded'], 'true');
+    // Closed by the person: it stays closed as the page is read again.
+    click(v.tree, `data-dsh-bots-${kind}-tasks-close`, id);
+    await v.rerender(6);
+    assert.equal(shown('dock'), undefined);
+    await toggle();
+    assert.ok(shown('dock'));
+    // Too narrow for both (a pane opened, a smaller window): away, and the button floats it over the page.
+    await resize(700);
+    assert.equal(shown('dock'), undefined);
+    assert.equal(shown('popover'), undefined);
+    await toggle();
+    assert.ok(shown('popover'));
+    // Room again: back beside the page; the floating one is not left behind.
+    await resize(1200);
+    assert.ok(shown('dock'));
+    await resize(700);
+    assert.equal(shown('popover'), undefined);
+    v.hooks.runCleanups();
+  }
+});
+
+test('tasks: one without sub-tasks has no button or list for them (#69)', async () => {
+  const v = await openView('data-dsh-bots-tasks-entry');
+  click(v.tree, 'data-dsh-bots-task', 'tworking1');
+  await v.rerender();
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-ticket'] === 'tworking1').length, 1);
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-ticket-tasks-toggle'] !== undefined).length, 0);
+  v.hooks.runCleanups();
+});
+
 test('requests: everything said about a request shows beside its page, oldest first; a message about it goes to its route; its tasks open their own conversations', async () => {
   const v = await openView('data-dsh-bots-needs-entry');
   click(v.tree, 'data-dsh-bots-need', 'nwaiting1');
@@ -3233,6 +3300,8 @@ test('tasks: the latest report comes first and reads in full, older ones fold; r
     assert.match(collect(items[1]).join(' '), /Show more/);
     // The parent and the sub-task: each opens its own conversation from beside its card.
     click(v.tree, 'data-dsh-bots-task-open', 'tworking1');
+    click(v.tree, 'data-dsh-bots-ticket-tasks-toggle', 'tquestion');
+    await v.rerender();
     click(v.tree, 'data-dsh-bots-task-open', 'tqueued01');
     assert.deepEqual(v.seen.opened, ['ticket-tworking1', 'ticket-tqueued01']);
     assert.match(collect(v.tree).join(' '), /Bob reads it in the task’s own conversation; it is also kept in the dispatcher’s chat · Enter to send/);

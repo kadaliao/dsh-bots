@@ -309,9 +309,11 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   start by itself, and the board says so.
 - Open a card for its description, collapsible **What you said** (folded by default once results arrive, toggleable any time),
   the question waiting for you (**Answer** opens its task), and delivered results newest first (the latest expanded by default,
-  with delivered file cards ready to preview or download). The header puts **Tasks** (a floating popover listing the tasks behind
-  the card, with Esc/outside-click dismissal and a button beside each task to open its own conversation), **Outputs** and **History**
-  side by side; you can also **Rename** it, edit its description, move it to another project (it gets a number there), **Start** it,
+  with delivered file cards ready to preview or download). The header puts **Tasks**, **Outputs** and **History**
+  side by side. **Tasks** lists the tasks behind the card, with a button beside each to open its own conversation: on a wide
+  enough page the list is open from the start beside the content, and stays closed once you close it; on a narrower page the
+  button opens it as a floating card (Esc or a click elsewhere closes it).
+  You can also **Rename** it, edit its description, move it to another project (it gets a number there), **Start** it,
   **Mark done**, or **Drop it** (its unfinished tasks stop). A task's page has a **Back to request** action, and the card's message in
   chat links back too.
 - **History**: **History** on a card's page opens beside it everything about the request, in time order: each thing
@@ -363,13 +365,14 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   below), **Failed** (an error, or a blocked report nobody has answered yet), **Done** and **Stopped**.
 - **Tasks** in the sidebar groups them into **Needs you** (needs your answer, stuck or failed), **In progress**
   (working or queued) and **Recently done** (done or stopped). Task rows and cards across the Tasks view, each bot's Tasks tab,
-  threads, request popovers and chats display the request they belong to and include a button to open their own conversation.
-  A task's page shows the bot doing it, who asked, where the request came from, what was asked, the reports, related tasks
+  threads, a request's task list and chats display the request they belong to and include a button to open their own conversation.
+  A task's page shows the bot doing it, who asked, where the request came from, what was asked, the reports, its parent task
   and the task's usage, with **Back to request** (when it belongs to a request), **Open conversation**, **Retry**, **Mark done**,
   **Stop** and a box for a message to the task (to answer its question, or pick directly from structured options when offered);
   **Mark done** and **Stop** both end the task and stop its bot's work on it at once. The newest report comes first
-  and is the one shown in full; **Show more** opens an older one. The button beside a related task (its parent, its
-  sub-tasks) opens that task's conversation. When the task counts toward a card, what you send it from its page is also
+  and is the one shown in full; **Show more** opens an older one. A task with sub-tasks has a **Sub-tasks** button
+  in the header, which lists them the way **Tasks** does on a request's page. The button beside its parent or a sub-task
+  opens that task's conversation. When the task counts toward a card, what you send it from its page is also
   kept in the dispatcher's chat, naming the task, and the dispatcher gets a note without being woken; for a task that
   counts toward no card (work teammates asked each other for), the message is only kept on the task. Each bot's
   **Tasks** tab lists what it is working on.
