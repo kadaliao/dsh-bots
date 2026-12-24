@@ -4,9 +4,13 @@ import 'package:dsh_bots/core/api.dart';
 import 'package:dsh_bots/core/board.dart';
 import 'package:dsh_bots/core/models.dart';
 import 'package:dsh_bots/core/tasks.dart';
+import 'package:dsh_bots/core/timeline.dart';
 import 'package:dsh_bots/state/board_state.dart';
+import 'package:dsh_bots/state/chat_state.dart';
 import 'package:dsh_bots/state/providers.dart';
 import 'package:dsh_bots/ui/card_page.dart';
+import 'package:dsh_bots/ui/chat_widgets.dart';
+import 'package:dsh_bots/ui/task_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -275,7 +279,10 @@ void main() {
       final api = await board(tester);
       await tester.tap(find.text('Ship the site'));
       await settle(tester);
-      expect(find.text('What you said'), findsOneWidget);
+      // Something was delivered: the words that asked for it are folded away until their heading is tapped.
+      expect(find.text('Also add a sitemap'), findsNothing);
+      await tester.tap(find.text('What you said'));
+      await settle(tester);
       expect(find.text('Also add a sitemap'), findsOneWidget);
       expect(find.text('What was delivered'), findsOneWidget);
       expect(find.text('Staging is up.'), findsOneWidget);
@@ -303,6 +310,47 @@ void main() {
       await settle(tester);
       expect(api.posts.last.$2, {'into': 'nwait0001'});
       expect(find.textContaining('newer Bots'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    test('newestFirst: newest on top, the later of two at once first, places kept', () {
+      expect(newestFirst([5, 7, 7, 6], (x) => x), [(n: 2, item: 7), (n: 1, item: 7), (n: 3, item: 6), (n: 0, item: 5)]);
+      expect(newestFirst(<int>[], (x) => x), isEmpty);
+    });
+
+    testWidgets('what was delivered and what a task reported: newest on top and open, older ones folded, each keeping its state', (tester) async {
+      // Many short lines: long enough to fold, and together no taller than a paragraph.
+      String long(String name) => [name, for (var i = 0; i < 16; i++) 'l$i'].join('\n');
+      Map<String, Object?> entry(int at, String text) => {'at': t0 + at, 'status': 'progress', 'botId': 'b2', 'ticket': 'tk1', 'text': long(text)};
+      List<(String, bool)> shown(Type page) => [
+            for (final e in find.descendant(of: find.byType(page), matching: find.byType(Folded, skipOffstage: false), skipOffstage: false).evaluate())
+              if ((e.widget as Folded).text.startsWith('No. '))
+                ((e.widget as Folded).text.split('\n').first, find.descendant(of: find.byWidget(e.widget, skipOffstage: false), matching: find.text('Show less', skipOffstage: false), skipOffstage: false).evaluate().isNotEmpty),
+          ];
+      final entries = [entry(1000, 'No. 1'), entry(2000, 'No. 2')];
+      final api = await board(tester);
+      tester.view.physicalSize = const Size(1179, 6000); // all of it on screen, so every entry is built
+      api.gets['needs/nwork0001'] = () => {...sampleCard(), 'results': [...entries]};
+      api.gets['tickets/tk1'] = () => {'id': 'tk1', 'title': 'Deploy the site', 'botId': 'b2', 'stage': 'working', 'reports': [...entries]};
+      await tester.tap(find.text('Ship the site'));
+      await settle(tester);
+      expect(shown(CardPage), [('No. 2', true), ('No. 1', false)]);
+
+      // A third comes in on top: it is open, and the others stay as they were.
+      entries.add(entry(3000, 'No. 3'));
+      final app = ProviderScope.containerOf(tester.element(find.byType(CardPage)));
+      unawaited(app.read(needProvider('nwork0001').notifier).reload());
+      await settle(tester);
+      expect(shown(CardPage), [('No. 3', true), ('No. 2', true), ('No. 1', false)]);
+
+      // The task's own page, the same way.
+      unawaited(tester.state<NavigatorState>(find.byType(Navigator).first).push(MaterialPageRoute<void>(builder: (_) => const TaskPage(ticketId: 'tk1'))));
+      await settle(tester);
+      expect(shown(TaskPage), [('No. 3', true), ('No. 2', false), ('No. 1', false)]);
+      entries.add(entry(3000, 'No. 4'));
+      unawaited(app.read(ticketProvider('tk1').notifier).reload());
+      await settle(tester);
+      expect(shown(TaskPage), [('No. 4', true), ('No. 3', true), ('No. 2', false), ('No. 1', false)]);
       await tester.pumpWidget(const SizedBox());
     });
 

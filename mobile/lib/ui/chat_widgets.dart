@@ -303,14 +303,15 @@ class MarkdownText extends StatelessWidget {
   }
 }
 
-/// Long text folded to about [lines] lines, with a toggle (the panel's `Clamp`).
+/// Long text folded to about [lines] lines, with a toggle (the panel's `Clamp`); [open] is how it starts out.
 class Folded extends StatefulWidget {
-  const Folded({super.key, required this.text, required this.lines, required this.child, this.toggleColor});
+  const Folded({super.key, required this.text, required this.lines, required this.child, this.toggleColor, this.open = false});
 
   final String text;
   final int lines;
   final Widget child;
   final Color? toggleColor;
+  final bool open;
 
   static bool isLong(String text, int lines) => text.length > lines * 90 || '\n'.allMatches(text).length + 1 > lines;
 
@@ -319,7 +320,7 @@ class Folded extends StatefulWidget {
 }
 
 class _FoldedState extends State<Folded> {
-  bool _open = false;
+  late bool _open = widget.open;
 
   @override
   Widget build(BuildContext context) {
@@ -334,7 +335,11 @@ class _FoldedState extends State<Folded> {
           ShaderMask(
             shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white, Colors.white, Colors.transparent], stops: [0, 0.7, 1]).createShader(r),
             blendMode: BlendMode.dstIn,
-            child: ClipRect(child: ConstrainedBox(constraints: BoxConstraints(maxHeight: widget.lines * 21.0), child: widget.child)),
+            // Laid out at its full height and cut off, not squeezed into the folded one (which overflows).
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: widget.lines * 21.0),
+              child: SingleChildScrollView(physics: const NeverScrollableScrollPhysics(), child: widget.child),
+            ),
           )
         else
           widget.child,

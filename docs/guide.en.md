@@ -733,7 +733,9 @@ With the **DSH Bots** app (for iPhone on the [App Store](https://apps.apple.com/
 on the [releases page](https://github.com/kadaliao/dsh-bots/releases)), the phone does what the panel does: chat with
 each bot, send pictures, carry on in threads; answer questions and approve tools; the board (including **To review**,
 its bottom-bar count, and reviewed-status sync with the web panel), cards and tasks; teams,
-bot profiles, scheduled tasks, memory, usage and apps. There is no account to sign up for, and the app follows your
+bot profiles, scheduled tasks, memory, usage and apps. Deliveries on a card's page and reports on a task's run newest
+first, only the latest open in full; once something was delivered, **What you said** is folded until you tap its
+heading. There is no account to sign up for, and the app follows your
 phone's light and dark appearance. Tap **Try the demo** on the
 first screen to watch a made-up team at work before connecting a computer. A file a bot handed you, or a file of your
 computer you referenced in a message, opens in the app with a tap: Markdown, text, code and pictures show right there;
