@@ -3668,4 +3668,90 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pushUseFeishu => 'Use Feishu';
+
+  @override
+  String get updateCheck => 'Check for updates';
+
+  @override
+  String get updateChecking => 'Checking for updates…';
+
+  @override
+  String updateUpToDate(String version) {
+    return 'You’re on the latest version ($version).';
+  }
+
+  @override
+  String updateAvailableShort(String version) {
+    return 'Version $version available';
+  }
+
+  @override
+  String updateAvailableTitle(String version) {
+    return 'DSH Bots $version is available';
+  }
+
+  @override
+  String updateVersions(String from, String to) {
+    return '$from → $to';
+  }
+
+  @override
+  String get updateNow => 'Update';
+
+  @override
+  String get updateSkip => 'Skip this version';
+
+  @override
+  String updateDownloading(int pct, String got, String total) {
+    return 'Downloading $pct% ($got / $total)';
+  }
+
+  @override
+  String updateDownloadingUnknown(String got) {
+    return 'Downloading… ($got)';
+  }
+
+  @override
+  String get updatePermissionNeeded =>
+      'Android needs permission for DSH Bots to install apps. Turn on “Allow from this source” in Settings, then come back here to finish installing.';
+
+  @override
+  String get updateReadyToInstall =>
+      'Update package downloaded. Confirm the update in the Android installer.';
+
+  @override
+  String get updateInstall => 'Install';
+
+  @override
+  String get updateOpenReleases => 'Open releases page';
+
+  @override
+  String get updateErrNetwork =>
+      'Could not reach GitHub. Check your network and try again.';
+
+  @override
+  String get updateErrRateLimit =>
+      'GitHub rate limit reached. Try again later or open the releases page.';
+
+  @override
+  String get updateErrChecksum =>
+      'The downloaded package failed verification and was deleted. Try again or download it from the releases page.';
+
+  @override
+  String get updateErrStorage =>
+      'Could not save the update package. Check your phone’s free storage.';
+
+  @override
+  String get updateErrInstall =>
+      'Could not open the Android installer. You can download and install it from the releases page.';
+
+  @override
+  String updateErrOther(String detail) {
+    return 'Update failed ($detail).';
+  }
+
+  @override
+  String updateCheckFailed(String reason) {
+    return 'Could not check for updates: $reason';
+  }
 }

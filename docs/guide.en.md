@@ -784,6 +784,15 @@ and Apple or Google; only your phone can read it ([privacy policy](https://dshbo
 (most phones sold in mainland China) get no system notifications; the app suggests connecting Bots to
 [Feishu](#feishu--lark) instead, which then brings the questions, approvals and reports.
 
+**Updates (Android only)**: because the Android build is distributed outside app stores, it checks GitHub Releases for a
+newer `app-v*` APK on launch (at most once a day, quietly on network failure), and you can tap **Check for updates**
+under **More** at any time (even without a computer connected). When a newer version is out, a sheet shows the version
+and release notes with **Update**, **Later** (hides automatic prompts for a day), and **Skip this version**. After you
+confirm, the app downloads the APK with progress, verifies its byte size and SHA-256 checksum, and opens the Android
+installer (guiding you to enable **Install unknown apps** the first time). Versions 1.0.2 and earlier still need one
+manual APK install from the [releases page](https://github.com/kadaliao/dsh-bots/releases); later releases can update
+from inside the app. iOS continues to update through the App Store.
+
 ## Message your team from Feishu, Telegram, Slack or Discord
 
 Add **Feishu / Lark**, **Telegram**, **Slack** or **Discord** under **Apps** and connect it to a bot (normally the dispatcher), and you can hand out
@@ -1130,7 +1139,8 @@ Connections tab turns it back on.
   and for the images and files in a paired person's message to the bot and in the messages it points at; the files are saved in the shared workspace under `chat-files/`), the GitHub API with GitHub Issues (reading the
   watched repositories' labelled issues and comments, and posting the bots' answers as comments), and, with phone
   notifications on, the push relay `dshbots.cclsp.top`, which hands the encrypted notifications to Apple or Google
-  (the relay and they see only ciphertext).
+  (the relay and they see only ciphertext), and the Android phone app querying GitHub for its own public releases and
+  downloading the APK after you confirm (without sending account, computer, or conversation data).
 - The port for phones (`127.0.0.1:7878` by default) listens on the loopback address only, so a phone reaches it
   forwarded over SSH; with Local network, direct on, it also listens over HTTPS on private LAN addresses (with a
   self-signed certificate pinned via the pairing QR code, for paired LAN phones only); with Tailscale direct on, it also

@@ -3448,4 +3448,84 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pushUseFeishu => '接到飞书';
+
+  @override
+  String get updateCheck => '检查更新';
+
+  @override
+  String get updateChecking => '正在检查更新…';
+
+  @override
+  String updateUpToDate(String version) {
+    return '已是最新版本（$version）。';
+  }
+
+  @override
+  String updateAvailableShort(String version) {
+    return '有新版本 $version';
+  }
+
+  @override
+  String updateAvailableTitle(String version) {
+    return 'DSH Bots 有新版本 $version';
+  }
+
+  @override
+  String updateVersions(String from, String to) {
+    return '$from → $to';
+  }
+
+  @override
+  String get updateNow => '更新';
+
+  @override
+  String get updateSkip => '跳过此版本';
+
+  @override
+  String updateDownloading(int pct, String got, String total) {
+    return '正在下载 $pct%（$got / $total）';
+  }
+
+  @override
+  String updateDownloadingUnknown(String got) {
+    return '正在下载…（$got）';
+  }
+
+  @override
+  String get updatePermissionNeeded =>
+      '安卓需要先允许 DSH Bots 安装未知应用。在设置里打开「允许来自此来源的应用」，返回后会自动继续安装。';
+
+  @override
+  String get updateReadyToInstall => '安装包已下载完成，请在系统安装界面确认更新。';
+
+  @override
+  String get updateInstall => '安装';
+
+  @override
+  String get updateOpenReleases => '打开发布页';
+
+  @override
+  String get updateErrNetwork => '连不上 GitHub，请检查网络后再试。';
+
+  @override
+  String get updateErrRateLimit => 'GitHub 请求次数已达上限，请稍后再试或打开发布页。';
+
+  @override
+  String get updateErrChecksum => '安装包校验未通过，已删除。请重试或前往发布页下载。';
+
+  @override
+  String get updateErrStorage => '无法保存安装包，请检查手机剩余空间。';
+
+  @override
+  String get updateErrInstall => '没能打开系统安装界面，可以前往发布页手动下载安装。';
+
+  @override
+  String updateErrOther(String detail) {
+    return '更新失败（$detail）。';
+  }
+
+  @override
+  String updateCheckFailed(String reason) {
+    return '检查更新失败：$reason';
+  }
 }

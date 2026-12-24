@@ -5,6 +5,7 @@ Bots 插件的手机客户端，Flutter 写的，iOS 和 Android 一套代码。
 
 面板上能做的事手机上都能做：聊天、待处理、看板和任务、团队和 bot 资料、应用、定时任务、记忆、用量、设置，加上锁屏通知。
 iPhone 版在 App Store（[DSH Bots](https://apps.apple.com/app/id6843223617)），安卓版在[发布页](https://github.com/kadaliao/dsh-bots/releases)下载 APK（不上 Google Play 和国内商店）。
+安卓版支持在 App 内检查更新（启动时每天最多检查一次，也可在「更多」页手动检查），确认后下载并校验大小和 SHA-256，再拉起系统安装界面；1.0.2 及更早版本仍需先手动安装一次新版 APK。iOS 版仍由 App Store 更新。
 
 - 包名：iOS 和 Android 都是 `com.kadaliao.dshbots`，显示名「DSH Bots」。
 - 最低系统：iOS 16、Android 8（API 26）。
@@ -88,8 +89,10 @@ flutter build apk --debug               # 需要 Android SDK 和 JDK
   再用 App Store Connect API key 上传：`xcrun altool --upload-app -f build/ios/ipa/*.ipa -t ios --apiKey <key id> --apiIssuer <issuer>`。
   版本号取 `pubspec.yaml` 的 `version`，要和 App Store Connect 里的版本一致。`Info.plist` 已写明 `ITSAppUsesNonExemptEncryption = NO`
   （只用标准加密算法，不在法国上架），上传后不用再答出口合规。只上 iPhone。
-- **Android**：`flutter build apk --release`，放到发布页。签名密钥由 `android/key.properties` 指定（`storeFile`、`storePassword`、`keyAlias`、`keyPassword`，
-  不进仓库）；没有它时用调试密钥签名，那样的包不能发。之后每一版都要用同一把密钥签，换了密钥，已装的用户就没法覆盖升级。
+- **Android**：`flutter build apk --release`，打 `app-v<版本号>` tag 放到 GitHub 发布页。
+  - 每版必须附带 APK 文件，命名为 `DSH-Bots-<版本号>.apk`（建议同时上传 `DSH-Bots-<版本号>.apk.sha256`；App 校验时优先用 GitHub Releases API 返回的资产 `digest`，缺失时回退读取同名的 `.sha256` 文件）。
+  - 签名密钥由 `android/key.properties` 指定（`storeFile`、`storePassword`、`keyAlias`、`keyPassword`，不进仓库）；没有它时用调试密钥签名，那样的包不能发。之后每一版都要用同一把密钥签，换了密钥已装的用户就没法覆盖升级。
+  - 每次发版必须让 `pubspec.yaml` 里 `version` 的 `+` 后构建号（`versionCode`）严格递增，否则 Android 系统会拒绝覆盖安装。
 
 代码结构：
 

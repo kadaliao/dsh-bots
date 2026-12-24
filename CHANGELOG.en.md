@@ -5,6 +5,20 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **In-app update check, download, and installation for the Android app.** On launch the Android app checks GitHub
+  Releases (`app-v*` published builds with an APK asset) at most once a day quietly, and **More** adds a manual
+  **Check for updates** button that works even when no computer is connected and reports up-to-date or failure details.
+  When a newer release is available, a sheet shows the version and release notes with **Update**, **Later** (24-hour
+  snooze), and **Skip this version** (manual checks ignore both). After confirmation, the APK downloads with live
+  progress and cancellation, verifies byte size and SHA-256 (deleting and offering Retry or Open releases page on
+  mismatch), guides first-time **Install unknown apps** permission (resuming automatically on return or after an
+  OS-triggered restart using the cached verified APK), and cleans up old APKs after upgrading. Android native code
+  restricts self-installation strictly to `cache/updates/` APKs and keeps bot-delivered APKs on the share sheet.
+  Versions 1.0.2 and earlier still require one manual APK install from GitHub Releases; iOS continues to update through
+  the App Store.
+
 ## 0.32.5 — 2026-12-23
 
 - **Fixed: several badges, warnings, and icons were too dark to read in dark mode.** The Bots panel already follows Harness's light and dark appearance (and the phone app follows the system appearance), but fixed accent colours on channel badges such as Slack and GitHub, imported skill badges, team skill chips, risky ability icons, auto-approve warnings, app setup errors, and external import icons had low contrast on dark backgrounds, and loading spinners inside primary buttons were invisible in dark mode. They now adapt to the current theme so they stay legible in both light and dark modes, while Harness's own semantic tokens and fixed surfaces (avatars, lightbox, QR codes, HTML preview) remain unchanged.

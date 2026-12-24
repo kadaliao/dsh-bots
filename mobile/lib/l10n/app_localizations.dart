@@ -6049,6 +6049,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use Feishu'**
   String get pushUseFeishu;
+
+  /// No description provided for @updateCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for updates'**
+  String get updateCheck;
+
+  /// No description provided for @updateChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking for updates…'**
+  String get updateChecking;
+
+  /// No description provided for @updateUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'You’re on the latest version ({version}).'**
+  String updateUpToDate(String version);
+
+  /// No description provided for @updateAvailableShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} available'**
+  String updateAvailableShort(String version);
+
+  /// No description provided for @updateAvailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'DSH Bots {version} is available'**
+  String updateAvailableTitle(String version);
+
+  /// No description provided for @updateVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'{from} → {to}'**
+  String updateVersions(String from, String to);
+
+  /// No description provided for @updateNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get updateNow;
+
+  /// No description provided for @updateSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip this version'**
+  String get updateSkip;
+
+  /// No description provided for @updateDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {pct}% ({got} / {total})'**
+  String updateDownloading(int pct, String got, String total);
+
+  /// No description provided for @updateDownloadingUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading… ({got})'**
+  String updateDownloadingUnknown(String got);
+
+  /// No description provided for @updatePermissionNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Android needs permission for DSH Bots to install apps. Turn on “Allow from this source” in Settings, then come back here to finish installing.'**
+  String get updatePermissionNeeded;
+
+  /// No description provided for @updateReadyToInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Update package downloaded. Confirm the update in the Android installer.'**
+  String get updateReadyToInstall;
+
+  /// No description provided for @updateInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Install'**
+  String get updateInstall;
+
+  /// No description provided for @updateOpenReleases.
+  ///
+  /// In en, this message translates to:
+  /// **'Open releases page'**
+  String get updateOpenReleases;
+
+  /// No description provided for @updateErrNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach GitHub. Check your network and try again.'**
+  String get updateErrNetwork;
+
+  /// No description provided for @updateErrRateLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub rate limit reached. Try again later or open the releases page.'**
+  String get updateErrRateLimit;
+
+  /// No description provided for @updateErrChecksum.
+  ///
+  /// In en, this message translates to:
+  /// **'The downloaded package failed verification and was deleted. Try again or download it from the releases page.'**
+  String get updateErrChecksum;
+
+  /// No description provided for @updateErrStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the update package. Check your phone’s free storage.'**
+  String get updateErrStorage;
+
+  /// No description provided for @updateErrInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the Android installer. You can download and install it from the releases page.'**
+  String get updateErrInstall;
+
+  /// No description provided for @updateErrOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Update failed ({detail}).'**
+  String updateErrOther(String detail);
+
+  /// No description provided for @updateCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check for updates: {reason}'**
+  String updateCheckFailed(String reason);
 }
 
 class _AppLocalizationsDelegate

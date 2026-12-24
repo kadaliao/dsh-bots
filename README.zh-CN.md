@@ -22,4 +22,6 @@ bot 分派工作时多带了汇报用的状态（有的模型会把参数全填�
 
 Bots 面板配色跟随 Harness 的浅色与深色外观，手机 App 跟随系统深浅色，支持局域网扫码直连（HTTPS 加密与证书指纹固定，兼容路由器 Tailscale 子网路由及自定义地址/域名/端口），见[聊天与讨论串](docs/guide.md#聊天回复一条消息就开一个讨论串)和[手机 App](docs/guide.md#在手机上用-bots)。
 
+Android 版 DSH Bots App 支持在应用内检查、下载并校验新版本 APK 后拉起系统安装（1.0.2 及更早版本需先手动安装一次），见[在手机上用 Bots](docs/guide.md#在手机上用-bots)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).

@@ -38,10 +38,12 @@ export const privacyPage = () =>
   page(
     'DSH Bots 隐私政策 / Privacy Policy',
     `<h1>DSH Bots 隐私政策</h1>
-<p class="muted">生效日期：2026 年 12 月 5 日</p>
+<p class="muted">生效日期：2026 年 12 月 23 日</p>
 <p>DSH Bots 不要求注册账号，没有广告，不做统计分析，也不追踪你。</p>
 <h2>你的对话和任务</h2>
-<p>App 只连接你自己添加的电脑（通过 SSH，或 Tailscale 直连）。聊天、提问、任务、文件和用量都在你的手机和你的电脑之间直接传输，不经过我们的服务器。电脑上的数据由那台电脑上的 Bots 插件保存。</p>
+<p>你的数据只在你自己添加的电脑和手机之间传输（通过 SSH，或 Tailscale 直连）。聊天、提问、任务、文件和用量不经过我们的服务器，由那台电脑上的 Bots 插件保存。</p>
+<h2>检查更新（仅 Android）</h2>
+<p>Android 版不在应用商店分发。为了让你能及时更新，Android 版在启动时（每天最多一次）以及你在「更多」页手动点「检查更新」时，会向 GitHub（<code>api.github.com</code>）查询本仓库的公开版本列表；只有在你确认更新后，才会从 GitHub 下载安装包（APK）。这些请求只包含常规的 HTTP 头和当前 App 版本号，不包含你的账号、电脑地址、密钥或任何对话数据。GitHub 按其隐私政策处理访问请求。iOS 版由 App Store 更新，不会为此访问 GitHub。</p>
 <h2>保存在手机上的东西</h2>
 <p>你添加的电脑（名称、地址、用户名、端口）、登录用的密钥或密码、电脑的主机指纹、配对得到的访问令牌，以及 App 的设置。密钥、密码和令牌存放在系统的安全存储里（iOS 钥匙串、Android Keystore）。删除电脑或卸载 App 时，这些都会删掉。</p>
 <h2>通知</h2>
@@ -55,10 +57,12 @@ export const privacyPage = () =>
 <p>政策有变化时会更新这个页面和上面的日期。有问题请在 <a href="${REPO}/issues">GitHub</a> 上提出。</p>
 <hr>
 <h1>DSH Bots Privacy Policy</h1>
-<p class="muted">Effective December 5, 2026</p>
+<p class="muted">Effective December 23, 2026</p>
 <p>DSH Bots needs no account, shows no ads, collects no analytics and does not track you.</p>
 <h2>Your conversations and tasks</h2>
-<p>The app connects only to computers you add (over SSH, or straight over Tailscale). Chats, questions, tasks, files and usage travel directly between your phone and your computer, never through our servers. On the computer, the Bots plugin keeps them.</p>
+<p>Your data travels directly between your phone and the computers you add (over SSH, or straight over Tailscale). Chats, questions, tasks, files and usage never pass through our servers; on the computer, the Bots plugin keeps them.</p>
+<h2>Update checks (Android only)</h2>
+<p>The Android app is distributed outside app stores. To let you stay up to date, the Android app queries GitHub (<code>api.github.com</code>) for this repository's public releases list on launch (at most once a day) and when you tap Check for updates under More; it downloads the APK from GitHub only after you confirm. These requests carry only standard HTTP headers and the current app version, never your account, computer addresses, keys or conversations. GitHub handles requests under its own privacy policy. The iOS app updates through the App Store and does not contact GitHub for updates.</p>
 <h2>What stays on your phone</h2>
 <p>The computers you add (name, address, user name, port), the key or password to sign in, each computer's host key fingerprint, access tokens from pairing, and the app's settings. Keys, passwords and tokens are kept in the system's secure storage (the iOS Keychain, the Android Keystore). Removing a computer or the app deletes them.</p>
 <h2>Notifications</h2>
