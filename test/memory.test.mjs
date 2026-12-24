@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { applyOps, cleanDay, createMemory, expired, looksSecret, memoryText, normalizeOps, parseJsonReply, reflectionPrompt, dreamBotPrompt, dreamSquadPrompt, dreamTeamPrompt, clip, languageOf, squadOf, squadScope, SQUAD_CAP } from '../lib/memory.mjs';
 import { createStore } from '../lib/store.mjs';
-import { createSettings, normalizeSettings } from '../lib/settings.mjs';
+import { commandsProblem, createSettings, normalizeSettings } from '../lib/settings.mjs';
 import { compactPrices, costOf, priceOf } from '../lib/prices.mjs';
 import { rangeOf, report, todayByBot, usageRow, promptTokens } from '../lib/usage.mjs';
 import { createTopics, rotationReason } from '../lib/topics.mjs';
@@ -366,6 +366,26 @@ test('settings default, clamp and save', () => {
   assert.equal(again.topics.idleHours, 2);
   assert.equal(again.topics.maxContextK, 128);
   assert.equal(again.memory.dreamTime, '04:30');
+});
+
+test('settings keep your quick commands in order, saved whole; an unusable one is left out of a file and named to who saves it (#67)', () => {
+  const ok = { name: '/weekly', text: ' Write it ', hint: ' Report ' };
+  assert.deepEqual(normalizeSettings({}).commands, []);
+  assert.deepEqual(normalizeSettings({ commands: [ok, null, { name: 'Weekly', text: 'again' }, { name: 'new', text: 'x' }, { name: 'a b', text: 'x' }, { name: 'empty', text: ' ' }, { name: '复盘', text: 'y' }] }).commands, [
+    { name: 'weekly', text: 'Write it', hint: 'Report' },
+    { name: '复盘', text: 'y' },
+  ]);
+  assert.equal(commandsProblem([ok, { name: '复盘', text: 'y' }]), '');
+  for (const [list, why] of [
+    ['x', /must be a list/], [[{ text: 'x' }], /needs a name/], [[{ name: 'a/b', text: 'x' }], /no spaces or slashes/], [[{ name: '新话题', text: 'x' }], /built in/],
+    [[ok, { name: 'WEEKLY', text: 'x' }], /twice/], [[{ name: 'a' }], /needs a text/], [[{ name: 'a', text: 'x'.repeat(4001) }], /at most 4000/], [Array(51).fill(ok), /at most 50/],
+  ]) assert.match(commandsProblem(list), why);
+  const store = createSettings(tmp());
+  store.save({ commands: [ok, { name: 'two', text: 'x' }] });
+  store.save({ topics: { idleHours: 2 } });
+  assert.equal(store.get().commands.length, 2);
+  store.save({ commands: [ok] });
+  assert.equal(store.get().commands.length, 1);
 });
 
 test('0.17: settings keep the teams of your own and your words for hired ones; a save replaces them whole', async () => {

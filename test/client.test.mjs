@@ -6860,3 +6860,137 @@ test('settings → phone: unified Direct via QR switch merges LAN and Tailscale,
   assert.match(collect(card).join(' '), /fp=1OhPSBS9Bl6S4geV1WwCrDeu5yLh-SnsycMWKAYmpwU/);
   hooks.runCleanups();
 });
+
+/** The chat with a message box to type in: `type` puts text there (the caret at `caret`, or its end), `press` a key; `items` is what the list offers. */
+async function openComposer(state = {}) {
+  const v = await threadsChat({ state });
+  const box = () => findAll(v.tree, (n) => n.props['data-dsh-bots-composer'])[0].props;
+  return {
+    v,
+    text: () => box().value,
+    items: () => attrs(v.tree, 'data-dsh-bots-suggest-item'),
+    chosen: () => findAll(v.tree, (n) => n.props['data-dsh-bots-suggest-item'] !== undefined && n.props['aria-selected'] === 'true').map((n) => n.props['data-dsh-bots-suggest-item'])[0],
+    note: () => findAll(v.tree, (n) => n.props['data-dsh-bots-suggest-note']).length,
+    async type(value, { caret = value.length, composing = false } = {}) {
+      box().onChange({ target: { value, selectionStart: caret, selectionEnd: caret }, nativeEvent: { isComposing: composing } });
+      await v.rerender(1);
+    },
+    async press(key, extra = {}) {
+      const seen = { prevented: false, stopped: false };
+      box().onKeyDown({ key, shiftKey: false, preventDefault: () => (seen.prevented = true), stopPropagation: () => (seen.stopped = true), ...extra });
+      await v.rerender(1);
+      return seen;
+    },
+    sent: () => v.posts.filter((p) => p.path.endsWith('/send')).map((p) => p.body.text),
+  };
+}
+
+test('quick commands: / at the start lists them; one chosen fills the message box and is not sent (#67)', async () => {
+  const c = await openComposer({ commands: [{ name: 'weekly', hint: 'The weekly report', text: 'Write the weekly report.\nInclude:' }, { name: '复盘', text: '复盘昨天的任务' }] });
+  await c.type('/');
+  assert.deepEqual(c.items(), ['/new', '/weekly', '/复盘']);
+  assert.match(collect(c.v.tree).join(' '), /\/weekly The weekly report/);
+  assert.equal(c.note(), 0);
+  // Arrows go round; typing on narrows and starts at the top again.
+  await c.press('ArrowUp');
+  assert.equal(c.chosen(), '/复盘');
+  await c.type('/WEE');
+  assert.deepEqual([c.items(), c.chosen()], [['/weekly'], '/weekly']);
+  const enter = await c.press('Enter');
+  assert.deepEqual([enter.prevented, c.text(), c.items(), c.sent()], [true, 'Write the weekly report.\nInclude:', [], []]);
+  await c.press('Enter');
+  assert.deepEqual(c.sent(), ['Write the weekly report.\nInclude:'], 'sent once the person sends it');
+  // Not at the start, or past its word: no command.
+  for (const text of ['see /wee', 'a/b', '/weekly ', '/nothing']) {
+    await c.type(text);
+    assert.deepEqual(c.items(), [], text);
+  }
+  // Esc closes the list and nothing else, for as long as the same word is typed; a new one opens it again.
+  await c.type('/w');
+  assert.equal((await c.press('Escape')).stopped, true);
+  await c.type('/we');
+  assert.deepEqual(c.items(), []);
+  await c.type('');
+  await c.type('/we');
+  assert.deepEqual(c.items(), ['/weekly']);
+  c.v.hooks.runCleanups();
+});
+
+test('quick commands: /new and its other words are sent with one Enter, as before; with none of your own the list says where to add them (#67)', async () => {
+  const c = await openComposer({ commands: [] });
+  await c.type('/');
+  assert.deepEqual([c.items(), c.note()], [['/new'], 1]);
+  await c.press('Tab');
+  assert.equal(c.text(), '/new ');
+  for (const word of ['/new', '/clear', '/新话题']) {
+    await c.type(word);
+    await c.press('Enter');
+  }
+  assert.deepEqual(c.sent(), ['/new', '/clear', '/新话题']);
+  c.v.hooks.runCleanups();
+});
+
+test('mentions: @ lists the other bots and the teams, a team through its lead; an address, a path or a word being composed does not (#67)', async () => {
+  const team = (id, en) => ({ id, name: { en, zh: en }, tagline: { en: '', zh: '' }, color: '#10b981', members: [] });
+  const bots = STATE.bots.map((b) => (b.id === 'bot-b' ? { ...b, team: 'dev', lead: true } : b.id === 'bot-c' ? { ...b, team: 'growth' } : b));
+  const c = await openComposer({ bots, teams: [team('dev', 'Builders'), team('growth', 'Growth desk'), team('empty', 'Nobody')] });
+  await c.type('@');
+  assert.deepEqual(c.items(), ['bot-b', 'bot-c', 'team:dev', 'team:growth'], 'not the bot of this chat, nor a team of nobody');
+  await c.type('让@研');
+  assert.deepEqual(c.items(), ['bot-c'], 'by name too, right after Chinese');
+  await c.press('Enter');
+  assert.equal(c.text(), '让@yj ');
+  // In the middle of a message: what follows stays.
+  await c.type('ask @bu to check', { caret: 7 });
+  await c.press('Enter');
+  assert.equal(c.text(), 'ask @bob to check', 'a team goes to its lead');
+  await c.type('@growth');
+  await c.press('Enter');
+  assert.equal(c.text(), 'Growth desk ', 'without one, by name: the dispatcher picks who');
+  for (const text of ['me@bob', 'src/@bob', '@bob please', '@nobody']) {
+    await c.type(text);
+    assert.deepEqual(c.items(), [], text);
+  }
+  await c.type('@b', { composing: true });
+  assert.deepEqual(c.items(), []);
+  // Typed out in full: Enter sends.
+  await c.type('ping @bob');
+  await c.press('Enter');
+  assert.deepEqual(c.sent(), ['ping @bob']);
+  c.v.hooks.runCleanups();
+});
+
+test('settings: quick commands are added, changed and removed, and save as a whole; a bad one is said, not saved (#67)', async () => {
+  SETTINGS.commands = [{ name: 'weekly', text: 'Write the weekly report.' }, { name: 'old', text: 'x' }];
+  try {
+    const v = await openView('data-dsh-bots-settings');
+    const field = (part, i) => findAll(v.tree, (n) => n.props[`data-dsh-bots-command-${part}`] === i)[0].props;
+    const fill = async (part, i, value) => (field(part, i).onChange({ target: { value } }), v.rerender(1));
+    const saved = () => v.posts.filter((p) => p.path.endsWith('/settings')).map((p) => p.body.patch.commands);
+    field('remove', 1).onClick();
+    await v.rerender(1);
+    click(v.tree, 'data-dsh-bots-command-add');
+    await v.rerender(1);
+    await fill('name', 1, '/Weekly');
+    await fill('text', 1, 'Again');
+    click(v.tree, 'data-dsh-bots-settings-save');
+    await v.rerender(1);
+    assert.deepEqual(saved(), []);
+    assert.match(collect(v.tree).join(' '), /\/Weekly is there twice/);
+    await fill('name', 1, 'reset');
+    click(v.tree, 'data-dsh-bots-settings-save');
+    await v.rerender(1);
+    assert.match(collect(v.tree).join(' '), /\/reset is built in/);
+    await fill('name', 1, '复盘');
+    await fill('hint', 1, ' 昨天 ');
+    // One left blank is no command.
+    click(v.tree, 'data-dsh-bots-command-add');
+    await v.rerender(1);
+    click(v.tree, 'data-dsh-bots-settings-save');
+    await v.rerender();
+    assert.deepEqual(saved(), [[{ name: 'weekly', hint: '', text: 'Write the weekly report.' }, { name: '复盘', hint: '昨天', text: 'Again' }]]);
+    v.hooks.runCleanups();
+  } finally {
+    delete SETTINGS.commands;
+  }
+});

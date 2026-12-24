@@ -51,7 +51,7 @@ import { isLogoName, withLogo } from './lib/logos.mjs';
 import { SECRET_MASK, CHANNEL_LABELS, channelEntry, channelIssue, createChannels, credentialsOf, threadNote, turnFailedText } from './lib/channels.mjs';
 import { clipLine, createActivity, scrub } from './lib/activity.mjs';
 import { describeTiming, dmBody, dmHeader, isNoReply, NO_REPLY, noWaitReason, personaText, reportsGoDirect, ROUTER_DENY, textOf, timingFrom, timingOfEntry } from './lib/prompt.mjs';
-import { MAX_TEAMS, createSettings, normalizeTeamMeta } from './lib/settings.mjs';
+import { MAX_TEAMS, commandsProblem, createSettings, normalizeTeamMeta } from './lib/settings.mjs';
 import { createPriceCatalog, priceOf } from './lib/prices.mjs';
 import { createLedger, promptTokens, report, ticketUsage, todayByBot, usageRow } from './lib/usage.mjs';
 import { createSlots, createTickets, normalizeReportOptions, parkedOf, REPORT_STATUSES, sessionIdOf, stageOf } from './lib/tickets.mjs';
@@ -6903,6 +6903,8 @@ export function apply(ctx, config, deps = {}) {
       taskActivity: taskActivity(),
       // How the panel shows what bots say to each other ('line' | 'short' | 'full').
       display: s.display,
+      // The person's quick commands (#67), offered as `/` is typed in a message box.
+      commands: s.commands,
     };
   }
   /** A bot's live fields in state: what its home does now (`activity`), and a picture being drawn for it (`avatarPending`). */
@@ -7855,6 +7857,9 @@ export function apply(ctx, config, deps = {}) {
         // The dispatcher always routes (0.11): there is no mode to pick.
         delete patch.dispatcher;
         if ('openArtifacts' in patch && typeof patch.openArtifacts !== 'boolean') return { ok: false, reason: 'openArtifacts must be a boolean' };
+        // Said, not dropped: a command left out in silence would be lost.
+        const badCommands = 'commands' in patch ? commandsProblem(patch.commands) : '';
+        if (badCommands) return { ok: false, reason: badCommands };
         const previous = settings.get().openArtifacts;
         const saved = settings.save(patch);
         let closing;

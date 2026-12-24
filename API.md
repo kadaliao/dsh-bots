@@ -95,6 +95,7 @@ State = {
   asks: Ask[],                                  // see Tasks: questions and approvals
   taskActivity: { [ticketId]: Activity & { botId, title } },   // open tasks whose Session runs now
   display: { botMessages: 'line' | 'short' | 'full' },
+  commands: { name, text, hint? }[],            // the person's quick commands (Settings)
   at: number,                                   // the Host's clock (ms), to time what runs
 }
 ```
@@ -1419,6 +1420,9 @@ Settings = {
   display: { botMessages: 'line' | 'short' | 'full' },   // how the panel shows messages between bots: one line each;
                                                          // that and two lines of the text; the whole message with a
                                                          // delegation's task card. Anything else reads as 'line'
+  commands: { name, text, hint? }[],   // quick commands: `/name` in a message box puts `text` in it. At most 50; a name
+                                       // has no spaces or slashes, ≤ 32 characters, is there once (in any case) and is
+                                       // none of new, clear, reset, 新话题, 新对话; text ≤ 4000, hint ≤ 120 characters
   tickets: {
     maxWorking: number,                // 4; 1–32. Task Sessions working at once (a person's message may take one more)
     stallMinutes: number,              // 20; 1–1440. Quiet minutes before the status check, and again before the stall
@@ -1438,7 +1442,7 @@ Settings = {
 | Method | Path | Body | Answer |
 |---|---|---|---|
 | GET | `settings` | – | `{ settings }` |
-| POST | `settings` | `{ patch: { topics?, memory?, display?, tickets? } }` | `{ ok, settings }`; `dispatcher` and `teams` in a patch are ignored |
+| POST | `settings` | `{ patch: { topics?, memory?, display?, tickets?, commands? } }` | `{ ok, settings }`; `dispatcher` and `teams` in a patch are ignored; `commands` replaces the list, and a list with an unusable one is refused (`{ ok: false, reason }`) |
 
 ## Images
 
