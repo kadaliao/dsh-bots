@@ -150,8 +150,9 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                 ],
                 section(l.taskReports),
                 if (v.reports.isEmpty) Text(l.taskNoReports(name), style: faint),
-                for (final r in v.reports)
+                for (final (i, (:n, item: r)) in newestFirst(v.reports, (r) => r.at).indexed)
                   Padding(
+                    key: ValueKey('report-${r.at}-$n'),
                     padding: const EdgeInsets.only(bottom: 14),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [ReportChip(r.status), const SizedBox(width: 6), Text(fmtClock(context, r.at), style: faint), const SizedBox(width: 6), Text(fmtAgo(context, r.at), style: faint)]),
@@ -160,7 +161,7 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                         width: double.infinity,
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                         decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(12), border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6))),
-                        child: Folded(text: r.text, lines: 14, child: MarkdownText(r.text, style: const TextStyle(fontSize: 14))),
+                        child: Folded(text: r.text, lines: 14, open: i == 0, child: MarkdownText(r.text, style: const TextStyle(fontSize: 14))),
                       ),
                       DeliveredCards(files: r.files),
                     ]),

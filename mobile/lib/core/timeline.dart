@@ -357,3 +357,11 @@ class FilesAnswer {
     return FilesAnswer(root: jStr(m['root']), files: jStrings(m['files']), truncated: jTrue(m['truncated']), elsewhere: jTrue(m['elsewhere']));
   }
 }
+
+/// [items] (oldest first, as Bots gives them) the way a page shows them: newest first, and of two at the same moment the
+/// later one first. `n` is an item's place in [items], which stays the same as new ones come in.
+List<({int n, T item})> newestFirst<T>(List<T> items, int Function(T) at) => [for (var i = 0; i < items.length; i++) (n: i, item: items[i])]
+  ..sort((a, b) {
+    final byTime = at(b.item).compareTo(at(a.item));
+    return byTime != 0 ? byTime : b.n.compareTo(a.n);
+  });

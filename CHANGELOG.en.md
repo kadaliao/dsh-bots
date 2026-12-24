@@ -27,6 +27,9 @@ version is out ([Updates](docs/guide.en.md#updates)).
   restricts self-installation strictly to `cache/updates/` APKs and keeps bot-delivered APKs on the share sheet.
   Versions 1.0.2 and earlier still require one manual APK install from GitHub Releases; iOS continues to update through
   the App Store.
+- **The phone app's card and task pages now show the newest first.** What was delivered and what a task reported run from
+  newest to oldest, the latest open in full and older ones folded; once something was delivered, **What you said** is folded
+  until you tap its heading. It comes with the next version of the app. (#66)
 
 ## 0.32.5 — 2026-12-23
 

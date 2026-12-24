@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/board.dart';
 import '../core/models.dart';
+import '../core/timeline.dart';
 import '../l10n/app_localizations.dart';
 import '../state/board_state.dart';
 import '../state/providers.dart' hide openLink;
@@ -29,6 +30,9 @@ class CardPage extends ConsumerStatefulWidget {
 class _CardPageState extends ConsumerState<CardPage> {
   bool _busy = false;
   bool _viewScheduled = false;
+
+  /// "In your words" shown or folded away by the person; until then it is folded once something was delivered.
+  bool? _wordsOpen;
 
   NeedNotifier get _need => ref.read(needProvider(widget.needRef).notifier);
 
@@ -246,23 +250,47 @@ class _CardPageState extends ConsumerState<CardPage> {
     final faint = TextStyle(fontSize: 12.5, color: cs.outline);
     final asking = v.asking;
     final waits = row.after;
+    final wordsOpen = v.results.isEmpty || (_wordsOpen ?? false);
 
     // A heading in grey over a white rounded block, as iOS groups a page.
-    Widget section(String title, List<Widget> children, {Widget? right, bool flush = false}) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    // With [onToggle], a tap on the heading shows or folds away the block.
+    Widget section(String title, List<Widget> children, {Widget? right, bool flush = false, bool open = true, VoidCallback? onToggle}) {
+      final heading = Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant));
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 22, 0, 8),
             child: Row(children: [
-              Expanded(child: Text(title, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant))),
+              Expanded(
+                child: onToggle == null
+                    ? heading
+                    : Semantics(
+                        button: true,
+                        expanded: open,
+                        child: InkWell(
+                          onTap: onToggle,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Row(children: [
+                              Flexible(child: heading),
+                              const SizedBox(width: 4),
+                              Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 18, color: cs.onSurfaceVariant),
+                            ]),
+                          ),
+                        ),
+                      ),
+              ),
               ?right,
             ]),
           ),
-          Container(
-            padding: flush ? const EdgeInsets.symmetric(vertical: 4) : const EdgeInsets.all(14),
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(color: cs.surfaceContainerLowest, borderRadius: BorderRadius.circular(16)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
-          ),
+          if (open)
+            Container(
+              padding: flush ? const EdgeInsets.symmetric(vertical: 4) : const EdgeInsets.all(14),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(color: cs.surfaceContainerLowest, borderRadius: BorderRadius.circular(16)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+            ),
         ]);
+    }
     // Rows inside a block, a hairline between.
     List<Widget> rows(List<Widget> items) => [
           for (var i = 0; i < items.length; i++) ...[
@@ -464,7 +492,7 @@ class _CardPageState extends ConsumerState<CardPage> {
                       ]),
                   ]),
                 if (!(row.via == 'board' && v.yourWords.isEmpty))
-                  section(l.needYourWords, [
+                  section(l.needYourWords, open: wordsOpen, onToggle: v.results.isEmpty ? null : () => setState(() => _wordsOpen = !wordsOpen), [
                     if (v.yourWords.isEmpty) Text('—', style: faint),
                     ...rows([
                       for (final a in v.yourWords)
@@ -478,8 +506,8 @@ class _CardPageState extends ConsumerState<CardPage> {
                 section(l.needResults, [
                   if (v.results.isEmpty) Text(l.needNoResults, style: faint),
                   ...rows([
-                    for (final r in v.results)
-                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    for (final (i, (:n, item: r)) in newestFirst(v.results, (r) => r.at).indexed)
+                      Column(key: ValueKey('result-${r.ticket}-${r.at}-$n'), crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
                           PartyAvatar(party: partyOf(l, s, r.botId), size: 20),
                           const SizedBox(width: 8),
@@ -499,7 +527,7 @@ class _CardPageState extends ConsumerState<CardPage> {
                             ),
                         ]),
                         const SizedBox(height: 6),
-                        Folded(text: r.text, lines: 10, child: MarkdownText(r.text, style: const TextStyle(fontSize: 15))),
+                        Folded(text: r.text, lines: 10, open: i == 0, child: MarkdownText(r.text, style: const TextStyle(fontSize: 15))),
                       ]),
                   ]),
                 ]),
