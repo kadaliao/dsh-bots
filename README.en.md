@@ -53,7 +53,9 @@ usage and apps. The app follows your phone's light and dark appearance.
 - **No account to sign up for.** Tap **Try the demo** on the first screen to watch a made-up team at work before
   connecting a computer.
 - **It connects straight to your own computer.** Over SSH (the app can make a key that only reaches Bots and opens no
-  shell), or over Tailscale by scanning a QR code when both are in the same tailnet. One app holds several computers.
+  shell), or with **Direct via QR** over your local network, a router's Tailscale subnet route, or Tailscale directly
+  (local network traffic is encrypted with HTTPS and a pinned certificate, with optional custom host/IP/domain and
+  port). One app holds several computers.
 - **Encrypted notifications.** Your phone hears when a bot asks you something, wants a tool approved, a task fails or
   stalls, or a bot answers you. Each notification is encrypted on your computer and only your phone can read it.
 - **Files open with a tap.** A file a bot handed you, or a file of your computer referenced in a message, opens in the

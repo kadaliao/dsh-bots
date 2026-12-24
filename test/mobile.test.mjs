@@ -1,22 +1,45 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer, request as httpRequest } from 'node:http';
-import { mkdtempSync, readFileSync, statSync, existsSync } from 'node:fs';
+import { request as httpsRequest } from 'node:https';
+import { X509Certificate, createPrivateKey } from 'node:crypto';
+import { mkdtempSync, readFileSync, statSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { CLAIM_TRIES, PAIR_TTL_MS, createMobileGateway, createRegistry, hostOf, tailscaleAddresses } from '../lib/mobile.mjs';
+import {
+  CLAIM_TRIES,
+  PAIR_TTL_MS,
+  createMobileGateway,
+  createRegistry,
+  hostOf,
+  isValidHostname,
+  lanAddresses,
+  parseEndpointOverride,
+  tailscaleAddresses,
+} from '../lib/mobile.mjs';
+import { ensureTlsCert, fingerprintOfCert, generateSelfSignedCert } from '../lib/mobile-tls.mjs';
 import { qrMatrix, qrSvg } from '../lib/qr.mjs';
 
 const R = '/__dsh_bots';
 
-/** One HTTP request: `host` is what the Host header says (the address dialled is `address`). */
-function call({ address = '127.0.0.1', port, path, method = 'GET', headers = {}, body }) {
+/** One HTTP or HTTPS request: `host` is what the Host header says (the address dialled is `address`). */
+function call({ address = '127.0.0.1', port, path, method = 'GET', headers = {}, body, tls = false }) {
   return new Promise((resolve, reject) => {
     const data = body === undefined ? undefined : JSON.stringify(body);
-    const req = httpRequest(
-      { host: address, port, path, method, headers: { ...(data ? { 'content-type': 'application/json' } : {}), ...headers } },
+    const requester = tls ? httpsRequest : httpRequest;
+    const req = requester(
+      {
+        host: address,
+        port,
+        path,
+        method,
+        ...(tls ? { rejectUnauthorized: false } : {}),
+        headers: { ...(data ? { 'content-type': 'application/json' } : {}), ...headers },
+      },
       (res) => {
+        const peerCert = tls ? res.socket.getPeerCertificate?.(true) : null;
+        const peerFingerprint = peerCert?.raw ? fingerprintOfCert(peerCert.raw) : '';
         const chunks = [];
         res.on('data', (c) => chunks.push(c));
         res.on('end', () => {
@@ -25,7 +48,7 @@ function call({ address = '127.0.0.1', port, path, method = 'GET', headers = {},
           try {
             json = JSON.parse(text);
           } catch {}
-          resolve({ status: res.statusCode, json, text, headers: res.headers });
+          resolve({ status: res.statusCode, json, text, headers: res.headers, peerFingerprint });
         });
       },
     );
@@ -39,7 +62,18 @@ function gateway(extra = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'bots-mobile-'));
   const logs = [];
   const logger = { info: (t) => logs.push(t), warn: (t) => logs.push(t) };
-  const g = createMobileGateway({ dir, version: '9.9.9', logger, qr: qrSvg, defaultPort: 0, tailnetAddresses: () => [], wait: async () => {}, ...extra });
+  const g = createMobileGateway({
+    dir,
+    version: '9.9.9',
+    logger,
+    qr: qrSvg,
+    defaultPort: 0,
+    tailnetAddresses: () => [],
+    lanAddresses: () => [],
+    allInterfaceAddresses: () => new Set(),
+    wait: async () => {},
+    ...extra,
+  });
   return { g, dir, logs };
 }
 
@@ -184,11 +218,14 @@ test('Tailscale: pairing, claiming, revoking', async () => {
 
   let clock = 1_000_000;
   const { g, dir } = gateway({ tailnetAddresses: () => ['::1'], now: () => clock, hostname: () => 'mini' });
-  await g.configure({ local: false, tailscale: true, port });
+  await g.configure({ local: false, direct: true, port });
   await g.start();
   const at = { address: '::1', port };
   try {
-    assert.deepEqual(g.view().tailscale.addresses, ['::1']);
+    assert.deepEqual(g.view().direct.tailscale, ['::1']);
+    assert.deepEqual(g.view().direct.lan, []);
+    assert.equal(g.view().direct.error, undefined);
+    assert.equal(g.view().direct.fingerprint, undefined);
     const p = g.pair();
     assert.equal(p.ok, true);
     const link = new URL(p.link);
@@ -253,4 +290,313 @@ test('the pairing QR code is a valid size and has its finder patterns', () => {
   assert.equal(finder(30, 0), want);
   assert.equal(finder(0, 30), want);
   assert.throws(() => qrMatrix('x'.repeat(3000)), /too long/);
+});
+
+test('LAN TLS certificate: valid self-signed X.509 v3, persisted at 0600, reused across restarts, renewed when corrupt or expiring', () => {
+  const fresh = generateSelfSignedCert();
+  const x = new X509Certificate(fresh.certPem);
+  assert.equal(x.verify(x.publicKey), true);
+  assert.equal(x.checkPrivateKey(createPrivateKey(fresh.keyPem)), true);
+  assert.match(fresh.fingerprint, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(fingerprintOfCert(fresh.certPem), fresh.fingerprint);
+
+  const dir = mkdtempSync(join(tmpdir(), 'bots-tls-'));
+  let clock = Date.UTC(2026, 11, 23, 0, 0, 0);
+  const first = ensureTlsCert(dir, { now: () => clock });
+  assert.equal(statSync(join(dir, 'mobile-key.pem')).mode & 0o777, 0o600);
+  assert.equal(statSync(join(dir, 'mobile-cert.pem')).mode & 0o777, 0o600);
+  // Second call reuses the exact same cert.
+  const second = ensureTlsCert(dir, { now: () => clock + 86_400_000 });
+  assert.equal(second.fingerprint, first.fingerprint);
+  // Near expiry (< 30 days left): regenerates.
+  const renewed = ensureTlsCert(dir, { now: () => clock + 3630 * 86_400_000 });
+  assert.notEqual(renewed.fingerprint, first.fingerprint);
+  // Corrupt cert file: regenerates cleanly.
+  writeFileSync(join(dir, 'mobile-cert.pem'), 'not a cert');
+  const recovered = ensureTlsCert(dir, { now: () => clock });
+  assert.notEqual(recovered.fingerprint, renewed.fingerprint);
+});
+
+test('LAN addresses: private RFC 1918 and non-Tailscale ULA only, physical adapters first, never public or virtual bridges', () => {
+  const ifaces = {
+    lo0: [{ family: 'IPv4', address: '127.0.0.1', internal: true }],
+    bridge100: [
+      { family: 'IPv4', address: '192.168.139.3', internal: false },
+      { family: 'IPv6', address: 'fd07:b51a:cc66::1', internal: false },
+    ],
+    docker0: [{ family: 'IPv4', address: '172.17.0.1', internal: false }],
+    'br-abc123': [{ family: 'IPv4', address: '172.18.0.1', internal: false }],
+    utun7: [
+      { family: 'IPv4', address: '100.89.86.18', internal: false },
+      { family: 'IPv6', address: 'fd7a:115c:a1e0::1', internal: false },
+    ],
+    awdl0: [{ family: 'IPv6', address: 'fe80::1', internal: false }],
+    'vEthernet (WSL)': [{ family: 'IPv4', address: '172.24.0.1', internal: false }],
+    en0: [
+      { family: 'IPv4', address: '1.2.3.4', internal: false }, // public: excluded
+      { family: 'IPv4', address: '169.254.1.5', internal: false }, // link-local: excluded
+      { family: 'IPv4', address: '100.70.1.2', internal: false }, // CGNAT: excluded
+      { family: 'IPv4', address: '10.0.0.8', internal: false },
+      { family: 'IPv6', address: 'fd12:3456:789a::5', internal: false },
+    ],
+    en1: [{ family: 'IPv4', address: '192.168.2.205', internal: false }],
+    custom0: [{ family: 'IPv4', address: '172.16.0.9', internal: false }],
+  };
+  assert.deepEqual(lanAddresses(ifaces), ['192.168.2.205', '10.0.0.8', '172.16.0.9', 'fd12:3456:789a::5']);
+});
+
+test('endpoint override parsing accepts IPs, hostnames, and ports, and rejects malformed inputs', () => {
+  assert.deepEqual(parseEndpointOverride(''), { ok: true, host: '', port: null });
+  assert.deepEqual(parseEndpointOverride('192.168.1.10'), { ok: true, host: '192.168.1.10', port: null });
+  assert.deepEqual(parseEndpointOverride('192.168.1.10:8443'), { ok: true, host: '192.168.1.10', port: 8443 });
+  assert.deepEqual(parseEndpointOverride('Mac.Local'), { ok: true, host: 'mac.local', port: null });
+  assert.deepEqual(parseEndpointOverride('bots.example.com:443'), { ok: true, host: 'bots.example.com', port: 443 });
+  assert.deepEqual(parseEndpointOverride('fd00::1'), { ok: true, host: 'fd00::1', port: null });
+  assert.deepEqual(parseEndpointOverride('[FD00::1]:9443'), { ok: true, host: 'fd00::1', port: 9443 });
+  assert.deepEqual(parseEndpointOverride(':8443'), { ok: true, host: '', port: 8443 });
+  assert.deepEqual(parseEndpointOverride('bots.home.arpa', 8443), { ok: true, host: 'bots.home.arpa', port: 8443 });
+
+  for (const bad of [
+    'https://bots.example.com',
+    'http://192.168.1.10:7878',
+    '192.168.1.10/path',
+    'evil host',
+    '300.1.2.3',
+    '12345',
+    'bots.example.com:0',
+    'bots.example.com:70000',
+    'bots.example.com:abc',
+    '[not-v6]',
+  ]) {
+    assert.equal(parseEndpointOverride(bad).ok, false, bad);
+  }
+  assert.equal(isValidHostname('mac.local'), true);
+  assert.equal(isValidHostname('300.1.2.3'), false);
+});
+
+test('LAN direct (HTTPS + pinned cert): pairs without local Tailscale, supports custom host/domain/port, survives restart, and isolates from Tailscale', async () => {
+  const probe = createServer();
+  await new Promise((r) => probe.listen(0, '127.0.0.1', r));
+  const port = probe.address().port;
+  await new Promise((r) => probe.close(r));
+
+  let clock = 2_000_000;
+  const dir = mkdtempSync(join(tmpdir(), 'bots-mobile-lan-'));
+  const make = () =>
+    createMobileGateway({
+      dir,
+      version: '9.9.9',
+      qr: qrSvg,
+      defaultPort: 0,
+      now: () => clock,
+      hostname: () => 'studio',
+      tailnetAddresses: () => [],
+      lanAddresses: () => ['127.0.0.1'],
+      allInterfaceAddresses: () => new Set(['127.0.0.1']),
+      wait: async () => {},
+    });
+
+  const g = make();
+  g.registry.register({ kind: 'exact', path: `${R}/state`, handler: (req, res) => res.end(JSON.stringify({ ok: true, bots: [] })) });
+  await g.configure({ local: false, direct: true, port });
+  await g.start();
+  let deviceToken = '';
+  let deviceId = '';
+  let fingerprint = '';
+  try {
+    const v = g.view();
+    assert.equal(v.direct.on, true);
+    assert.deepEqual(v.direct.lan, ['127.0.0.1']);
+    assert.deepEqual(v.direct.tailscale, []);
+    assert.equal(v.direct.error, undefined);
+    assert.match(v.direct.fingerprint, /^[A-Za-z0-9_-]{43}$/);
+    fingerprint = v.direct.fingerprint;
+
+    // Without Tailscale installed locally, `pair()` falls back to LAN automatically and embeds the cert fingerprint.
+    const autoPair = g.pair();
+    assert.equal(autoPair.ok, true);
+    assert.equal(autoPair.via, 'lan');
+    assert.equal(autoPair.fingerprint, fingerprint);
+    const autoUrl = new URL(autoPair.link);
+    assert.equal(autoUrl.searchParams.get('h'), '127.0.0.1');
+    assert.equal(autoUrl.searchParams.get('p'), String(port));
+    assert.equal(autoUrl.searchParams.get('fp'), fingerprint);
+
+    // Custom hostname + external port override (e.g. Tailscale subnet router DNS or port forward) clears stale pairing.
+    const configured = await g.configure({ directHost: 'bots.home.arpa:8443' });
+    assert.equal(configured.ok, true);
+    assert.equal(configured.direct.host, 'bots.home.arpa');
+    assert.equal(configured.direct.port, 8443);
+    assert.equal(configured.pairing, undefined);
+
+    // Unified `pair()` (without explicit `via`) selects LAN HTTPS for the configured custom host.
+    const p = g.pair();
+    assert.equal(p.ok, true);
+    assert.equal(p.via, 'lan');
+    assert.equal(p.address, 'bots.home.arpa');
+    assert.equal(p.port, 8443);
+    const link = new URL(p.link);
+    assert.equal(link.searchParams.get('h'), 'bots.home.arpa');
+    assert.equal(link.searchParams.get('p'), '8443');
+    assert.equal(link.searchParams.get('fp'), fingerprint);
+    const code = link.searchParams.get('c');
+
+    const at = { address: '127.0.0.1', port, tls: true };
+    // Unconfigured Host is refused (DNS rebinding guard) and browser headers are refused.
+    assert.equal((await call({ ...at, path: `${R}/mobile/claim`, method: 'POST', headers: { host: 'evil.example:8443' }, body: { code } })).status, 403);
+    assert.equal((await call({ ...at, path: `${R}/mobile/claim`, method: 'POST', headers: { host: 'bots.home.arpa:8443', origin: 'https://evil.example' }, body: { code } })).status, 403);
+
+    // Claim over HTTPS with the custom Host header; verify the server's real TLS cert matches the QR fingerprint.
+    const claimed = await call({ ...at, path: `${R}/mobile/claim`, method: 'POST', headers: { host: 'bots.home.arpa:8443' }, body: { code, name: 'LAN iPhone' } });
+    assert.equal(claimed.status, 200);
+    assert.equal(claimed.peerFingerprint, fingerprint);
+    assert.equal(claimed.json.ok, true);
+    deviceToken = claimed.json.token;
+    deviceId = claimed.json.deviceId;
+
+    const auth = { authorization: `Bearer ${deviceToken}`, host: 'bots.home.arpa:8443' };
+    const hello = await call({ ...at, path: `${R}/mobile/hello`, headers: auth });
+    assert.equal(hello.status, 200);
+    assert.equal(hello.json.via, 'lan');
+    assert.equal((await call({ ...at, path: `${R}/state`, headers: auth })).json.ok, true);
+
+    // Temporary one-off override in pair({ host }) works too and is persisted on the device.
+    const tempPair = g.pair({ host: 'mac.local:9443' });
+    assert.equal(tempPair.ok, true);
+    assert.equal(tempPair.via, 'lan');
+    assert.equal(tempPair.address, 'mac.local');
+    assert.equal(tempPair.port, 9443);
+    const tempCode = new URL(tempPair.link).searchParams.get('c');
+    const tempClaim = await call({ ...at, path: `${R}/mobile/claim`, method: 'POST', headers: { host: 'mac.local:9443' }, body: { code: tempCode, name: 'iPad' } });
+    assert.equal(tempClaim.json.ok, true);
+    const tempDeviceId = tempClaim.json.deviceId;
+    const tempAuth = { authorization: `Bearer ${tempClaim.json.token}`, host: 'mac.local:9443' };
+    assert.equal((await call({ ...at, path: `${R}/mobile/hello`, headers: tempAuth })).status, 200);
+    // Revoking the device stops both its token and its one-off Host allowlist entry.
+    await g.revoke({ id: tempDeviceId });
+    assert.equal((await call({ ...at, path: `${R}/mobile/hello`, headers: tempAuth })).status, 403);
+  } finally {
+    await g.stop();
+  }
+
+  // Restart on the same folder: TLS certificate fingerprint, custom host, and paired LAN device keep working.
+  const g2 = make();
+  await g2.start();
+  try {
+    assert.equal(g2.view().direct.fingerprint, fingerprint);
+    assert.equal(g2.view().direct.host, 'bots.home.arpa');
+    assert.equal(g2.view().direct.port, 8443);
+    const res = await call({ address: '127.0.0.1', port, tls: true, path: `${R}/mobile/hello`, headers: { authorization: `Bearer ${deviceToken}`, host: 'bots.home.arpa:8443' } });
+    assert.equal(res.status, 200);
+    assert.equal(res.peerFingerprint, fingerprint);
+    assert.equal(res.json.via, 'lan');
+
+    // Revoking removes access immediately.
+    assert.equal(g2.revoke({ id: deviceId }).ok, true);
+    assert.equal((await call({ address: '127.0.0.1', port, tls: true, path: `${R}/mobile/hello`, headers: { authorization: `Bearer ${deviceToken}`, host: 'bots.home.arpa:8443' } })).status, 401);
+  } finally {
+    await g2.stop();
+  }
+});
+
+test('unified direct switch serves both Tailscale and LAN, routes pair() by selected address, and isolates tokens', async () => {
+  const p = createServer();
+  await new Promise((r) => p.listen(0, '127.0.0.1', r));
+  const port = p.address().port;
+  await new Promise((r) => p.close(r));
+
+  const { g } = gateway({
+    tailnetAddresses: () => ['::1'],
+    lanAddresses: () => ['127.0.0.1'],
+  });
+  await g.configure({ local: false, direct: true, port });
+  await g.start();
+  try {
+    const v = g.view();
+    assert.equal(v.direct.on, true);
+    assert.deepEqual(v.direct.tailscale, ['::1']);
+    assert.deepEqual(v.direct.lan, ['127.0.0.1']);
+    assert.match(v.direct.fingerprint, /^[A-Za-z0-9_-]{43}$/);
+
+    // With no override, pair() prefers Tailscale when present (backward compatible with automatic Tailscale detection).
+    const defaultPair = g.pair();
+    assert.equal(defaultPair.ok, true);
+    assert.equal(defaultPair.via, 'tailscale');
+    assert.equal(defaultPair.address, '::1');
+    assert.equal(new URL(defaultPair.link).searchParams.get('fp'), null);
+
+    // Selecting the LAN IP via directHost routes unified pair() to LAN HTTPS with pinned fingerprint.
+    await g.configure({ directHost: '127.0.0.1' });
+    const lanPair = g.pair();
+    assert.equal(lanPair.ok, true);
+    assert.equal(lanPair.via, 'lan');
+    assert.equal(lanPair.address, '127.0.0.1');
+    const lanCode = new URL(lanPair.link).searchParams.get('c');
+    assert.equal(new URL(lanPair.link).searchParams.get('fp'), v.direct.fingerprint);
+
+    // A LAN pairing code cannot be claimed on the Tailscale listener.
+    const wrongClaim = await call({ address: '::1', port, path: `${R}/mobile/claim`, method: 'POST', body: { code: lanCode, name: 'x' } });
+    assert.deepEqual(wrongClaim.json, { ok: false, reason: 'invalid' });
+
+    // Claim on LAN, then verify that token is rejected on Tailscale.
+    const okLan = await call({ address: '127.0.0.1', port, tls: true, path: `${R}/mobile/claim`, method: 'POST', body: { code: lanCode, name: 'LAN' } });
+    assert.equal(okLan.json.ok, true);
+    assert.equal((await call({ address: '::1', port, path: `${R}/mobile/hello`, headers: { authorization: `Bearer ${okLan.json.token}` } })).status, 401);
+    assert.equal((await call({ address: '127.0.0.1', port, tls: true, path: `${R}/mobile/hello`, headers: { authorization: `Bearer ${okLan.json.token}` } })).status, 200);
+
+    // Selecting the Tailscale IP explicitly via directHost routes unified pair() back to Tailscale HTTP.
+    await g.configure({ directHost: '::1' });
+    const tsPair = g.pair();
+    assert.equal(tsPair.ok, true);
+    assert.equal(tsPair.via, 'tailscale');
+    assert.equal(tsPair.address, '::1');
+    assert.equal(new URL(tsPair.link).searchParams.get('fp'), null);
+
+    // Turning the single direct switch off closes both listeners at once.
+    const off = await g.configure({ direct: false });
+    assert.equal(off.direct.on, false);
+    assert.deepEqual(off.direct.lan, []);
+    assert.deepEqual(off.direct.tailscale, []);
+    assert.equal(g.pair().ok, false);
+  } finally {
+    await g.stop();
+  }
+});
+
+test('direct mode binds a manually specified local interface IP even when default discovery finds none, and migrates legacy devices.json', async () => {
+  const p = createServer();
+  await new Promise((r) => p.listen(0, '127.0.0.1', r));
+  const port = p.address().port;
+  await new Promise((r) => p.close(r));
+
+  // Legacy Bots 0.32.5 devices.json with `tailscale: true` migrates to `direct: true`.
+  const dir = mkdtempSync(join(tmpdir(), 'bots-mobile-migrate-'));
+  writeFileSync(join(dir, 'devices.json'), JSON.stringify({ version: 1, local: false, tailscale: true, port, devices: [] }));
+  const g = createMobileGateway({
+    dir,
+    version: '9.9.9',
+    qr: qrSvg,
+    defaultPort: 0,
+    tailnetAddresses: () => [],
+    lanAddresses: () => [],
+    allInterfaceAddresses: () => new Set(['127.0.0.1']),
+    wait: async () => {},
+  });
+  await g.start();
+  try {
+    assert.equal(g.view().direct.on, true);
+    assert.deepEqual(g.view().direct.lan, []);
+    assert.deepEqual(g.view().direct.tailscale, []);
+    assert.equal(g.view().direct.error, 'no direct address');
+    assert.equal(g.pair().ok, false);
+    const updated = await g.configure({ directHost: '127.0.0.1' });
+    assert.deepEqual(updated.direct.lan, ['127.0.0.1']);
+    assert.equal(updated.direct.error, undefined);
+    const pair = g.pair();
+    assert.equal(pair.ok, true);
+    assert.equal(pair.via, 'lan');
+    assert.equal(pair.address, '127.0.0.1');
+  } finally {
+    await g.stop();
+  }
 });

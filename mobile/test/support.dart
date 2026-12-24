@@ -81,6 +81,10 @@ class FakeLink implements Link {
   @override
   Hello get hello => const Hello(apiVersion: 1, botsVersion: '0.24.0', hostName: 'mac-mini', via: 'tailscale');
   @override
+  bool get isPaired => true;
+  @override
+  String get tlsFingerprint => '';
+  @override
   Future<void> get done => Completer<void>().future;
   bool closed = false;
   @override

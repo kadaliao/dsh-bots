@@ -464,6 +464,12 @@ class DemoLink implements Link {
   Hello get hello => Hello(apiVersion: 1, botsVersion: '0.24.0', hostName: api.t('Demo computer', '演示电脑'), via: 'demo');
 
   @override
+  bool get isPaired => false;
+
+  @override
+  String get tlsFingerprint => '';
+
+  @override
   Future<void> get done => _done.future;
 
   @override

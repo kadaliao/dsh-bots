@@ -176,6 +176,24 @@ abstract class AppLocalizations {
   /// **'Scan the code under Settings → Phone in the Bots panel.'**
   String get addViaTailscaleHint;
 
+  /// No description provided for @addViaQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct via QR'**
+  String get addViaQr;
+
+  /// No description provided for @addViaQrHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Same Wi‑Fi (HTTPS) or Tailscale: scan the code under Settings → Phone in the Bots panel.'**
+  String get addViaQrHint;
+
+  /// No description provided for @lanDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Local network'**
+  String get lanDirect;
+
   /// No description provided for @inUse.
   ///
   /// In en, this message translates to:
@@ -389,8 +407,14 @@ abstract class AppLocalizations {
   /// No description provided for @pairTitle.
   ///
   /// In en, this message translates to:
-  /// **'Pair over Tailscale'**
+  /// **'Pair with QR code'**
   String get pairTitle;
+
+  /// No description provided for @pairLanCert.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTPS · Pinned certificate {fp}'**
+  String pairLanCert(String fp);
 
   /// No description provided for @scanCode.
   ///
@@ -521,8 +545,20 @@ abstract class AppLocalizations {
   /// No description provided for @errTailscaleUnreachable.
   ///
   /// In en, this message translates to:
-  /// **'Can\'t reach {host}:{port}. Is Tailscale on on this phone, and is Tailscale direct on under Settings → Phone in the panel?'**
+  /// **'Can\'t reach {host}:{port}. Is Tailscale on on this phone, and is Direct via QR on under Settings → Phone in the panel?'**
   String errTailscaleUnreachable(String host, String port);
+
+  /// No description provided for @errLanUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'Can\'t reach {host}:{port}. Are this phone and computer on the same local network (or router subnet route), and is Direct via QR on under Settings → Phone in the panel?'**
+  String errLanUnreachable(String host, String port);
+
+  /// No description provided for @errCertMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'This computer\'s TLS certificate fingerprint changed (expected {expected}, got {actual}). If the computer reset its certificate, remove it and pair again; otherwise something may be posing as it, so don\'t connect.'**
+  String errCertMismatch(String expected, String actual);
 
   /// No description provided for @errDropped.
   ///

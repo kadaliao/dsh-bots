@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
 import 'models.dart';
+import 'pair_link.dart';
 
 /// The route prefix of every Bots route.
 const String kRoutePrefix = '/__dsh_bots/';
@@ -16,6 +17,9 @@ enum ApiFailure {
 
   /// 403: the request looked like a browser's, or the Host is not one the listener serves.
   forbidden,
+
+  /// TLS certificate did not match the pinned fingerprint from the pairing QR code.
+  certMismatch,
 
   /// No connection, refused, timed out.
   unreachable,
@@ -37,9 +41,9 @@ class ApiException implements Exception {
   String toString() => 'ApiException(${failure.name}${detail.isEmpty ? '' : ': $detail'})';
 }
 
-/// The Bots routes, whatever carries them (an SSH forward or Tailscale). Later screens only use this.
+/// The Bots routes, whatever carries them (an SSH forward, LAN TLS, or Tailscale). Later screens only use this.
 abstract class BotsApi {
-  /// `http://host:port`, the root that `avatar.url` paths are relative to.
+  /// `http://host:port` or `https://host:port`, the root that `avatar.url` paths are relative to.
   Uri get baseUrl;
 
   /// Headers every request (images included) carries.
@@ -63,24 +67,64 @@ abstract class BotsApi {
   void close();
 }
 
+class _PinnedState {
+  String? rejectedActual;
+}
+
 class HttpBotsApi extends BotsApi {
-  HttpBotsApi({required this.baseUrl, String? token, http.Client? client, this.timeout = const Duration(seconds: 20)})
-      : _token = token, // ignore: prefer_initializing_formals
-        _client = client ?? _defaultClient();
+  factory HttpBotsApi({
+    required Uri baseUrl,
+    String? token,
+    String? tlsFingerprint,
+    http.Client? client,
+    Duration timeout = const Duration(seconds: 20),
+  }) {
+    final pinned = _PinnedState();
+    return HttpBotsApi._(
+      baseUrl: baseUrl,
+      token: token,
+      pinned: pinned,
+      client: client ?? _defaultClient(tlsFingerprint: tlsFingerprint, pinned: pinned),
+      timeout: timeout,
+    );
+  }
+
+  HttpBotsApi._({
+    required this.baseUrl,
+    required String? token,
+    required _PinnedState pinned,
+    required http.Client client,
+    required this.timeout,
+  })  : _token = token, // ignore: prefer_initializing_formals
+        _pinned = pinned, // ignore: prefer_initializing_formals
+        _client = client; // ignore: prefer_initializing_formals
 
   @override
   final Uri baseUrl;
   final String? _token;
+  final _PinnedState _pinned;
   final http.Client _client;
   final Duration timeout;
 
-  static http.Client _defaultClient() {
-    final io = HttpClient()
+  static http.Client _defaultClient({String? tlsFingerprint, _PinnedState? pinned}) {
+    final pin = tlsFingerprint != null && tlsFingerprint.isNotEmpty ? tlsFingerprint : null;
+    // Strict certificate pinning: empty trust store ensures every server certificate goes through
+    // badCertificateCallback, even if a public or enterprise CA issued a cert for a custom hostname.
+    final io = pin != null ? HttpClient(context: SecurityContext(withTrustedRoots: false)) : HttpClient();
+    io
       ..connectionTimeout = const Duration(seconds: 10)
       // Under the plugin's keep-alive (Node's 5 s): a connection it is about to close is not reused.
       ..idleTimeout = const Duration(seconds: 3)
-      // Never through a system proxy: the target is the SSH forward on this phone or a Tailscale address.
+      // Never through a system proxy: the target is the SSH forward on this phone, a LAN host, or Tailscale.
       ..findProxy = (_) => 'DIRECT';
+    if (pin != null) {
+      io.badCertificateCallback = (X509Certificate cert, String host, int port) {
+        final actual = certFingerprint(cert.der);
+        if (constantTimeEquals(actual, pin)) return true;
+        pinned?.rejectedActual = actual;
+        return false;
+      };
+    }
     return IOClient(io);
   }
 
@@ -89,6 +133,12 @@ class HttpBotsApi extends BotsApi {
 
   Uri _url(String path) => baseUrl.resolve('$kRoutePrefix$path');
 
+  ApiException _transportError(String fallbackMessage) {
+    final actual = _pinned.rejectedActual;
+    if (actual != null) return ApiException(ApiFailure.certMismatch, actual);
+    return ApiException(ApiFailure.unreachable, fallbackMessage);
+  }
+
   @override
   Future<Object?> get(String path) async {
     Future<http.Response> once() => _client.get(_url(path), headers: {...headers, 'accept': 'application/json'});
@@ -96,7 +146,7 @@ class HttpBotsApi extends BotsApi {
       return await _send(once);
     } on ApiException catch (e) {
       // A connection closed under the request (a kept-alive one the computer had just let go): a GET asks again once,
-      // on a new one. A timeout is not asked again.
+      // on a new one. A timeout or certificate mismatch is never retried.
       if (e.failure != ApiFailure.unreachable || e.detail == 'timed out') rethrow;
       return _send(once);
     }
@@ -119,17 +169,22 @@ class HttpBotsApi extends BotsApi {
   @override
   Future<StreamedAnswer> open(String path, {Future<void>? abort, String accept = '*/*', Map<String, String> extra = const {}}) async {
     final req = http.AbortableRequest('GET', _url(path), abortTrigger: abort)..headers.addAll({...extra, ...headers, 'accept': accept});
+    _pinned.rejectedActual = null;
     http.StreamedResponse res;
     try {
       res = await _client.send(req).timeout(timeout);
     } on TimeoutException {
       throw const ApiException(ApiFailure.unreachable, 'timed out');
+    } on HandshakeException catch (e) {
+      throw _transportError(e.message);
+    } on TlsException catch (e) {
+      throw _transportError(e.message);
     } on SocketException catch (e) {
-      throw ApiException(ApiFailure.unreachable, e.message);
+      throw _transportError(e.message);
     } on http.ClientException catch (e) {
-      throw ApiException(ApiFailure.unreachable, e.message);
+      throw _transportError(e.message);
     } on HttpException catch (e) {
-      throw ApiException(ApiFailure.unreachable, e.message);
+      throw _transportError(e.message);
     }
     if (res.statusCode == 401 || res.statusCode == 403) {
       unawaited(res.stream.drain<void>().then((_) {}, onError: (Object _) {}));
@@ -139,17 +194,22 @@ class HttpBotsApi extends BotsApi {
   }
 
   Future<Object?> _send(Future<http.Response> Function() request, {Duration? timeout}) async {
+    _pinned.rejectedActual = null;
     http.Response res;
     try {
       res = await request().timeout(timeout ?? this.timeout);
     } on TimeoutException {
       throw const ApiException(ApiFailure.unreachable, 'timed out');
+    } on HandshakeException catch (e) {
+      throw _transportError(e.message);
+    } on TlsException catch (e) {
+      throw _transportError(e.message);
     } on SocketException catch (e) {
-      throw ApiException(ApiFailure.unreachable, e.message);
+      throw _transportError(e.message);
     } on http.ClientException catch (e) {
-      throw ApiException(ApiFailure.unreachable, e.message);
+      throw _transportError(e.message);
     } on HttpException catch (e) {
-      throw ApiException(ApiFailure.unreachable, e.message);
+      throw _transportError(e.message);
     }
     if (res.statusCode == 401) throw const ApiException(ApiFailure.unauthorized);
     if (res.statusCode == 403) throw const ApiException(ApiFailure.forbidden);
@@ -206,8 +266,9 @@ class ClaimResult {
 }
 
 /// `POST mobile/claim { code, name }`, with no token: a pairing code for this phone's own token.
-Future<ClaimResult> claimPairing(Uri baseUrl, {required String code, required String name, http.Client? client}) async {
-  final api = HttpBotsApi(baseUrl: baseUrl, client: client);
+/// When [tlsFingerprint] is provided, the TLS certificate is pinned before sending the pairing code.
+Future<ClaimResult> claimPairing(Uri baseUrl, {required String code, required String name, String? tlsFingerprint, http.Client? client}) async {
+  final api = HttpBotsApi(baseUrl: baseUrl, tlsFingerprint: tlsFingerprint, client: client);
   try {
     final r = await api.post('mobile/claim', {'code': code, 'name': name});
     final token = r['token'];

@@ -14,6 +14,10 @@ class TailscaleLink implements Link {
   final BotsApi api;
   @override
   final Hello hello;
+  @override
+  bool get isPaired => true;
+  @override
+  String get tlsFingerprint => '';
   final _closed = Completer<void>();
 
   /// Plain HTTP has no session to drop: failed polls tell instead.

@@ -12,6 +12,7 @@ import '../core/models.dart';
 import '../core/sse.dart';
 import '../core/stores.dart';
 import '../demo/demo_api.dart';
+import '../transport/lan_link.dart';
 import '../transport/link.dart';
 import '../transport/ssh_link.dart';
 import '../transport/tailscale_link.dart';
@@ -96,6 +97,11 @@ Future<Link> openLink(Computer c, Map<String, String?> secrets) async {
   }
 
   if (c.kind == ComputerKind.demo) return DemoLink.open(zh: PlatformDispatcher.instance.locale.languageCode == 'zh');
+  if (c.kind == ComputerKind.lan) {
+    final token = s('token');
+    if (token == null) throw const ConnectError(ConnectStep.unauthorizedDevice);
+    return LanLink.connect(host: c.host, port: c.port, token: token, tlsFingerprint: c.tlsFingerprint);
+  }
   if (c.kind == ComputerKind.tailscale) {
     final token = s('token');
     if (token == null) throw const ConnectError(ConnectStep.unauthorizedDevice);
@@ -405,7 +411,7 @@ class BotsNotifier extends Notifier<BotsView> {
 
   void _fail(Link link, Object e) {
     if (!identical(link, _for)) return;
-    final err = linkFailure(e, paired: link is TailscaleLink);
+    final err = linkFailure(e, paired: link.isPaired, expectedCert: link.tlsFingerprint);
     // A blip is forgiven once while the link itself holds (the next call tells); a refused token, never. Over SSH a
     // single request can fail without the connection failing (the computer closed the connection the request used),
     // and connecting again for it would cost the person a spinner.
@@ -490,7 +496,7 @@ class BotsNotifier extends Notifier<BotsView> {
       }));
       return (r, null);
     } on ApiException catch (e) {
-      if (e.failure == ApiFailure.unauthorized || e.failure == ApiFailure.forbidden) _fail(link, e);
+      if (e.failure == ApiFailure.unauthorized || e.failure == ApiFailure.forbidden || e.failure == ApiFailure.certMismatch) _fail(link, e);
       return (const <String, Object?>{}, '');
     }
   }
@@ -505,7 +511,7 @@ final botsProvider = NotifierProvider<BotsNotifier, BotsView>(BotsNotifier.new);
 /// Reports a failed call on [link] from a screen: a refused token or a browser-looking request ends the link (the
 /// connection screen says why); anything else is the screen's to show.
 void reportCallFailure(Ref ref, Link link, Object e) {
-  if (e is ApiException && (e.failure == ApiFailure.unauthorized || e.failure == ApiFailure.forbidden)) {
-    ref.read(connectionProvider.notifier).failed(linkFailure(e, paired: link is TailscaleLink), link: link);
+  if (e is ApiException && (e.failure == ApiFailure.unauthorized || e.failure == ApiFailure.forbidden || e.failure == ApiFailure.certMismatch)) {
+    ref.read(connectionProvider.notifier).failed(linkFailure(e, paired: link.isPaired, expectedCert: link.tlsFingerprint), link: link);
   }
 }

@@ -13,6 +13,9 @@
   "addViaSshHint": "The computer has Remote Login (SSH) on and this phone can reach it: on Tailscale, the same Wi‑Fi or a public address.",
   "addViaTailscale": "Tailscale direct",
   "addViaTailscaleHint": "Scan the code under Settings → Phone in the Bots panel.",
+  "addViaQr": "Direct via QR",
+  "addViaQrHint": "Same Wi‑Fi (HTTPS) or Tailscale: scan the code under Settings → Phone in the Bots panel.",
+  "lanDirect": "Local network",
   "inUse": "In use",
   "useComputer": "Use",
   "remove": "Remove",
@@ -55,7 +58,15 @@
   "fieldBadKey": "This is not a private key this app can read",
   "connectAndSave": "Connect and save",
   "connecting": "Connecting…",
-  "pairTitle": "Pair over Tailscale",
+  "pairTitle": "Pair with QR code",
+  "pairLanCert": "HTTPS · Pinned certificate {fp}",
+  "@pairLanCert": {
+    "placeholders": {
+      "fp": {
+        "type": "String"
+      }
+    }
+  },
   "scanCode": "Point the camera at the code in the panel",
   "pasteLink": "Or paste the link",
   "phoneName": "This phone's name",
@@ -128,13 +139,35 @@
       }
     }
   },
-  "errTailscaleUnreachable": "Can't reach {host}:{port}. Is Tailscale on on this phone, and is Tailscale direct on under Settings → Phone in the panel?",
+  "errTailscaleUnreachable": "Can't reach {host}:{port}. Is Tailscale on on this phone, and is Direct via QR on under Settings → Phone in the panel?",
   "@errTailscaleUnreachable": {
     "placeholders": {
       "host": {
         "type": "String"
       },
       "port": {
+        "type": "String"
+      }
+    }
+  },
+  "errLanUnreachable": "Can't reach {host}:{port}. Are this phone and computer on the same local network (or router subnet route), and is Direct via QR on under Settings → Phone in the panel?",
+  "@errLanUnreachable": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      },
+      "port": {
+        "type": "String"
+      }
+    }
+  },
+  "errCertMismatch": "This computer's TLS certificate fingerprint changed (expected {expected}, got {actual}). If the computer reset its certificate, remove it and pair again; otherwise something may be posing as it, so don't connect.",
+  "@errCertMismatch": {
+    "placeholders": {
+      "expected": {
+        "type": "String"
+      },
+      "actual": {
         "type": "String"
       }
     }

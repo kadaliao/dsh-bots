@@ -7434,7 +7434,7 @@ export function apply(ctx, config, deps = {}) {
     // phone port itself (lib/mobile.mjs).
     mobile: { get: () => mobile.view() },
     'mobile/settings': { post: (body) => mobile.configure(body) },
-    'mobile/pair': { post: () => mobile.pair() },
+    'mobile/pair': { post: (body) => mobile.pair(body) },
     'mobile/revoke': { post: (body) => mobile.revoke(body) },
     // Notifications (Bots 0.24): the key and relay a phone registers with, then its subscription.
     'mobile/push': { get: () => push.info() },

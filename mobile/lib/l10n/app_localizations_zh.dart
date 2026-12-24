@@ -50,6 +50,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get addViaTailscaleHint => '扫 Bots 面板 设置 → 手机 里的二维码。';
 
   @override
+  String get addViaQr => '扫码直连';
+
+  @override
+  String get addViaQrHint =>
+      '局域网（HTTPS 加密）或 Tailscale 下，扫 Bots 面板 设置 → 手机 里的二维码。';
+
+  @override
+  String get lanDirect => '局域网直连';
+
+  @override
   String get inUse => '正在使用';
 
   @override
@@ -158,7 +168,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get connecting => '正在连接…';
 
   @override
-  String get pairTitle => 'Tailscale 配对';
+  String get pairTitle => '扫码配对';
+
+  @override
+  String pairLanCert(String fp) {
+    return 'HTTPS · 已固定证书指纹 $fp';
+  }
 
   @override
   String get scanCode => '把相机对准面板上的二维码';
@@ -238,7 +253,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String errTailscaleUnreachable(String host, String port) {
-    return '连不上 $host:$port。手机上的 Tailscale 开着吗？面板 设置 → 手机 里打开 Tailscale 直连了吗？';
+    return '连不上 $host:$port。手机上的 Tailscale 开着吗？面板 设置 → 手机 里打开「扫码直连」了吗？';
+  }
+
+  @override
+  String errLanUnreachable(String host, String port) {
+    return '连不上 $host:$port。手机和电脑在同一个局域网（或路由器子网路由已连通）吗？面板 设置 → 手机 里打开「扫码直连」了吗？';
+  }
+
+  @override
+  String errCertMismatch(String expected, String actual) {
+    return '这台电脑的 TLS 证书指纹变了（期望 $expected，实际 $actual）。如果电脑重置了证书，请删除它再重新扫码配对；否则可能有别的设备在冒充它，请勿连接。';
   }
 
   @override
