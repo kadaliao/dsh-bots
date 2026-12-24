@@ -414,6 +414,8 @@ window.__ModuleLoader__.load({
         store.settings = { ...(store.settings ?? {}), settings: next };
         // Chats show the new level of bot-to-bot detail at once.
         if (store.state && next.display && typeof next.display === 'object') store.state = { ...store.state, display: next.display };
+        // And message boxes offer the new quick commands.
+        if (store.state && Array.isArray(next.commands)) store.state = { ...store.state, commands: next.commands };
         notify();
       }
     }
@@ -888,6 +890,13 @@ button.dshb-tline:hover{background:${C.hover}}
 .dshb-chatedge::after{content:'';position:absolute;top:0;bottom:0;left:3px;width:2px;border-radius:2px;background:${C.label};opacity:0;transition:opacity .12s}
 .dshb-chatedge:is(:hover,:focus-visible,:active)::after{opacity:1}
 .dshb-composer{display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:14px;border:1px solid ${C.border};background:${C.layer1};min-width:0}
+.dshb-composer{position:relative}
+.dshb-suggest{position:absolute;left:0;bottom:calc(100% + 6px);z-index:20;width:min(420px,100%);max-height:280px;overflow:auto;padding:4px;border-radius:12px;border:1px solid ${C.border};background:${C.base};box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.dshb-suggest-item{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 8px;border-radius:8px;cursor:pointer;font-size:${SMALL}}
+.dshb-suggest-item[aria-selected=true]{background:${C.hover}}
+.dshb-suggest-item>b{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.dshb-suggest-item>span:last-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${C.muted};font-size:${TINY}}
+.dshb-suggest-note{padding:6px 8px;color:${C.faint};font-size:${TINY}}
 .dshb-quote{display:flex;align-items:center;gap:6px;min-width:0;padding:5px 8px;border-radius:9px;background:${tint(C.label, 9)};border-left:3px solid ${C.label};font-size:${TINY}}
 .dshb-msg{position:relative;min-width:0}
 .dshb-msg-foot{display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:2px;min-height:22px}
@@ -3456,8 +3465,49 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       return url && !oaaOrigin(url) ? h('div', { 'data-dsh-bots-composer-preview': url, style: { marginBottom: 8, maxHeight: 260, overflow: 'auto' } }, h(LinkCard, { t, url })) : null;
     }
 
+    /** `/` words the main chat takes itself (`TOPIC_COMMAND` in index.js); /new is the one offered. */
+    const TOPIC_WORDS = ['new', 'clear', 'reset', '新话题', '新对话'];
+
+    /**
+     * What is being typed at the caret that a list can complete (#67): a quick command, `/` at the very start of the
+     * message, or a mention, `@` at the start or after anything that is not part of a word, a path or an address.
+     */
+    function suggestToken(before, mentions) {
+      const command = /^\/([^\s/]*)$/.exec(before);
+      if (command) return { kind: 'command', query: command[1], start: 0 };
+      const mention = mentions ? /(?:^|[^A-Za-z0-9_@.+/\\-])@([^\s@]*)$/.exec(before) : null;
+      return mention ? { kind: 'mention', query: mention[1], start: before.length - mention[1].length - 1 } : null;
+    }
+
+    /** The list for a token: `insert` takes the place of what was typed. Bots first by handle, then teams, which go to their lead. */
+    function suggestionsFor(t, token, { chat, self }) {
+      const q = token.query.toLowerCase();
+      const has = (...words) => words.some((w) => str(w).toLowerCase().includes(q));
+      if (token.kind === 'command') {
+        const own = (Array.isArray(store.state?.commands) ? store.state.commands : []).filter((c) => c && str(c.name) && str(c.text));
+        return [
+          ...(chat && has('new') ? [{ key: '/new', name: '/new', hint: t('cmdNewHint'), insert: '/new ' }] : []),
+          ...own.filter((c) => has(c.name)).map((c) => ({ key: `/${c.name}`, name: `/${c.name}`, hint: str(c.hint) || excerpt(c.text, 80), insert: str(c.text) })),
+        ];
+      }
+      const bots = botsOf().filter((b) => b.handle);
+      const lang = langOf(t);
+      const teams = hiredTeamsOf(lang).map((team) => ({ ...team, members: bots.filter((b) => b.team === team.id && b.role !== 'primary') })).filter((team) => team.members.length);
+      return [
+        ...bots
+          .filter((b) => b.id !== self && has(b.handle, b.name))
+          .map((b) => ({ key: b.id, bot: b, name: b.name || `@${b.handle}`, hint: `@${b.handle}${b.team ? ` · ${teamNameOf(b.team, lang)}` : ''}`, insert: `@${b.handle} ` })),
+        ...teams
+          .filter((team) => has(team.name, team.id))
+          .map((team) => ({ ...team, lead: team.members.find((b) => b.lead) }))
+          // In its lead's own chat the team is already spoken to.
+          .filter((team) => team.lead?.id !== self)
+          .map((team) => ({ key: `team:${team.id}`, name: team.name, hint: team.lead ? t('mentionTeamLead', { name: team.lead.name || `@${team.lead.handle}` }) : t('mentionTeam'), insert: team.lead ? `@${team.lead.handle} ` : `${team.name} ` })),
+      ];
+    }
+
     /** Keep draft updates, including IME preedit, out of the message list and task reports. */
-    function MessageComposer({ t, env, toast, kind, id = true, scope, placeholder, input, draftRef, workspaceDraft, quote, onCancelQuote, sending, onSend }) {
+    function MessageComposer({ t, env, toast, kind, bot = '', id = true, scope, placeholder, input, draftRef, workspaceDraft, quote, onCancelQuote, sending, onSend }) {
       const [text, setText] = useState('');
       const att = useAttachments(t, toast);
       const dropper = useImageDrop(att);
@@ -3508,9 +3558,81 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const send = () => {
         if (canSend) onSend(body, att.images, att.files, clear);
       };
+      // Where the caret stood in the text as last typed: words that came from elsewhere open no list.
+      const [typed, setTyped] = useState(null);
+      const [picked, setPicked] = useState({ at: '', i: 0 });
+      const [shut, setShut] = useState('');
+      const token = typed && typed.text === text ? suggestToken(text.slice(0, typed.caret), chat || thread) : null;
+      const at = token ? `${token.kind}:${token.start}` : '';
+      const listed = token && shut !== at ? suggestionsFor(t, token, { chat, self: bot }) : [];
+      const chosen = picked.at === `${at}:${token?.query}` ? Math.min(picked.i, listed.length - 1) : 0;
+      const highlight = (i) => setPicked({ at: `${at}:${token.query}`, i });
+      const noCommands = token?.kind === 'command' && shut !== at && !token.query && Array.isArray(store.state?.commands) && store.state.commands.length === 0;
+      const track = (el, composing) => {
+        const caret = el.selectionStart ?? el.value.length;
+        const next = composing || (el.selectionEnd ?? caret) !== caret ? null : { text: el.value, caret };
+        setTyped(next);
+        // Closed with Esc, a list stays closed while the same word is typed on.
+        const now = next && suggestToken(next.text.slice(0, caret), chat || thread);
+        if (shut && shut !== (now ? `${now.kind}:${now.start}` : '')) setShut('');
+      };
+      const choose = (item) => {
+        const before = text.slice(0, token.start) + item.insert;
+        // Not two spaces when something follows.
+        const after = text.slice(typed.caret).replace(/^ /, before.endsWith(' ') ? '' : ' ');
+        setText(before + after);
+        setTyped(null);
+        const el = field.current;
+        if (el?.setSelectionRange && typeof requestAnimationFrame === 'function') requestAnimationFrame(() => {
+          el.focus?.();
+          el.setSelectionRange(before.length, before.length);
+        });
+      };
+      /** A key the open list takes; false leaves it to the message box. */
+      const suggestKey = (e) => {
+        if (!listed.length) return false;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') highlight((chosen + (e.key === 'ArrowDown' ? 1 : -1) + listed.length) % listed.length);
+        else if (e.key === 'Escape') setShut(at);
+        else if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+          const item = listed[chosen];
+          const word = text.slice(token.start, typed.caret);
+          // Typed out in full already (`/new`, `/clear`, `@tester`): Enter sends, as ever.
+          if (e.key === 'Enter' && (item.insert.trim() === word || (chat && token.kind === 'command' && TOPIC_WORDS.includes(token.query.toLowerCase())))) return false;
+          choose(item);
+        } else return false;
+        e.preventDefault();
+        e.stopPropagation?.();
+        return true;
+      };
+      const listId = `dshb-suggest-${kind}`;
       const box = h(
         'div',
         { className: 'dshb-composer', 'data-dsh-bots-composer-box': chat || undefined, ...dropper.box },
+        listed.length || noCommands
+          ? h(
+              'div',
+              // Pressing on it keeps the caret in the message box.
+              { className: 'dshb-suggest dshb-scroll', 'data-dsh-bots-suggest': token.kind, onMouseDown: (e) => e.preventDefault?.() },
+              h(
+                'div',
+                { id: listId, role: 'listbox', 'aria-label': t(token.kind === 'command' ? 'cmdList' : 'mentionList') },
+                listed.map((item, i) =>
+                  h(
+                    'div',
+                    {
+                      key: item.key, id: `${listId}-${i}`, role: 'option', className: 'dshb-suggest-item', 'aria-selected': i === chosen ? 'true' : 'false', 'data-dsh-bots-suggest-item': item.key,
+                      ref: i === chosen ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined,
+                      onClick: () => choose(item),
+                    },
+                    item.bot ? h(BotFace, { id: item.bot.id, size: 20 }) : token.kind === 'mention' ? h('span', { style: { width: 20, display: 'inline-flex', justifyContent: 'center', color: C.muted, flex: 'none' } }, Icon.team(14)) : null,
+                    h('b', null, item.name),
+                    h('span', null, item.hint),
+                  ),
+                ),
+              ),
+              noCommands ? h('div', { className: 'dshb-suggest-note', 'data-dsh-bots-suggest-note': true }, t('cmdNone')) : null,
+            )
+          : null,
         quote ? h(QuoteBar, { t, m: quote, onCancel: onCancelQuote, attr: `${prefix}quote` }) : null,
         h(AttachStrip, { t, att }),
         h(FilePicker, { t, att, env, scope, attr: kind }),
@@ -3526,9 +3648,19 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             rows: Math.min(chat ? 8 : 6, text.split('\n').length),
             'aria-label': kind === 'ticket' ? t('taskMessageLabel') : kind === 'need' ? t('needMessageLabel') : undefined,
             placeholder,
-            onChange: (e) => setText(e.target.value),
+            'aria-expanded': listed.length ? 'true' : undefined,
+            'aria-controls': listed.length ? listId : undefined,
+            'aria-activedescendant': listed.length ? `${listId}-${chosen}` : undefined,
+            onChange: (e) => {
+              setText(e.target.value);
+              track(e.target, e.nativeEvent?.isComposing);
+            },
+            onSelect: (e) => track(e.target, e.nativeEvent?.isComposing),
+            onCompositionEnd: (e) => track(e.target, false),
+            onBlur: () => setTyped(null),
             onPaste: dropper.onPaste,
             onKeyDown: (e) => {
+              if (!e.isComposing && !e.nativeEvent?.isComposing && suggestKey(e)) return;
               if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.nativeEvent?.isComposing) {
                 e.preventDefault();
                 send();
@@ -3743,7 +3875,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               // Questions of its own conversation; a task's wait in the task.
               h(AskCards, { t, sessionId: bot.sessionId, env, onAnswered: () => void reload() }),
               h(MessageComposer, {
-                t, env, toast, workspaceDraft, kind: 'chat', scope: `bot=${encodeURIComponent(bot.id)}`, placeholder: t('composer', { handle: bot.handle }),
+                t, env, toast, workspaceDraft, kind: 'chat', bot: bot.id, scope: `bot=${encodeURIComponent(bot.id)}`, placeholder: t('composer', { handle: bot.handle }),
                 input, draftRef, quote, onCancelQuote: () => setQuote(null), onSend: send,
               }),
               h(
@@ -3920,7 +4052,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           { style: { padding: '8px 12px 12px', borderTop: `1px solid ${C.border1}`, position: 'relative' } },
           stick.away ? h(JumpToBottom, { t, onClick: stick.stick, attr: 'data-dsh-bots-thread-jump-bottom' }) : null,
           h(MessageComposer, {
-            t, env, toast, workspaceDraft, kind: 'thread', id: rootId, scope: `bot=${encodeURIComponent(bot.id)}`, placeholder: t('threadComposer'),
+            t, env, toast, workspaceDraft, kind: 'thread', bot: bot.id, id: rootId, scope: `bot=${encodeURIComponent(bot.id)}`, placeholder: t('threadComposer'),
             quote, onCancelQuote: () => setQuote(null), onSend: send,
           }),
         ),
@@ -11150,6 +11282,46 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const n = Number(v);
       return str(v).trim() !== '' && Number.isFinite(n) ? Math.max(min, n) : d;
     };
+    /** What keeps quick commands from being saved, in the panel's language, or ''; the Host checks the same (lib/settings.mjs). */
+    function commandProblem(t, list) {
+      const seen = new Set();
+      for (const { name, text } of list) {
+        if (!name) return t('cmdNeedsName');
+        if (/[\s/]/.test(name)) return t('cmdBadName', { name });
+        const key = name.toLowerCase();
+        if (TOPIC_WORDS.includes(key)) return t('cmdReserved', { name });
+        if (seen.has(key)) return t('cmdTwice', { name });
+        seen.add(key);
+        if (!text) return t('cmdNeedsText', { name });
+      }
+      return '';
+    }
+
+    /** The person's quick commands (#67), edited in place and saved with the other settings. */
+    function CommandsEditor({ t, list, onChange }) {
+      const put = (i, patch) => onChange(list.map((c, k) => (k === i ? { ...c, ...patch } : c)));
+      return h(
+        'div',
+        { 'data-dsh-bots-commands': list.length, style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+        list.map((c, i) =>
+          h(
+            'div',
+            { key: i, className: 'dshb-card', 'data-dsh-bots-command': i, style: { display: 'flex', flexDirection: 'column', gap: 6, padding: 10 } },
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+              h('span', { style: { color: C.muted, flex: 'none' } }, '/'),
+              h(Input, { value: str(c.name), maxLength: 32, placeholder: t('cmdName'), 'aria-label': t('cmdName'), 'data-dsh-bots-command-name': i, onChange: (e) => put(i, { name: e.target.value }), style: { width: 130, flex: 'none' } }),
+              h(Input, { value: str(c.hint), maxLength: 120, placeholder: t('cmdHint'), 'aria-label': t('cmdHint'), 'data-dsh-bots-command-hint': i, onChange: (e) => put(i, { hint: e.target.value }), style: { flex: 1, minWidth: 0 } }),
+              h(Btn, { kind: 'ghost', size: 'sm', icon: Icon.close(12), title: t('cmdRemove'), 'aria-label': t('cmdRemove'), 'data-dsh-bots-command-remove': i, onClick: () => onChange(list.filter((_, k) => k !== i)) }),
+            ),
+            h(TextArea, { value: str(c.text), rows: 2, maxLength: 4000, placeholder: t('cmdText'), 'aria-label': t('cmdText'), 'data-dsh-bots-command-text': i, onChange: (e) => put(i, { text: e.target.value }) }),
+          ),
+        ),
+        list.length < 50 ? h('div', null, h(Btn, { size: 'sm', icon: Icon.plus(12), 'data-dsh-bots-command-add': true, onClick: () => onChange([...list, { name: '', hint: '', text: '' }]) }, t('cmdAdd'))) : null,
+      );
+    }
+
     function SettingsModal({ t, catalog, onClose, toast }) {
       const [form, setForm] = useState(null);
       const [busy, setBusy] = useState(false);
@@ -11159,10 +11331,14 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const set = (part, patch) => setForm((f) => ({ ...f, [part]: { ...f[part], ...patch } }));
       const models = Array.isArray(catalog?.models) ? catalog.models : [];
       const save = () => {
+        // A row left blank is no command; one half filled in is said, not dropped.
+        const commands = form.commands?.map((c) => ({ name: str(c.name).trim().replace(/^\/+/, ''), hint: str(c.hint).trim(), text: str(c.text).trim() })).filter((c) => c.name || c.hint || c.text);
+        const problem = commands && commandProblem(t, commands);
+        if (problem) return void toast(problem, 'error');
         setBusy(true);
         const tk = form.tickets;
         const tickets = { maxWorking: Math.round(numberOr(tk.maxWorking, TICKET_DEFAULTS.maxWorking, 1)), stallMinutes: numberOr(tk.stallMinutes, TICKET_DEFAULTS.stallMinutes, 1), archiveHours: numberOr(tk.archiveHours, TICKET_DEFAULTS.archiveHours, 0) };
-        postJson('settings', { patch: { display: { botMessages: form.display.botMessages }, tickets, topics: { idleHours: Number(form.topics.idleHours) || 0, maxContextK: Number(form.topics.maxContextK) || 0 }, memory: form.memory } })
+        postJson('settings', { patch: { display: { botMessages: form.display.botMessages }, tickets, topics: { idleHours: Number(form.topics.idleHours) || 0, maxContextK: Number(form.topics.maxContextK) || 0 }, memory: form.memory, ...(commands ? { commands } : {}) } })
           .then((r) => {
             if (r?.ok) {
               tookSettings(r.settings);
@@ -11200,6 +11376,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                   ),
                 ),
               ),
+              // A Host from before them has none to edit.
+              Array.isArray(form.commands)
+                ? h(Section, { key: 'commands', title: t('setCommands'), hint: t('setCommandsHint') }, h(CommandsEditor, { t, list: form.commands, onChange: (commands) => setForm((f) => ({ ...f, commands })) }))
+                : null,
               h(
                 Section,
                 { key: 'tasks', title: t('setTasks') },
@@ -12770,6 +12950,24 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         needAsksHide: 'Hide what you said',
         needTasksClose: 'Close tasks',
         subtasks: 'Sub-tasks',
+        setCommands: 'Quick commands',
+        setCommandsHint: 'Type / in a message box to pick one; its text goes into the box, for you to change before sending.',
+        cmdName: 'Name',
+        cmdHint: 'Description (optional)',
+        cmdText: 'The text it puts in the message box',
+        cmdAdd: 'Add a command',
+        cmdRemove: 'Remove this command',
+        cmdNeedsName: 'A quick command needs a name.',
+        cmdBadName: '/{name}: a name has no spaces or slashes.',
+        cmdReserved: '/{name} is built in; choose another name.',
+        cmdTwice: '/{name} is there twice.',
+        cmdNeedsText: '/{name} needs a text.',
+        cmdNewHint: 'Start a new topic',
+        cmdNone: 'Add your own quick commands in Settings.',
+        cmdList: 'Quick commands',
+        mentionList: 'Bots and teams',
+        mentionTeamLead: 'Team · goes to its lead, {name}',
+        mentionTeam: 'Team · the dispatcher picks who',
         taskBackToNeed: 'Back to request',
         markDeliveryRead: 'Mark read',
         markDeliveryReadHint: 'Mark {title} as read',
@@ -14161,6 +14359,24 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         needAsksHide: '收起原话',
         needTasksClose: '关闭任务列表',
         subtasks: '子任务',
+        setCommands: '快捷指令',
+        setCommandsHint: '在输入框里输入 / 就能选；内容会填进输入框，改好再发送。',
+        cmdName: '名称',
+        cmdHint: '说明（可不填）',
+        cmdText: '填进输入框的内容',
+        cmdAdd: '添加快捷指令',
+        cmdRemove: '删除这条快捷指令',
+        cmdNeedsName: '快捷指令要有名称。',
+        cmdBadName: '/{name}：名称里不能有空格或斜杠。',
+        cmdReserved: '/{name} 是内置指令，请换一个名称。',
+        cmdTwice: '/{name} 重复了。',
+        cmdNeedsText: '/{name} 还没有内容。',
+        cmdNewHint: '开始新话题',
+        cmdNone: '可以在设置里添加自己的快捷指令。',
+        cmdList: '快捷指令',
+        mentionList: 'Bot 和团队',
+        mentionTeamLead: '团队 · 交给负责人 {name}',
+        mentionTeam: '团队 · 由调度员分派',
         taskBackToNeed: '返回需求',
         markDeliveryRead: '已读',
         markDeliveryReadHint: '将「{title}」标为已读',

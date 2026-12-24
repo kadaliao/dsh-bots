@@ -192,6 +192,14 @@ Appearance**: Light, Dark, or System) rather than keeping a separate theme of it
   there comes to the bot with a short note of what was said in its threads since (who said what, under which
   message), so it doesn't lose the thread of the conversation. A thread doesn't hear what the main chat said after
   its message.
+- **Type `/` for a quick command**: `/` at the start of a message box lists the texts you keep in **Settings → Quick
+  commands** (a name, a description and the text; at most 50). Type on to narrow the list and pick with the arrow keys and
+  Enter, or the mouse: the text goes into the message box, for you to change before sending. It works in chats, threads and
+  on card and task pages; the main chat also has the built-in `/new` (start a new topic).
+- **Type `@` for a bot or a team**: in a chat or a thread, `@` lists the other bots and the teams. A bot puts in its
+  `@handle`, which names it for the work when you talk to the dispatcher; a team puts in its lead's `@handle`, or its name
+  when it has no lead, and the dispatcher hands out the parts. The message still goes to the bot whose chat it is. The phone
+  app's message box does not have these two menus yet.
 - **Reply** to a message of a thread to go on in that thread (it quotes that message); threads don't nest. A thread
   has no new topic: `/new` works in the main chat only.
 - **Replying to a task's message talks to that task.** Reply to a result or a question from the bot doing a task and

@@ -96,6 +96,8 @@ Once a team is hired, one sentence sets it to work:
 >
 > **Compass → You**: This week: bugs cleared; launch draft for your review tomorrow. Decision needed: do we raise the price?
 
+Type `@` in the message box to pick a bot or a team for the work, or `/` for a quick command you saved in Settings.
+
 Atlas, the dispatcher, hands the work to the one-person company's lead, Compass. Each of Compass's three messages to a
 teammate opens a task, the three tasks run at the same time, and Compass answers you once. Bots answer in the
 language you write in.

@@ -904,6 +904,11 @@ test('0.17: a team of your own is made with its bots and lead, named by tools an
   assert.throws(() => api.routes['teams/delete'].post({ id: 'research' }), /a hired team is not deleted/);
   const back = api.routes['teams/update'].post({ id: 'research', name: '', tagline: '' }).team;
   assert.deepEqual([back.name.en, back.renamed], ['Research desk', undefined]);
+  // Quick commands (#67): in the state for every message box; a bad list is refused whole, with why.
+  assert.deepEqual(api.state().commands, []);
+  assert.equal(api.routes.settings.post({ patch: { commands: [{ name: 'weekly', text: 'Write it' }] } }).ok, true);
+  assert.deepEqual(api.routes.settings.post({ patch: { commands: [{ name: 'new', text: 'x' }] } }), { ok: false, reason: '/new is built in' });
+  assert.deepEqual(api.state().commands, [{ name: 'weekly', text: 'Write it' }]);
   // The settings route does not touch teams.
   api.routes.settings.post({ patch: { teams: {} } });
   assert.ok(api.state().teams.some((t) => t.id === 'amazon-us'));

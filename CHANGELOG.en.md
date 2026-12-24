@@ -35,6 +35,11 @@ version is out ([Updates](docs/guide.en.md#updates)).
   **Tasks** does on a request's page; they are no longer repeated in the page itself. On a wide enough page the list stands
   beside the content without covering what was delivered, and once you close it, it stays closed while you are on that
   page. On a narrower page, or once History or Outputs leave too little room, the button opens a floating card. (#69)
+- **Type `/` in a message box to pick a quick command, `@` to pick a bot or a team.** Quick commands are yours to add,
+  change and remove in **Settings → Quick commands**; one you pick fills the message box, for you to change before sending.
+  The main chat also offers the built-in `/new`. In a chat or a thread, `@` lists the other bots and the teams: a bot is
+  named for the work, a team goes to its lead, and for a team without one the dispatcher picks who. This is in the panel;
+  the phone app's message box does not have the menu yet. (#67)
 
 ## 0.32.5 — 2026-12-23
 
