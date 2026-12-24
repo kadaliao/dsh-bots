@@ -637,6 +637,7 @@ void main() {
           }),
           nativeUpdaterProvider.overrideWithValue(native),
           updateServiceProvider.overrideWithValue(service),
+          appVersionProvider.overrideWithValue('1.0.2'),
           if (clock != null) updateClockProvider.overrideWithValue(clock),
         ],
         child: const DshBotsApp(),
