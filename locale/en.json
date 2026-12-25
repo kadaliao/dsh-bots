@@ -143,6 +143,8 @@
   "phoneDeviceViaLan": "Local network",
   "phoneDeviceViaTailscale": "Tailscale",
   "backToHarness": "Back to Harness",
+  "setGeneral": "General",
+  "setTasksTopics": "Tasks & topics",
   "setPanel": "Panel",
   "setFoldSidebar": "Fold the Harness sidebar while Bots is open",
   "setFoldSidebarHint": "It opens again when you leave Bots. Open it by hand over Bots and it stays open. Only in this browser.",

@@ -747,7 +747,8 @@ select.dshb-input{padding-right:6px}
 .dshb-detail-heading,.dshb-detail-actions{display:flex;align-items:center;gap:14px}
 .dshb-detail-actions{margin-left:auto;position:relative;gap:6px;justify-content:flex-end;flex-wrap:wrap}
 .dshb-detail-header>nav{overflow-x:auto;scrollbar-width:thin}
-.dshb-detail-header .dshb-tab{white-space:nowrap;flex:none}
+.dshb-detail-header .dshb-tab,.dshb-settabs .dshb-tab{white-space:nowrap;flex:none}
+.dshb-settabs{display:flex;flex:none;padding:0 18px 1px;border-bottom:1px solid ${C.border1};overflow-x:auto;scrollbar-width:thin}
 @container dshb-heading (max-width:670px){
   .dshb-detail-actions :is([data-dsh-bots-open],[data-dsh-bots-primary])>span{display:none}
   .dshb-detail-actions :is([data-dsh-bots-open],[data-dsh-bots-primary]){width:30px;padding:0}
@@ -1264,8 +1265,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
-    /** A centred dialog over a dimmed page; Escape and a click outside close it. */
-    function Modal({ title, onClose, children, footer, width = 520, closeLabel = 'Close' }) {
+    /** A centred dialog over a dimmed page; Escape and a click outside close it. `nav` stays put above what scrolls (`bodyRef`). */
+    function Modal({ title, onClose, children, footer, nav, width = 520, height, bodyRef, closeLabel = 'Close' }) {
       useEffect(() => {
         if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') return undefined;
         const key = (e) => {
@@ -1292,15 +1293,16 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             'div',
             {
               className: 'dshb-fade',
-              style: { width, maxWidth: '100%', maxHeight: 'calc(100vh - 40px)', display: 'flex', flexDirection: 'column', borderRadius: 16, background: C.layer1, border: `1px solid ${C.border}`, boxShadow: '0 24px 64px rgba(0,0,0,.35)', overflow: 'hidden' },
+              style: { width, height, maxWidth: '100%', maxHeight: 'calc(100vh - 40px)', display: 'flex', flexDirection: 'column', borderRadius: 16, background: C.layer1, border: `1px solid ${C.border}`, boxShadow: '0 24px 64px rgba(0,0,0,.35)', overflow: 'hidden' },
             },
             h(
               'div',
-              { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: `1px solid ${C.border1}` } },
+              { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: nav ? '14px 18px 4px' : '14px 18px', borderBottom: nav ? 'none' : `1px solid ${C.border1}` } },
               h('div', { style: { fontWeight: 700, fontSize: 15 } }, title),
               h(Btn, { kind: 'ghost', size: 'sm', icon: Icon.close(), title: closeLabel, onClick: onClose }),
             ),
-            h('div', { className: 'dshb-scroll', style: { padding: 18, display: 'flex', flexDirection: 'column', gap: 16 } }, children),
+            nav ?? null,
+            h('div', { className: 'dshb-scroll', ref: bodyRef, style: { flex: '1 1 auto', padding: 18, display: 'flex', flexDirection: 'column', gap: 16 } }, children),
             footer ? h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '12px 18px', borderTop: `1px solid ${C.border1}`, background: C.base } }, footer) : null,
           ),
         ),
@@ -11563,7 +11565,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [example, setExample] = useState('');
       const [confirm, setConfirm] = useState(null);
       const [busy, setBusy] = useState(false);
-      if (!Array.isArray(data?.items) || !pdata) return null;
+      if (!Array.isArray(data?.items) || !pdata) return owner ? null : h(Section, { title: t('setHooks'), hint: t('setHooksHint') }, h('div', { style: { fontSize: SMALL, color: C.faint } }, t('loading')));
       const post = (path, body) =>
         postJson(path, body).then((r) => {
           if (r?.ok) return r;
@@ -11709,25 +11711,59 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
-    function SettingsModal({ t, catalog, onClose, toast }) {
+    /** The tabs of Settings and their names (#92). On the last two a change takes effect at once, without Save. */
+    const SETTINGS_TABS = { general: 'setGeneral', commands: 'setCommands', tasks: 'setTasksTopics', memory: 'setMemory', hooks: 'setHooks', phone: 'setPhone' };
+    const INSTANT_TABS = ['hooks', 'phone'];
+    /** What Save sends for the form. A command row left blank is no command; one half filled in stays, to be said. */
+    const settingsPatch = (form) => {
+      const tk = form.tickets;
+      const commands = form.commands?.map((c) => ({ name: str(c.name).trim().replace(/^\/+/, ''), hint: str(c.hint).trim(), text: str(c.text).trim() })).filter((c) => c.name || c.hint || c.text);
+      return {
+        display: { botMessages: form.display.botMessages },
+        tickets: { maxWorking: Math.round(numberOr(tk.maxWorking, TICKET_DEFAULTS.maxWorking, 1)), stallMinutes: numberOr(tk.stallMinutes, TICKET_DEFAULTS.stallMinutes, 1), archiveHours: numberOr(tk.archiveHours, TICKET_DEFAULTS.archiveHours, 0) },
+        topics: { idleHours: Number(form.topics.idleHours) || 0, maxContextK: Number(form.topics.maxContextK) || 0 },
+        memory: form.memory,
+        ...(commands ? { commands } : {}),
+      };
+    };
+
+    function SettingsModal({ t, catalog, onClose, toast, initialTab = 'general' }) {
+      const [tab, setTab] = useState(initialTab);
+      const body = useRef(null);
       const [form, setForm] = useState(null);
+      // The settings as they were read: what the form is compared with.
+      const [saved, setSaved] = useState(null);
       const [foldSidebar, setFoldSidebar] = useState(readFold);
       const canFold = hostEnv?.canFoldSidebar() === true;
       const [busy, setBusy] = useState(false);
       useEffect(() => {
-        void getJson('settings').then((r) => r?.settings && setForm({ ...r.settings, tickets: { ...TICKET_DEFAULTS, ...(r.settings.tickets ?? {}) }, display: { botMessages: 'line', ...(r.settings.display ?? {}) } }));
+        void getJson('settings').then((r) => {
+          if (!r?.settings) return;
+          const read = { ...r.settings, tickets: { ...TICKET_DEFAULTS, ...(r.settings.tickets ?? {}) }, display: { botMessages: 'line', ...(r.settings.display ?? {}) } };
+          setSaved(read);
+          setForm(read);
+        });
       }, []);
+      // A Host from before quick commands has none to edit.
+      const tabs = Object.keys(SETTINGS_TABS).filter((id) => id !== 'commands' || !form || Array.isArray(form.commands));
+      const at = tabs.includes(tab) ? tab : tabs[0];
+      const go = (id) => {
+        if (id === at) return;
+        setTab(id);
+        if (body.current) body.current.scrollTop = 0;
+      };
+      const dirty = form !== null && (foldSidebar !== readFold() || JSON.stringify(settingsPatch(form)) !== JSON.stringify(settingsPatch(saved)));
       const set = (part, patch) => setForm((f) => ({ ...f, [part]: { ...f[part], ...patch } }));
       const models = Array.isArray(catalog?.models) ? catalog.models : [];
       const save = () => {
-        // A row left blank is no command; one half filled in is said, not dropped.
-        const commands = form.commands?.map((c) => ({ name: str(c.name).trim().replace(/^\/+/, ''), hint: str(c.hint).trim(), text: str(c.text).trim() })).filter((c) => c.name || c.hint || c.text);
-        const problem = commands && commandProblem(t, commands);
-        if (problem) return void toast(problem, 'error');
+        const patch = settingsPatch(form);
+        const problem = patch.commands && commandProblem(t, patch.commands);
+        if (problem) {
+          go('commands');
+          return void toast(problem, 'error');
+        }
         setBusy(true);
-        const tk = form.tickets;
-        const tickets = { maxWorking: Math.round(numberOr(tk.maxWorking, TICKET_DEFAULTS.maxWorking, 1)), stallMinutes: numberOr(tk.stallMinutes, TICKET_DEFAULTS.stallMinutes, 1), archiveHours: numberOr(tk.archiveHours, TICKET_DEFAULTS.archiveHours, 0) };
-        postJson('settings', { patch: { display: { botMessages: form.display.botMessages }, tickets, topics: { idleHours: Number(form.topics.idleHours) || 0, maxContextK: Number(form.topics.maxContextK) || 0 }, memory: form.memory, ...(commands ? { commands } : {}) } })
+        postJson('settings', { patch })
           .then((r) => {
             if (r?.ok) {
               tookSettings(r.settings);
@@ -11739,83 +11775,108 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           .finally(() => setBusy(false));
       };
       const row = settingRow;
+      // Every tab stays mounted, hidden: a hook's token shown once, a form half filled in and a pairing code outlive a switch.
+      const pane = (id, ...sections) => h('div', { key: id, role: 'tabpanel', 'aria-label': t(SETTINGS_TABS[id]), 'data-dsh-bots-settings-pane': id, style: { display: at === id ? 'flex' : 'none', flexDirection: 'column', gap: 16 } }, ...sections);
       return h(
         Modal,
         {
           title: t('settingsTitle'),
           onClose,
           width: 560,
+          // One height for all tabs: the dialog, and the tabs under the pointer, stay where they are on a switch.
+          height: 600,
+          bodyRef: body,
           closeLabel: t('close'),
-          footer: [h(Btn, { key: 'c', kind: 'ghost', onClick: onClose }, t('cancel')), h(Btn, { key: 's', kind: 'primary', disabled: !form || busy, onClick: save, 'data-dsh-bots-settings-save': true }, t('save'))],
+          nav: h(
+            'nav',
+            { className: 'dshb-settabs', role: 'tablist', 'aria-label': t('settingsTitle') },
+            tabs.map((id) => h('button', { key: id, type: 'button', role: 'tab', className: 'dshb-tab', 'data-active': at === id, 'aria-selected': at === id, 'data-dsh-bots-settings-tab': id, onClick: () => go(id) }, t(SETTINGS_TABS[id]))),
+          ),
+          footer:
+            INSTANT_TABS.includes(at) && !dirty
+              ? h(Btn, { onClick: onClose, 'data-dsh-bots-settings-close': true }, t('close'))
+              : [
+                  dirty ? h('span', { key: 'u', 'data-dsh-bots-settings-unsaved': true, style: { marginRight: 'auto', alignSelf: 'center', fontSize: SMALL, color: C.warn } }, t('unsaved')) : null,
+                  h(Btn, { key: 'c', kind: 'ghost', onClick: onClose }, t('cancel')),
+                  h(Btn, { key: 's', kind: 'primary', disabled: !form || busy, onClick: save, 'data-dsh-bots-settings-save': true }, t('save')),
+                ],
         },
         !form
           ? h('div', { style: { color: C.faint, fontSize: SMALL } }, t('loading'))
           : [
-              canFold
-                ? h(Section, { key: 'panel', title: t('setPanel') }, row(t('setFoldSidebar'), t('setFoldSidebarHint'), h(Switch, { on: foldSidebar, onChange: setFoldSidebar, title: t('setFoldSidebar'), 'data-dsh-bots-setting': 'foldSidebar' })))
-                : null,
-              h(
-                Section,
-                { key: 'chat', title: t('setChat') },
-                row(
-                  t('setBotMessages'),
-                  t(`setBotMessagesHint_${form.display.botMessages}`),
-                  h(
-                    'div',
-                    { className: 'dshb-seg', role: 'radiogroup', 'aria-label': t('setBotMessages'), 'data-dsh-bots-setting': 'botMessages' },
-                    ['line', 'short', 'full'].map((v) =>
-                      h('button', { key: v, type: 'button', role: 'radio', 'aria-checked': form.display.botMessages === v, 'data-active': form.display.botMessages === v, 'data-dsh-bots-bot-messages': v, onClick: () => set('display', { botMessages: v }) }, t(`botMessages_${v}`)),
+              pane(
+                'general',
+                canFold
+                  ? h(Section, { title: t('setPanel') }, row(t('setFoldSidebar'), t('setFoldSidebarHint'), h(Switch, { on: foldSidebar, onChange: setFoldSidebar, title: t('setFoldSidebar'), 'data-dsh-bots-setting': 'foldSidebar' })))
+                  : null,
+                h(
+                  Section,
+                  { title: t('setChat') },
+                  row(
+                    t('setBotMessages'),
+                    t(`setBotMessagesHint_${form.display.botMessages}`),
+                    h(
+                      'div',
+                      { className: 'dshb-seg', role: 'radiogroup', 'aria-label': t('setBotMessages'), 'data-dsh-bots-setting': 'botMessages' },
+                      ['line', 'short', 'full'].map((v) =>
+                        h('button', { key: v, type: 'button', role: 'radio', 'aria-checked': form.display.botMessages === v, 'data-active': form.display.botMessages === v, 'data-dsh-bots-bot-messages': v, onClick: () => set('display', { botMessages: v }) }, t(`botMessages_${v}`)),
+                      ),
                     ),
                   ),
                 ),
               ),
-              // A Host from before them has none to edit.
-              Array.isArray(form.commands)
-                ? h(Section, { key: 'commands', title: t('setCommands'), hint: t('setCommandsHint') }, h(CommandsEditor, { t, list: form.commands, onChange: (commands) => setForm((f) => ({ ...f, commands })) }))
+              tabs.includes('commands')
+                ? pane('commands', h(Section, { title: t('setCommands'), hint: t('setCommandsHint') }, h(CommandsEditor, { t, list: form.commands, onChange: (commands) => setForm((f) => ({ ...f, commands })) })))
                 : null,
-              h(
-                Section,
-                { key: 'tasks', title: t('setTasks') },
-                row(t('setMaxWorking'), t('setMaxWorkingHint'), h(Input, { type: 'number', min: 1, max: 32, value: form.tickets.maxWorking, onChange: (e) => set('tickets', { maxWorking: e.target.value }), 'data-dsh-bots-setting': 'maxWorking', style: { width: 90 } })),
-                row(t('setStall'), t('setStallHint'), h(Input, { type: 'number', min: 1, max: 1440, value: form.tickets.stallMinutes, onChange: (e) => set('tickets', { stallMinutes: e.target.value }), 'data-dsh-bots-setting': 'stallMinutes', style: { width: 90 } })),
-                row(t('setArchive'), t('setArchiveHint'), h(Input, { type: 'number', min: 0, max: 720, value: form.tickets.archiveHours, onChange: (e) => set('tickets', { archiveHours: e.target.value }), 'data-dsh-bots-setting': 'archiveHours', style: { width: 90 } })),
-              ),
-              h(
-                Section,
-                { key: 'topics', title: t('setTopics') },
-                row(t('setIdle'), t('setIdleHint'), h(Input, { type: 'number', min: 0, max: 720, value: form.topics.idleHours, onChange: (e) => set('topics', { idleHours: e.target.value }), 'data-dsh-bots-setting': 'idleHours', style: { width: 90 } })),
-                row(t('setContext'), t('setContextHint'), h(Input, { type: 'number', min: 0, max: 4096, value: form.topics.maxContextK, onChange: (e) => set('topics', { maxContextK: e.target.value }), 'data-dsh-bots-setting': 'maxContextK', style: { width: 90 } })),
-              ),
-              h(
-                Section,
-                { key: 'memory', title: t('setMemory') },
-                row(t('setAuto'), t('setAutoHint'), h(Switch, { on: form.memory.auto, onChange: (v) => set('memory', { auto: v }), title: t('setAuto'), 'data-dsh-bots-setting': 'auto' })),
-                row(
-                  t('setMemoryModel'),
-                  t('setMemoryModelHint'),
-                  h(
-                    'select',
-                    {
-                      className: 'dshb-input',
-                      value: modelKey(form.memory.model),
-                      style: { width: 230 },
-                      'data-dsh-bots-setting': 'memoryModel',
-                      onChange: (e) => {
-                        const v = e.target.value;
-                        if (!v) return set('memory', { model: null });
-                        const [provider, ...rest] = v.split('::');
-                        set('memory', { model: { provider, model: rest.join('::') } });
-                      },
-                    },
-                    h('option', { value: '' }, t('botsOwnModel')),
-                    form.memory.model && !models.some((m) => modelKey(m) === modelKey(form.memory.model)) ? h('option', { value: modelKey(form.memory.model) }, `${form.memory.model.provider} · ${form.memory.model.model}`) : null,
-                    modelGroups(models).map((g) => h('optgroup', { key: g.name, label: g.name }, g.models.map((m) => h('option', { key: modelKey(m), value: modelKey(m) }, m.name || m.model)))),
-                  ),
+              pane(
+                'tasks',
+                h(
+                  Section,
+                  { title: t('setTasks') },
+                  row(t('setMaxWorking'), t('setMaxWorkingHint'), h(Input, { type: 'number', min: 1, max: 32, value: form.tickets.maxWorking, onChange: (e) => set('tickets', { maxWorking: e.target.value }), 'data-dsh-bots-setting': 'maxWorking', style: { width: 90 } })),
+                  row(t('setStall'), t('setStallHint'), h(Input, { type: 'number', min: 1, max: 1440, value: form.tickets.stallMinutes, onChange: (e) => set('tickets', { stallMinutes: e.target.value }), 'data-dsh-bots-setting': 'stallMinutes', style: { width: 90 } })),
+                  row(t('setArchive'), t('setArchiveHint'), h(Input, { type: 'number', min: 0, max: 720, value: form.tickets.archiveHours, onChange: (e) => set('tickets', { archiveHours: e.target.value }), 'data-dsh-bots-setting': 'archiveHours', style: { width: 90 } })),
                 ),
-                row(t('setDream'), t('setDreamHint'), h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } }, h(Input, { type: 'time', value: form.memory.dreamTime, disabled: !form.memory.dream, onChange: (e) => set('memory', { dreamTime: e.target.value }), style: { width: 136 } }), h(Switch, { on: form.memory.dream, onChange: (v) => set('memory', { dream: v }), title: t('setDream'), 'data-dsh-bots-setting': 'dream' }))),
+                h(
+                  Section,
+                  { title: t('setTopics') },
+                  row(t('setIdle'), t('setIdleHint'), h(Input, { type: 'number', min: 0, max: 720, value: form.topics.idleHours, onChange: (e) => set('topics', { idleHours: e.target.value }), 'data-dsh-bots-setting': 'idleHours', style: { width: 90 } })),
+                  row(t('setContext'), t('setContextHint'), h(Input, { type: 'number', min: 0, max: 4096, value: form.topics.maxContextK, onChange: (e) => set('topics', { maxContextK: e.target.value }), 'data-dsh-bots-setting': 'maxContextK', style: { width: 90 } })),
+                ),
               ),
-              h(HooksSection, { key: 'hooks', t, toast }),
-              h(PhoneSection, { key: 'phone', t, toast, row }),
+              pane(
+                'memory',
+                h(
+                  Section,
+                  { title: t('setMemory') },
+                  row(t('setAuto'), t('setAutoHint'), h(Switch, { on: form.memory.auto, onChange: (v) => set('memory', { auto: v }), title: t('setAuto'), 'data-dsh-bots-setting': 'auto' })),
+                  row(
+                    t('setMemoryModel'),
+                    t('setMemoryModelHint'),
+                    h(
+                      'select',
+                      {
+                        className: 'dshb-input',
+                        value: modelKey(form.memory.model),
+                        style: { width: 230 },
+                        'data-dsh-bots-setting': 'memoryModel',
+                        onChange: (e) => {
+                          const v = e.target.value;
+                          if (!v) return set('memory', { model: null });
+                          const [provider, ...rest] = v.split('::');
+                          set('memory', { model: { provider, model: rest.join('::') } });
+                        },
+                      },
+                      h('option', { value: '' }, t('botsOwnModel')),
+                      form.memory.model && !models.some((m) => modelKey(m) === modelKey(form.memory.model)) ? h('option', { value: modelKey(form.memory.model) }, `${form.memory.model.provider} · ${form.memory.model.model}`) : null,
+                      modelGroups(models).map((g) => h('optgroup', { key: g.name, label: g.name }, g.models.map((m) => h('option', { key: modelKey(m), value: modelKey(m) }, m.name || m.model)))),
+                    ),
+                  ),
+                  row(t('setDream'), t('setDreamHint'), h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } }, h(Input, { type: 'time', value: form.memory.dreamTime, disabled: !form.memory.dream, onChange: (e) => set('memory', { dreamTime: e.target.value }), style: { width: 136 } }), h(Switch, { on: form.memory.dream, onChange: (v) => set('memory', { dream: v }), title: t('setDream'), 'data-dsh-bots-setting': 'dream' }))),
+                ),
+              ),
+              pane('hooks', h(HooksSection, { t, toast })),
+              pane('phone', h(PhoneSection, { t, toast, row })),
             ],
       );
     }
@@ -12881,7 +12942,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [detail, setDetail] = useState(null); // a team shown in the detail modal
       const [hire, setHire] = useState(null); // {team, phase: confirm|start|busy|done|error, primary, result?}
       const [teamEdit, setTeamEdit] = useState(null); // {id} a team whose name, description and colour are edited; {} a new one (Bots 0.17)
-      const [settings, setSettings] = useState(false);
+      // The tab Settings opens on, '' while it is closed.
+      const [settings, setSettings] = useState('');
       const [preview, setPreview] = useState(null);
       const [ticketId, setTicketId] = useState(null); // the task shown in the Tasks view
       const [needId, setNeedId] = useState(null); // the request shown in the Requests view
@@ -12970,13 +13032,13 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       } else if (shownView === 'usage') {
         main = h(UsageView, { t, bots });
       } else if (shownView === 'memory') {
-        main = h(TeamMemoryView, { t, toast: showToast, onSettings: () => setSettings(true) });
+        main = h(TeamMemoryView, { t, toast: showToast, onSettings: () => setSettings('memory') });
       } else if (shownView === 'apps') {
         main = h(AppsView, { t, toast: showToast, catalog, bots, focusApp, onFocused: () => setFocusApp(null) });
       } else if (shownView === 'hero' || shownView === 'teams' || !current) {
         main = h(TeamsGallery, { t, lang, teams, hero: shownView !== 'teams', onHire: (team) => startHire(team), onDetail: (team) => setDetail(team), onBlank: () => setCreating(true), busy: Boolean(hire), onNewTeam: () => setTeamEdit({}), onEditTeam: (id) => setTeamEdit({ id }) });
       } else {
-        main = h(BotDetail, { t, bot: current, bots, primaryId, env: env2, toast: showToast, catalog, tab, setTab, onDeleted: () => setSelected(null), onSettings: () => setSettings(true), onOpenApps: () => openApps() });
+        main = h(BotDetail, { t, bot: current, bots, primaryId, env: env2, toast: showToast, catalog, tab, setTab, onDeleted: () => setSelected(null), onSettings: () => setSettings('memory'), onOpenApps: () => openApps() });
       }
       return h(
         'div',
@@ -13002,7 +13064,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           onMemory: () => setView('memory'),
           onApps: () => openApps(),
           appCount: (Array.isArray(s.state?.apps) ? s.state.apps.length : 0) + (s.state?.openArtifacts ? 1 : 0),
-          onSettings: () => setSettings(true),
+          onSettings: () => setSettings('general'),
           teamNotes: s.state?.teamNotes ?? 0,
           onTasks: () => {
             setView('tasks');
@@ -13089,7 +13151,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           ? h(TeamDetailModal, { t, lang, team: detail, desk: bots.find((b) => b.id === primaryId) ?? null, entries: catalog?.templates, onClose: () => setDetail(null), onHire: (team) => startHire(team, true) })
           : null,
         hire ? h(HireModal, { t, lang, hire, setHire, toast: showToast, catalog, onDone: openBotTab, onOpenBot: openBotTab, onOpenApps: openApps }) : null,
-        settings ? h(SettingsModal, { t, catalog, toast: showToast, onClose: () => setSettings(false) }) : null,
+        settings ? h(SettingsModal, { t, catalog, toast: showToast, initialTab: settings, onClose: () => setSettings('') }) : null,
         teamEdit ? h(TeamEditModal, { key: teamEdit.id ?? 'new', t, lang, id: teamEdit.id ?? '', toast: showToast, onClose: () => setTeamEdit(null) }) : null,
         h(Toast, { toast }),
       );
@@ -14769,6 +14831,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         neverDreamed: 'Not consolidated yet; it runs every day at {time}.',
         dreamOff: 'Daily consolidation is off.',
         settingsTitle: 'Bots settings',
+        setGeneral: 'General',
+        setTasksTopics: 'Tasks & topics',
         settingsSaved: 'Settings saved',
         setTopics: 'Topics',
         setIdle: 'New topic after this many quiet hours',
@@ -16223,6 +16287,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         neverDreamed: '还没整理过，每天 {time} 自动进行。',
         dreamOff: '每日整理已关闭。',
         settingsTitle: 'Bots 设置',
+        setGeneral: '常规',
+        setTasksTopics: '任务与话题',
         settingsSaved: '设置已保存',
         setTopics: '话题',
         setIdle: '闲置多少小时后开新话题',
@@ -17335,7 +17401,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               left = false;
             }
           },
-          /** Whether Harness lets Bots fold its sidebar, and the switch for it (Settings → Panel). */
+          /** Whether Harness lets Bots fold its sidebar, and the switch for it (Settings → General). */
           canFoldSidebar: () => sidebar.usable(),
           foldSidebar: (on) => sidebar.set(on),
           /** After a topic started from here: the panel was closed over it (now, or a moment later), so it comes back. */

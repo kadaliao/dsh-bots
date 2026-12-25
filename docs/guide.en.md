@@ -139,12 +139,18 @@ widths. The panel follows Harness's appearance (**Settings → General → Appea
 than keeping a separate theme of its own.
 
 The **←** at the top left of the Bots navigation goes back to Harness, to the conversation you were in. If you do not
-want the Harness sidebar beside the Bots navigation, switch on **Settings → Panel → Fold the Harness sidebar while Bots
-is open** (off by default, and only for this browser). The sidebar then folds each time you open Bots and opens again
+want the Harness sidebar beside the Bots navigation, switch on **Settings → General → Fold the Harness sidebar while
+Bots is open** (off by default, and only for this browser). The sidebar then folds each time you open Bots and opens again
 when you leave; one that was already folded stays folded. Open it by hand over Bots and it stays open until the next
 time you open Bots. What folded looks like is up to Harness: the macOS and Windows apps hide the sidebar, a browser
 keeps a narrow strip of icons. Harness opens the sidebar at its default width, not one you dragged it to. The switch is
 not shown when Harness offers no way to fold its sidebar.
+
+The gear at the top of the Bots navigation opens the settings of Bots, on six tabs: **General**, **Quick commands**,
+**Tasks & topics**, **Memory**, **Hooks** and **Phone**. From a bot's **Memory** tab or **Team memory** they open on
+**Memory**. One **Save** keeps what you changed on any of the first four; going to another tab loses nothing, and a note
+at the bottom left says when something is not saved yet. Changes under **Hooks** and **Phone** take effect at once,
+without Save.
 
 <!-- screenshot: a quoted reply in the chat -->
 
@@ -421,7 +427,7 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   **Tasks** tab lists what it is working on.
 - **What bots say to each other stays out of your way**: in a bot's chat, hand-offs, reports and messages between
   bots run together as one quiet group under your conversation with it; those about a task that came from a thread
-  show in that thread. **Settings → Chat → Messages between bots**
+  show in that thread. **Settings → General → Messages between bots**
   sets how much of them shows, the same on every device: **One line** (the default: who hands what to whom, its
   stage and time; a click opens the task, the icon at the right its request), **Short** (and the first two lines of the message) or **Full** (the whole
   message, with the task's card). The bot's replies to you read like the main conversation, without a box.
@@ -440,7 +446,7 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   report once. It does not keep checking: while nobody asks, [the watchdog](#the-watchdog) keeps an eye on quiet tasks.
 - **Removing a bot** stops the tasks it was doing, which are archived, and the tasks it asked for, which stay in
   **Tasks**, stopped, where you can still retry one.
-- **Settings → Tasks**: how many tasks are worked on at once (4), the minutes before a quiet task counts as stuck
+- **Settings → Tasks & topics**: how many tasks are worked on at once (4), the minutes before a quiet task counts as stuck
   (20), and the hours before a finished task's conversation is archived (24).
 
 ### The dispatcher as a router
@@ -699,7 +705,7 @@ bot's scheduled tasks move along); what the bot knows carries over in its memory
 - when you send `/new` (or `/clear`, `/新话题`) in the panel or from a chat app — text after it goes to the
   new topic — or click **New topic** at the top right of the chat;
 - by itself before the next request, after **6 hours** of quiet, or once the conversation's prompt reached
-  **128K tokens** (Settings; 0 turns either off). A big conversation is never cut while a teammate's
+  **128K tokens** (**Settings → Tasks & topics**; 0 turns either off). A big conversation is never cut while a teammate's
   answer may still be coming.
 
 Harness still compacts a conversation that nears the model's limit; topics keep every call small and cheap
@@ -755,7 +761,7 @@ How notes are written and kept:
 - The **Memory** tab of a bot and **Team memory** in the sidebar show everything (**Project memory** there, by
   project); add, edit, pin or delete notes, and set a note's last day. Pinned notes are never changed by the automatic passes. Text that looks like a key
   or token is never stored.
-- Memory work runs on each bot's own model unless Settings names a cheaper one.
+- Memory work runs on each bot's own model unless **Settings → Memory** names a cheaper one.
 
 ![A bot's memory](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/en-memory.png)
 
