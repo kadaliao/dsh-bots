@@ -407,6 +407,66 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('a message about a task opens its request too, from its header and its menu; between bots also on a narrow phone', (tester) async {
+      final api = await openApp(tester);
+      tester.view.physicalSize = const Size(1080, 2400); // 360 wide
+      const request = {'id': 'nwork0001', 'title': 'Ship the site', 'ref': 'OPC-2'};
+      Map<String, Object?> m(String id, String from, String to, String kind, String ticket, int at, {String status = '', Object? request}) => {
+            'id': id,
+            'from': from,
+            'to': to,
+            'chat': 'b1',
+            'kind': kind,
+            'text': 'Words of $id',
+            'at': t0 + at * hour,
+            'ticket': ticket,
+            if (status.isNotEmpty) 'status': status,
+            'request': ?request,
+          };
+      api.gets['messages'] = () => {
+            'items': [
+              m('follow', 'user', 'b2', 'user', 'tk1', 1, request: request),
+              m('between', 'b2', 'b1', 'dm', 'tk1', 2, status: 'blocked', request: request),
+              m('report', 'b2', 'user', 'reply', 'tk1', 3, status: 'done', request: request),
+              // A schedule's task is for no request; an older Host says of none.
+              m('none', 'b3', 'user', 'reply', 'tk3', 4, status: 'done'),
+            ],
+            'threads': {},
+          };
+      api.gets['needs/nwork0001'] = sampleCard;
+      api.gets['projects'] = sampleProjects;
+      api.state = {...sampleState(), 'display': {'botMessages': 'full'}};
+      await ProviderScope.containerOf(tester.element(find.byType(Scaffold).first)).read(botsProvider.notifier).refreshState();
+      await tester.tap(find.text('Atlas').first);
+      await settle(tester);
+      expect(tester.takeException(), isNull, reason: 'the header of a message between bots fits');
+      Finder inRow(Type row, String text, String label) => find.descendant(of: find.ancestor(of: find.text(text), matching: find.byType(row)), matching: find.text(label));
+      for (final (row, id, n) in [(UserMessage, 'follow', 1), (TrafficItem, 'between', 1), (BotMessage, 'report', 1), (BotMessage, 'none', 0)]) {
+        expect(inRow(row, 'Words of $id', 'Open task'), findsOneWidget, reason: id);
+        expect(inRow(row, 'Words of $id', 'Open request'), findsNWidgets(n), reason: id);
+      }
+
+      await tester.tap(inRow(BotMessage, 'Words of report', 'Open request'));
+      await settle(tester);
+      expect(find.byType(CardPage), findsOneWidget);
+      expect(find.text('Ship the site'), findsWidgets);
+      await tester.tap(find.byType(BackButton).last);
+      await settle(tester);
+
+      await tester.longPress(find.text('Words of follow'));
+      await settle(tester);
+      expect(find.text('OPC-2 Ship the site'), findsOneWidget);
+      // On its side the menu is short, and scrolls to its last entry.
+      tester.view.physicalSize = const Size(2400, 1080);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.widgetWithText(ListTile, 'Open request'));
+      await settle(tester);
+      await tester.tap(find.widgetWithText(ListTile, 'Open request'));
+      await settle(tester);
+      expect(find.byType(CardPage), findsOneWidget);
+    });
+
     testWidgets('Board badge shows review count separately from Waiting and app icon badge', (tester) async {
       final push = FakePush();
       final api = await openApp(tester, push: push);
