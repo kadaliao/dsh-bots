@@ -4197,8 +4197,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     /** Open tasks of a bot, from the polled counts. */
     const openTaskCount = (bot) => ['working', 'question', 'stalled', 'queued'].reduce((n, k) => n + (Number(bot?.tickets?.[k]) || 0), 0);
     const DONE_PAGE = 20;
-    // A task whose conversation waits for your answer to its question (`asking`) needs you too.
-    const groupOf = (row) => (row?.asking || (NEEDS_YOU.includes(row?.stage) && !row.triage) ? 'needs' : row?.triage ? 'progress' : FINISHED.includes(row?.stage) ? 'done' : 'progress');
+    // A task whose conversation waits for your answer to its question (`asking`) needs you too; one in trouble does not
+    // while a bot deals with that (`triage`), or when what it was for is over (`moot`, #78).
+    const groupOf = (row) => (row?.asking || (NEEDS_YOU.includes(row?.stage) && !row.triage && !row.moot) ? 'needs' : row?.triage ? 'progress' : row?.moot || FINISHED.includes(row?.stage) ? 'done' : 'progress');
     const newestFirst = (a, b) => (toMs(b.updatedAt ?? b.createdAt) || 0) - (toMs(a.updatedAt ?? a.createdAt) || 0);
     const taskTitle = (t, row) => str(row?.title).trim() || t('untitledTask');
     const firstLine = (text) => (str(text).split('\n').find((l) => l.trim() !== '') ?? '').trim().slice(0, 120);
