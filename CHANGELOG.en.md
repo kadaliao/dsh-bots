@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## 0.33.1 — 2026-12-25
+
+- **Fixed: in the macOS desktop app, dragging the top of the Bots panel did not move the window.** The top of every Bots page now moves it: the Bots title on the left, each page's header, the notices above it, and the header of the outputs and file pane on the right. Buttons, tabs, fields and menus there work as before. The team templates page has no fixed header; drag the narrow strip at its very top.
+
 ## 0.33.0 — 2026-12-24
 
 - **A task that is blocked, fails or gets stuck goes to the bot that handed it out first, and to you only when that does not help.** That bot is woken and can supply what is missing, retry, or give the work to another bot; meanwhile the request stays **In progress**, the task reads **Bot on it**, and it neither counts as waiting for you nor notifies your phone. The report or error goes where the request came from, once per problem, when that bot passes it on, leaves it alone in that turn, or takes longer than the "stuck after" minutes; after a Harness restart; or when trouble comes back after it dealt with it twice in a row. What only you can settle (an account, a permission, a payment, an approval, a decision), the bot doing the task asks you directly. Tasks you hand out from the board yourself still come straight to you. The mark in the phone app comes with its next release.
