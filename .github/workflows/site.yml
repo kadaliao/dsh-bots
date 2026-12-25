@@ -1,0 +1,54 @@
+# The website, https://kadaliao.github.io/dsh-bots/: built from site/, docs/guide*.md and CHANGELOG*.md, checked,
+# and published to GitHub Pages from main. Pull requests build and check it without publishing.
+name: site
+
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'docs/*', 'CHANGELOG*.md', 'package.json', 'icon.svg', 'logos/**', '.github/workflows/site.yml']
+  pull_request:
+    paths: ['site/**', 'docs/*', 'CHANGELOG*.md', 'package.json', 'icon.svg', 'logos/**', '.github/workflows/site.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # page dates come from git blame
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+        working-directory: site
+      - run: npm run build
+        working-directory: site
+      - run: npm run check
+        working-directory: site
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: site/dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

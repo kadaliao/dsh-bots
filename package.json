@@ -51,7 +51,7 @@
     "type": "git",
     "url": "git+https://github.com/kadaliao/dsh-bots.git"
   },
-  "homepage": "https://github.com/kadaliao/dsh-bots#readme",
+  "homepage": "https://kadaliao.github.io/dsh-bots/",
   "bugs": "https://github.com/kadaliao/dsh-bots/issues",
   "license": "MIT",
   "keywords": ["dsh", "deepseek-harness", "dsh-plugin", "bots", "agents", "multi-agent", "persona", "schedule", "mcp", "computer-use", "memory", "usage", "kanban", "projects", "github", "github-enterprise"]

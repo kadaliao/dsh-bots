@@ -1,6 +1,6 @@
 # Bots
 
-简体中文 | [English](README.en.md) · [使用手册](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md) · [视频教程](https://space.bilibili.com/19229338/lists/9869907?type=season) · [更新日志](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.md)
+简体中文 | [English](README.en.md) · [官网](https://kadaliao.github.io/dsh-bots/) · [使用手册](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md) · [视频教程](https://space.bilibili.com/19229338/lists/9869907?type=season) · [更新日志](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.md)
 
 把 Grok bot 搬进 DeepSeek Harness：在你自己的电脑上雇一支能互相协作的 AI 团队。每个 bot 有自己的头像、人设、模型、技能、定时任务和记忆。
 你把要做的事告诉**调度员**，它拆解需求、分派给对口的 bot、跟进，再向你汇报。电脑上用面板，出门用手机 App，

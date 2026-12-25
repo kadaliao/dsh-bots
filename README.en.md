@@ -1,6 +1,6 @@
 # Bots
 
-[简体中文](README.md) | English · [Guide](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md) · [Video tutorials](https://www.youtube.com/playlist?list=PLDNKAYcztqGA) · [Changelog](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.en.md)
+[简体中文](README.md) | English · [Website](https://kadaliao.github.io/dsh-bots/en/) · [Guide](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md) · [Video tutorials](https://www.youtube.com/playlist?list=PLDNKAYcztqGA) · [Changelog](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.en.md)
 
 Grok-style bots inside DeepSeek Harness: a team of AI bots that work together, on your own computer. Each bot has its
 own avatar, persona, model, skills, scheduled tasks and memory. You tell the **dispatcher** what you want; it splits
