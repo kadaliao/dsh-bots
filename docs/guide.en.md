@@ -287,7 +287,8 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   tool approvals and work that stalled or failed. Dropped cards fold away below.
 - **To review** holds results you haven’t opened yet, including cards the dispatcher marked done. The sidebar shows
   the count beside **Requests**. Choose **Only show results to review** to find them across pages. When you open a
-  card and its details load, it moves to **Done**. A reopened card returns to **To review** when it finishes again.
+  card and its details load, it moves to **Done**. When knowing that it is done is enough, click **Mark read** at the
+  bottom right of the card instead, which does not open it. A reopened card returns to **To review** when it finishes again.
   Cards you mark done yourself and cards already done before the upgrade count as read. Archived cards are excluded.
   Work that depends on a card can start as soon as it finishes, even before you review it. The mobile app's board also
   shows a **To review** tab and puts the unreviewed count on the **Board** tab icon; opening a loaded card in the
@@ -296,6 +297,10 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
 - **The numbers in the sidebar.** Beside **Requests** and **Tasks**, the red number is what waits for you and the grey one
   what is in progress; what waits for you is left out of the grey one. Hover to read what each stands for. Where the
   sidebar is too narrow for both, only the red one stays.
+- **Show progress.** Under its title a card has a line with the latest report. If that is too much to look at, switch off
+  **Show progress** at the right of the filters, and the cards on the board and under **Archived** go without it. Cards
+  under **Waiting for you** keep the line, since it says what a bot asks or what went wrong. “1/3 done” and the notes
+  about tasks that failed or got stuck stay too. This browser remembers the choice, and **Clear filters** does not change it.
 - **Order and dragging.** The first three columns show the latest change on top. To review, Done, dropped cards and
   **Archived** show the last to finish first. Viewing a result, archiving a task or renaming a card keeps its finish time.
   Drag a card from **To do** to **In progress** to start it, or onto **Done** to mark it done (its tasks still under way
@@ -1058,11 +1063,22 @@ and the team takes it:
 A build script, a cron job, a monitor: whatever on this computer can send an HTTP request can give the team work
 through a **hook**. It sends some JSON, and a card appears on the board.
 
-**Make one.** Tell the dispatcher in chat what you want to connect ("my backup script should tell you when it fails").
-It asks what will call it, which bot takes the work, which project it belongs to and whether to start by itself, then
-makes a hook that waits for you: click **Enable** under **Settings → Hooks**. Or click **New hook** there yourself. The
-token is shown when the hook is enabled, and only then: save it, in an environment variable say, and do not paste it
-into a chat.
+**Make one.** Open the **Connections** tab of the bot that should take the work, and pick a way on the **Add a webhook**
+card:
+
+- **Set up in chat** opens that bot's chat with a message already written: who takes the work, which project it belongs
+  to and whether to start by itself. Add what will call it, change what you like, and send it. The bot asks for whatever
+  is still missing in one go, then makes a hook that waits for you: click **Enable** back on the **Connections** tab.
+- **Fill in a form** makes one on the spot, enabled at once.
+
+Or just tell the dispatcher in chat what you want to connect ("my backup script should tell you when it fails"). A name
+holds up to 60 characters; a longer one is refused. The token is shown when the hook is enabled, and only then: save it,
+in an environment variable say, and do not paste it into a chat.
+
+**Look after them.** A bot's **Connections** tab lists the hooks whose work it takes, with their status: copy the address
+or a `curl` example, edit, enable, make a new token, revoke or delete. A hook that names no bot is on the dispatcher's.
+Hooks do not count toward the apps a bot can connect. **Settings → Hooks** has all of them, also those whose bot was
+removed, and the two always agree.
 
 **Send work.** POST JSON to the hook's address:
 
@@ -1099,7 +1115,7 @@ takes no more; send a new one.
   use, and web pages cannot call them. Harness must be running: a request sent while it is closed fails and is not
   caught up later. Do not forward the port to the internet.
 - **The port is the one under Settings → Phone**, 7878 by default. Turning off **Over SSH** cuts hooks off too. While
-  the port is taken by something else, another one is used and Settings says so.
+  the port is taken by something else, another one is used, and the Connections tab and Settings say so.
 - A hook may send work or messages 30 times a minute and read 120 times; past that the answer is 429. A description
   holds up to 20,000 characters. Images and files are not supported yet, and a script is not called back when a card is
   done: it has to ask.

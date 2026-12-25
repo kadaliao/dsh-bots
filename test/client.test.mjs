@@ -3705,6 +3705,177 @@ test('board: unread results sort by finish time, with their own badge and filter
   });
 });
 
+test('board: "Show progress" leaves the line with the latest report out of every card but those that wait for you, and this browser remembers it (#91)', async (t) => {
+  const kept = withStorage(t);
+  const word = (status, preview) => ({ latest: { status, at: Date.now() - MIN, botId: 'bot-b', ticket: 'tworking1', preview } });
+  const card = (id, status, over) => ({ id, title: `Card ${id}`, status, done: 0, total: 1, bots: ['bot-b'], createdAt: Date.now() - 60 * MIN, updatedAt: Date.now() - MIN, ...over });
+  const board = [
+    card('nwork0001', 'working', { ...word('progress', 'Half way'), done: 1, total: 3, failed: 1, stalled: 1 }),
+    card('nwait0001', 'waiting', word('question', 'Blue or green?')),
+    card('nfail0001', 'failed', word('failed', 'No access to the site')),
+    card('nread0001', 'done', { ...word('done', 'Plugin upgraded'), review: true, completion: 1 }),
+    card('ndone0009', 'done', word('done', 'Report sent')),
+    card('nstop0001', 'stopped', word('progress', 'Barely begun')),
+  ];
+  const answer = (url) => (url.pathname === '/__dsh_bots/needs' ? { items: url.searchParams.get('archived') ? board.filter((r) => r.status === 'done') : board, next_offset: null } : null);
+  // The list is read again once this test answers for it.
+  const open = async () => {
+    const { v } = await openBoard(answer);
+    click(v.tree, 'data-dsh-bots-board-period', 'month');
+    await v.rerender();
+    click(v.tree, 'data-dsh-bots-needs-stopped');
+    await v.rerender(1);
+    return v;
+  };
+  const lines = (v) => Object.fromEntries(findAll(v.tree, (n) => n.props['data-dsh-bots-need']).filter((n) => attrs(n, 'data-dsh-bots-need-latest').length).map((n) => [n.props['data-dsh-bots-need'], collect(findAll(n, (x) => x.props['data-dsh-bots-need-latest'])[0]).at(-1)]));
+  const on = (v) => findAll(v.tree, (n) => n.props['data-dsh-bots-board-progress'])[0].props['aria-checked'];
+  const asked = { nwait0001: 'Blue or green?', nfail0001: 'No access to the site' };
+  let v = await open();
+  assert.equal(on(v), true, 'shown until switched off');
+  assert.deepEqual(lines(v), { ...asked, nwork0001: 'Half way', nread0001: 'Plugin upgraded', ndone0009: 'Report sent', nstop0001: 'Barely begun' });
+  click(v.tree, 'data-dsh-bots-board-progress');
+  await v.rerender(1);
+  assert.equal(on(v), false);
+  assert.deepEqual(lines(v), asked, 'the question and the reason stay');
+  // How far it got and what went wrong in it are no part of that line.
+  const [working] = findAll(v.tree, (n) => n.props['data-dsh-bots-need'] === 'nwork0001');
+  assert.match(collect(working).join(' '), /1\/3 done .*1 of its tasks did not get done .*1 of its tasks got stuck/);
+  // Not a filter: Clear leaves it off, and so do the archive and the next visit.
+  click(v.tree, 'data-dsh-bots-board-clear');
+  await v.rerender();
+  assert.equal(on(v), false);
+  click(v.tree, 'data-dsh-bots-board-archived', 'off');
+  await v.rerender();
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-need']).length, 2);
+  assert.deepEqual(lines(v), {});
+  v.hooks.runCleanups();
+  assert.equal(kept.get('dsh-bots:board-progress'), '0');
+  v = await open();
+  assert.equal(on(v), false);
+  assert.deepEqual(lines(v), asked);
+  click(v.tree, 'data-dsh-bots-board-progress');
+  await v.rerender(1);
+  assert.equal(kept.get('dsh-bots:board-progress'), '1');
+  assert.equal(Object.keys(lines(v)).length, 6);
+  v.hooks.runCleanups();
+});
+
+test('board: a browser that keeps nothing shows the progress, and still hides it while the page is open (#91)', async (t) => {
+  withStorage(t, { broken: true });
+  const v = await openView('data-dsh-bots-needs-entry');
+  const latest = () => attrs(v.tree, 'data-dsh-bots-need-latest');
+  assert.deepEqual(latest(), ['progress', 'question', 'done']);
+  click(v.tree, 'data-dsh-bots-board-progress');
+  await v.rerender(1);
+  assert.deepEqual(latest(), ['question']);
+  v.hooks.runCleanups();
+});
+
+test('board: only a card to review has Mark read; it marks the result it shows without opening the card, which moves to Done (#91)', async () => {
+  const card = (id, over) => ({ ...needView('ndone0001'), id, title: `Card ${id}`, review: true, completion: 2, ...over });
+  let board = [card('nread0001', { ref: 'OPC-7' }), card('nread0002'), card('nseen0001', { review: undefined, completion: undefined }), needView('nwaiting1'), needView('nworking1')];
+  const { v, gets } = await openBoard((url) => (url.pathname === '/__dsh_bots/needs' ? { items: board, next_offset: null } : null));
+  // The host's answer to `viewed`, held until the test lets it go.
+  const base = globalThis.fetch;
+  let reply;
+  globalThis.fetch = (url, init) => {
+    if (!String(url).endsWith('/viewed')) return base(url, init);
+    v.posts.push({ path: String(url), body: JSON.parse(init.body) });
+    return new Promise((resolve) => (reply = (r) => resolve(typeof r === 'number' ? { ok: false, status: r } : { ok: true, json: async () => r })));
+  };
+  const group = (id) => attrs(findAll(v.tree, (n) => n.props['data-dsh-bots-need-group'] === id), 'data-dsh-bots-need');
+  const button = (id) => findAll(v.tree, (n) => n.props['data-dsh-bots-mark-read'] === id)[0];
+  const text = () => collect(v.tree).join(' ');
+  const answered = async (r) => {
+    const from = gets.length;
+    reply(r);
+    await v.rerender();
+    return gets.slice(from).map((u) => new URL(u, 'http://x').pathname);
+  };
+  click(v.tree, 'data-dsh-bots-board-period', 'month');
+  await v.rerender();
+  assert.deepEqual(attrs(v.tree, 'data-dsh-bots-mark-read'), ['nread0001', 'nread0002'], 'only on the results to review');
+  assert.equal(button('nread0001').props.title, 'Mark OPC-7 · Card nread0001 as read');
+  assert.deepEqual(collect(button('nread0001')), ['Mark read']);
+  // Neither the click nor a key on the button reaches the card, which would open.
+  const [slot] = findAll(v.tree, (n) => typeof n.props.onKeyDown === 'function' && !n.props['data-dsh-bots-need'] && n.children[0] === button('nread0001'));
+  let stopped = 0;
+  const event = { key: 'Enter', stopPropagation: () => (stopped += 1) };
+  slot.props.onKeyDown(event);
+  slot.props.onClick(event);
+  button('nread0001').props.onClick(event);
+  assert.equal(stopped, 3);
+  await v.rerender(1);
+  assert.deepEqual(v.posts, [{ path: '/__dsh_bots/needs/nread0001/viewed', body: { completion: 2 } }]);
+  assert.equal(button('nread0001').props.disabled, true, 'one request at a time');
+  assert.ok(!button('nread0002').props.disabled);
+  // Read: the list and the counts in the sidebar are asked for again, and the card is under Done.
+  board = board.map((r) => (r.id === 'nread0001' ? { ...r, review: undefined, completion: undefined } : r));
+  const asked = await answered({ ok: true, review: false });
+  assert.ok(asked.includes('/__dsh_bots/needs') && asked.includes('/__dsh_bots/state'), asked.join(', '));
+  assert.match(text(), /Marked as read\./);
+  assert.deepEqual([group('review'), group('done').includes('nread0001')], [['nread0002'], true]);
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-need-detail'] !== undefined).length, 0, 'the card is not opened');
+  v.hooks.runCleanups();
+});
+
+test('board: Mark read on a result that is no longer the latest leaves the card to review, and a failure says why (#91)', async () => {
+  let row = { ...needView('ndone0001'), review: true, completion: 2 };
+  const { v, gets } = await openBoard((url) => (url.pathname === '/__dsh_bots/needs' ? { items: [row], next_offset: null } : null));
+  const base = globalThis.fetch;
+  let answer;
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).endsWith('/viewed')) return base(url, init);
+    v.posts.push({ path: String(url), body: JSON.parse(init.body) });
+    return answer();
+  };
+  click(v.tree, 'data-dsh-bots-board-period', 'month');
+  await v.rerender();
+  const button = () => findAll(v.tree, (n) => n.props['data-dsh-bots-mark-read'] === 'ndone0001')[0];
+  const press = async () => {
+    const from = gets.length;
+    button().props.onClick({ stopPropagation() {} });
+    await v.rerender();
+    return gets.slice(from).filter((u) => u.startsWith('/__dsh_bots/needs?')).length;
+  };
+  // Refused: why, and the button is there to try again.
+  answer = () => ({ ok: false, status: 500 });
+  await press();
+  assert.match(collect(v.tree).join(' '), /HTTP 500/);
+  assert.ok(!button().props.disabled);
+  // It was done again since the list was read: no word of success, and the new result is there to mark.
+  answer = () => {
+    row = { ...row, completion: 3 };
+    return { ok: true, json: async () => ({ ok: true, review: true }) };
+  };
+  assert.ok((await press()) > 0, 'the list is read again');
+  assert.doesNotMatch(collect(v.tree).join(' '), /Marked as read\./);
+  assert.equal(button().props['data-completion'], 3);
+  assert.ok(!button().props.disabled);
+  answer = () => {
+    row = { ...row, review: undefined, completion: undefined };
+    return { ok: true, json: async () => ({ ok: true, review: false }) };
+  };
+  await press();
+  assert.deepEqual(v.posts.map((p) => p.body), [{ completion: 2 }, { completion: 2 }, { completion: 3 }]);
+  assert.match(collect(v.tree).join(' '), /Marked as read\./);
+  assert.equal(button(), undefined);
+  v.hooks.runCleanups();
+});
+
+test('the words of the board\'s progress switch: English and Chinese, in the client and in locale/ (#91)', async () => {
+  const { exports } = await loadClient();
+  const { ctx, seen } = fakeContext();
+  exports.apply(ctx);
+  const { en, zh } = seen.locale.dict;
+  const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
+  for (const k of ['boardProgress', 'boardProgressHint']) {
+    assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
+    assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
+    assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
+  }
+});
+
 test('board order: Done, the dropped cards and Archived go by when a card finished, not by its last change; the other columns by their last change', async () => {
   const ago = (min) => Date.now() - min * MIN;
   const card = (id, status, changed, over = {}) => ({ id, title: `Card ${id}`, status, done: 0, total: 1, bots: ['bot-b'], createdAt: ago(600), updatedAt: ago(changed), ...over });
@@ -5224,9 +5395,9 @@ test('threads: a Host that runs another Bots than this page says to restart Harn
   const stale = await threadsChat({ state: { botsVersion: '0.9.0' } });
   const [banner] = findAll(stale.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined);
   assert.equal(banner?.props['data-dsh-bots-version-stale'], '0.9.0');
-  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.35\.0\. Quit and reopen Harness/);
+  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.36\.0\. Quit and reopen Harness/);
   stale.hooks.runCleanups();
-  for (const state of [{ botsVersion: '0.35.0' }, { version: 7 }, {}]) {
+  for (const state of [{ botsVersion: '0.36.0' }, { version: 7 }, {}]) {
     const v = await threadsChat({ state });
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined).length, 0, JSON.stringify(state));
     v.hooks.runCleanups();
@@ -7851,6 +8022,145 @@ test('settings → hooks: a hook is made and enabled in one step, its token is s
   await press('hnew000001', 'enable');
   assert.match(collect(one('data-dsh-bots-hook-port', 'off')).join(' '), /The local port is off/);
   hooks.runCleanups();
+});
+
+/** The panel over a Host that keeps `items` as its hooks, with a way to open a bot's page (#85). */
+async function hooksPanel(items, { max = 50, port = { on: true, running: true, port: 7878, configured: 7878 } } = {}) {
+  const v = await mountPanel();
+  const posts = [];
+  const base = globalThis.fetch;
+  let clock = 1000;
+  globalThis.fetch = async (path, init) => {
+    const json = (x) => ({ ok: true, json: async () => x });
+    if (path === '/__dsh_bots/hooks') return json({ items, max, port });
+    const act = /^\/__dsh_bots\/hooks\/(\w+)$/.exec(String(path))?.[1];
+    if (init?.method !== 'POST' || !act) {
+      if (init?.method === 'POST') posts.push({ path: String(path), body: JSON.parse(init.body) });
+      return base(path, init);
+    }
+    const body = JSON.parse(init.body);
+    posts.push({ path: String(path), body });
+    const id = body.id ?? 'hnew000001';
+    if (act === 'save' && !body.id) items = [...items, { ...body, id, createdBy: 'user', state: 'pending', url: hookUrl(id) }];
+    const patch = act === 'save' ? body : act === 'enable' ? { state: 'on', enabledAt: (clock += 1) } : act === 'revoke' ? { state: 'off' } : {};
+    items = act === 'delete' ? items.filter((x) => x.id !== id) : items.map((x) => (x.id === id ? { ...x, ...patch } : x));
+    const hook = items.find((x) => x.id === id);
+    return json({ ok: true, ...(hook ? { hook } : {}), ...(act === 'enable' ? { token: `secret-${id}-${clock}` } : {}) });
+  };
+  const all = (attr, value, root = v.tree) => findAll(root, (n) => (value === undefined ? n.props[attr] !== undefined : n.props[attr] === value));
+  const press = async (node, n = 4) => {
+    assert.ok(node, 'there to click');
+    node.props.onClick();
+    await v.rerender(n);
+  };
+  const open = async (botId, tab = 'connections') => {
+    await press(all('data-dsh-bots-row', botId)[0], 1);
+    await press(all('data-dsh-bots-tab', tab)[0]);
+  };
+  return { ...v, posts, all, press, open, get tree() { return v.tree; }, text: () => collect(v.tree).join(' '), ids: (root) => all('data-dsh-bots-hook', undefined, root).map((n) => n.props['data-dsh-bots-hook']) };
+}
+const hookUrl = (id) => `http://127.0.0.1:7878/__dsh_bots/hooks/${id}`;
+const hookItem = (id, name, botId, extra = {}) => ({ id, name, botId, projectId: '', autoStart: false, createdBy: 'user', state: 'on', enabledAt: 500, url: hookUrl(id), ...extra });
+
+test('connections: a bot\'s page has the hooks whose cards it takes, apart from its apps, and adds one for it (#85)', async () => {
+  const v = await hooksPanel([hookItem('hdesk00001', 'Cron', ''), hookItem('hbob000001', 'CI', 'bot-b'), hookItem('hgone00001', 'Monitor', 'bot-gone'), hookItem('hada000001', 'Old desk', 'bot-a')]);
+  await v.open('bot-b');
+  assert.deepEqual(v.ids(), ['hbob000001']);
+  assert.match(v.text(), /Webhooks \(1\).*a card for Bob appears on the board\. Only this computer can call it/s);
+  assert.match(v.text(), /Connections \(2\/20\)/, 'a hook is no app of the bot');
+  assert.match(collect(v.all('data-dsh-bots-hook-add', 'bot-b')[0]).join(' '), /Add a webhook.*Events from any tool or script/s);
+  // The dispatcher takes what names no bot; the one whose bot is gone is in Settings only.
+  await v.open('bot-a');
+  assert.deepEqual(v.ids(), ['hdesk00001', 'hada000001']);
+  await v.open('bot-c');
+  assert.deepEqual(v.ids(), []);
+  assert.equal(v.all('data-dsh-bots-hook-add', 'bot-c').length, 1);
+
+  // Made with the form: for the bot whose page it is, on at once.
+  await v.press(v.all('data-dsh-bots-hook-new')[0]);
+  assert.equal(v.all('data-dsh-bots-hook-add').length, 0, 'the form is in place of the card');
+  assert.equal(v.all('data-dsh-bots-hook-field', 'bot')[0].props.value, 'bot-c');
+  v.all('data-dsh-bots-hook-field', 'name')[0].props.onChange({ target: { value: 'Backup' } });
+  await v.rerender(1);
+  // Handed to another bot instead: its token shows here all the same, until it is put away.
+  v.all('data-dsh-bots-hook-field', 'bot')[0].props.onChange({ target: { value: 'bot-b' } });
+  await v.rerender(1);
+  await v.press(v.all('data-dsh-bots-hook-save')[0]);
+  assert.deepEqual(v.posts.filter((p) => p.path.includes('/hooks/')), [
+    { path: '/__dsh_bots/hooks/save', body: { name: 'Backup', botId: 'bot-b', projectId: '', autoStart: false } },
+    { path: '/__dsh_bots/hooks/enable', body: { id: 'hnew000001' } },
+  ]);
+  assert.match(collect(v.all('data-dsh-bots-hook-token', 'hnew000001')[0]).join(' '), /secret-hnew000001/);
+  await v.press(v.all('data-dsh-bots-hook-token-done')[0]);
+  assert.deepEqual(v.ids(), []);
+  await v.open('bot-b');
+  assert.deepEqual(v.ids(), ['hbob000001', 'hnew000001']);
+  v.hooks.runCleanups();
+});
+
+test('connections → set up in chat: the message is written for this bot, once, and the person sends it (#85)', async () => {
+  const v = await hooksPanel([]);
+  await v.open('bot-b');
+  // Looked at as it opens: when the messages arrive, the stand-in for React mounts the message box anew, which React does not.
+  await v.press(v.all('data-dsh-bots-hook-chat', 'bot-b')[0], 0);
+  assert.equal(v.all('data-dsh-bots-chat', 'bot-b').length, 1, 'the chat of the same bot is open');
+  const box = () => v.all('data-dsh-bots-composer')[0];
+  assert.match(box().props.value, /tool or script on this computer can give @bob work\./);
+  assert.match(box().props.value, /automatically: no/);
+  assert.match(box().props.value, /What will call it: $/);
+  assert.deepEqual(v.posts.filter((p) => p.path.endsWith('/send') || p.path.includes('/hooks/')), [], 'nothing is sent or made by the click');
+  // Sent by the person, with what they added.
+  const words = `${box().props.value}the nightly backup`;
+  await v.rerender();
+  box().props.onChange({ target: { value: words } });
+  await v.rerender(1);
+  await v.press(v.all('data-dsh-bots-send')[0]);
+  assert.deepEqual(v.posts.filter((p) => p.path.endsWith('/send')).map((p) => p.body), [{ to: 'bot-b', text: words }]);
+  // It does not come back, in this chat or another.
+  await v.open('bot-b');
+  await v.open('bot-b', 'chat');
+  assert.equal(box().props.value, '');
+  await v.open('bot-c', 'chat');
+  assert.equal(box().props.value, '');
+  v.hooks.runCleanups();
+});
+
+test('connections and settings show the same hooks: a change in one is in the other at once, and a token only where it was made (#85)', async () => {
+  const v = await hooksPanel([hookItem('hbob000001', 'CI', 'bot-b', { state: 'pending', enabledAt: undefined }), hookItem('hdesk00001', 'Cron', '')]);
+  await v.open('bot-b');
+  await v.press(v.all('data-dsh-bots-hook-act', 'enable')[0]);
+  assert.match(v.text(), /secret-hbob000001-1001/);
+  await v.press(v.all('data-dsh-bots-settings')[0]);
+  const page = () => v.all('data-dsh-bots-connections')[0];
+  const rows = (id) => v.all('data-dsh-bots-hook', id);
+  const inSettings = (id) => rows(id).find((n) => !v.all('data-dsh-bots-hook', id, page()).includes(n));
+  assert.deepEqual([v.ids(page()), v.ids().length], [['hbob000001'], 3], 'settings lists them all');
+  assert.deepEqual(rows('hbob000001').map((n) => n.props['data-state']), ['on', 'on']);
+  assert.equal(v.all('data-dsh-bots-hook-token').length, 1);
+  assert.ok(!collect(inSettings('hbob000001')).join(' ').includes('secret-'));
+
+  // Another token made in Settings: the page under it no longer shows the one that stopped working.
+  await v.press(v.all('data-dsh-bots-hook-act', 'renew', inSettings('hbob000001'))[0]);
+  await v.press(v.all('data-dsh-bots-hook-yes', 'renew')[0]);
+  assert.ok(!collect(page()).join(' ').includes('secret-'));
+  assert.match(collect(inSettings('hbob000001')).join(' '), /secret-hbob000001-1002/);
+  // Revoked there, deleted there: so it is here.
+  await v.press(v.all('data-dsh-bots-hook-act', 'revoke', inSettings('hbob000001'))[0]);
+  await v.press(v.all('data-dsh-bots-hook-yes', 'revoke')[0]);
+  assert.deepEqual(rows('hbob000001').map((n) => n.props['data-state']), ['off', 'off']);
+  assert.ok(!v.text().includes('secret-'));
+  await v.press(v.all('data-dsh-bots-hook-act', 'remove', inSettings('hbob000001'))[0]);
+  await v.press(v.all('data-dsh-bots-hook-yes', 'remove')[0]);
+  assert.deepEqual(v.ids(), ['hdesk00001']);
+  v.hooks.runCleanups();
+});
+
+test('connections: with as many hooks as Bots keeps there is none to add, and a port no script can reach is said there too (#85)', async () => {
+  const v = await hooksPanel([hookItem('hdesk00001', 'Cron', '')], { max: 1, port: { on: false, running: false, port: 7878, configured: 7878 } });
+  await v.open('bot-b');
+  assert.equal(v.all('data-dsh-bots-hook-add').length + v.all('data-dsh-bots-hook-new').length, 0);
+  assert.match(v.text(), /The local port is off.*There are 1 hooks, as many as Bots keeps/s);
+  v.hooks.runCleanups();
 });
 
 test('a card a hook filed says so on the board and on its page, and what the script added is marked as its own', async () => {
