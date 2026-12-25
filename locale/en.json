@@ -113,6 +113,7 @@
   "mentionTeamLead": "Team · goes to its lead, {name}",
   "mentionTeam": "Team · the dispatcher picks who",
   "taskBackToNeed": "Back to request",
+  "openNeed": "Open request",
   "markDeliveryRead": "Mark read",
   "markDeliveryReadHint": "Mark {title} as read",
   "deliveryMarkedRead": "Marked as read.",

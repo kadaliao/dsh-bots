@@ -337,8 +337,8 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   for handing out only, not for the order the work runs in, and the progress on the board still counts only the card's own
   tasks. This browser remembers the view you picked.
   You can also **Rename** it, edit its description, move it to another project (it gets a number there), **Start** it,
-  **Mark done**, or **Drop it** (its unfinished tasks stop). A task's page has a **Back to request** action, and the card's message in
-  chat links back too.
+  **Mark done**, or **Drop it** (its unfinished tasks stop). A task's page has a **Back to request** action, and in
+  chat the card's message and **Open request**, beside **Open task**, lead back too.
 - **History**: **History** on a card's page opens beside it everything about the request, in time order: each thing
   you said (in the panel, in a chat app or on the card's page), which bot took on which task, and every report of
   every task with the files it delivered. Click a task, or **Open task**, to go to it; on a narrow window the history
@@ -403,6 +403,9 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
 - **Tasks** in the sidebar groups them into **Needs you** (needs your answer, stuck or failed), **In progress**
   (working, queued or Bot on it) and **Recently done** (done or stopped). Task rows and cards across the Tasks view, each bot's Tasks tab,
   threads, a request's task list and chats display the request they belong to and include a button to open their own conversation.
+  In a chat, a message about a task has **Open request** beside **Open task**: it goes straight to the request the task is for
+  (a sub-task's is its parent's), with the number and title on hover. A task that is for no request, such as one a schedule
+  opened, has none.
   A task's page shows the bot doing it, who asked, where the request came from, what was asked, the reports, its parent task
   and the task's usage, with **Back to request** (when it belongs to a request), **Open conversation**, **Retry**, **Mark done**,
   **Stop** and a box for a message to the task (to answer its question, or pick directly from structured options when offered);
@@ -417,7 +420,7 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   bots run together as one quiet group under your conversation with it; those about a task that came from a thread
   show in that thread. **Settings → Chat → Messages between bots**
   sets how much of them shows, the same on every device: **One line** (the default: who hands what to whom, its
-  stage and time; a click opens the task), **Short** (and the first two lines of the message) or **Full** (the whole
+  stage and time; a click opens the task, the icon at the right its request), **Short** (and the first two lines of the message) or **Full** (the whole
   message, with the task's card). The bot's replies to you read like the main conversation, without a box.
 - **Live status**: while a bot works, its chat, open thread, and task detail page show what it is doing right now and
   for how long ("Running `npm test` · 42s", "Thinking · 8s", then the step and the time since it started); click that

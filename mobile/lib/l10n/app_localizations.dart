@@ -1190,6 +1190,12 @@ abstract class AppLocalizations {
   /// **'Open task'**
   String get openTask;
 
+  /// No description provided for @openNeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Open request'**
+  String get openNeed;
+
   /// No description provided for @addedToTask.
   ///
   /// In en, this message translates to:
