@@ -113,7 +113,7 @@ language you write in.
 Every request is a card. **Waiting for you** holds questions, approvals and work that needs your intervention.
 When the team finishes a request, the card goes to **To review**. The sidebar counts the results you haven’t opened.
 Beside **Requests** and **Tasks** there, the red number is what waits for you and the grey one what is in progress.
-Open a card to see the result (newest first with delivered files and the latest unfolded, collapsible original words, a panel beside it with all its tasks and their sub-tasks, as a list or as a tree of who handed work to whom, and Outputs beside History) — or click **Mark read** on the final delivery in chat — and it moves to **Done**. Cards you mark done yourself go straight to **Done**.
+Open a card to see the result (newest first with delivered files and the latest unfolded, collapsible original words, a panel beside it with all its tasks and their sub-tasks, as a list or as a tree of who handed work to whom, and Outputs beside History) — or click **Mark read** on the card itself, or on the final delivery in chat — and it moves to **Done**. Switch off **Show progress** to leave the latest report out of the cards; those waiting for you keep it. Cards you mark done yourself go straight to **Done**.
 The mobile app's board also has a **To review** tab and bottom-bar count, and opening a card on your phone syncs its reviewed status both ways with the web panel (available in the next mobile app release).
 
 ![Board](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/en-board.png)
