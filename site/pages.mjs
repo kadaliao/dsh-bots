@@ -111,6 +111,13 @@ export const GUIDE = [
       description: 'A labelled issue becomes a card on the board and the team answers in its comments. Token scopes, who can start work, and GitHub Enterprise.' },
   },
   {
+    slug: 'hooks', group: 'anywhere',
+    zh: { sections: ['从脚本和其他工具派活'], nav: '脚本和其他工具', h1: '从脚本和其他工具派活', title: '让脚本和工具给 AI 团队派活：Hook',
+      description: '构建脚本、cron 任务或监控程序往本机地址发一段 JSON，看板上就多一张卡片，还能查进展、补充内容。怎么新建、令牌怎么保管、有哪些限制。' },
+    en: { sections: ['Hand work out from scripts and other tools'], nav: 'Scripts and other tools', h1: 'Hand work out from scripts and other tools', title: 'Hooks: let scripts and tools give your AI team work',
+      description: 'A build script, cron job or monitor sends JSON to a local address and a card appears on the board. How to make a hook, keep its token and follow a card.' },
+  },
+  {
     slug: 'how-it-works', group: 'about',
     zh: { sections: ['原理'], nav: '原理', h1: '原理', title: 'Bots 的原理：会话、任务、记忆和 bot 工具',
       description: '每个 bot 一个主会话、每个任务另有会话；人设怎么进系统提示词，bot 用哪些工具互相派活，聊天应用怎么连接。给想了解内部的人看。' },
