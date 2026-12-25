@@ -6,7 +6,7 @@ import { SITE } from './pages.mjs';
 
 const dist = fileURLToPath(new URL('./dist', import.meta.url));
 const problems = [];
-const files = readdirSync(dist, { recursive: true }).filter((f) => f.endsWith('.html'));
+const files = readdirSync(dist, { recursive: true }).filter((f) => f.endsWith('.html') && !/^google[0-9a-f]+\.html$/.test(f));
 const all = (re, s) => [...s.matchAll(re)].map((m) => m[1]);
 const text = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 const pages = new Map(files.map((f) => {

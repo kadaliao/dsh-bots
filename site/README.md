@@ -18,6 +18,7 @@ A push to `main` that touches the site, the guide, a screenshot or the changelog
 | The home page's words | `home.mjs` |
 | The bots' faces | `lib/bots.mjs`, then `npm run og` for the share pictures (needs Chrome) |
 | Looks | `assets/style.css` |
+| Files served as they are, such as the one that proves to Google Search Console who owns the site (keep it) | `static/` |
 
 A new `## ` chapter in the guide has to be added to `pages.mjs`: the build stops and names it otherwise. Links between
 documents are written for GitHub and turned into links between pages; screenshots in `docs/` become WebP in several sizes.

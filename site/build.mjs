@@ -377,6 +377,7 @@ function notFound() {
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(join(dist, 'assets'), { recursive: true });
 cpSync(join(here, 'assets'), join(dist, 'assets'), { recursive: true });
+cpSync(join(here, 'static'), dist, { recursive: true }); // served as they are, at the top of the site
 cpSync(join(root, 'icon.svg'), join(dist, 'assets/icon.svg'));
 cpSync(join(here, 'node_modules/@fontsource-variable/rubik/files/rubik-latin-wght-normal.woff2'), join(dist, 'assets/rubik.woff2'));
 await sharp(join(root, 'icon.svg'), { density: 300 }).resize(180, 180).flatten({ background: '#5b6be5' }).png().toFile(join(dist, 'assets/apple-touch-icon.png'));
