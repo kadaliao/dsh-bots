@@ -132,8 +132,16 @@ it shows left and right arrows, and drag. Both sides move together, and the mess
 pixels to the whole chat. Double-click to go back to the default width; the keyboard works on it as on the other
 dividers. This browser remembers each of these four widths separately. When space is tight, the thread opens over the
 chat, the file preview moves below it and the chat narrows for the time being. Widen the window to restore your
-widths. The Harness sidebar stays as you left it. The panel follows Harness's appearance (**Settings → General →
-Appearance**: Light, Dark, or System) rather than keeping a separate theme of its own.
+widths. The panel follows Harness's appearance (**Settings → General → Appearance**: Light, Dark, or System) rather
+than keeping a separate theme of its own.
+
+The **←** at the top left of the Bots navigation goes back to Harness, to the conversation you were in. If you do not
+want the Harness sidebar beside the Bots navigation, switch on **Settings → Panel → Fold the Harness sidebar while Bots
+is open** (off by default, and only for this browser). The sidebar then folds each time you open Bots and opens again
+when you leave; one that was already folded stays folded. Open it by hand over Bots and it stays open until the next
+time you open Bots. What folded looks like is up to Harness: the macOS and Windows apps hide the sidebar, a browser
+keeps a narrow strip of icons. Harness opens the sidebar at its default width, not one you dragged it to. The switch is
+not shown when Harness offers no way to fold its sidebar.
 
 <!-- screenshot: a quoted reply in the chat -->
 

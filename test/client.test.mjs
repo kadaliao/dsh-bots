@@ -487,6 +487,7 @@ test('the client registers its tool views, the panel, the badges and /bots', asy
     ['tool.call.toolview', 'bot_schedule'],
     ['sidebar.panellist', 'bots'],
     ['main', 'bots'],
+    ['sidebar.footer.action', 'bots'],
     ['conversation.session.header.utilities', 'bots'],
     ['sidebar.session.row.leading', 'bots'],
   ]);
@@ -5118,6 +5119,255 @@ test('threads: Harness closing the panel over a new topic opens it again; closin
   for (let i = 0; i < 4; i += 1) await flush();
   assert.deepEqual(c.selected, ['bots']);
   x.hooks.runCleanups();
+});
+
+/**
+ * Harness's layout service and sidebar as they work since 0.2: open or closed is kept apart for a wide and a
+ * narrow window, under 768px the sidebar is a drawer that navigation closes, and only the sidebar's own slots
+ * hear whether it is open.
+ */
+async function sidebarHost(t, { on = true, width = 1400, open = true, panel = null } = {}) {
+  const saved = new Map(on ? [['dsh-bots:fold-sidebar', '1']] : []);
+  const shim = (key, value) => {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+    t.after(() => (old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]));
+  };
+  shim('localStorage', { getItem: (k) => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) });
+  shim('innerWidth', width);
+  const subs = new Set();
+  const state = { panel, wide: open, narrow: false, toggles: 0 };
+  const isOpen = () => (innerWidth < 1024 ? state.narrow : state.wide);
+  const { exports, hooks } = await loadClient();
+  const offs = [];
+  let watch = null;
+  const changed = () => {
+    for (const fn of [...subs]) fn();
+    if (!watch) return;
+    hooks.rewind();
+    watch({ wide: innerWidth < 768 || isOpen() });
+  };
+  const layout = {
+    panelInfo: { getSnapshot: () => ({ activePanelId: state.panel }), subscribe: (fn) => (subs.add(fn), () => subs.delete(fn)) },
+    selectPanel(id) {
+      state.panel = id;
+      if (innerWidth < 768) state.narrow = false;
+      changed();
+    },
+    toggleSidebar() {
+      state.toggles += 1;
+      if (innerWidth < 1024) state.narrow = !state.narrow;
+      else state.wide = !state.wide;
+      changed();
+    },
+  };
+  const { ctx, seen } = fakeContext({ services: { layout } });
+  const { inject } = ctx;
+  ctx.inject = (names, run) => inject(names, (scope) => run({ ...scope, effect: (fn) => offs.push(fn()) }));
+  const posts = mockFetch();
+  exports.apply(ctx);
+  watch = seen.slots.find((s) => s.options.name === 'sidebar.footer.action').component;
+  changed();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  return {
+    layout,
+    saved,
+    seen,
+    hooks,
+    posts,
+    state,
+    isOpen,
+    settle: () => t.mock.timers.tick(300),
+    resize(to) {
+      if ((innerWidth < 1024) !== (to < 1024) || (innerWidth < 768) !== (to < 768)) state.narrow = false;
+      globalThis.innerWidth = to;
+      changed();
+    },
+    unload: () => offs.forEach((off) => off?.()),
+  };
+}
+
+test('sidebar: folds when Bots opens and is back as it was when Bots closes, only when switched on (#74)', async (t) => {
+  await t.test('off by default', async (t) => {
+    const h = await sidebarHost(t, { on: false });
+    h.layout.selectPanel('bots');
+    h.layout.selectPanel(null);
+    h.settle();
+    assert.equal(h.state.toggles, 0);
+  });
+  await t.test('folded at once, back at once on another panel, in a moment on the conversation', async (t) => {
+    const h = await sidebarHost(t);
+    h.layout.selectPanel('bots');
+    assert.equal(h.isOpen(), false);
+    h.layout.selectPanel('plugins');
+    assert.equal(h.isOpen(), true);
+    h.layout.selectPanel('bots');
+    h.layout.selectPanel(null);
+    h.settle();
+    assert.equal(h.isOpen(), true);
+    assert.equal(h.state.toggles, 4);
+  });
+  await t.test('closed before Bots: it stays closed', async (t) => {
+    const h = await sidebarHost(t, { open: false });
+    h.layout.selectPanel('bots');
+    h.layout.selectPanel(null);
+    h.settle();
+    assert.equal(h.state.toggles, 0);
+  });
+  await t.test('opened by hand over Bots: left alone until Bots opens again', async (t) => {
+    const h = await sidebarHost(t);
+    h.layout.selectPanel('bots');
+    h.layout.toggleSidebar();
+    h.settle();
+    assert.equal(h.isOpen(), true);
+    h.layout.selectPanel(null);
+    h.settle();
+    assert.equal(h.isOpen(), true);
+    h.layout.selectPanel('bots');
+    assert.equal(h.isOpen(), false);
+  });
+  await t.test('the panel closed over a new topic and back in a moment: the sidebar does not move', async (t) => {
+    const h = await sidebarHost(t);
+    h.layout.selectPanel('bots');
+    h.layout.selectPanel(null);
+    h.layout.selectPanel('bots');
+    h.settle();
+    assert.equal(h.isOpen(), false);
+    assert.equal(h.state.toggles, 1);
+  });
+  await t.test('Bots on screen before the sidebar is (a reload in place), and Bots unloaded', async (t) => {
+    const h = await sidebarHost(t, { panel: 'bots' });
+    assert.equal(h.isOpen(), false);
+    h.unload();
+    assert.equal(h.isOpen(), true);
+  });
+});
+
+test('sidebar: each window width keeps its own state (#74)', async (t) => {
+  await t.test('a drawer is never touched', async (t) => {
+    const h = await sidebarHost(t, { width: 700 });
+    h.layout.selectPanel('bots');
+    h.layout.selectPanel(null);
+    h.settle();
+    assert.equal(h.state.toggles, 0);
+  });
+  await t.test('opened in a narrow window: folded, then open again', async (t) => {
+    const h = await sidebarHost(t, { width: 900 });
+    h.layout.toggleSidebar();
+    h.layout.selectPanel('bots');
+    assert.equal(h.isOpen(), false);
+    h.layout.selectPanel(null);
+    h.settle();
+    assert.equal(h.isOpen(), true);
+  });
+  await t.test('folded wide, left narrow: nothing opens there, and it is open once the window is wide again', async (t) => {
+    const h = await sidebarHost(t);
+    h.layout.selectPanel('bots');
+    h.resize(900);
+    h.settle();
+    h.layout.selectPanel(null);
+    h.settle();
+    assert.equal(h.isOpen(), false);
+    h.resize(1400);
+    h.settle();
+    assert.equal(h.isOpen(), true);
+  });
+  await t.test('Bots opened in a narrow window or a drawer that is then widened: it folds there too', async (t) => {
+    const h = await sidebarHost(t, { width: 700 });
+    h.layout.selectPanel('bots');
+    h.resize(1400);
+    h.settle();
+    assert.equal(h.isOpen(), false);
+    h.layout.selectPanel(null);
+    h.settle();
+    assert.equal(h.isOpen(), true);
+  });
+});
+
+test('the rail goes back to Harness, and a topic that just started does not bring the panel back (#74)', async (t) => {
+  const subs = new Set();
+  const layout = {
+    info: { activePanelId: 'bots' },
+    selected: [],
+    selectPanel(id) {
+      layout.selected.push(id);
+      layout.info = { activePanelId: id };
+      for (const fn of [...subs]) fn();
+    },
+    panelInfo: { getSnapshot: () => layout.info, subscribe: (fn) => (subs.add(fn), () => subs.delete(fn)) },
+  };
+  const v = await threadsChat({ services: { layout }, state: { rotatedAt: Date.now() } });
+  click(v.tree, 'data-dsh-bots-new-topic', 'chat');
+  const [back] = findAll(v.tree, (n) => n.props['data-dsh-bots-leave']);
+  assert.equal(back.props.title, 'Back to Harness');
+  back.props.onClick();
+  for (let i = 0; i < 4; i += 1) await flush();
+  assert.deepEqual(layout.selected, [null]);
+  // Opened again, the next topic brings it back as before.
+  layout.selectPanel('bots');
+  layout.selectPanel(null);
+  await flush();
+  assert.deepEqual(layout.selected, [null, 'bots', null, 'bots']);
+  v.hooks.runCleanups();
+  // A Harness whose layout cannot show panels has no button.
+  const w = await threadsChat({ services: { layout: {} } });
+  assert.equal(findAll(w.tree, (n) => n.props['data-dsh-bots-leave']).length, 0);
+  w.hooks.runCleanups();
+});
+
+test('settings: the switch for Harness\'s sidebar is saved in this browser and works at once; without the means it is not offered (#74)', async (t) => {
+  const h = await sidebarHost(t, { on: false });
+  t.mock.timers.reset();
+  h.layout.selectPanel('bots');
+  const panel = h.seen.slots.find((s) => s.options.name === 'main').component;
+  let tree = await renderSettled(panel, {}, h.hooks);
+  const rerender = async (n = 3) => {
+    for (let i = 0; i < n; i += 1) {
+      h.hooks.rewind();
+      tree = panel({});
+      await flush();
+    }
+  };
+  const flip = async () => {
+    click(tree, 'data-dsh-bots-settings');
+    await rerender();
+    const toggle = () => findAll(tree, (n) => n.props['data-dsh-bots-setting'] === 'foldSidebar')[0].props;
+    const was = toggle()['aria-checked'];
+    toggle().onClick();
+    await rerender(1);
+    assert.equal(toggle()['aria-checked'], !was);
+    assert.equal(h.isOpen(), !was, 'nothing moves before Save');
+    // The sidebar's own render would take the panel's hooks here: only the layout moves.
+    click(tree, 'data-dsh-bots-settings-save');
+    h.hooks.reset();
+    await flush();
+    tree = await renderSettled(panel, {}, h.hooks);
+  };
+  await flip();
+  assert.equal(h.saved.get('dsh-bots:fold-sidebar'), '1');
+  assert.equal(h.isOpen(), false);
+  await flip();
+  assert.equal(h.saved.get('dsh-bots:fold-sidebar'), '0');
+  assert.equal(h.isOpen(), true);
+  // It is this browser's own: the Host is not told.
+  for (const post of h.posts.filter((p) => p.path.endsWith('/settings'))) assert.doesNotMatch(JSON.stringify(post.body), /fold/i);
+  h.hooks.runCleanups();
+  const plain = await openView('data-dsh-bots-settings');
+  assert.equal(findAll(plain.tree, (n) => n.props['data-dsh-bots-setting'] === 'foldSidebar').length, 0);
+  plain.hooks.runCleanups();
+});
+
+test('sidebar words: English and Chinese, in the client and in locale/ (#74)', async () => {
+  const { exports } = await loadClient();
+  const { ctx, seen } = fakeContext();
+  exports.apply(ctx);
+  const { en, zh } = seen.locale.dict;
+  const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
+  for (const k of ['backToHarness', 'setPanel', 'setFoldSidebar', 'setFoldSidebarHint']) {
+    assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
+    assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
+    assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
+  }
 });
 
 test('threads: every new word has English and Chinese', async () => {
