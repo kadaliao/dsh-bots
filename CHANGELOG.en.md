@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **Harness's sidebar can fold by itself while Bots is open, and Bots has a button back to Harness.** The **←** at the top left of the Bots navigation goes back to the Harness conversation. Switch on **Settings → Panel → Fold the Harness sidebar while Bots is open** (off by default, and only for this browser), and the sidebar folds each time you open Bots and is back as it was when you leave. One that was already folded is not opened, and one you open by hand over Bots is left open. (#74)
+
 ## 0.33.0 — 2026-12-24
 
 - **A task that is blocked, fails or gets stuck goes to the bot that handed it out first, and to you only when that does not help.** That bot is woken and can supply what is missing, retry, or give the work to another bot; meanwhile the request stays **In progress**, the task reads **Bot on it**, and it neither counts as waiting for you nor notifies your phone. The report or error goes where the request came from, once per problem, when that bot passes it on, leaves it alone in that turn, or takes longer than the "stuck after" minutes; after a Harness restart; or when trouble comes back after it dealt with it twice in a row. What only you can settle (an account, a permission, a payment, an approval, a decision), the bot doing the task asks you directly. Tasks you hand out from the board yourself still come straight to you. The mark in the phone app comes with its next release.

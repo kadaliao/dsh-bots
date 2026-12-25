@@ -26,4 +26,6 @@ Android 版 DSH Bots App 支持在应用内检查、下载并校验新版本 APK
 
 手机 App 的看板支持「待查看」分栏与底栏计数，打开卡片后已读状态与电脑面板双向同步（随新版 App 发布生效），见[看板](docs/guide.md#看板每件事一张卡按项目归档)和[在手机上用 Bots](docs/guide.md#在手机上用-bots)。
 
+从 Bots 返回 Harness 的按钮，以及打开 Bots 时自动收起 Harness 原生左栏的开关，见[聊天](docs/guide.md#聊天回复一条消息就开一个讨论串)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).

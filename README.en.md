@@ -99,6 +99,9 @@ Once a team is hired, one sentence sets it to work:
 
 Type `@` in the message box to pick a bot or a team for the work, or `/` for a quick command you saved in Settings.
 
+The **←** at the top left of the Bots navigation goes back to Harness; **Settings → Panel** can fold the Harness sidebar
+while Bots is open.
+
 Atlas, the dispatcher, hands the work to the one-person company's lead, Compass. Each of Compass's three messages to a
 teammate opens a task, the three tasks run at the same time, and Compass answers you once. Bots answer in the
 language you write in.
