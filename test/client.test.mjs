@@ -3444,7 +3444,8 @@ test('board filters: a period is whole days of your calendar, days picked by han
 });
 
 test('board archive: Archived lists the cards put away, page by page, searched like the board; Restore and the card\'s page post to their routes', async () => {
-  const card = (id, title, over = {}) => ({ id, title, status: 'done', done: 1, total: 1, bots: ['bot-b'], createdAt: Date.now() - 40 * 24 * 60 * MIN, updatedAt: Date.now() - 30 * 24 * 60 * MIN, archivedAt: Date.now() - 20 * 24 * 60 * MIN, ...over });
+  const now = Date.now(); // One clock for every card: they tie on time, so a millisecond passing in between must not reorder them.
+  const card = (id, title, over = {}) => ({ id, title, status: 'done', done: 1, total: 1, bots: ['bot-b'], createdAt: now - 40 * 24 * 60 * MIN, updatedAt: now - 30 * 24 * 60 * MIN, archivedAt: now - 20 * 24 * 60 * MIN, ...over });
   const shelf = [card('narchive01', 'Quote for Berlin'), card('narchive02', 'Old logo', { status: 'stopped' }), card('narchive03', 'Spring newsletter')];
   const { v, asked } = await openBoard((url) => {
     if (url.pathname === '/__dsh_bots/needs/narchive01') return { asks: [], results: [], tickets: [], ...shelf[0] };
