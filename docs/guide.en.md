@@ -293,6 +293,9 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   shows a **To review** tab and puts the unreviewed count on the **Board** tab icon; opening a loaded card in the
   foreground on your phone marks it reviewed on the host so both the phone and web panel stay in sync (available in the
   next mobile app release).
+- **The numbers in the sidebar.** Beside **Requests** and **Tasks**, the red number is what waits for you and the grey one
+  what is in progress; what waits for you is left out of the grey one. Hover to read what each stands for. Where the
+  sidebar is too narrow for both, only the red one stays.
 - **Order and dragging.** The first three columns show the latest change on top. To review, Done, dropped cards and
   **Archived** show the last to finish first. Viewing a result, archiving a task or renaming a card keeps its finish time.
   Drag a card from **To do** to **In progress** to start it, or onto **Done** to mark it done (its tasks still under way

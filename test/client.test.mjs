@@ -1687,6 +1687,40 @@ test('0.16.1: the rail\'s views are one-line tiles, two to a line, with their wo
   });
 });
 
+test('the rail shows what needs you and what is in progress side by side, and counts no task twice (#86)', async () => {
+  const railOf = async (patch) => {
+    let out;
+    await withTaskState(patch, async () => {
+      const v = await mountPanel();
+      const tile = (entry, badge) => {
+        const [node] = findAll(v.tree, (n) => n.props[entry]);
+        const numbers = findAll(node, (n) => n.props[badge] !== undefined || n.props['data-dsh-bots-nav-count'] !== undefined);
+        return { title: node.props.title, numbers: numbers.map((n) => [n.props[badge] === undefined ? 'count' : 'badge', collect(n).join(''), n.props.title]) };
+      };
+      out = { requests: tile('data-dsh-bots-needs-entry', 'data-dsh-bots-needs-badge'), tasks: tile('data-dsh-bots-tasks-entry', 'data-dsh-bots-tasks-badge') };
+      v.hooks.runCleanups();
+    });
+    return out;
+  };
+  // Four open tasks: the one asking and the stuck one are among the three that need you (a failed one is not open).
+  assert.deepEqual(await railOf({ state: { attention: ATTENTION, needs: { waiting: 2, working: 120, review: 0 } }, ...TASK_COUNTS }), {
+    requests: { title: 'Requests · 2 waiting for you · 120 in progress', numbers: [['badge', '2', '2 waiting for you'], ['count', '99+', '120 in progress']] },
+    tasks: { title: 'Tasks · 3 need you · 2 in progress', numbers: [['badge', '3', '3 need you'], ['count', '2', '2 in progress']] },
+  });
+  // One at work whose conversation waits for your approval needs you; results to review do not hide what is in progress.
+  const approval = TICKETS.filter((r) => r.stage === 'working').map((r) => ({ ...r, asking: true }));
+  assert.equal(approval.length, 1);
+  assert.deepEqual(await railOf({ state: { attention: approval, needs: { waiting: 0, working: 3, review: 1 } }, bots: [null, { tickets: { working: 1, question: 0, stalled: 0, queued: 0 } }] }), {
+    requests: { title: 'Requests · 3 in progress · 1 to review', numbers: [['count', '3', '3 in progress']] },
+    tasks: { title: 'Tasks · 1 need you', numbers: [['badge', '1', '1 need you']] },
+  });
+  // Nothing at all: the words say what the page is.
+  assert.deepEqual(await railOf({ state: { attention: [], needs: { waiting: 0, working: 0, review: 0 } } }), {
+    requests: { title: 'Requests · What you asked for', numbers: [] },
+    tasks: { title: 'Tasks · Work handed to your bots', numbers: [] },
+  });
+});
+
 test('0.16: a new bot joins a hired team; on its Profile it moves, and the lead switch follows the team chosen', async () => {
   await withRoster([BOTS[0], { ...BOTS[1], team: 'opc', lead: true }, BOTS[2]], async () => {
     const w = await mountPanel();
@@ -3117,7 +3151,7 @@ test('requests: the rail counts what waits for you; the board groups the person\
     const v = await openView('data-dsh-bots-needs-entry');
     const entry = findAll(v.tree, (n) => n.props['data-dsh-bots-needs-entry'])[0];
     // A one-line tile: its name and the red count; the words are its tooltip (0.16.1).
-    assert.equal(entry.props.title, 'Requests · 1 waiting for you');
+    assert.equal(entry.props.title, 'Requests · 1 waiting for you · 1 in progress');
     assert.match(collect(entry).join(' '), /Requests .*1/);
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-needs-badge'] !== undefined)[0].props['data-dsh-bots-needs-badge'], 1);
     assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-needs']).length === 1, 'the board is shown');

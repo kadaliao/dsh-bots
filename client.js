@@ -738,6 +738,7 @@ select.dshb-input{padding-right:6px}
 .dshb-row:hover{background:${C.hover}}
 .dshb-row[data-active=true]{background:${tint(C.label, 13)}}
 .dshb-navtile{padding:7px 9px;gap:7px;border-radius:8px;font-size:${SMALL}}
+.dshb-navcounts{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0 3px;flex:1 0 min-content;max-height:20px;overflow:hidden}
 .dshb-grouphead:hover{background:${C.hover};color:${C.muted}}
 .dshb-groupedit{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:2px;border:none;border-radius:6px;background:transparent;color:${C.faint};cursor:pointer;opacity:0;transition:opacity .1s}
 .dshb-grouprow:hover .dshb-groupedit,.dshb-groupedit:focus-visible{opacity:1}
@@ -1682,22 +1683,31 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     }
     /**
      * One of the rail's views (requests, tasks, activity, …) as a one-line tile: its name, and on the
-     * right what needs you (red) or what is under way (a plain count). The longer words are its tooltip.
+     * right what needs you (red) and what is under way (a plain count, #86). The longer words are its tooltip.
+     * Where the rail has no room for the name and both, the count wraps out of sight (`dshb-navcounts`).
      */
-    const NavTile = ({ icon, label, hint, active, attr, onClick, badge = 0, badgeLabel, badgeAttr, count = 0, aside }) =>
+    const NavTile = ({ icon, label, hint, active, attr, onClick, badge = 0, badgeLabel, badgeAttr, count = 0, countLabel, aside }) =>
       h(
         'button',
         { type: 'button', className: 'dshb-row dshb-navtile', style: aside ? { gridColumn: '1 / -1' } : undefined, 'data-active': active, [attr]: true, title: hint ? `${label} · ${hint}` : label, 'aria-label': hint ? `${label} · ${hint}` : label, onClick },
         h('span', { style: { color: C.label, display: 'inline-flex', flex: 'none' } }, icon),
-        h('span', { style: { flex: aside ? '0 1 auto' : 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, label),
-        badge > 0 ? h(NeedsBadge, { n: badge, label: badgeLabel, attr: badgeAttr }) : count > 0 ? h('span', { 'data-dsh-bots-nav-count': count, style: { flex: 'none', fontSize: TINY, color: C.muted, fontVariantNumeric: 'tabular-nums' } }, count > 99 ? '99+' : String(count)) : null,
+        h('span', { style: { flex: '0 1 auto', minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, label),
+        badge > 0 || count > 0
+          ? h(
+              'span',
+              { className: 'dshb-navcounts', style: aside ? { justifyContent: 'flex-start' } : undefined },
+              badge > 0 ? h(NeedsBadge, { n: badge, label: badgeLabel, attr: badgeAttr }) : null,
+              count > 0 ? h('span', { 'data-dsh-bots-nav-count': count, title: countLabel, 'aria-label': countLabel, style: { flex: 'none', fontSize: TINY, color: C.muted, fontVariantNumeric: 'tabular-nums' } }, count > 99 ? '99+' : String(count)) : null,
+            )
+          : null,
         aside,
       );
-    function Rail({ t, bots, primaryId, selected, onSelect, onNew, onNewTeam, onEditTeam, onTeams, view, onActivity, messageCount, onUsage, onMemory, onApps, appCount = 0, onSettings, teamNotes, onTasks, attention = 0, openTasks = 0, onNeeds, needCounts = {}, onLeave }) {
+    function Rail({ t, bots, primaryId, selected, onSelect, onNew, onNewTeam, onEditTeam, onTeams, view, onActivity, messageCount, onUsage, onMemory, onApps, appCount = 0, onSettings, teamNotes, onTasks, attention = 0, tasksWorking = 0, onNeeds, needCounts = {}, onLeave }) {
       const needsWaiting = Number(needCounts?.waiting) || 0;
       const needsWorking = Number(needCounts?.working) || 0;
       const review = Number(needCounts?.review) || 0;
-      const needHint = [needsWaiting && t('needsWaitingHint', { n: needsWaiting }), review && t('needsReviewHint', { n: review })].filter(Boolean).join(' · ');
+      const needHint = [needsWaiting && t('needsWaitingHint', { n: needsWaiting }), needsWorking && t('needsWorkingHint', { n: needsWorking }), review && t('needsReviewHint', { n: review })].filter(Boolean).join(' · ');
+      const taskHint = [attention && t('tasksNeedYou', { n: attention }), tasksWorking && t('tasksInProgress', { n: tasksWorking })].filter(Boolean).join(' · ');
       const lang = langOf(t);
       const [q, setQ] = useState('');
       const [menu, setMenu] = useState(false);
@@ -1856,7 +1866,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             ? h(NavTile, {
                 icon: Icon.target(15),
                 label: t('needs'),
-                hint: needHint || (needsWorking > 0 ? t('needsWorkingHint', { n: needsWorking }) : t('needsHint')),
+                hint: needHint || t('needsHint'),
                 aside: review > 0 ? h('span', { style: { marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5, color: C.label } }, t('needsReview'), h(NeedsBadge, { n: review, label: t('needsReviewHint', { n: review }), attr: 'data-dsh-bots-review-badge', unread: true })) : null,
                 active: view === 'needs',
                 attr: 'data-dsh-bots-needs-entry',
@@ -1864,21 +1874,23 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 badge: needsWaiting,
                 badgeLabel: t('needsWaitingHint', { n: needsWaiting }),
                 badgeAttr: 'data-dsh-bots-needs-badge',
-                count: review ? 0 : needsWorking,
+                count: needsWorking,
+                countLabel: t('needsWorkingHint', { n: needsWorking }),
               })
             : null,
           onTasks
             ? h(NavTile, {
                 icon: Icon.tasks(15),
                 label: t('tasks'),
-                hint: attention > 0 ? t('tasksNeedYou', { n: attention }) : openTasks > 0 ? t('tasksInProgress', { n: openTasks }) : t('tasksHint'),
+                hint: taskHint || t('tasksHint'),
                 active: view === 'tasks',
                 attr: 'data-dsh-bots-tasks-entry',
                 onClick: onTasks,
                 badge: attention,
                 badgeLabel: t('tasksNeedYou', { n: attention }),
                 badgeAttr: 'data-dsh-bots-tasks-badge',
-                count: openTasks,
+                count: tasksWorking,
+                countLabel: t('tasksInProgress', { n: tasksWorking }),
               })
             : null,
           h(NavTile, { icon: Icon.activity(15), label: t('activity'), hint: t('activityHint', { n: messageCount ?? 0 }), active: view === 'activity', attr: 'data-dsh-bots-activity', onClick: onActivity }),
@@ -4204,8 +4216,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     const STAGE_COLOR = { question: C.warn, failed: C.error, stalled: C.warn, queued: C.muted, working: C.ok, done: C.label, stopped: C.muted };
     const REPORT_STATUSES = ['progress', 'done', 'blocked', 'question'];
     const REPORT_COLOR = { progress: C.muted, done: C.ok, blocked: C.error, question: C.warn };
+    const OPEN_STAGES = ['working', 'question', 'stalled', 'queued'];
     /** Open tasks of a bot, from the polled counts. */
-    const openTaskCount = (bot) => ['working', 'question', 'stalled', 'queued'].reduce((n, k) => n + (Number(bot?.tickets?.[k]) || 0), 0);
+    const openTaskCount = (bot) => OPEN_STAGES.reduce((n, k) => n + (Number(bot?.tickets?.[k]) || 0), 0);
     const DONE_PAGE = 20;
     // A task whose conversation waits for your answer to its question (`asking`) needs you too; one in trouble does not
     // while a bot deals with that (`triage`), or when what it was for is over (`moot`, #78).
@@ -12845,6 +12858,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const seenNav = useRef(0);
       const bots = Array.isArray(s.state?.bots) ? s.state.bots : [];
       const primaryId = s.state?.primaryId ?? bots.find((b) => b.role === 'primary')?.id ?? null;
+      const attention = Array.isArray(s.state?.attention) ? s.state.attention : [];
       // The dispatcher Bots seeded speaks the panel's language until you edit its words (Bots 0.26.1).
       const deskLangs = Array.isArray(s.state?.deskLangs) ? s.state.deskLangs : [];
       const deskOff = deskLangs.some((l) => l !== lang);
@@ -12959,8 +12973,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             setTicketId(null);
             setTasksBot('');
           },
-          attention: Array.isArray(s.state?.attention) ? s.state.attention.length : 0,
-          openTasks: bots.reduce((n, b) => n + openTaskCount(b), 0),
+          attention: attention.length,
+          // Open tasks that need you count there, not as in progress too (#86).
+          tasksWorking: Math.max(0, bots.reduce((n, b) => n + openTaskCount(b), 0) - attention.filter((r) => OPEN_STAGES.includes(r?.stage)).length),
           onNeeds: () => {
             setView('needs');
             setNeedId(null);
