@@ -8334,3 +8334,133 @@ test('settings: quick commands are added, changed and removed, and save as a who
     delete SETTINGS.commands;
   }
 });
+
+/** Settings as it shows: the tab it is on, what is hidden, and its foot (#92). */
+function settingsOf(tree) {
+  const all = (attr) => findAll(tree(), (n) => n.props[attr] !== undefined);
+  return {
+    tabs: () => all('data-dsh-bots-settings-tab').map((n) => n.props['data-dsh-bots-settings-tab']),
+    on: () => all('data-dsh-bots-settings-tab').filter((n) => n.props['aria-selected']).map((n) => n.props['data-dsh-bots-settings-tab']),
+    shown: () => all('data-dsh-bots-settings-pane').filter((n) => n.props.style.display !== 'none').map((n) => n.props['data-dsh-bots-settings-pane']),
+    pane: (id) => all('data-dsh-bots-settings-pane').find((n) => n.props['data-dsh-bots-settings-pane'] === id),
+    field: (id) => all('data-dsh-bots-setting').find((n) => n.props['data-dsh-bots-setting'] === id).props,
+    foot: () => ['save', 'close', 'unsaved'].filter((x) => all(`data-dsh-bots-settings-${x}`).length),
+  };
+}
+
+test('settings: a tab for each kind, one shown at a time, and what is changed in several is saved at once (#92)', async () => {
+  SETTINGS.commands = [];
+  try {
+    const v = await openView('data-dsh-bots-settings');
+    const s = settingsOf(() => v.tree);
+    const go = async (id) => (click(v.tree, 'data-dsh-bots-settings-tab', id), v.rerender(1));
+    assert.deepEqual(s.tabs(), ['general', 'commands', 'tasks', 'memory', 'hooks', 'phone']);
+    assert.deepEqual([s.on(), s.shown(), s.foot()], [['general'], ['general'], ['save']], 'the gear opens the first');
+    for (const [id, words] of Object.entries({ general: /Messages between bots/, commands: /Add/, tasks: /Tasks worked on at once.*New topic after this many quiet hours/s, memory: /Model for memory work/, hooks: /Hooks/, phone: /Phone/ })) assert.match(collect(s.pane(id)).join(' '), words, id);
+
+    // What scrolled in one tab starts at its top in the next.
+    const [body] = findAll(v.tree, (n) => n.props.ref && findAll(n, (x) => x.props['data-dsh-bots-settings-pane']).length > 0);
+    body.props.ref.current = { scrollTop: 300 };
+    await go('tasks');
+    assert.equal(body.props.ref.current.scrollTop, 0);
+    assert.deepEqual([s.on(), s.shown()], [['tasks'], ['tasks']]);
+
+    // Changed on two tabs; the ones whose changes need no Save offer it only while something waits for it.
+    await go('hooks');
+    assert.deepEqual(s.foot(), ['close']);
+    await go('tasks');
+    s.field('idleHours').onChange({ target: { value: '3' } });
+    await v.rerender(1);
+    await go('phone');
+    assert.deepEqual(s.foot(), ['save', 'unsaved']);
+    await go('tasks');
+    assert.equal(s.field('idleHours').value, '3', 'still there');
+    s.field('idleHours').onChange({ target: { value: '6' } });
+    await v.rerender(1);
+    assert.deepEqual(s.foot(), ['save'], 'typed back as it was: nothing to save');
+    s.field('idleHours').onChange({ target: { value: '3' } });
+    await go('general');
+    click(v.tree, 'data-dsh-bots-bot-messages', 'full');
+    await go('phone');
+    click(v.tree, 'data-dsh-bots-settings-save');
+    await v.rerender();
+    const posts = v.posts.filter((p) => p.path.endsWith('/settings'));
+    assert.equal(posts.length, 1);
+    assert.deepEqual([posts[0].body.patch.topics.idleHours, posts[0].body.patch.display.botMessages], [3, 'full']);
+    assert.deepEqual(s.tabs(), [], 'saved and closed');
+    v.hooks.runCleanups();
+  } finally {
+    delete SETTINGS.commands;
+  }
+  // A Host from before quick commands has no tab for them.
+  const old = await openView('data-dsh-bots-settings');
+  assert.ok(!settingsOf(() => old.tree).tabs().includes('commands'));
+  old.hooks.runCleanups();
+});
+
+test('settings: a bad quick command brings its tab up from wherever Save was pressed (#92)', async () => {
+  SETTINGS.commands = [{ name: 'weekly', text: 'x' }];
+  try {
+    const v = await openView('data-dsh-bots-settings');
+    const s = settingsOf(() => v.tree);
+    findAll(v.tree, (n) => n.props['data-dsh-bots-command-text'] === 0)[0].props.onChange({ target: { value: '' } });
+    await v.rerender(1);
+    click(v.tree, 'data-dsh-bots-settings-tab', 'memory');
+    await v.rerender(1);
+    click(v.tree, 'data-dsh-bots-settings-save');
+    await v.rerender(1);
+    assert.deepEqual(s.shown(), ['commands']);
+    assert.equal(v.posts.filter((p) => p.path.endsWith('/settings')).length, 0);
+    v.hooks.runCleanups();
+  } finally {
+    delete SETTINGS.commands;
+  }
+});
+
+test('settings: a hook\'s token and a hook half filled in are still there after a look at another tab (#92)', async () => {
+  const v = await hooksPanel([hookItem('hdesk00001', 'Cron', '', { state: 'pending', enabledAt: undefined })]);
+  const s = settingsOf(() => v.tree);
+  const go = (id) => v.press(v.all('data-dsh-bots-settings-tab', id)[0]);
+  await v.press(v.all('data-dsh-bots-settings')[0]);
+  await go('hooks');
+  await v.press(v.all('data-dsh-bots-hook-act', 'enable')[0]);
+  await v.press(v.all('data-dsh-bots-hook-new')[0]);
+  v.all('data-dsh-bots-hook-field', 'name')[0].props.onChange({ target: { value: 'Back' } });
+  // To the other tab with the same foot: the stand-in for React goes by position, and another count of buttons there moves it.
+  await go('phone');
+  assert.deepEqual(s.shown(), ['phone']);
+  await go('hooks');
+  assert.match(collect(s.pane('hooks')).join(' '), /secret-hdesk00001-1001/);
+  assert.equal(v.all('data-dsh-bots-hook-field', 'name')[0].props.value, 'Back');
+  v.hooks.runCleanups();
+});
+
+test('settings: opened from a bot\'s memory or the team\'s, it is on Memory; from the gear after that, on General (#92)', async () => {
+  const v = await hooksPanel([]);
+  const s = settingsOf(() => v.tree);
+  const link = (attr, words) => findAll(v.all(attr)[0], (n) => n.type === 'button' && words.test(collect(n).join('')))[0];
+  await v.open('bot-b', 'memory');
+  await v.press(link('data-dsh-bots-memory', /model/i));
+  assert.deepEqual([s.on(), s.shown()], [['memory'], ['memory']]);
+  await v.press(findAll(v.tree, (n) => n.type === 'button' && n.props.title === 'Close')[0]);
+  await v.press(v.all('data-dsh-bots-memory-entry')[0]);
+  await v.press(link('data-dsh-bots-team-memory', /^Settings$/));
+  assert.deepEqual(s.shown(), ['memory']);
+  await v.press(findAll(v.tree, (n) => n.type === 'button' && n.props.title === 'Close')[0]);
+  await v.press(v.all('data-dsh-bots-settings')[0]);
+  assert.deepEqual(s.shown(), ['general']);
+  v.hooks.runCleanups();
+});
+
+test('the names of the settings tabs: English and Chinese, in the client and in locale/ (#92)', async () => {
+  const { exports } = await loadClient();
+  const { ctx, seen } = fakeContext();
+  exports.apply(ctx);
+  const { en, zh } = seen.locale.dict;
+  const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
+  for (const k of ['setGeneral', 'setTasksTopics']) {
+    assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
+    assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
+    assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
+  }
+});

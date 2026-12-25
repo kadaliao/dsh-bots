@@ -145,6 +145,8 @@
   "phoneDeviceViaLan": "局域网",
   "phoneDeviceViaTailscale": "Tailscale",
   "backToHarness": "返回 Harness",
+  "setGeneral": "常规",
+  "setTasksTopics": "任务与话题",
   "setPanel": "面板",
   "setFoldSidebar": "打开 Bots 时收起 Harness 左栏",
   "setFoldSidebarHint": "离开 Bots 时恢复。在 Bots 里手动展开后，这次就不再收起。只对这个浏览器生效。",
