@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **Cards on the board can show less, and a result can be marked read without opening it.** At the right of the filters, **Show progress** can be switched off to leave out the line under a card's title with its latest report; cards under **Waiting for you** keep it, since it says what a bot asks or what went wrong. It is on by default, and this browser remembers your choice. Cards under **To review** have **Mark read** at the bottom right: when knowing that it is done is enough, one click moves the card to **Done**. The phone app's board has neither for now. See [The board](docs/guide.en.md#the-board-every-request-as-a-card-filed-under-projects). (#91)
+
 ## 0.36.0 — 2026-12-25
 
 - **Hooks can be added and looked after on a bot's Connections tab.** The new **Add a webhook** card has two ways: **Set up in chat** opens that bot's chat with a message already written, naming who takes the work and the defaults, for you to say what will call it and send; **Fill in a form** makes one on the spot. The hooks whose work the bot takes are listed under the card, with their status: copy the address or a `curl` example, enable, edit, make a new token, revoke or delete. They always agree with **Settings → Hooks** and do not count toward the bot's apps. A bot that makes a hook for you asks for everything missing in one go, and a name over 60 characters is refused instead of cut without a word. See [Hand work out from scripts and other tools](docs/guide.en.md#hand-work-out-from-scripts-and-other-tools).
