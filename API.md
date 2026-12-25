@@ -1031,7 +1031,9 @@ NeedRow = {
   review?: true, completion?: number,   // present together while the result awaits review
   finishedAt?: number,   // `done` or `stopped`: `closed.at`, else when its last task ended, else `updatedAt`
 }
-NeedView = NeedRow & { asks, description?, images?: Image[] /* those whose reference is still known */, files?: FileRef[], tickets: TicketRow[], results: { at, botId, ticket, text, files?: Delivered[] }[] /* done reports with any handed-over files */ }
+NeedView = NeedRow & { asks, description?, images?: Image[] /* those whose reference is still known */, files?: FileRef[], tickets: TicketRow[],
+  subtasks: (TicketRow & { parentId: string })[],   // every sub-task handed on from `tickets`, however deep, a parent before what it handed on; `status`, `done` and `total` do not count them. A `parentId` in neither list: that task was pruned
+  results: { at, botId, ticket, text, files?: Delivered[] }[] /* done reports with any handed-over files */ }
 NeedHistoryItem =
   | { kind: 'ask', at, text, via?, who? }                                 // the person's words (its `asks`)
   | { kind: 'task', at /* createdAt */, ticket, botId, title, stage }     // a task counted toward it

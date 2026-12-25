@@ -8,6 +8,7 @@ version is out ([Updates](docs/guide.en.md#updates)).
 ## Unreleased
 
 - **A chat opens the request a task is for.** A message about a task has **Open request** beside **Open task**, so you no longer go through the task's page and **Back to request**; the request's number and title show on hover. What bots say to each other is one line each by default: a click on the line still opens the task, and the icon at its right opens the request. A task that is for no request, such as one a schedule opened, has no such button. The phone app has it on messages and in their long-press menu too, from its next release. (#81)
+- **A request's page lists every task behind it, as a list or as a tree.** It used to list only the request's own tasks, and a sub-task a teammate handed on showed only on its parent's page; now sub-tasks of every level are there, and the counts on the button and the title include them. In **List** a sub-task names the task it is part of; **Tree** starts from the request and shows who handed work to whom, and a click on a task opens it. Its lines stand for handing out only, not for the order the work runs in. This browser remembers the view you picked. A request's status and its progress on the board are counted as before. (#80)
 
 ## 0.34.0 — 2026-12-25
 

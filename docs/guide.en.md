@@ -331,7 +331,11 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   with delivered file cards ready to preview or download). The header puts **Tasks**, **Outputs** and **History**
   side by side. **Tasks** lists the tasks behind the card, with a button beside each to open its own conversation: on a wide
   enough page the list is open from the start beside the content, and stays closed once you close it; on a narrower page the
-  button opens it as a floating card (Esc or a click elsewhere closes it).
+  button opens it as a floating card (Esc or a click elsewhere closes it). The sub-tasks teammates handed on are in it too,
+  however deep, and the switch on top shows them two ways: **List** has one row per task, a sub-task naming the task it is
+  part of; **Tree** starts from the card and shows who handed work to whom, and a click on a task opens it. Its lines stand
+  for handing out only, not for the order the work runs in, and the progress on the board still counts only the card's own
+  tasks. This browser remembers the view you picked.
   You can also **Rename** it, edit its description, move it to another project (it gets a number there), **Start** it,
   **Mark done**, or **Drop it** (its unfinished tasks stop). A task's page has a **Back to request** action, and in
   chat the card's message and **Open request**, beside **Open task**, lead back too.
