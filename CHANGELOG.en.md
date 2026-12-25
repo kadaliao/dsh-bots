@@ -10,6 +10,10 @@ version is out ([Updates](docs/guide.en.md#updates)).
 - **Harness's sidebar can fold by itself while Bots is open, and Bots has a button back to Harness.** The **←** at the top left of the Bots navigation goes back to the Harness conversation. Switch on **Settings → Panel → Fold the Harness sidebar while Bots is open** (off by default, and only for this browser), and the sidebar folds each time you open Bots and is back as it was when you leave. One that was already folded is not opened, and one you open by hand over Bots is left open. (#74)
 - **Scripts and tools on this computer can hand the team work through a hook.** A script sends JSON to a local address with its token, and a card appears on the board; it can also read that card's status and latest report, and add to it. Sending the same `key` again makes no second card. Ask the dispatcher in chat to set one up with you, or make one under **Settings → Hooks**; the token is shown once, when the hook is enabled, and can be replaced or revoked at any time. Cards wait in To do unless you let a source you trust start them automatically. What a script sends is marked with its source everywhere and never counts as your word: it cannot approve anything or answer a question for you. Hooks answer only on `127.0.0.1`, while Harness is running. The source marks in the phone app come with its next release. See [Hand work out from scripts and other tools](docs/guide.en.md#hand-work-out-from-scripts-and-other-tools) (#71)
 
+## 0.33.2 — 2026-12-25
+
+- **Fixed: the bar at the top of the panel that says a new version is out did not move the window.** 0.33.1 made the top of every page move it and missed this bar; now it does too, and its buttons work as before.
+
 ## 0.33.1 — 2026-12-25
 
 - **Fixed: in the macOS desktop app, dragging the top of the Bots panel did not move the window.** The top of every Bots page now moves it: the Bots title on the left, each page's header, the notices above it, and the header of the outputs and file pane on the right. Buttons, tabs, fields and menus there work as before. The team templates page has no fixed header; drag the narrow strip at its very top.
