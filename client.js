@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.33.2';
+    const BOTS_VERSION = '0.34.0';
     /** The version and GitHub link at the foot of the rail, from the shared update block once apply(ctx) has run. */
     let About = null;
     /** What the page can ask of Harness for a file card (`canPreview`, `previewFile`), once apply(ctx) has run. */
@@ -918,6 +918,21 @@ button.dshb-tline:hover{background:${C.hover}}
 .dshb-popover-body{flex:1;min-height:0;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:2px}
 .dshb-taskwrap{display:flex;flex:1;min-width:0;min-height:0}
 .dshb-taskdock{width:${tasksDock.width}px;flex:none;display:flex;flex-direction:column;min-height:0;border-left:1px solid ${C.border1};background:${C.base}}
+.dshb-tasksview{padding:8px 10px;border-bottom:1px solid ${C.border1}}
+.dshb-tasksview .dshb-seg{display:flex}
+.dshb-tasksview .dshb-seg button{flex:1;height:24px}
+.dshb-tree{--dshb-step:22px;padding:2px}
+.dshb-tree ul{--dshb-elbow:8px;position:relative;list-style:none;margin:0;padding:0 0 0 var(--dshb-step)}
+.dshb-tree ul ul ul ul{--dshb-step:10px;--dshb-elbow:5px}
+.dshb-tree li{position:relative}
+.dshb-tree :is(ul,li)::before,.dshb-tree li:not(:last-child)::after{content:'';position:absolute;left:calc(-1 * var(--dshb-elbow));border:0 solid ${C.border}}
+.dshb-tree ul::before{left:calc(var(--dshb-step) - var(--dshb-elbow));top:-20px;height:20px;border-left-width:1px}
+.dshb-tree>ul::before{top:-6px;height:6px}
+.dshb-tree li::before{top:0;width:var(--dshb-elbow);height:17px;border-bottom-width:1px}
+.dshb-tree li:last-child::before{border-left-width:1px;border-bottom-left-radius:6px}
+.dshb-tree li:not(:last-child)::after{top:0;bottom:0;border-left-width:1px}
+.dshb-tree-node{display:flex;align-items:flex-start;gap:8px;min-width:150px;padding:6px 8px 6px 4px}
+.dshb-tree-node>span:first-child{display:inline-flex;justify-content:center;width:20px;flex:none}
 .dshb-btn:is([data-dsh-bots-need-tasks-toggle],[data-dsh-bots-ticket-tasks-toggle]) b{font-size:11px;font-variant-numeric:tabular-nums}
 .dshb-asks-toggle{display:inline-flex;align-items:center;gap:6px;padding:0;border:none;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:left;min-width:0}
 .dshb-asks-toggle:hover{color:${C.label}}
@@ -4590,8 +4605,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
-    /** One task in a list: title and stage, then bot, who asked, where from and when, then the last report. With `env`, its conversation opens from beside it. */
-    function TaskRow({ t, row, onOpen = openTicket, showBot = true, env, toast }) {
+    /**
+     * One task in a list: title and stage, then bot, who asked, where from and when, then the last report. With `env`, its
+     * conversation opens from beside it; `parent` is the task it is a sub-task of, for a list that shows both.
+     */
+    function TaskRow({ t, row, parent, onOpen = openTicket, showBot = true, env, toast }) {
       const at = row.updatedAt ?? row.createdAt;
       const last = row.lastReport && typeof row.lastReport === 'object' ? row.lastReport : null;
       // While its conversation runs, the last line says what it does now.
@@ -4609,6 +4627,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             h('span', { style: { fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flex: 1 } }, taskTitle(t, row)),
             h(TaskChip, { t, row }),
           ),
+          parent
+            ? h('span', { 'data-dsh-bots-task-parent': parent.id, title: taskTitle(t, parent), style: { fontSize: TINY, color: C.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, t('subtaskOf', { title: taskTitle(t, parent) }))
+            : null,
           h(
             'span',
             { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.muted, minWidth: 0, flexWrap: 'wrap' } },
@@ -5393,9 +5414,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
      * room for both, the list stands beside the page and is open from the start, until the person closes it; on a
      * narrower page the button opens it as a card floating under the header, closed by Esc or a click elsewhere.
      * `box` goes on the row the page and the list share, which is what is measured: a pane beside that row (the
-     * history, a file) takes from its room.
+     * history, a file) takes from its room. `tools`, if any, stands between the list's title and the list.
      */
-    function useTasksPanel({ t, kind, id, count, label, title, body }) {
+    function useTasksPanel({ t, kind, id, count, label, title, tools, body }) {
       const [box, setBox] = useState(null);
       const [room, setRoom] = useState(0);
       // Beside the page: the person's own choice; until then, open when there are tasks.
@@ -5446,6 +5467,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 } }, h('span', { style: { color: C.label, display: 'inline-flex' } }, Icon.tasks(14)), title),
           h(Btn, { kind: 'ghost', size: 'sm', icon: Icon.close(13), title: t('needTasksClose'), 'aria-label': t('needTasksClose'), [`data-dsh-bots-${kind}-tasks-close`]: id, onClick: close }),
         ),
+        count && tools ? h('div', { key: 'tools', className: 'dshb-tasksview' }, tools) : null,
         h(
           'div',
           { key: 'body', className: 'dshb-popover-body dshb-scroll' },
@@ -5484,6 +5506,79 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       return h('div', { 'data-dsh-bots-task-pending': id, style: { padding: '9px 10px', fontSize: SMALL, color: C.faint } }, t(hit?.at ? 'taskMissing' : 'loading'));
     }
 
+    /** How a request's tasks are shown (#80): every task in a `list`, or a `tree` of who handed what to whom. Kept in this browser. */
+    const TASKS_VIEWS = ['list', 'tree'];
+    const TASKS_VIEW_KEY = 'dsh-bots:need-tasks-view';
+    function readTasksView() {
+      try {
+        return globalThis.localStorage?.getItem(TASKS_VIEW_KEY) === 'tree' ? 'tree' : 'list';
+      } catch {
+        return 'list';
+      }
+    }
+    function writeTasksView(view) {
+      try {
+        globalThis.localStorage?.setItem(TASKS_VIEW_KEY, view);
+      } catch {
+        // Not kept: the list again next time.
+      }
+    }
+    /**
+     * A request's tasks and their sub-tasks (`parentId`; a parent comes before what it handed on) as a tree. A sub-task
+     * whose parent is not among them stands at the top, beside the request's own tasks.
+     */
+    function taskTree(rows) {
+      const nodes = new Map();
+      const top = [];
+      for (const row of rows) {
+        if (nodes.has(row.id)) continue;
+        const parent = nodes.get(row.parentId);
+        const node = { row, parent: parent?.row, children: [] };
+        (parent ? parent.children : top).push(node);
+        nodes.set(row.id, node);
+      }
+      return top;
+    }
+    /** The nodes of a `taskTree` in reading order: each task, then what it handed on. */
+    const inOrder = (nodes) => nodes.flatMap((n) => [n, ...inOrder(n.children)]);
+    /** A request's tasks as a tree under it: a line goes from who handed work out to who took it. A task opens from its node. */
+    function TaskTree({ t, need, nodes, onOpen }) {
+      const branch = (list) => h('ul', null, list.map(({ row, children }) =>
+        h(
+          'li',
+          { key: row.id },
+          h(
+            'button',
+            { type: 'button', className: 'dshb-row dshb-tree-node', 'data-dsh-bots-task-node': row.id, 'data-stage': row.stage, title: taskTitle(t, row), onClick: () => onOpen(row.id) },
+            h('span', null, h(BotFace, { id: row.botId, size: 20 })),
+            h(
+              'span',
+              { style: { display: 'flex', flexDirection: 'column', gap: 3, flex: 1, minWidth: 0 } },
+              h('span', { style: { fontSize: SMALL, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, taskTitle(t, row)),
+              h(
+                'span',
+                { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.muted, minWidth: 0 } },
+                h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } }, botName(t, row.botId)),
+                h(TaskChip, { t, row }),
+              ),
+            ),
+          ),
+          children.length ? branch(children) : null,
+        )));
+      return h(
+        'div',
+        { className: 'dshb-tree', 'data-dsh-bots-task-tree': need.id },
+        h(
+          'div',
+          { className: 'dshb-tree-node', style: { fontSize: SMALL, fontWeight: 650 } },
+          h('span', { style: { color: C.label, paddingTop: 2 } }, Icon.target(14)),
+          h('span', { title: str(need.title), style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } }, [need.ref, str(need.title)].filter(Boolean).join(' · ')),
+        ),
+        branch(nodes),
+        h('div', { style: { padding: '8px 4px 2px', fontSize: TINY, color: C.faint } }, t('tasksTreeHint')),
+      );
+    }
+
     /**
      * One request: what you said, what was delivered, what waits for you, and the tasks behind it; everything said
      * about it in a pane beside it, and a box to add to it.
@@ -5508,6 +5603,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [sent, setSent] = useState(0);
       // Original words collapse by default once results exist; user can toggle anytime.
       const [asksOpen, setAsksOpen] = useState(null);
+      const [tasksView, setTasksView] = useState(readTasksView);
       const v = data && typeof data === 'object' && typeof data.id === 'string' ? data : null;
       const detail = useRef(null);
       const historyItems = (Array.isArray(hdata?.items) ? hdata.items : []).filter((x) => x && typeof x === 'object' && ['ask', 'task', 'report'].includes(x.kind));
@@ -5523,9 +5619,22 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         if (history || sent) void reloadHistory();
       }, [history, sent]);
       const tasks = (Array.isArray(v?.tickets) ? v.tickets : []).filter((r) => r && typeof r.id === 'string');
+      // Every task behind it: its own, and the sub-tasks handed on from them (#80).
+      const tree = taskTree([...tasks, ...(Array.isArray(v?.subtasks) ? v.subtasks : []).filter((r) => r && typeof r.id === 'string')]);
+      const allTasks = inOrder(tree);
       const panel = useTasksPanel({
-        t, kind: 'need', id: v?.id ?? id, count: tasks.length, label: t('tasks'), title: t('needTasks', { n: tasks.length }),
-        body: (opening) => tasks.map((r) => h(TaskRow, { key: r.id, t, row: r, onOpen: opening(onOpenTask), env, toast })),
+        t, kind: 'need', id: v?.id ?? id, count: allTasks.length, label: t('tasks'), title: t('needTasks', { n: allTasks.length }),
+        tools: h(
+          'div',
+          { className: 'dshb-seg', role: 'radiogroup', 'aria-label': t('tasksView') },
+          TASKS_VIEWS.map((x) =>
+            h('button', { key: x, type: 'button', role: 'radio', 'aria-checked': tasksView === x, 'data-active': tasksView === x, 'data-dsh-bots-tasks-view': x, onClick: () => (setTasksView(x), writeTasksView(x)) }, t(`tasksView_${x}`)),
+          ),
+        ),
+        body: (opening) =>
+          tasksView === 'tree'
+            ? h(TaskTree, { t, need: v, nodes: tree, onOpen: opening(onOpenTask) })
+            : allTasks.map(({ row, parent }) => h(TaskRow, { key: row.id, t, row, parent, onOpen: opening(onOpenTask), env, toast })),
       });
       useReceipt(detail, !failed && v?.review && v.completion, (box, onScreen) => onScreen(box) && {
         id: v.completion, path: `needs/${encodeURIComponent(v.id)}/viewed`, body: { completion: v.completion },
@@ -13288,6 +13397,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         needAsksShow: 'Show what you said',
         needAsksHide: 'Hide what you said',
         needTasksClose: 'Close tasks',
+        tasksView: 'Show the tasks as',
+        tasksView_list: 'List',
+        tasksView_tree: 'Tree',
+        tasksTreeHint: 'Lines show who handed work to whom, not the order it runs in.',
+        subtaskOf: 'Sub-task of “{title}”',
         subtasks: 'Sub-tasks',
         setCommands: 'Quick commands',
         setCommandsHint: 'Type / in a message box to pick one; its text goes into the box, for you to change before sending.',
@@ -14738,6 +14852,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         needAsksShow: '展开原话',
         needAsksHide: '收起原话',
         needTasksClose: '关闭任务列表',
+        tasksView: '任务展示方式',
+        tasksView_list: '列表',
+        tasksView_tree: '脉络',
+        tasksTreeHint: '连线表示谁把任务分给了谁，不表示执行先后。',
+        subtaskOf: '所属任务：{title}',
         subtasks: '子任务',
         setCommands: '快捷指令',
         setCommandsHint: '在输入框里输入 / 就能选；内容会填进输入框，改好再发送。',
