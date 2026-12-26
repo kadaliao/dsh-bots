@@ -5,9 +5,9 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
-## Unreleased
+## 0.37.1 — 2026-12-26
 
-- **Fixed: Bots could not be reached when a reverse proxy serves Harness under a path.** With Harness at `https://app.example/ui/`, for example, what Bots asked for left out `/ui/` and went to the root of the host, and the panel only said that Bots can't be reached. Its requests, avatars, images in messages, app logos and file downloads now follow the address Harness is at. Nothing changes when you open Harness directly or in the desktop app. Previews of local interactive artifacts still open only on the computer Harness runs on, directly and not through a reverse proxy. See [Install](docs/guide.en.md#install). (#96)
+- **Fixed: Bots could not be reached when a reverse proxy serves Harness under a path.** With Harness at `https://app.example/ui/`, for example, what Bots asked for left out `/ui/` and went to the root of the host, and the panel only said that Bots can't be reached. Its requests, avatars, images in messages, app logos and file downloads now follow the address Harness is at. Nothing changes when you open Harness directly or in the desktop app. Previews of local interactive artifacts still open only on the computer Harness runs on, directly and not through a reverse proxy. See [Install](docs/guide.en.md#install).
 
 ## 0.37.0 — 2026-12-25
 
