@@ -69,6 +69,7 @@ import { askNote, createPush, idleSeconds, messageNote, notifiesOf, taskNote } f
 import { createImages, IMAGE_TYPES, idList, imageId, imageNoteText, imageView, MAX_MESSAGE_IMAGES, refsInContent } from './lib/images.mjs';
 import { fileNoteText, fileRefs, MAX_MESSAGE_FILES, pickerFiles, resolveFile, resolveFiles } from './lib/files.mjs';
 import { attachmentHeader, deliveredKey, deliveredOf, deliveredRefs, deliveredView, pickDelivered } from './lib/delivered.mjs';
+import { callShown, MAX_RULES, ruleFor, sameRule } from './lib/approvals.mjs';
 import { answeredText, approvalWord, askNoticeText, decidedText, notAnsweredText, pickOptions, whichAskText, zhBot } from './lib/asks.mjs';
 import { chatMessageRef, createDiscussions, forkPoint, messageRef, seqByTime } from './lib/discussions.mjs';
 import { CLI_AGENTS, cliAgent, createCliAdapter, createCliSessions } from './lib/cli-agents.mjs';
@@ -4522,6 +4523,7 @@ export function apply(ctx, config, deps = {}) {
   function forgetSession(sessionId) {
     if (!sessionId) return;
     lastSeq.delete(sessionId);
+    callsNow.delete(sessionId);
     memoText.delete(sessionId);
     memoStale.delete(sessionId);
     deliveredIds.delete(sessionId);
@@ -5038,13 +5040,45 @@ export function apply(ctx, config, deps = {}) {
     return Object.keys(out).length ? out : null;
   }
   /**
+   * sessionId → callId → `{name, args}` of the tool calls of its running turn. An approval request names
+   * its call only by id; what it would do is in the Session's log.
+   */
+  const callsNow = new Map();
+  ctx.on('session/event', (session, event) => {
+    const sid = session?.id;
+    if (!sid) return;
+    if (event?.type === 'turn/end') return void callsNow.delete(sid);
+    const d = event?.data;
+    // `run_code` starts calls of its own.
+    const callId = event?.type === 'tool/call' ? d?.callId : event?.type === 'tool/ptc-dispatch-start' ? d?.subCallId : '';
+    if (typeof callId !== 'string' || !callId || !botOfSession(sid)) return;
+    if (!callsNow.has(sid)) callsNow.set(sid, new Map());
+    callsNow.get(sid).set(callId, { name: d.name, args: d.arguments });
+  });
+  /** What a waiting call would do (`shown`, a shell command) and the rule that would allow it for good, as far as each is known. */
+  function approvalCall(request, tool) {
+    const session = request.agent.session;
+    const call = callsNow.get(session.id)?.get(request.callId);
+    if (!call || !tool || call.name !== tool) return {};
+    let folder = '';
+    try {
+      folder = service(ctx, 'workingDirectory')?.get?.(session) ?? session.header?.cwd ?? '';
+    } catch {
+      // Not known: then nothing can be allowed for good.
+    }
+    if (typeof folder !== 'string') folder = '';
+    const at = { tool, args: call.args, folder, secrets: channelSecrets() };
+    return { shown: callShown(at), rule: ruleFor({ ...at, reason: typeof request.reason === 'string' ? request.reason : '' }) };
+  }
+  /**
    * One `approval/request` (Bots 0.17.2): a tool in a bot's home or task Session waits for the person
    * to allow it (a file write, a command outside the sandbox). Recorded like a question (`asks`, with
    * `approval`), so the panel, the task's row and its chat say it waits for them, and its requester hears
    * so. It settles with whichever answers first: the window's card (`next()`) or the panel (`answerAsk`:
    * allow once, or reject); the other card then closes. An abort of the call withdraws it. Approvals of
    * other Sessions pass by untouched. A bot the person set to approve tools automatically (#20) has each
-   * one allowed once at once, with a log line, and nobody is asked.
+   * one allowed once at once, with a log line, and nobody is asked; so has a call the person allowed
+   * for good (`approvalRules`, lib/approvals.mjs).
    */
   function approvalRequest(request, next) {
     const sessionId = request?.agent?.session?.id;
@@ -5057,6 +5091,12 @@ export function apply(ctx, config, deps = {}) {
       ctx.logger?.info?.(`bots: allowed ${tool || 'a tool'} for @${bot.handle} without asking (approves tools automatically)${ticket ? ` in task ${ticket.id}` : ''}`);
       return Promise.resolve('allowed-once');
     }
+    const { shown, rule } = approvalCall(request, tool);
+    if (rule && bot.approvalRules?.some((r) => sameRule(r, rule))) {
+      if (request.signal instanceof AbortSignal && request.signal.aborted) return Promise.resolve('cancelled');
+      ctx.logger?.info?.(`bots: allowed ${tool} for @${bot.handle} without asking (the user always allows this exact call)${ticket ? ` in task ${ticket.id}` : ''}`);
+      return Promise.resolve('allowed-once');
+    }
     const callId = typeof request.callId === 'string' ? request.callId : '';
     const display = approvalDisplay(request.displayReason);
     const reason = typeof request.reason === 'string' ? clip(request.reason.trim(), 600).text : '';
@@ -5067,7 +5107,8 @@ export function apply(ctx, config, deps = {}) {
       ...(ticket ? { ticketId: ticket.id } : {}),
       at: nowMs(),
       native: true,
-      approval: { tool, ...(callId ? { callId } : {}), ...(display ? { display } : {}) },
+      approval: { tool, ...(callId ? { callId } : {}), ...(display ? { display } : {}), ...(shown ? { call: shown } : {}), ...(rule ? { canAlways: true } : {}) },
+      ...(rule ? { rule } : {}),
       questions: [{ id: callId || 'approval', question: display?.en ?? (reason || `Run the tool "${tool || 'unknown'}"`) }],
     };
     asks.set(ask.id, ask);
@@ -5134,7 +5175,8 @@ export function apply(ctx, config, deps = {}) {
   }
   /**
    * POST /asks/:id/answer `{answers}`: the panel answers a waiting question; the timeline shows what was
-   * answered. An approval takes `{outcome}`: 'allowed-once' or 'rejected' (Bots 0.17.2). `chat`: the chat it
+   * answered. An approval takes `{outcome}`: 'allowed-once' or 'rejected' (Bots 0.17.2); `always` with the
+   * first keeps this exact call allowed, from the panel only. `chat`: the chat it
    * was answered from (`{via, who, thread}`, see `chatAnswer`), for the timeline.
    */
   async function answerAsk(id, body, chat = null) {
@@ -5144,6 +5186,16 @@ export function apply(ctx, config, deps = {}) {
       const outcome = body?.outcome;
       if (outcome !== 'allowed-once' && outcome !== 'rejected') return { ok: false, reason: 'answer an approval with outcome "allowed-once" or "rejected"' };
       if (!ask.settle) return { ok: false, reason: 'the approval is no longer waiting' };
+      if (body.always === true) {
+        if (chat || outcome !== 'allowed-once' || !ask.rule) return { ok: false, reason: 'this call cannot be allowed for good; allow it once' };
+        const rules = store.get(ask.botId)?.approvalRules ?? [];
+        if (!rules.some((r) => sameRule(r, ask.rule))) {
+          if (rules.length >= MAX_RULES) return { ok: false, reason: `the bot keeps ${MAX_RULES} calls allowed for good at most; take one back on its Profile first` };
+          store.save({ id: ask.botId, approvalRules: [...rules, { id: randomUUID(), at: nowMs(), ...ask.rule }] });
+        }
+        // The same call waiting elsewhere is answered with it.
+        for (const a of [...asks.values()]) if (a !== ask && a.botId === ask.botId && sameRule(a.rule, ask.rule)) a.settle?.('allowed-once');
+      }
       ask.settle(outcome);
       if (chat) ctx.logger?.info?.(`bots: ${outcome === 'rejected' ? 'rejected' : 'allowed once'} ${ask.approval.tool || 'a tool'} for @${store.get(ask.botId)?.handle ?? ask.botId} from ${chat.via}${chat.who ? ` (${chat.who})` : ''}`);
       return { ok: true };
@@ -8100,6 +8152,14 @@ export function apply(ctx, config, deps = {}) {
       },
     },
     /** Connect a bot to one of the team's apps (`on`), or disconnect it. A chat app is connected to one bot at most. */
+    // A call allowed for good is asked about again.
+    'approvals/forget': {
+      post: (body) => {
+        const bot = store.get(String(body.bot ?? ''));
+        if (!bot) return { ok: false, reason: 'no such bot' };
+        return { ok: true, bot: publicBot(store.save({ id: bot.id, approvalRules: (bot.approvalRules ?? []).filter((r) => r.id !== body.id) })) };
+      },
+    },
     'apps/connect': {
       post: (body) => {
         const bot = store.get(String(body?.botId ?? ''));
@@ -8139,6 +8199,8 @@ export function apply(ctx, config, deps = {}) {
         // Its apps are connected and disconnected on their own (`apps/connect`, Bots 0.23).
         delete input.apps;
         delete input.connections;
+        // What is always allowed is added on an approval and taken back by `approvals/forget`.
+        delete input.approvalRules;
         // Its team (0.16): one hired here, or '' for none; a bot that keeps its team is not asked again.
         if ('team' in input && String(input.team ?? '') !== String(prev?.team ?? '')) {
           try {

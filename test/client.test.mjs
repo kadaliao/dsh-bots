@@ -4765,6 +4765,35 @@ test('approvals: a tool waiting for approval says so on its task, and is allowed
   }
 });
 
+test('approvals: a command is shown, and can be allowed for good when the Host says it can', async () => {
+  const approval = { id: 'ask-8', botId: 'bot-b', sessionId: 'ticket-tworking1', ticketId: 'tworking1', at: Date.now(), native: true, approval: { tool: 'bash', callId: 'c1', call: { text: 'npm run deploy', folder: '/work/site' }, canAlways: true }, questions: [{ id: 'c1', question: 'Run outside the sandbox' }] };
+  await withAsks({ asks: [approval], rows: { tworking1: true } }, async (v) => {
+    click(v.tree, 'data-dsh-bots-tasks-entry');
+    await v.rerender();
+    click(v.tree, 'data-dsh-bots-task', 'tworking1');
+    await v.rerender();
+    assert.match(collect(askCard(v.tree, 'ask-8')).join(' '), /npm run deploy .*in \/work\/site.*this exact call only/s);
+    click(v.tree, 'data-dsh-bots-approval-always', 'ask-8');
+    await v.rerender(1);
+    assert.deepEqual(v.posts.at(-1).body, { outcome: 'allowed-once', always: true });
+  });
+});
+
+test('profile: what is always allowed is listed and can be taken back', async () => {
+  const bot = STATE.bots.find((b) => b.id === 'bot-a');
+  bot.approvalRules = [{ id: 'r1', at: 1_790_000_000_000, tool: 'bash', folder: '/work/site', access: 'danger-full-access', what: 'npm run deploy', why: '' }];
+  try {
+    const v = await openTab('profile', 'bot-a');
+    assert.match(collect(findAll(v.tree, (n) => n.props['data-dsh-bots-approval-rules'])[0]).join(' '), /Always allowed.*npm run deploy.*bash · danger-full-access · \/work\/site/s);
+    click(v.tree, 'data-dsh-bots-approval-forget', 'r1');
+    await flush();
+    assert.deepEqual(v.posts.find((p) => p.path.endsWith('/approvals/forget')).body, { bot: 'bot-a', id: 'r1' });
+    v.hooks.runCleanups();
+  } finally {
+    delete bot.approvalRules;
+  }
+});
+
 test('questions: a task\'s question puts it under Needs you; several questions are ticked and submitted; an approval opens the conversation', async () => {
   const taskAsk = { id: 'ask-2', botId: 'bot-b', sessionId: 'ticket-tworking1', ticketId: 'tworking1', at: Date.now(), continued: true, questions: [{ id: 'tools', question: 'Which checks?', multiSelect: true, options: [{ label: 'Lint' }, { label: 'Test' }] }, { id: 'name', question: 'Name the release?' }] };
   const approval = { id: 'ask-3', botId: 'bot-a', sessionId: 'sess-a', at: Date.now(), native: true, questions: [{ id: 'perm', question: 'Allow rm -rf build?' }] };

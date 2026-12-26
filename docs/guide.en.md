@@ -570,6 +570,14 @@ once, "reject" and it does not. Only those words count (允许 and 拒绝 too); 
 and goes to the dispatcher as usual. Work from a **group** is decided in Harness: the group hears once that it waits,
 since anyone there could reply.
 
+The card shows the command to be run and its folder. For one you keep meeting, press **Always allow**: from then on this
+bot runs that exact command, in that folder and with that access, without asking. One character more, another command
+appended, another folder or wider access, and it asks again; other bots ask as before. What is remembered is the command
+itself: if it runs a script, later changes to that script are allowed too. **Profile → Approvals** lists what is always
+allowed, and **Ask again** takes it back. Writing and editing files (the content differs every time), commands that look
+like they hold a key or token, and very long ones do not have the button. Only the panel on the computer has it: "allow"
+in a chat app counts once, and the phone app has only **Allow once** for now.
+
 For work that has to finish while nobody is around, such as scheduled tasks or a batch of tasks, turn on
 **Approvals → Approve tools automatically** on the bot's **Profile** page (off by default). Once saved, every tool call
 the bot would ask about is allowed at once, as if you had pressed **Allow once**, and no card shows. It covers the bot's

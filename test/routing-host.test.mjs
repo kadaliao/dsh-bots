@@ -1868,6 +1868,69 @@ test('a tool approval the window answers, the call withdraws, or the window fail
   env.dispose();
 });
 
+/** A shell command that asks for wider access, as Harness logs the call and then asks. */
+function askShell(h, agent, args, { callId = 'c1', event = 'tool/call', ...rest } = {}) {
+  const full = { command: 'npm run deploy', sandbox_permissions: 'danger-full-access', justification: 'It has to reach the server.', ...args };
+  h.emit('session/event', agent.session, { type: event, data: { [event === 'tool/call' ? 'callId' : 'subCallId']: callId, name: 'bash', arguments: event === 'tool/call' ? JSON.stringify(full) : full } });
+  return approve(h, agent, { toolName: 'bash', callId, reason: `escalate sandbox to ${full.sandbox_permissions}: ${full.justification}`, ...rest });
+}
+
+test('always allow: this bot, this exact command, folder and access, in every conversation of it, until taken back', async () => {
+  const env = boot();
+  const { h, api } = env;
+  const forge = api.store.save({ name: 'Forge' });
+  const sid = await api.userSend(api.store.find('atlas'), 'Ship it');
+  const [r] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@forge', text: 'Deploy it.' } }] });
+  const worker = h.agentsById.get(api.tickets.get(r.ticket.id).sessionId);
+  const home = h.agentsById.get(await api.userSend(api.store.get(forge.id), 'Deploy again'));
+  for (const a of [worker, home, h.agentsById.get(sid)]) a.session.header = { cwd: '/work/site' };
+  const asks = () => api.state().asks;
+
+  const first = askShell(h, worker);
+  const waitingToo = askShell(h, home);
+  assert.deepEqual(asks()[0].approval, { tool: 'bash', callId: 'c1', call: { text: 'npm run deploy', folder: '/work/site' }, canAlways: true });
+  assert.equal('rule' in asks()[0], false);
+  // A chat's answer, or a rejection, keeps nothing.
+  assert.equal((await decideRoute(api, asks()[0].id, { outcome: 'rejected', always: true })).ok, false);
+  assert.deepEqual(await decideRoute(api, asks()[0].id, { outcome: 'allowed-once', always: true }), { ok: true });
+  assert.equal(await first.out, 'allowed-once');
+  assert.equal(await waitingToo.out, 'allowed-once', 'the same call waiting elsewhere goes ahead too');
+  const [rule] = api.store.get(forge.id).approvalRules;
+  assert.deepEqual([rule.tool, rule.what, rule.folder, rule.access], ['bash', 'npm run deploy', '/work/site', 'danger-full-access']);
+
+  // Again, whatever it says about itself and through `run_code`: nobody is asked.
+  assert.equal(await askShell(h, home, { justification: 'Once more.', description: 'Deploy', timeoutMs: 5 }).out, 'allowed-once');
+  assert.equal(await askShell(h, worker, {}, { event: 'tool/ptc-dispatch-start', callId: 'sub-1' }).out, 'allowed-once');
+  assert.equal(await askShell(h, worker, { command: 'npm run deploy', workdir: '.' }).out, 'allowed-once');
+  assert.equal(asks().length, 0);
+  const stop = new AbortController();
+  stop.abort();
+  assert.equal(await askShell(h, home, {}, { signal: stop.signal }).out, 'cancelled');
+
+  // Anything else asks: one more character, another folder, other access, another computer, another bot, an unknown call.
+  const asksFor = async (go) => {
+    go();
+    assert.equal(asks().length, 1);
+    await decideRoute(api, asks()[0].id, { outcome: 'rejected' });
+  };
+  await asksFor(() => askShell(h, home, { command: 'npm run deploy ' }));
+  await asksFor(() => askShell(h, home, { command: 'npm run deploy && rm -rf /' }));
+  await asksFor(() => askShell(h, home, { workdir: '../other' }));
+  await asksFor(() => askShell(h, home, { sandbox_permissions: 'workspace-write' }));
+  await asksFor(() => askShell(h, home, {}, { reason: 'escalate sandbox to danger-full-access on build-box in /work/site: It has to reach the server.' }));
+  await asksFor(() => askShell(h, h.agentsById.get(sid)));
+  await asksFor(() => approve(h, home, { toolName: 'bash', callId: 'never-logged' }));
+
+  // Only an approval adds one: not the profile form, not the bots' tools.
+  api.routes.save.post({ bot: { id: forge.id, approvalRules: [] } });
+  await h.tools.get('bot_update').execute({ bot: '@forge', approvalRules: [{ ...rule, id: 'x', what: 'rm -rf /' }] }, { agent: h.agentsById.get(sid) });
+  assert.deepEqual(api.store.get(forge.id).approvalRules.map((x) => x.what), ['npm run deploy']);
+  const left = await api.request('POST', '/__dsh_bots/approvals/forget', { bot: forge.id, id: rule.id });
+  assert.equal(left.bot.approvalRules, undefined);
+  await asksFor(() => askShell(h, home));
+  env.dispose();
+});
+
 /** A dispatcher with one task of @forge, whose Session's model can be switched. */
 async function fallbackTask(bot = {}) {
   const timers = [];

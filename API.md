@@ -159,6 +159,7 @@ Bot = {
   apps: App[],                      // read-only: the apps it is connected to, in that order, keys masked
   tools: { deny: string[], routerAllow?: string[] },   // see Abilities and tool limits
   model: { provider, model, reasoningEffort? } | null, // null = Harness's default
+  approvalRules?: Rule[],       // calls allowed for good; see Questions and approvals
   fallbackModel?: { provider, model, reasoningEffort? }, // what a task goes on with when `model` fails; set in the panel only (`save`; null clears it)
   sessionId: string | null,     // the bot's home Session
   team?: string,                // a team id (a hired template's, or one of your own)
@@ -989,10 +990,22 @@ and the Host logs one info line per call. A call whose signal has already aborte
 stored only when true and set only through the panel's `POST /save` (`bot.autoApprove`); `bot_create`, `bot_update`
 and team templates do not set it. It changes no Harness permission preset; turned off, the next approval asks again.
 
+A call can be allowed for good (`lib/approvals.mjs`). The request names its call only by `callId`, so Bots keeps the
+`tool/call` and `tool/ptc-dispatch-start` events of a bot's running turn and looks the arguments up. A rule is one exact
+call: `{ id, at, tool, folder, access, what, why }`, where `folder` is the Session's current directory with a shell
+call's `workdir`, `access` its `sandbox_permissions`, `what` the command (another tool: its arguments as JSON with sorted
+keys), and `why` the request's `reason` without the bot's `justification`. All five must be equal; there are no patterns.
+None is offered (`canAlways` absent) for writing or editing files, a shell call without `sandbox_permissions` or with
+arguments Bots does not know, more than 2000 characters, or anything that looks like it holds a secret. Rules live in
+`bot.approvalRules` (at most 100), apply to all of the bot's Sessions, and settle a matching request `allowed-once` with
+a log line. Only `asks/<id>/answer` with `always: true` adds one (`save`, the bots' tools and chat replies cannot), and
+`approvals/forget` removes it.
+
 ```ts
 Ask = { id, botId, sessionId, ticketId?, at, native?: true, continued?: true,
         questions: { id, question, header?, detail?, options?: { label, description? }[], multiSelect? }[],
-        approval?: { tool, callId?, display?: { [lang]: text } /* from displayReason */ } }   // oldest first in state.asks
+        approval?: { tool, callId?, display?: { [lang]: text } /* from displayReason */,
+                     call?: { text, folder? } /* a shell command, secrets taken out */, canAlways?: true } }   // oldest first in state.asks
 ```
 `native` questions carry only `{ id, question }`. An approval's one question is `{ id: callId | 'approval', question }`,
 the question being `display.en`, else `reason`, else `Run the tool "<tool>"`. `state.bots[].asking` counts those
@@ -1001,7 +1014,8 @@ waiting in a bot's home; task rows and views carry `asking: true` (and `askingAp
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
-| POST | `asks/<id>/answer` | a question: `{ answers: { id, selected: string[], custom? }[] }`; an approval: `{ outcome: 'allowed-once' \| 'rejected' }` | `{ ok: true }`, or `{ ok: false, reason }`: unknown or already answered, a `native` question, or an invalid answer (every question needs exactly one item, labels must be offered ones, a single choice takes one option or `custom`, none may be empty) |
+| POST | `asks/<id>/answer` | a question: `{ answers: { id, selected: string[], custom? }[] }`; an approval: `{ outcome: 'allowed-once' \| 'rejected', always?: true /* with allowed-once, when canAlways */ }` | `{ ok: true }`, or `{ ok: false, reason }`: unknown or already answered, a `native` question, or an invalid answer (every question needs exactly one item, labels must be offered ones, a single choice takes one option or `custom`, none may be empty) |
+| POST | `approvals/forget` | `{ bot, id }` | `{ ok, bot }` |
 
 A panel answer to a question is logged in the timeline as a user message, `"<question>\n→ <answer>"`, with `ticket`
 for a task; an approval is not logged. A chat the turn came from gets one notice per question, or that the bot waits

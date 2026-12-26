@@ -3543,11 +3543,11 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const submit = () => (complete ? post(questions.map((q) => item(q, pickOf(q)))) : undefined);
       // A tool waiting for approval (Bots 0.17.2): allowed once or rejected here, or in the conversation.
       const approval = ask.approval && typeof ask.approval === 'object' ? ask.approval : null;
-      const decide = (outcome) => {
+      const decide = (outcome, always = false) => {
         if (busy) return;
         setBusy(true);
         setError('');
-        postJson(`asks/${encodeURIComponent(ask.id)}/answer`, { outcome })
+        postJson(`asks/${encodeURIComponent(ask.id)}/answer`, { outcome, ...(always ? { always: true } : {}) })
           .then((r) => {
             if (r?.ok) {
               onAnswered?.();
@@ -3573,6 +3573,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             q.header ? h('div', null, h(Badge, { color: C.label }, str(q.header))) : null,
             h('div', { style: { fontWeight: 600, fontSize: FONT, wordBreak: 'break-word' } }, approval ? approvalText(q) : str(q.question)),
             approval && str(approval.tool) ? h('div', { 'data-dsh-bots-approval-tool': approval.tool, style: { fontSize: TINY, color: C.muted } }, t('askApprovalTool', { tool: str(approval.tool) })) : null,
+            str(approval?.call?.text) ? h('div', { 'data-dsh-bots-approval-call': true, style: { display: 'flex', flexDirection: 'column', gap: 2 } }, h('pre', { className: 'dshb-mono dshb-scroll', style: { margin: 0, padding: '7px 10px', borderRadius: 8, background: C.layer2, fontSize: 12, lineHeight: 1.5, maxHeight: 160, whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, approval.call.text), str(approval.call.folder) ? h('span', { style: { fontSize: TINY, color: C.faint, wordBreak: 'break-all' } }, t('approvalFolder', { folder: approval.call.folder })) : null) : null,
             q.detail ? h(Clamp, { t, text: q.detail, lines: 6, style: { fontSize: SMALL, color: C.muted } }) : null,
             ask.native
               ? null
@@ -3596,8 +3597,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           ? h(
               'div',
               { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
-              h('span', { style: { fontSize: SMALL, color: C.muted, flex: 1, minWidth: 160 } }, t(approval ? 'askApprovalHint' : 'askNativeHint')),
+              h('span', { style: { fontSize: SMALL, color: C.muted, flex: 1, minWidth: 160 } }, t(!approval ? 'askNativeHint' : approval.canAlways ? 'askApprovalAlwaysHint' : 'askApprovalHint')),
               approval ? h(Btn, { size: 'sm', disabled: busy, onClick: () => decide('rejected'), 'data-dsh-bots-approval-reject': ask.id }, t('approvalReject')) : null,
+              approval?.canAlways ? h(Btn, { size: 'sm', disabled: busy, onClick: () => decide('allowed-once', true), 'data-dsh-bots-approval-always': ask.id }, t('approvalAlways')) : null,
               approval ? h(Btn, { kind: 'primary', size: 'sm', disabled: busy, onClick: () => decide('allowed-once'), 'data-dsh-bots-approval-allow': ask.id }, t('approvalAllowOnce')) : null,
               env?.canOpen?.()
                 ? h(Btn, { icon: Icon.chat(14), size: 'sm', 'data-dsh-bots-ask-open': ask.sessionId, onClick: () => (env.openSession?.(ask.sessionId) === true ? undefined : setError(t('openFailed'))) }, t('openConversation'))
@@ -7894,6 +7896,40 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
 
     // --- profile tab ------------------------------------------------------------------
 
+    /** The exact calls a bot was allowed for good; taking one back takes effect at once. */
+    function ApprovalRules({ t, bot, toast }) {
+      const rules = Array.isArray(bot.approvalRules) ? bot.approvalRules : [];
+      const [busy, setBusy] = useState(false);
+      if (!rules.length) return null;
+      const forget = (id) => {
+        setBusy(true);
+        postJson('approvals/forget', { bot: bot.id, id })
+          .then((r) => (r?.ok ? refreshState() : toast(r?.reason || t('actionFailed'), 'error')))
+          .finally(() => setBusy(false));
+      };
+      return h(
+        'div',
+        { 'data-dsh-bots-approval-rules': rules.length, style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+        h('div', { style: { fontSize: SMALL, fontWeight: 600 } }, t('approvalRules')),
+        h('div', { style: { fontSize: TINY, color: C.muted, lineHeight: 1.5 } }, t('approvalRulesHint')),
+        rules
+          .slice()
+          .reverse()
+          .map((r) =>
+            h(
+              'div',
+              { key: r.id, 'data-dsh-bots-approval-rule': r.id, style: { display: 'flex', alignItems: 'flex-start', gap: 10, padding: '8px 12px', border: `1px solid ${C.border1}`, borderRadius: 10, background: C.layer1 } },
+              h(
+                'div',
+                { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 } },
+                h('span', { className: 'dshb-mono', style: { fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-word' } }, r.what),
+                h('span', { style: { fontSize: TINY, color: C.faint, wordBreak: 'break-all' } }, [r.tool, r.access, r.folder, r.at ? fmtDate(r.at) : ''].filter(Boolean).join(' · ')),
+              ),
+              h(Btn, { size: 'sm', kind: 'ghost', disabled: busy, onClick: () => forget(r.id), 'data-dsh-bots-approval-forget': r.id }, t('approvalForget')),
+            ),
+          ),
+      );
+    }
     const profileOf = (bot) => ({
       name: str(bot.name),
       handle: str(bot.handle),
@@ -8283,6 +8319,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                   h('span', { 'data-dsh-bots-auto-approve-note': true, style: { fontSize: TINY, color: draft.autoApprove ? ink('#b45309') : C.muted, lineHeight: 1.5 } }, draft.autoApprove ? t('autoApproveOn', { name: botLabel }) : t('autoApproveOff')),
                 ),
               ),
+              h(ApprovalRules, { t, bot, toast }),
             ),
           ),
         ),
@@ -14546,6 +14583,12 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         askApprovalTitle: '{name} is waiting for your approval',
         askApprovalTool: 'Tool: {tool}',
         askApprovalHint: 'Allowing it lets this one call go ahead. You can also decide in the conversation.',
+        askApprovalAlwaysHint: '“Always allow” is for this bot and this exact call only: the same command or arguments, in the same folder. If it runs a script, later changes to that script are allowed too. Take it back on the bot’s Profile.',
+        approvalFolder: 'in {folder}',
+        approvalAlways: 'Always allow',
+        approvalRules: 'Always allowed',
+        approvalRulesHint: 'These exact calls run without asking. Anything that differs by one character, runs in another folder or needs wider access is asked about.',
+        approvalForget: 'Ask again',
         approvalAllowOnce: 'Allow once',
         approvalReject: 'Reject',
         askContinued: '{name} went on with other work; your answer still reaches it.',
@@ -16026,6 +16069,12 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         askApprovalTitle: '{name} 在等你批准',
         askApprovalTool: '工具：{tool}',
         askApprovalHint: '允许只放行这一次调用。也可以在对话里决定。',
+        askApprovalAlwaysHint: '「总是允许」只对这个 Bot、这个文件夹里一字不差的同一个操作生效。如果命令会运行脚本，脚本以后改了也会放行。可以在 Bot 的资料页撤销。',
+        approvalFolder: '文件夹：{folder}',
+        approvalAlways: '总是允许',
+        approvalRules: '总是允许的操作',
+        approvalRulesHint: '这些操作一字不差地重复时直接运行，不再问你。命令差一个字、换了文件夹或要更大的权限，都会重新询问。',
+        approvalForget: '恢复询问',
         approvalAllowOnce: '允许一次',
         approvalReject: '拒绝',
         askContinued: '{name} 先去做别的了，你的回答仍会送到。',
