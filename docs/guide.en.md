@@ -1295,6 +1295,12 @@ For the latest unreleased code, use the Git spec `git+https://github.com/kadalia
 Refresh the page once after installing. For pictures and AI avatars, install [Images](#images) too: one click
 on its card under **Apps**.
 
+Harness's web UI can be behind a reverse proxy, also under a path such as `https://app.example/ui/`. Bots follows
+the address Harness is at, with nothing to set. Set the proxy up as Harness itself needs it: take the `/ui/` prefix
+off before forwarding, keep the `Host` the browser sent, and keep the `/` at the end of the address. The exception is
+the preview of [local interactive artifacts](#local-interactive-artifacts): it opens only on the computer Harness runs
+on, directly and not through a reverse proxy.
+
 ## Updates
 
 The plugin checks whether a newer version of itself is out once when Harness starts (or the window

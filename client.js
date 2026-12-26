@@ -28,7 +28,18 @@ window.__ModuleLoader__.load({
     let hostEnv = null;
     /** How close to a new topic Harness closing the panel counts as caused by it (it archived the conversation behind). */
     const ROTATE_WINDOW_MS = 3000;
-    const R = '/__dsh_bots/';
+    /** The Host's routes, and how the addresses it hands out (avatars, images) and takes back start. */
+    const ROUTE = '/__dsh_bots/';
+    /** The routes as this page reaches them: under the path a reverse proxy serves Harness at, if any (#96). */
+    const R = (() => {
+      try {
+        return new URL(ROUTE.slice(1), document.baseURI).pathname;
+      } catch {
+        return ROUTE;
+      }
+    })();
+    /** An address from the Host as this page loads it. For showing only: what is kept or sent back stays as the Host gave it. */
+    const srcOf = (url) => (typeof url === 'string' && url.startsWith(ROUTE) ? R + url.slice(ROUTE.length) : url);
     const STATE_POLL_MS = 5000;
     /** While a bot works (or a picture is being drawn), its live status is polled this often (`activity`, a small answer). */
     const LIVE_POLL_MS = 1500;
@@ -1138,7 +1149,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const wide = [...letters].length > 1 && !/[\u3000-\u9fff]/.test(letters);
       const face =
         a.kind === 'image' && a.url
-          ? h('img', { src: a.url, alt: '', draggable: false, style: { width: '100%', height: '100%', objectFit: 'cover', display: 'block', borderRadius: '50%' } })
+          ? h('img', { src: srcOf(a.url), alt: '', draggable: false, style: { width: '100%', height: '100%', objectFit: 'cover', display: 'block', borderRadius: '50%' } })
           : h(
               'span',
               {
@@ -6064,7 +6075,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                                 h(
                                   'div',
                                   { key: img.id, className: 'dshb-attach-item', 'data-dsh-bots-need-image': img.id, title: str(img.name) || img.id },
-                                  h('img', { src: img.url, alt: str(img.name) }),
+                                  h('img', { src: srcOf(img.url), alt: str(img.name) }),
                                   h('button', { type: 'button', className: 'dshb-attach-x', title: t('removeImage'), 'aria-label': t('removeImage'), disabled: busy, 'data-dsh-bots-need-image-remove': img.id, onClick: () => dropImage(img.id) }, Icon.close(10)),
                                 ),
                               ),
@@ -6731,7 +6742,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       }
     };
     /** The images of a message the Host listed (`{id, url, width, height, name?}`). */
-    const imagesOf = (m) => (Array.isArray(m?.images) ? m.images.filter((i) => i && typeof i.url === 'string' && i.url.startsWith(R)) : []);
+    const imagesOf = (m) => (Array.isArray(m?.images) ? m.images.filter((i) => i && typeof i.url === 'string' && i.url.startsWith(ROUTE)) : []);
     /** The files a message or a task references (`{name, path?}`: its name for show, and its full path once the Host has it). */
     const filesOf = (m) => (Array.isArray(m?.files) ? m.files.filter((f) => f && typeof f.name === 'string' && f.name !== '') : []);
     /** The files a bot handed over with a message (Bots 0.22). */
@@ -7641,7 +7652,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           h(
             'div',
             { key: a.key, className: 'dshb-attach-item', 'data-status': a.status, 'data-dsh-bots-attached-item': a.status, title: a.status === 'error' ? a.reason : a.name },
-            a.preview || a.image?.url ? h('img', { src: a.preview || a.image.url, alt: a.name }) : null,
+            a.preview || a.image?.url ? h('img', { src: a.preview || srcOf(a.image.url), alt: a.name }) : null,
             a.status === 'uploading' ? h('span', { className: 'dshb-attach-spin' }) : null,
             a.status === 'error' ? h('span', { className: 'dshb-attach-bad' }, t('imageRefused')) : null,
             h('button', { type: 'button', className: 'dshb-attach-x', title: t('removeImage'), 'aria-label': t('removeImage'), 'data-dsh-bots-attached-remove': a.key, onClick: () => att.remove(a.key) }, Icon.close(10)),
@@ -7692,7 +7703,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               },
               style: thumbSize(img, edge),
             },
-            h('img', { src: img.url, alt: img.name || '', loading: 'lazy' }),
+            h('img', { src: srcOf(img.url), alt: img.name || '', loading: 'lazy' }),
           ),
         ),
         open >= 0 ? h(Lightbox, { t, images: list, at: open, onClose: () => setOpen(-1), onMove: setOpen }) : null,
@@ -7723,14 +7734,14 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         h(
           'div',
           { className: 'dshb-lightbox', role: 'dialog', 'aria-label': img.name || t('openImage'), 'data-dsh-bots-lightbox': img.id ?? at, onClick: onClose },
-          h('img', { src: img.url, alt: img.name || '', onClick: (e) => e.stopPropagation?.() }),
+          h('img', { src: srcOf(img.url), alt: img.name || '', onClick: (e) => e.stopPropagation?.() }),
           h(
             'div',
             { className: 'dshb-lightbox-bar', onClick: (e) => e.stopPropagation?.() },
             many ? h('button', { type: 'button', className: 'dshb-lightbox-btn', title: t('prevImage'), 'aria-label': t('prevImage'), onClick: () => go(-1) }, Icon.back(14)) : null,
             many ? h('span', null, `${at + 1} / ${images.length}`) : img.name ? h('span', null, img.name) : null,
             many ? h('button', { type: 'button', className: 'dshb-lightbox-btn', title: t('nextImage'), 'aria-label': t('nextImage'), onClick: () => go(1) }, Icon.arrow(14)) : null,
-            h('a', { className: 'dshb-lightbox-btn', href: img.url, target: '_blank', rel: 'noreferrer', title: t('openImageNew'), 'aria-label': t('openImageNew') }, Icon.open(14)),
+            h('a', { className: 'dshb-lightbox-btn', href: srcOf(img.url), target: '_blank', rel: 'noreferrer', title: t('openImageNew'), 'aria-label': t('openImageNew') }, Icon.open(14)),
             h('button', { type: 'button', className: 'dshb-lightbox-btn', title: t('close'), 'aria-label': t('close'), onClick: onClose }, Icon.close(14)),
           ),
         ),

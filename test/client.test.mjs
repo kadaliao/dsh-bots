@@ -81,7 +81,7 @@ function fakeReact() {
   return { React: { createElement, useState: hooks.useState, useRef: hooks.useRef, useEffect: hooks.useEffect }, hooks };
 }
 
-async function loadClient({ primitives } = {}) {
+async function loadClient({ primitives, baseURI } = {}) {
   const { React, hooks } = fakeReact();
   let factory;
   globalThis.window = {
@@ -93,12 +93,18 @@ async function loadClient({ primitives } = {}) {
     },
   };
   new Function('source', `${source}\n//# sourceURL=client.js`)(source);
-  const exports = factory((name) => {
-    if (name === 'react') return React;
-    if (name === '@deepseek-ai/dsh-client-ui-primitives' && primitives) return primitives;
-    throw new Error(`unexpected require ${name}`);
-  });
-  return { exports, hooks };
+  // Where the page is, for the client to read as it loads.
+  if (baseURI) globalThis.document = { baseURI };
+  try {
+    const exports = factory((name) => {
+      if (name === 'react') return React;
+      if (name === '@deepseek-ai/dsh-client-ui-primitives' && primitives) return primitives;
+      throw new Error(`unexpected require ${name}`);
+    });
+    return { exports, hooks };
+  } finally {
+    if (baseURI) delete globalThis.document;
+  }
 }
 
 function fakeContext({ services = {} } = {}) {
@@ -8464,3 +8470,129 @@ test('the names of the settings tabs: English and Chinese, in the client and in 
     assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
   }
 });
+
+/**
+ * Go through what loads or sends something of Bots with the page at `baseURI`, and give back the addresses it used.
+ * The Host is behind `mount`: it gets paths without it, and names its pictures without it.
+ */
+async function addressesAt(baseURI, mount) {
+  const kept = NEED_DETAIL.ntodo0001;
+  const image = (id) => ({ id, url: `/__dsh_bots/image/${id}`, width: 800, height: 600, name: `${id}.png` });
+  const file = { path: '/work/plan.md', name: 'plan.md', sessionId: 'sess-a', seq: 12, index: 0 };
+  const reader = globalThis.FileReader;
+  globalThis.FileReader = class {
+    readAsDataURL() {
+      this.result = 'data:image/png;base64,iVBORw0KGgo=';
+      setTimeout(() => this.onload?.(), 0);
+    }
+  };
+  const out = { asked: [], shown: {} };
+  try {
+    await withFixtures(() => {
+      NEED_DETAIL.ntodo0001 = { ...kept, images: [image('attneed')] };
+      CATALOG.templates[0] = { ...CATALOG.templates[0], logo: 'github' };
+      MESSAGES.push({ id: 'm9', from: 'bot-a', to: 'user', chat: 'bot-a', text: 'Done', at: Date.now() - 5_000, kind: 'reply', images: [image('attmsg')], delivered: [file] });
+    }, async () => {
+      const { exports, hooks } = await loadClient({ baseURI });
+      const { ctx, seen } = fakeContext();
+      exports.apply(ctx);
+      const posts = mockFetch();
+      const host = globalThis.fetch;
+      globalThis.fetch = async (url, init) => {
+        const path = String(url);
+        if (path.startsWith('api/')) return { ok: false, status: 404, json: async () => null };
+        out.asked.push(`${init?.method ?? 'GET'} ${path}`);
+        if (!path.startsWith(`${mount}/__dsh_bots/`)) return { ok: false, status: 404, json: async () => null };
+        if (init?.method === 'HEAD') return { ok: true, status: 200 };
+        if (path.endsWith('/images')) return { ok: true, json: async () => ({ ok: true, image: image('attnew') }) };
+        return host(path.slice(mount.length), init);
+      };
+      const panel = seen.slots.find((s) => s.options.name === 'main').component;
+      let tree = await renderSettled(panel, {}, hooks);
+      const rerender = async (n = 3) => {
+        for (let i = 0; i < n; i += 1) {
+          hooks.rewind();
+          tree = panel({});
+          await flush();
+        }
+        hooks.rewind();
+        tree = panel({});
+      };
+      const srcs = (attr, value) => findAll(findAll(tree, (n) => (value === undefined ? n.props[attr] !== undefined : n.props[attr] === value)), (n) => n.type === 'img').map((n) => n.props.src);
+
+      // The chat: an avatar, a message's image, the same one opened large and in a new tab, one being attached, a file saved.
+      out.shown.avatar = srcs('data-dsh-bots-row', 'bot-b');
+      out.shown.message = srcs('data-dsh-bots-msg-image', 'attmsg');
+      const [input] = findAll(tree, (n) => n.props['data-dsh-bots-attach-input'] === 'chat');
+      input.props.onChange({ target: { files: [{ name: 'shot.png', type: 'image/png' }] } });
+      await new Promise((r) => setTimeout(r, 5));
+      await rerender();
+      out.shown.attached = srcs('data-dsh-bots-attached-item', 'ready');
+      const link = { click: () => (out.saved = link.href), remove() {} };
+      globalThis.document = { createElement: () => link, body: { appendChild() {} } };
+      try {
+        click(tree, 'data-dsh-bots-delivered-save', 'plan.md');
+        await flush();
+      } finally {
+        delete globalThis.document;
+      }
+      click(tree, 'data-dsh-bots-msg-image', 'attmsg');
+      await rerender(1);
+      const [large] = findAll(tree, (n) => n.props['data-dsh-bots-lightbox'] === 'attmsg');
+      out.shown.large = [...srcs('data-dsh-bots-lightbox', 'attmsg'), ...findAll(large, (n) => n.type === 'a').map((n) => n.props.href)];
+
+      // A bot with a picture, saved from its Profile tab.
+      click(tree, 'data-dsh-bots-row', 'bot-b');
+      await rerender();
+      click(tree, 'data-dsh-bots-tab', 'profile');
+      await rerender();
+      click(tree, 'data-dsh-bots-auto-approve-switch');
+      await rerender(1);
+      click(tree, 'data-dsh-bots-save');
+      await flush();
+      out.savedAvatar = posts.find((p) => p.path === '/__dsh_bots/save')?.body.bot.avatar.url;
+
+      // The logos of the apps, and what a card in To do was filed with.
+      click(tree, 'data-dsh-bots-apps-entry');
+      await rerender();
+      out.shown.logo = [...new Set(srcs('data-dsh-bots-app-logo', 'github'))];
+      click(tree, 'data-dsh-bots-needs-entry');
+      await rerender();
+      click(tree, 'data-dsh-bots-need', 'ntodo0001');
+      await rerender();
+      out.shown.need = srcs('data-dsh-bots-need-image', 'attneed');
+      hooks.runCleanups();
+    });
+  } finally {
+    NEED_DETAIL.ntodo0001 = kept;
+    globalThis.FileReader = reader;
+  }
+  return out;
+}
+
+for (const [where, baseURI, mount] of [
+  ['under a path of a reverse proxy', 'https://host/dsh/', '/dsh'],
+  ['under a longer path, at its index.html', 'https://host/a/dsh/index.html?x=1#y', '/a/dsh'],
+  ['at the root of a host', 'http://127.0.0.1:3080/', ''],
+  ['in the desktop app', 'dsh-app://app/', ''],
+  ['at an address nothing can be resolved against', 'about:blank', ''],
+  ['without a document', undefined, ''],
+]) {
+  test(`addresses: what Bots loads and sends with the page ${where} (#96)`, async () => {
+    const at = await addressesAt(baseURI, mount);
+    const R = `${mount}/__dsh_bots/`;
+    assert.deepEqual(at.asked.filter((x) => !x.split(' ')[1].startsWith(R)), []);
+    for (const x of [`GET ${R}state`, `POST ${R}images`, `POST ${R}save`, `HEAD ${R}delivered/sess-a/12/0`]) assert.ok(at.asked.includes(x), x);
+    assert.equal(at.saved, `${R}delivered/sess-a/12/0`);
+    assert.deepEqual(at.shown, {
+      avatar: [`${R}avatar/bot-b?v=1`],
+      message: [`${R}image/attmsg`],
+      attached: [`${R}image/attnew`],
+      large: [`${R}image/attmsg`, `${R}image/attmsg`],
+      logo: [`${R}logo/github.png`],
+      need: [`${R}image/attneed`],
+    });
+    // The Host keeps a picture only by its own address.
+    assert.equal(at.savedAvatar, '/__dsh_bots/avatar/bot-b?v=1');
+  });
+}

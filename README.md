@@ -109,7 +109,7 @@ https://raw.githubusercontent.com/kadaliao/dsh-plugins/main/marketplace.json
 然后安装 **Bots**。Discover 标签属于实验性的 **Custom plugin markets** 功能；看不到的话先在
 **Plugins → Experimental plugins** 里打开。不用 Discover 的话，把包名 `@kadaliao/dsh-bots` 贴进插件管理器。
 
-安装后刷新一次页面。有新版本时面板会提醒，点「更新」即可。
+安装后刷新一次页面。有新版本时面板会提醒，点「更新」即可。Harness 放在反向代理的子路径下也能用，见[安装](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#安装)。
 
 ## 文档
 

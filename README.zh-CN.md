@@ -32,4 +32,6 @@ Android 版 DSH Bots App 支持在应用内检查、下载并校验新版本 APK
 
 从 Bots 返回 Harness 的按钮、打开 Bots 时自动收起 Harness 原生左栏的开关，以及 Bots 设置的六个标签页（常规、快捷指令、任务与话题、记忆、Hook、手机），见[聊天](docs/guide.md#聊天回复一条消息就开一个讨论串)。
 
+Harness 放在反向代理的子路径下时怎么用 Bots，见[安装](docs/guide.md#安装)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).
