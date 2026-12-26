@@ -11133,6 +11133,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [until, setUntil] = useState('');
       const [q, setQ] = useState('');
       const [editing, setEditing] = useState(null);
+      const [past, setPast] = useState(false);
       const put = (note, ok) =>
         postJson('memory/put', { scope, note }).then((r) => {
           if (r?.ok) {
@@ -11204,6 +11205,65 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                   h('button', { type: 'button', className: 'dshb-link', title: n.pinned ? t('unpin') : t('pin'), 'data-dsh-bots-note-pin': n.id, onClick: () => put({ id: n.id, pinned: !n.pinned }), style: { color: n.pinned ? ink('#d99a00') : C.faint, display: 'inline-flex', paddingTop: 2 } }, Icon.star(13)),
                   h('button', { type: 'button', className: 'dshb-link', title: t('delete'), 'data-dsh-bots-note-delete': n.id, onClick: () => remove(n.id), style: { color: C.faint, display: 'inline-flex', paddingTop: 2 } }, Icon.trash(13)),
                 ),
+              ),
+            ),
+        h('button', { type: 'button', className: 'dshb-link', 'data-dsh-bots-notes-history': scope, onClick: () => setPast(true), style: { alignSelf: 'flex-start', fontSize: TINY } }, t('notesHistory')),
+        past ? h(NotesHistoryModal, { t, scope, toast, onChanged: reload, onClose: () => setPast(false) }) : null,
+      );
+    }
+    /** What the latest consolidations did to one list of notes, each of which can be taken back. */
+    function NotesHistoryModal({ t, scope, toast, onChanged, onClose }) {
+      const { data, failed, reload } = useJson(`memory/history?scope=${encodeURIComponent(scope)}`);
+      const [busy, setBusy] = useState('');
+      const items = data?.history ?? [];
+      const undo = (id) => {
+        setBusy(id);
+        postJson('memory/undo', { scope, id })
+          .then((r) => {
+            if (r?.ok) {
+              toast(!r.undone ? t('historyNothing') : r.kept ? t('historyUndoneSome', { n: r.undone, kept: r.kept }) : t('historyUndone', { n: r.undone }), r.undone ? 'ok' : 'error');
+              void reload();
+              void onChanged();
+              void refreshState();
+            } else toast(r?.reason || t('actionFailed'), 'error');
+          })
+          .finally(() => setBusy(''));
+      };
+      const line = (mark, color, note, extra = '') =>
+        h(
+          'div',
+          { style: { display: 'flex', gap: 8, fontSize: SMALL, lineHeight: 1.5 } },
+          h('span', { style: { flex: 'none', width: 44, color } }, mark),
+          h('span', { style: { flex: 1, minWidth: 0, color: C.primary, wordBreak: 'break-word' } }, note.text, extra || note.until ? h('span', { style: { color: C.faint } }, ` · ${[note.until ? t('noteUntil', { date: note.until }) : '', extra].filter(Boolean).join(' · ')}`) : null),
+        );
+      const change = ({ before, after, expired }, i) =>
+        h(
+          'div',
+          { key: i, 'data-dsh-bots-history-change': (before ?? after).id },
+          before ? line(after ? t('historyBefore') : t('historyRemoved'), after ? C.faint : C.error, before, expired ? t('historyExpired') : '') : null,
+          after ? line(before ? t('historyAfter') : t('historyAdded'), C.ok, after) : null,
+        );
+      return h(
+        Modal,
+        { title: t('notesHistory'), onClose, width: 680, closeLabel: t('close') },
+        h('div', { style: { fontSize: SMALL, color: C.muted, lineHeight: 1.6 } }, t('historyHint')),
+        !items.length
+          ? h('div', { style: { fontSize: SMALL, color: C.faint } }, t(data ? 'historyNone' : failed ? 'notesUnavailable' : 'loading'))
+          : items.map((x) =>
+              h(
+                'div',
+                { key: x.id, className: 'dshb-card', 'data-dsh-bots-history': x.id, style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+                h(
+                  'div',
+                  { style: { display: 'flex', alignItems: 'center', gap: 10 } },
+                  h('span', { style: { flex: 1, fontSize: SMALL, fontWeight: 600 } }, `${fmtDate(x.at)} · ${t(x.reason === 'undo' ? 'historyUndo' : x.reason === 'manual' ? 'historyManual' : 'historyNightly')}`),
+                  x.undone
+                    ? h(Badge, { color: C.muted }, t('historyWasUndone'))
+                    : x.changes.some((c) => !c.expired)
+                      ? h(Btn, { size: 'sm', disabled: Boolean(busy), onClick: () => undo(x.id), 'data-dsh-bots-history-undo': x.id }, t('historyTakeBack'))
+                      : null,
+                ),
+                x.changes.map(change),
               ),
             ),
       );
@@ -14960,6 +15020,22 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         digestsHint: 'Each day the team’s work is written up; every bot reads the latest one.',
         noDigests: 'No digest yet.',
         teamJournal: 'Team journal',
+        notesHistory: 'Consolidation history',
+        historyHint: 'What the latest consolidations changed in these notes. Undoing one takes back only its own changes: notes added since stay, and a note changed again since is left as it is.',
+        historyNone: 'No consolidation has changed these notes yet.',
+        historyNightly: 'Nightly',
+        historyManual: 'Consolidate now',
+        historyUndo: 'Undo',
+        historyTakeBack: 'Undo',
+        historyWasUndone: 'Undone',
+        historyAdded: 'Added',
+        historyRemoved: 'Removed',
+        historyBefore: 'Before',
+        historyAfter: 'After',
+        historyExpired: 'past its day, does not come back',
+        historyUndone: 'Took back {n} changes',
+        historyUndoneSome: 'Took back {n} changes; {kept} changed again since and were left as they are',
+        historyNothing: 'Nothing to take back: these notes have all changed since',
         dreamNow: 'Consolidate now',
         dreaming: 'Consolidating…',
         dreamDone: 'Consolidated {bots} bots{digest}',
@@ -16418,6 +16494,22 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         digestsHint: '每天把团队做过的事写成摘要，每个 Bot 都会读最新的一份。',
         noDigests: '还没有摘要。',
         teamJournal: '团队工作日志',
+        notesHistory: '整理记录',
+        historyHint: '最近的整理对这些笔记做了哪些改动。撤销只退回那一次的改动：之后新加的笔记会保留，之后又改过的笔记保持现状。',
+        historyNone: '还没有整理改动过这些笔记。',
+        historyNightly: '每晚整理',
+        historyManual: '立即整理',
+        historyUndo: '撤销',
+        historyTakeBack: '撤销这次改动',
+        historyWasUndone: '已撤销',
+        historyAdded: '新增',
+        historyRemoved: '删除',
+        historyBefore: '改前',
+        historyAfter: '改后',
+        historyExpired: '过了截止日，不会恢复',
+        historyUndone: '已撤销 {n} 处改动',
+        historyUndoneSome: '已撤销 {n} 处改动；另有 {kept} 条之后又改过，保持现状',
+        historyNothing: '没有可撤销的：这些笔记之后都改过了',
         dreamNow: '立即整理',
         dreaming: '整理中…',
         dreamDone: '已整理 {bots} 个 Bot{digest}',

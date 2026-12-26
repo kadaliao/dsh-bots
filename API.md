@@ -1402,6 +1402,11 @@ and adding and editing take a date.
   note about one project moves there; an answer naming a key that is no project's keeps every team note it would
   remove). It may answer with up to 16 000 tokens. A model's `update` keeps a note's `until` unless it gives one (`null`
   removes it).
+- **Consolidation history**: every note a consolidation adds, changes or removes is recorded in `memory/history/<id>.json`
+  (the latest 30) before the notes are written. `memory/undo` takes back what one consolidation did to one scope: a removed
+  note returns, a changed one gets its old text, an added one goes. A note changed again since stays and counts in `kept`;
+  one that ran out of days (`expired`) does not return. The undoing is recorded with `reason: 'undo'` and `of`, so it can be
+  undone too. A removed bot, squad or project takes its records with it.
 
 | Method | Path | Body / query | Answer |
 |---|---|---|---|
@@ -1411,6 +1416,8 @@ and adding and editing take a date.
 | GET | `memory` | `?bot=<projectId>` | `{ scope, project: { id, key, name }, notes, today, tz }` |
 | POST | `memory/put` | `{ scope: botId \| 'team' \| 'squad:<teamId>' \| projectId, note: { id?, text?, kind?, pinned?, until? ('' clears it) } }` | `{ ok, note }` (no id = add) |
 | POST | `memory/delete` | `{ scope, id }` | `{ ok }` |
+| GET | `memory/history` | `?scope=<scope>` | `{ ok, scope, history: { id, at, reason: 'schedule' \| 'manual' \| 'undo', of?, undone, changes: { before: Note \| null, after: Note \| null, expired? }[] }[] }`, newest first |
+| POST | `memory/undo` | `{ scope, id }` | `{ ok, undone, kept }` |
 | POST | `memory/dream` | `{}` | `{ ok, result: { at, reason, bots: { bot, added, updated, removed }[], digest, team?, squads?: { [teamId]: editsSummary }, expired, errors } }` |
 
 `state.bots[].memoryNotes` and `state.teamNotes` are counts.
@@ -2011,7 +2018,7 @@ JSON in its shape is set aside as `<name>.corrupt-<ms>` and starts empty; a `tic
 | `images.json` | attachment id → `ImageAttachmentRef`, the newest 5000 |
 | `settings.json` | [Settings](#settings) |
 | `topics.json` | per bot, the current topic's activity and a short history of past ones |
-| `memory/` | `notes.json` (`{ bots, team, squads, projects }`; `team` is the existing global `Note[]`, `squads` maps team ids to `Note[]` and defaults to empty for older files), `journal.jsonl`, `digests.json`, `dream.json` |
+| `memory/` | `notes.json` (`{ bots, team, squads, projects }`; `team` is the existing global `Note[]`, `squads` maps team ids to `Note[]` and defaults to empty for older files), `journal.jsonl`, `digests.json`, `dream.json`, `history/<id>.json` (what each of the latest 30 consolidations changed) |
 | `usage.jsonl`, `tasks.jsonl` | one row per model call, one per run ([Usage](#usage-and-prices)) |
 | `price-catalog.json` | the public price list, cached |
 | `skills/` | the files of imported skills |

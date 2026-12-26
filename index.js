@@ -1216,8 +1216,10 @@ export function apply(ctx, config, deps = {}) {
       const before = memory.dreamState();
       const since = Number(before.lastAt) || now - DAY_MS;
       const bots = store.list();
+      // What this run changes in the notes is recorded, so that the person can take it back.
+      const run = memory.startRun(reason);
       // Notes past their last day go first (Bots 0.16): no model needed.
-      const result = { at: now, reason, bots: [], digest: null, errors: [], expired: memory.prune(today) };
+      const result = { at: now, reason, bots: [], digest: null, errors: [], expired: memory.prune(today, run) };
       const language = userLanguage(memory.journal({ since: now - 7 * DAY_MS, limit: 300 }).map((j) => j.summary || j.title));
       for (const bot of bots) {
         const journal = memory.journal({ bot: bot.id, since: now - 7 * DAY_MS, limit: 300 });
@@ -1232,7 +1234,7 @@ export function apply(ctx, config, deps = {}) {
           ledger.record(usageRow({ botId: bot.id, kind: 'dream', provider: sel.provider, model: sel.model, usage: r.usage }));
           const parsed = parseJsonReply(r.text);
           if (!parsed) throw new Error('the model did not answer with JSON');
-          result.bots.push({ bot: bot.id, ...memory.edit(bot.id, Array.isArray(parsed.notes) ? parsed.notes : [], { source: 'dream' }) });
+          result.bots.push({ bot: bot.id, ...memory.edit(bot.id, Array.isArray(parsed.notes) ? parsed.notes : [], { source: 'dream', run }) });
         } catch (error) {
           result.errors.push({ bot: bot.id, reason: error?.message ?? String(error) });
         }
@@ -1254,7 +1256,7 @@ export function apply(ctx, config, deps = {}) {
           ledger.record(usageRow({ botId: bot?.id ?? 'team', kind: 'dream', provider: sel.provider, model: sel.model, usage: r.usage }));
           const parsed = parseJsonReply(r.text);
           if (!Array.isArray(parsed?.notes)) throw new Error('the model did not return squad note edits');
-          if (squadCreatedAt(id) === created) (result.squads ??= {})[id] = memory.edit(key, parsed.notes, { source: 'dream' });
+          if (squadCreatedAt(id) === created) (result.squads ??= {})[id] = memory.edit(key, parsed.notes, { source: 'dream', run });
         } catch (error) {
           result.errors.push({ bot: key, reason: error?.message ?? String(error) });
         }
@@ -1280,10 +1282,10 @@ export function apply(ctx, config, deps = {}) {
               for (const [key, edits] of Object.entries(parsed.projects)) {
                 const x = projs.find((q) => q.key === String(key).trim().toUpperCase());
                 if (!x) lost = true;
-                else if (Array.isArray(edits) && edits.length) (result.projects ??= {})[x.key] = memory.edit(x.id, edits, { source: 'dream' });
+                else if (Array.isArray(edits) && edits.length) (result.projects ??= {})[x.key] = memory.edit(x.id, edits, { source: 'dream', run });
               }
             }
-            if (Array.isArray(parsed.team)) result.team = memory.edit('team', lost ? parsed.team.filter((o) => !['remove', 'delete', 'forget'].includes(String(o?.op ?? '').toLowerCase())) : parsed.team, { source: 'dream' });
+            if (Array.isArray(parsed.team)) result.team = memory.edit('team', lost ? parsed.team.filter((o) => !['remove', 'delete', 'forget'].includes(String(o?.op ?? '').toLowerCase())) : parsed.team, { source: 'dream', run });
           } catch (error) {
             result.errors.push({ bot: 'team', reason: error?.message ?? String(error) });
           }
@@ -8277,6 +8279,22 @@ export function apply(ctx, config, deps = {}) {
         const ok = memory.remove(scope, String(body.id ?? ''));
         if (ok) staleMemory();
         return { ok };
+      },
+    },
+    // What the latest consolidations changed in one list of notes, and taking one of them back.
+    'memory/history': {
+      get: (url) => {
+        const scope = memoryScope(url.searchParams.get('scope') ?? '');
+        return scope ? { ok: true, scope, history: memory.history(scope) } : { ok: false, reason: 'no such bot, squad or project' };
+      },
+    },
+    'memory/undo': {
+      post: (body) => {
+        const scope = memoryScope(body.scope);
+        if (!scope) return { ok: false, reason: 'no such bot, squad or project' };
+        const result = memory.undo(scope, String(body.id ?? ''));
+        staleMemory();
+        return { ok: true, ...result };
       },
     },
     'memory/dream': { post: async () => ({ ok: true, result: await dream({ reason: 'manual' }) }) },

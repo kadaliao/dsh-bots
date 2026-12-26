@@ -438,6 +438,20 @@ test('dreaming consolidates each bot and writes the team digest once a day', asy
   assert.match(h.agentsById.get(atlas().sessionId).sections.get('bots:memory').text(), /Latest team digest/);
 });
 
+test('a consolidation is listed with what it changed, and can be undone from the panel', async () => {
+  const note = route('memory/put', { scope: 'team', note: { text: 'Parking is behind the shop.' } }).note;
+  api.memory.addJournal({ bot: atlas().id, task: 't-undo', title: 'Parking', summary: 'Looked at parking.' });
+  reply = (req) => (/shared memory of the user's team/.test(req.system) ? { digest: 'x', team: [{ op: 'remove', id: note.id }] } : { notes: [] });
+  await route('memory/dream', {});
+  assert.ok(!api.memory.notes('team').some((n) => n.id === note.id));
+  const [h] = get('memory/history', { scope: 'team' }).history;
+  assert.deepEqual([h.reason, h.undone, h.changes.map((c) => c.before?.text)], ['manual', false, ['Parking is behind the shop.']]);
+  assert.deepEqual(route('memory/undo', { scope: 'team', id: h.id }), { ok: true, undone: 1, kept: 0 });
+  assert.ok(api.memory.notes('team').some((n) => n.id === note.id));
+  assert.equal(get('memory/history', { scope: 'nobody' }).ok, false);
+  assert.equal(route('memory/undo', { scope: 'nobody', id: h.id }).ok, false);
+});
+
 test('0.16: a consolidation forgets notes past their day, and moves a team note about a project into it', async () => {
   const p = route('projects/save', { project: { name: 'Family day', key: 'EVT' } }).project;
   const venue = route('memory/put', { scope: 'team', note: { text: 'The family day venue is the bookstore.' } }).note;

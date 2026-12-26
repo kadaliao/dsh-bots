@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **A memory consolidation that got it wrong can be undone.** The nightly consolidation (and **Consolidate now**) merges, rewrites and removes notes, and there was no way back from a mistake. **Consolidation history** under each list of notes now shows what the latest ones added, changed and removed, and **Undo** takes one back; notes added since and notes you changed again are left alone, and the undoing can be undone too. The latest 30 are kept, starting with the first consolidation after the upgrade. Not in the phone app yet. See [Memory](docs/guide.en.md#memory).
+
 ## 0.37.1 — 2026-12-26
 
 - **Fixed: Bots could not be reached when a reverse proxy serves Harness under a path.** With Harness at `https://app.example/ui/`, for example, what Bots asked for left out `/ui/` and went to the root of the host, and the panel only said that Bots can't be reached. Its requests, avatars, images in messages, app logos and file downloads now follow the address Harness is at. Nothing changes when you open Harness directly or in the desktop app. Previews of local interactive artifacts still open only on the computer Harness runs on, directly and not through a reverse proxy. See [Install](docs/guide.en.md#install).

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { applyOps, cleanDay, createMemory, expired, looksSecret, memoryText, normalizeOps, parseJsonReply, reflectionPrompt, dreamBotPrompt, dreamSquadPrompt, dreamTeamPrompt, clip, languageOf, squadOf, squadScope, SQUAD_CAP } from '../lib/memory.mjs';
+import { applyOps, cleanDay, createMemory, expired, looksSecret, memoryText, normalizeOps, parseJsonReply, reflectionPrompt, dreamBotPrompt, dreamSquadPrompt, dreamTeamPrompt, clip, languageOf, squadOf, squadScope, SQUAD_CAP, KEEP_HISTORY } from '../lib/memory.mjs';
 import { createStore } from '../lib/store.mjs';
 import { commandsProblem, createSettings, normalizeSettings } from '../lib/settings.mjs';
 import { compactPrices, costOf, priceOf } from '../lib/prices.mjs';
@@ -579,4 +579,67 @@ test('the Codex login stays in sync both ways', async () => {
   assert.equal(await sync.syncOnce(), 'conflict');
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).tokens.refresh_token, 'r3');
   assert.equal(record.refresh, 'other');
+});
+
+// --- taking a consolidation back ---------------------------------------------------------------
+
+const texts = (m, scope) => m.notes(scope).map((n) => n.text).sort();
+
+test('a consolidation can be taken back, and so can the taking back', () => {
+  const dir = tmp();
+  const m = createMemory(dir);
+  const a = m.put('b1', { text: 'Invoices go out monthly.' });
+  const b = m.put('b1', { text: 'Likes tea.' });
+  const c = m.put('b1', { text: 'Lives in Hangzhou.' });
+  const run = m.startRun('schedule');
+  m.edit('b1', [{ op: 'remove', id: a.id }, { op: 'merge', ids: [b.id, c.id], text: 'Likes tea, lives in Hangzhou.' }, { op: 'add', text: 'A lesson.' }], { source: 'dream', run });
+  assert.deepEqual(texts(m, 'b1'), ['A lesson.', 'Likes tea, lives in Hangzhou.']);
+  // What is learned afterwards stays.
+  m.put('b1', { text: 'Has a cat.' });
+  const [h] = createMemory(dir).history('b1');
+  assert.deepEqual([h.id, h.reason, h.undone, h.changes.length], [run.id, 'schedule', false, 4]);
+  assert.equal(statSync(join(dir, 'history', `${run.id}.json`)).mode & 0o777, 0o600);
+  assert.deepEqual(m.undo('b1', run.id), { undone: 4, kept: 0 });
+  assert.deepEqual(texts(m, 'b1'), ['Has a cat.', 'Invoices go out monthly.', 'Likes tea.', 'Lives in Hangzhou.']);
+  assert.throws(() => m.undo('b1', run.id), /undone already/);
+  const [u, first] = m.history('b1');
+  assert.deepEqual([u.reason, u.of, first.undone], ['undo', run.id, true]);
+  m.undo('b1', u.id);
+  assert.deepEqual(texts(m, 'b1'), ['A lesson.', 'Has a cat.', 'Likes tea, lives in Hangzhou.']);
+  assert.equal(m.history('b1').at(-1).undone, false, 'done again, so it can be taken back again');
+});
+
+test('taking a consolidation back leaves other lists, later edits and notes past their day alone', () => {
+  const m = createMemory(tmp());
+  const mine = m.put('b1', { text: 'Old wording.' });
+  const gone = m.put('b1', { text: 'Fair in May.', until: '2026-05-31' });
+  const shared = m.put('team', { text: 'Shared one.' });
+  const run = m.startRun('manual');
+  assert.equal(m.prune('2026-06-01', run), 1);
+  m.edit('b1', [{ op: 'update', id: mine.id, text: 'New wording.' }], { source: 'dream', run });
+  m.edit('team', [{ op: 'remove', id: shared.id }], { source: 'dream', run });
+  m.put('b1', { id: mine.id, text: 'My wording.' });
+  assert.deepEqual(m.history('b1')[0].changes.map((c) => [c.before.id, Boolean(c.expired)]), [[gone.id, true], [mine.id, false]]);
+  assert.deepEqual(m.undo('b1', run.id), { undone: 0, kept: 1 });
+  assert.deepEqual(texts(m, 'b1'), ['My wording.']);
+  assert.deepEqual(texts(m, 'team'), []);
+  m.undo('team', run.id);
+  assert.deepEqual(texts(m, 'team'), ['Shared one.']);
+  assert.throws(() => m.undo('b2', run.id), /no such consolidation/);
+  assert.throws(() => m.undo('b1', '../notes'), /no such consolidation/);
+});
+
+test('only consolidations are recorded, the latest ones, and none of a removed bot', () => {
+  const dir = tmp();
+  const m = createMemory(dir);
+  m.edit('b1', [{ op: 'add', text: 'After a task.' }], { source: 'auto' });
+  m.edit('b1', [], { source: 'dream', run: m.startRun() });
+  assert.deepEqual(m.history('b1'), []);
+  for (let i = 0; i < KEEP_HISTORY + 3; i += 1) m.edit(i % 2 ? 'b1' : 'team', [{ op: 'add', text: `Lesson ${i}` }], { source: 'dream', run: m.startRun() });
+  assert.equal(readdirSync(join(dir, 'history')).length, KEEP_HISTORY);
+  assert.equal(m.history('team')[0].changes[0].after.text, `Lesson ${KEEP_HISTORY + 2}`);
+  m.dropBot('b1');
+  assert.deepEqual(m.history('b1'), []);
+  assert.ok(m.history('team').length > 0);
+  assert.ok(!readdirSync(join(dir, 'history')).some((f) => readFileSync(join(dir, 'history', f), 'utf8').includes('"b1"')));
 });

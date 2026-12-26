@@ -451,6 +451,7 @@ function mockFetch(posts = []) {
     if (path.startsWith('/__dsh_bots/skills/library')) return { ok: true, json: async () => LIBRARY };
     if (path.startsWith('/__dsh_bots/apps/external')) return { ok: true, json: async () => EXTERNAL };
     if (path.startsWith('/__dsh_bots/usage')) return { ok: true, json: async () => USAGE };
+    if (path.startsWith('/__dsh_bots/memory/history')) return { ok: true, json: async () => ({ ok: true, ...NOTES_HISTORY }) };
     if (path.startsWith('/__dsh_bots/memory')) {
       const scope = new URL(path, 'http://x').searchParams.get('bot');
       if (scope?.startsWith('squad:')) return { ok: true, json: async () => ({ scope, notes: scope === 'squad:dev' ? [DEV_NOTE] : [], today: TEAM_MEMORY.today, tz: 0 }) };
@@ -2649,6 +2650,36 @@ test('usage: tiles, a stacked chart with legend and hover, tables by bot, model,
   assert.match(prices, /Model prices/);
   assert.match(prices, /LiteLLM’s public price list \(1800 models/);
   assert.match(prices, /No price/);
+  v.hooks.runCleanups();
+});
+
+const NOTES_HISTORY = {
+  scope: 'bot-a',
+  history: [
+    { id: 'h-2', at: 1_790_000_100_000, reason: 'undo', of: 'h-1', undone: false, changes: [{ before: null, after: { id: 'n-9', text: 'Invoices go out monthly.', kind: 'fact' } }] },
+    {
+      id: 'h-1', at: 1_790_000_000_000, reason: 'schedule', undone: true,
+      changes: [
+        { before: { id: 'n-9', text: 'Invoices go out monthly.', kind: 'fact' }, after: null },
+        { before: { id: 'n-8', text: 'The fair is in May.', kind: 'fact', until: '2026-05-31' }, after: null, expired: true },
+      ],
+    },
+    { id: 'h-0', at: 1_789_000_000_000, reason: 'manual', undone: false, changes: [{ before: { id: 'n-1', text: 'Likes tea.', kind: 'fact' }, after: { id: 'n-1', text: 'Likes green tea.', kind: 'fact' } }] },
+  ],
+};
+test('memory tab: what the consolidations changed, and taking one back', async () => {
+  const v = await openTab('memory', 'bot-a');
+  findAll(v.tree, (n) => n.props['data-dsh-bots-notes-history'] === 'bot-a')[0].props.onClick();
+  await v.rerender();
+  const cards = findAll(v.tree, (n) => n.props['data-dsh-bots-history']);
+  assert.deepEqual(cards.map((n) => n.props['data-dsh-bots-history']), ['h-2', 'h-1', 'h-0']);
+  assert.match(collect(cards[1]).join(' '), /Undone.*Removed.*Invoices go out monthly\..*The fair is in May\..*past its day, does not come back/s);
+  assert.match(collect(cards[2]).join(' '), /Before.*Likes tea\..*After.*Likes green tea\./s);
+  // One already undone offers no button; the undoing itself does.
+  assert.deepEqual(findAll(v.tree, (n) => n.props['data-dsh-bots-history-undo']).map((n) => n.props['data-dsh-bots-history-undo']).filter((x, i, a) => a.indexOf(x) === i), ['h-2', 'h-0']);
+  findAll(v.tree, (n) => n.props['data-dsh-bots-history-undo'] === 'h-0')[0].props.onClick();
+  await v.rerender();
+  assert.deepEqual(v.posts.find((p) => p.path.endsWith('/memory/undo')).body, { scope: 'bot-a', id: 'h-0' });
   v.hooks.runCleanups();
 });
 

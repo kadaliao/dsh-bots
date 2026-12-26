@@ -757,6 +757,12 @@ How notes are written and kept:
   entries from work done in that squad. The day’s work is still written up as the shared **daily digest**. **Consolidate now** runs it at once. Notes and digests are written in the
   language you write to the bots in, judged from your recent messages; a note left in another language
   is rewritten in it.
+- **A consolidation that got it wrong can be undone**: **Consolidation history** under each list of notes shows what the
+  latest ones added, changed and removed, and **Undo** takes one of them back. It touches only that list and that
+  consolidation: notes added since stay, a note changed again since is left as it is, and one removed because its last
+  day passed does not return. The undoing is recorded too, so it can be undone in turn. The latest 30 are kept in
+  `memory/history/` of the Bots data folder; removing a bot, squad or project removes its records. A note you deleted
+  by hand may still be readable in an older record.
 - A bot reads its own, global and squad notes (a task of a project, that project's memory too), its last few journal
   lines and the latest digest when a topic or a task's conversation starts, and again at the next run after you edit memory, a squadmate changes the squad's notes, or the nightly
   consolidation runs. Otherwise the memory part of a topic’s prompt stays the same, so the model's prompt
