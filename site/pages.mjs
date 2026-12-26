@@ -90,6 +90,13 @@ export const GUIDE = [
       description: "Two ways for a bot to operate macOS apps, Harness's Computer Use and the Axline MCP server, the permissions each needs, and the image plugin." },
   },
   {
+    slug: 'backup', group: 'setup',
+    zh: { sections: ['备份、换电脑和分享 bot'], nav: '备份和分享', h1: '备份、换电脑和分享 bot', title: '导出和导入 bot：备份、换电脑、分享给别人',
+      description: '把一个、几个或全部 bot 导出成文件，再到另一台电脑上导入。文件里有什么、不会带上什么，导入后哪些要重新连接，分享前要检查什么。' },
+    en: { sections: ['Back up, move and share bots'], nav: 'Back up and share', h1: 'Back up, move and share bots', title: 'Export and import bots: back up, move, share',
+      description: 'Save one, some or all of your bots to a file and import them on another computer. What the file holds, what it leaves out, and what to connect again.' },
+  },
+  {
     slug: 'mobile-app', group: 'anywhere', image: 'mobile',
     zh: { sections: ['在手机上用 Bots'], nav: '手机 App', h1: '在手机上用 Bots', title: 'DSH Bots 手机 App：在 iPhone 和安卓上带 AI 团队',
       description: '在 iPhone 和安卓上聊天、回答提问、批准工具、看看板。怎么扫码直连或经 SSH 连到自己的电脑，从外面连用 frp，通知怎么加密。' },
