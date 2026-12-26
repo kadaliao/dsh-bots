@@ -651,6 +651,12 @@ A bot works in ordinary Harness conversations, so everything Harness can do, a b
   **Connections** tab lists the apps it can use (up to 20); connect, disconnect or add a new one there. When
   several bots share an app, changing its key once changes it for all of them. You can also add more than one
   of a kind, each with its own key (two GitHub accounts, say), and name them apart under Advanced;
+  - **A bot that lacks a key asks you for it**: when its work needs an app whose key is not filled in, or the
+    service refused the key it has, the bot posts a card in the chat (or on the task). **Fill in** opens that
+    app's settings right there; once it is saved, **Tell it to go on**. The key goes into the app's settings
+    only: it is not in the chat, and the bot never sees it, so don't send a key to a bot in a message. Asked from
+    Feishu, Telegram or another chat app, that chat gets the words only, and you fill it in under **Apps** on
+    your computer; the phone app shows the words only too;
   - **Import from your other agents**: MCP servers you already configured in Codex, Claude Code,
     Claude Desktop, Cursor, Windsurf, Gemini CLI or opencode are found automatically; tick them to add
     them to the team's apps, keys included;
@@ -1233,8 +1239,9 @@ takes no more; send a new one.
   content`), so a bot cannot just say nothing; should a model still answer with nothing, its task does not fail
   for it.
 - Every conversation gets `bot_list`, `bot_create`, `bot_update`, `bot_delete`, `bot_send_message`,
-  `bot_reply`, `bot_recall`, `bot_ticket`, `bot_need`, `bot_schedule` and `bot_hook` to manage bots and tasks, and `bots_memory_save`,
-  `bots_memory_forget` and `bots_memory_search`. `bot_reply` sends an answer to a named chat; `bot_recall` reads a
+  `bot_reply`, `bot_ask_key`, `bot_recall`, `bot_ticket`, `bot_need`, `bot_schedule` and `bot_hook` to manage bots and tasks, and `bots_memory_save`,
+  `bots_memory_forget` and `bots_memory_search`. `bot_reply` sends an answer to a named chat; `bot_ask_key`
+  asks you to fill in the key of an app it is connected to; `bot_recall` reads a
   task, its reports or its conversation, or a chat thread, a page at a time, so a bot looks things up
   instead of guessing; for a task that has not ended it also says whether its conversation is running right now, waits
   for something or is idle, and when it last did something, and `bot_list` counts each bot's open tasks that way; `bot_ticket` stops, closes or retries a task the bot asked for, passes its trouble on to you, or asks it for a

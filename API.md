@@ -426,7 +426,7 @@ each with a server name of its own (`github`, `github-2`). A chat channel app is
 App = { id, template, name, serverName /* [A-Za-z0-9_-]{1,32}, unique in the team; tools appear as mcp__<serverName>__* */,
         enabled /* on a bot's `apps`: always true */,
         values: { [fieldKey]: string }, config: { command?, args?, env?, url?, headers? } }
-TeamApp = App (without `enabled`) & { issue: string /* why it cannot start, '' when it can */, usedBy: string[] /* bot ids */ }
+TeamApp = App (without `enabled`) & { issue: string /* why it cannot start, '' when it can */, usedBy: string[] /* bot ids */, changedAt?: number /* when its keys or settings last changed */ }
 AppEntry = { id, name: {en, zh}, description: {en, zh}, category, icon /* 1–3 letters or a CJK character */, color,
   transport: 'stdio' | 'streamable-http', serverName, command?, args?, url?, runtime?: 'node' | 'uv' | 'binary',
   homepage, keyUrl?, region?: 'cn', featured?: boolean, custom?: boolean, fields?: AppField[],
@@ -654,6 +654,7 @@ Message = {
   delivered?: Delivered[],          // the files a bot handed over with it (`present`); `missing: true` in `GET messages` once one is gone
   options?: { label, description? }[],   // optional structured choices on a `question` report (≤ 8)
   multiSelect?: true,               // with `options`: allow picking more than one choice
+  askKey?: { app, name, missing?: true },   // the bot asks for this app's key (`bot_ask_key`); `missing`: it had none, else its service refused it
   sid?: string,                     // the Session it was said in
   movedTo?: string, failed?: true, hidden?: true,
   // in `GET messages` only:
@@ -663,7 +664,7 @@ Message = {
   card?: { id, title, ref? },       // the card a message started
   request?: { id, title, ref? },    // with `ticket`: the request (card) that task counts toward, a sub-task's through its parent; absent when it counts toward none
   review?: { need, completion, title, ref? },   // present on a final delivery reply only while that exact unmerged need & completion round still awaits review
-  answered?: true,                  // on a `question` report with `options` once the task has moved past that question
+  answered?: true,                  // on a `question` report with `options` once the task has moved past that question; with `askKey`, once the person wrote there after it
 }
 ```
 
@@ -927,7 +928,7 @@ TicketRow = { id, title, botId, stage, requester: { kind: 'bot', botId } | { kin
 TicketView = TicketRow & {
   text, parentId?, children: string[], requesterSessionId: string | null, origin,
   startedAt?, ended?, error?, archivedAt?, nudgedAt?, stalledAt?, retries? /* when not 0 */, fallback? /* { at, from?, to, error }: on the bot's fallback model now */,
-  reports: { at, status, text, files?: Delivered[], options?: { label, description? }[], multiSelect?: true }[],   // `files`: what the worker handed over with it; `options`/`multiSelect`: optional structured choices on a `question` report
+  reports: { at, status, text, files?: Delivered[], options?: { label, description? }[], multiSelect?: true, askKey?: { app, name, missing? }, answered?: true }[],   // `files`: what the worker handed over with it; `askKey`: the app whose key it asks for, `answered` once a person wrote to the task after it; `options`/`multiSelect`: optional structured choices on a `question` report
   threads: { key, kind, label }[],
   runs: { id, trigger, title, start, end, status, tokens, calls, cost }[],   // oldest first
   usage: { tokens, calls, cost },      // all calls made for the task, its memory summary included
@@ -1319,6 +1320,19 @@ logged with the reply as `delivered` ([Handed-over files](#handed-over-files)). 
 or several, is refused with the turn's list. With `files`, `text` may be left out for a panel thread and for a chat
 that takes files (Feishu, 0.25.4: the files go there too); another chat app gets only the text, so a reply to it still
 needs it.
+
+### `bot_ask_key { app, text }`
+
+Asks the person to fill in the key of an app connected to the calling bot: one that is off because a required field is
+empty, or one whose service refused its key. `app` is its server name, name or id (chat apps are not included); `text`
+is what the person reads. From a bot's home it logs a `reply` with `askKey` where the turn's answer goes: the main chat
+or the thread, or the turn's one chat, which gets `text` and where to fill the key in. From a task Session it is a
+`question` report with `askKey`, shown to the person where the task came from even when its reports go to the bot that
+asked (no bot can answer it). One card per app and turn. The panel shows the card and saves the form with `apps/save`;
+the key is in no message, prompt or tool result. Result `{ ok, text, app }`.
+
+The persona names connected apps that are off with the fields they need, and `bot_list` marks them
+(`Brave Search (off until the user fills in: API key)`).
 
 ### `bot_recall { ref, offset? }`
 

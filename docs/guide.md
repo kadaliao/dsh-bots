@@ -470,6 +470,9 @@ Bot 在普通的 Harness 会话里工作，所以 Harness 能做的它都能做�
 - **应用**：只补 Harness 本身没有的外部系统。应用是整个团队的：在侧栏的「应用」里添加一次、Key 填一次，再连给用得上的 bot；
   每个 bot 的「连接」页列着它能用的应用（最多 20 个），在那里连接、断开，或者当场添加一个新的。几个 bot 共用一个应用时，改一次 Key 对它们都生效；
   同一种应用也可以加好几个，各用各的 Key（比如两个 GitHub 账号），在高级设置里给它们起名区分；
+  - **bot 缺 Key 时会来找你**：干活要用的应用还没填 Key，或者对方服务拒绝了现在的 Key，bot 会在聊天里（任务则在任务里）发一张卡片。
+    点 **去填写** 就在当前页面打开这个应用的设置，填好后点 **告诉它继续**。Key 只进应用设置，不进聊天记录，bot 也看不到；别把 Key 直接发给 bot。
+    从飞书、Telegram 等聊天应用发起的，那边只收到文字说明，要到电脑上的「应用」里填；手机 App 也只显示文字；
   - **从其他 Agent 导入**：自动发现你在 Codex、Claude Code、Claude Desktop、Cursor、Windsurf、Gemini CLI、opencode 里配好的 MCP 服务，勾选后加进团队的应用，Key 一并带上；
   - **应用库**：
 
@@ -890,9 +893,9 @@ curl -X POST http://127.0.0.1:7878/__dsh_bots/hooks/<hook id> \
   同一对 bot 10 分钟内最多互发 16 条（新开的任务和追加给任务的消息都算），防止无限对话。
 - bot 没话可说时（比如发完汇报之后）回复 `NO_REPLY`，这句话不显示、也不发到聊天应用。Harness 把内容为空的回复当成调用失败
   （`returned a completed response with no content`），所以 bot 不能真的什么都不说；万一模型还是回了空，任务也不会因此判失败。
-- 所有会话都能用 `bot_list`、`bot_create`、`bot_update`、`bot_delete`、`bot_send_message`、`bot_reply`、`bot_recall`、
+- 所有会话都能用 `bot_list`、`bot_create`、`bot_update`、`bot_delete`、`bot_send_message`、`bot_reply`、`bot_ask_key`、`bot_recall`、
   `bot_ticket`、`bot_need`、`bot_schedule`、`bot_hook` 管理 bot 和任务，以及 `bots_memory_save`、`bots_memory_forget`、`bots_memory_search`。
-  `bot_reply` 把答复发到指定的聊天；`bot_recall` 分页读取任务、任务的汇报或会话，以及聊天讨论串，让 bot 去查而不是猜；
+  `bot_reply` 把答复发到指定的聊天；`bot_ask_key` 请你给它连着的应用填 Key；`bot_recall` 分页读取任务、任务的汇报或会话，以及聊天讨论串，让 bot 去查而不是猜；
   没结束的任务还会写明它的会话此刻是在运行、在等什么，还是已经空闲，以及最后一次活动的时间，`bot_list` 也按这个统计每个 bot 手上的任务；
   `bot_ticket` 停止、关闭或重试自己发起的任务，请它汇报进度，或者把它遇到的问题转给你；`bot_need` 让调度员给你的需求改标题、合并、取消、标记完成或归到项目（用需求 id 或卡片编号 `OPC-12` 都行）；`bot_hook` 创建和列出 [Hook](#从脚本和其他工具派活)，启用和令牌只在面板里。参数见 [API.md](https://github.com/kadaliao/dsh-bots/blob/main/API.md)。
   在 bot 或任务的会话里启动的子代理，以那个 bot 或任务的身份使用这些工具；追溯不到来源（启动它的会话已经不在）的子代理会被拒绝。

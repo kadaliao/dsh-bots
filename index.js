@@ -38,7 +38,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { createLocalArtifacts, localOrigin, nativeAvailable, viewerAllowed } from './lib/local-artifacts.mjs';
 import { createStore, initialsOf, slugify, SKILL_RE, PALETTE, MAX_SKILLS, MAX_SKILLS_ON } from './lib/store.mjs';
-import { artifactOrigin, catalog as appCatalog, CATEGORIES, COMPUTER_USE, IMAGES_PLUGIN, mcpConfigFor } from './lib/apps.mjs';
+import { artifactOrigin, catalog as appCatalog, CATEGORIES, COMPUTER_USE, IMAGES_PLUGIN, mcpConfigFor, missingFields } from './lib/apps.mjs';
 import { botsUsing, connectedApps, createAppStore, isChannelApp, MAX_CONNECTIONS, maskApp, unmaskApp } from './lib/app-store.mjs';
 import { planAppsMigration } from './lib/apps-migration.mjs';
 import { ABILITIES, denyFor } from './lib/abilities.mjs';
@@ -48,7 +48,7 @@ import { deskTasksOfLead, planLeadMigration, planTeamMigration } from './lib/tea
 import { maskedApp, scanExternalMcp } from './lib/mcp-import.mjs';
 import { createUnfurler } from './lib/unfurl.mjs';
 import { isLogoName, withLogo } from './lib/logos.mjs';
-import { SECRET_MASK, CHANNEL_LABELS, channelEntry, channelIssue, createChannels, credentialsOf, threadNote, turnFailedText } from './lib/channels.mjs';
+import { SECRET_MASK, CHANNEL_LABELS, channelEntry, channelIssue, createChannels, credentialsOf, askKeyHow, threadNote, turnFailedText } from './lib/channels.mjs';
 import { clipLine, createActivity, scrub } from './lib/activity.mjs';
 import { describeTiming, dmBody, dmHeader, isNoReply, NO_REPLY, noWaitReason, personaText, reportsGoDirect, ROUTER_DENY, textOf, timingFrom, timingOfEntry, troubleGoesToRequester } from './lib/prompt.mjs';
 import { MAX_TEAMS, commandsProblem, createSettings, normalizeTeamMeta } from './lib/settings.mjs';
@@ -144,7 +144,7 @@ const AVATAR_ATTEMPTS = 3;
 /** Errors from a gateway or the network rather than from the request itself. */
 export const TRANSIENT = /\b(408|409|429|500|502|503|504|520|522|524)\b|connection (lost|reset|closed)|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|fetch failed|could not reach|did not answer within|overloaded|temporarily/i;
 
-export const TOOL_NAMES = ['bots_artifact', 'bot_list', 'bot_create', 'bot_update', 'bot_delete', 'bot_send_message', 'bot_reply', 'bot_recall', 'bot_ticket', 'bot_need', 'bot_schedule', 'bot_hook', 'bots_memory_save', 'bots_memory_forget', 'bots_memory_search'];
+export const TOOL_NAMES = ['bots_artifact', 'bot_list', 'bot_create', 'bot_update', 'bot_delete', 'bot_send_message', 'bot_reply', 'bot_ask_key', 'bot_recall', 'bot_ticket', 'bot_need', 'bot_schedule', 'bot_hook', 'bots_memory_save', 'bots_memory_forget', 'bots_memory_search'];
 /** Message ids of the plugin's own deliveries start with this, so a retry can tell it already delivered one. */
 const MESSAGE_PREFIX = 'bots:';
 /** Where in the shared workspace the files people send in chat apps are saved (Bots 0.25.5). */
@@ -585,6 +585,14 @@ export function apply(ctx, config, deps = {}) {
   const SUBAGENT_TOOLS = ABILITIES.find((a) => a.id === 'delegate')?.tools ?? [];
   const signatureOf = (bot, sessionId) =>
     JSON.stringify({ s: bot.skills, l: bot.skills.filter((s) => s.linked && s.enabled).map((s) => readLinkedSkill(s.dir)?.stamp ?? ''), a: appsOf(bot).filter((a) => !isChannel(a)), t: bot.tools, h: bot.handle, r: isRouterHome(bot, sessionId) ? 1 : 0, m: noSubagents(bot) ? 1 : 0 });
+  /** The apps connected to `bot` that are off until the person fills in what they need (chat apps apart), with those fields' names. */
+  const appsOffOf = (bot) => {
+    const tpl = templates();
+    return appsOf(bot)
+      .filter((a) => !isChannel(a))
+      .map((a) => ({ id: a.id, name: a.name, serverName: a.serverName, missing: missingFields(a, tpl.find((e) => e.id === a.template)).map((f) => f.label.en) }))
+      .filter((a) => a.missing.length);
+  };
   /** The chat apps the team can be reached from ('Telegram'), for the persona. */
   const channelNames = (bots) => {
     const tpl = templates();
@@ -680,7 +688,7 @@ export function apply(ctx, config, deps = {}) {
               const roster = store.list();
               const ticket = ticketId ? tickets.get(ticketId) : undefined;
               return now
-                ? personaText(now, roster, { skillsInline, skillNames, apps: appNames, artifacts, localArtifacts: canCreate() && !now.tools?.deny?.includes('write'), channels: channelNames(roster), dispatcher: routerActive() ? 'router' : 'hands-on', tickets: true, teamNames: teamNamesForPrompt(), ...projectsForPersona(ticket), ...(ticket ? { ticket } : {}) })
+                ? personaText(now, roster, { skillsInline, skillNames, apps: appNames, appsOff: appsOffOf(now), artifacts, localArtifacts: canCreate() && !now.tools?.deny?.includes('write'), channels: channelNames(roster), dispatcher: routerActive() ? 'router' : 'hands-on', tickets: true, teamNames: teamNamesForPrompt(), ...projectsForPersona(ticket), ...(ticket ? { ticket } : {}) })
                 : '';
             },
           }),
@@ -1975,7 +1983,7 @@ export function apply(ctx, config, deps = {}) {
   const wordless = (refs) => (refs?.length ? '(images)' : '(files)');
 
   function messageView(m) {
-    const { sid, images: imgs, delivered: _delivered, delivery: rawDelivery, reportAt, options: rawOptions, multiSelect: rawMulti, ...plain } = m;
+    const { sid, images: imgs, delivered: _delivered, delivery: rawDelivery, reportAt, options: rawOptions, multiSelect: rawMulti, askKey, ...plain } = m;
     const shown = Array.isArray(imgs) && imgs.length ? imageViews(imgs) : [];
     const pictured = shown.length ? { ...plain, images: shown } : plain;
     // The files a bot handed over with it (Bots 0.22): one no longer there says so.
@@ -1997,6 +2005,14 @@ export function apply(ctx, config, deps = {}) {
     }
     // Optional structured quick-reply choices on a `question` message; older messages without them stay unchanged.
     let rest = withReview;
+    // A card for an app's key (`bot_ask_key`): over once its task moved on, or the person wrote there after it.
+    if (askKey) {
+      const t = m.ticket ? tickets.get(m.ticket) : undefined;
+      const over = m.ticket
+        ? !t || Boolean(t.ended || t.archivedAt) || t.reports?.at(-1)?.at !== reportAt || (t.lastHumanAt ?? 0) > reportAt
+        : Boolean(store.findMessage((x) => x.from === 'user' && x.kind === 'user' && x.at > m.at && x.chat === m.chat && !x.ticket && (x.topic ?? '') === (m.topic ?? '')));
+      rest = { ...rest, askKey, ...(over ? { answered: true } : {}) };
+    }
     if (m.status === 'question') {
       const options = normalizeReportOptions(rawOptions);
       if (options.length) {
@@ -2686,6 +2702,7 @@ export function apply(ctx, config, deps = {}) {
         text: r.text,
         ...(r.files?.length ? { files: r.files.map((f) => deliveredView(f)) } : {}),
         ...(r.options?.length ? { options: r.options, ...(r.multiSelect ? { multiSelect: true } : {}) } : {}),
+        ...(r.askKey ? { askKey: r.askKey, ...((t.lastHumanAt ?? 0) > r.at ? { answered: true } : {}) } : {}),
       })),
       threads: t.threads.map(threadView),
       runs: use.runs,
@@ -3734,7 +3751,7 @@ export function apply(ctx, config, deps = {}) {
       : '';
 
   /** A worker reports on its ticket. `progress` is only recorded; the rest reach the requester. */
-  async function reportTicket(t, status, text, { options, multiSelect = false } = {}) {
+  async function reportTicket(t, status, text, { options, multiSelect = false, askKey } = {}) {
     if (!REPORT_STATUSES.includes(status)) throw new Error('a report to whoever asked needs a status: progress, done, blocked or question');
     const body = String(text ?? '').trim();
     if (body === '') throw new Error('text must not be empty');
@@ -3749,7 +3766,7 @@ export function apply(ctx, config, deps = {}) {
     // The files its worker handed over since its last report go with this one (Bots 0.22); an update only keeps them waiting.
     const files = status === 'progress' ? [] : ticketFiles.get(t.id) ?? [];
     if (files.length) ticketFiles.delete(t.id);
-    const next = tickets.addReport(t.id, { status, text: body, files, options, multiSelect }, { keepOpen: waits });
+    const next = tickets.addReport(t.id, { status, text: body, files, options, multiSelect, askKey }, { keepOpen: waits });
     const index = next.reports.length - 1;
     const report = next.reports[index];
     const doneNeed = prevNeed ? needOfTicket(next) : undefined;
@@ -3763,10 +3780,11 @@ export function apply(ctx, config, deps = {}) {
     const parent = next.requester?.ticketId ? tickets.get(next.requester.ticketId) : undefined;
     const unread = !wasOpen ? 'ended' : next.requester?.ticketId && (!parent || parent.ended) ? 'parent' : '';
     // Bots 0.9: the person reads it as it is, where the task came from; whoever asked is told without waking.
+    // So is a request for an app's key, which no bot can answer.
     // A blocked one goes to the bot that asked first (#68), and to the person when that bot had its goes at it.
     const inTriage = status === 'blocked' && !unread && beginTriage(next, 'blocked');
     const pastTriage = status === 'blocked' && !unread && !inTriage && troubleGoesToRequester(next) && !isSubTask(next);
-    let shown = status !== 'progress' && !unread && !inTriage && (reportsGoDirect(next) || pastTriage) ? showReport(next, report, completed) : null;
+    let shown = status !== 'progress' && !unread && !inTriage && (reportsGoDirect(next) || pastTriage || askKey) ? showReport(next, report, completed) : null;
     if (pastTriage) tickets.patch(next.id, { triage: { ...(next.triage ?? { at: report.at, kind: 'blocked' }), open: false, rounds: MAX_TRIAGE, escalatedAt: report.at, ...(shown ? { told: true } : {}) } });
     if (shown) {
       relayed = true;
@@ -3815,6 +3833,7 @@ export function apply(ctx, config, deps = {}) {
     const extra = {
       ...(delivery ? { delivery } : {}),
       ...(report.status === 'question' && report.options?.length ? { options: report.options, ...(report.multiSelect ? { multiSelect: true } : {}), reportAt: report.at } : {}),
+      ...(report.askKey ? { askKey: report.askKey, reportAt: report.at } : {}),
     };
     if (isPanelThread(key)) {
       const topic = panelTopicOf(key);
@@ -3822,7 +3841,8 @@ export function apply(ctx, config, deps = {}) {
       return { where: threadLabel({ threadKey: key, ...(topic ? { threadTitle: store.message(topic)?.text } : {}) }) };
     }
     const choicesText = report.status === 'question' ? formatReportOptions(report.options) : '';
-    const chatBody = choicesText ? `${body}\n\n${choicesText}` : body;
+    const more = report.askKey ? askKeyHow(report.askKey.name, body) : choicesText;
+    const chatBody = more ? `${body}\n\n${more}` : body;
     const signed = worker && owner && worker.id !== owner.id ? `【${worker.name}】\n${chatBody}` : chatBody;
     let sent = null;
     try {
@@ -6044,7 +6064,8 @@ export function apply(ctx, config, deps = {}) {
         }
         const lines = await Promise.all(bots.map(async (b) => {
           const sk = b.skills.filter((s) => s.enabled).map((s) => s.name);
-          const ap = appsOf(b).map((a) => a.name);
+          const off = new Map(appsOffOf(b).map((a) => [a.id, a.missing.join(', ')]));
+          const ap = appsOf(b).map((a) => (off.has(a.id) ? `${a.name} (off until the user fills in: ${off.get(a.id)})` : a.name));
           const ts = tasks.filter((t) => t.botId === b.id).map((t) => `${t.title} (${t.describe}${t.status !== 'active' ? `, ${t.status}` : ''})`);
           const open = openTasksText(await Promise.all(tickets.list({ botId: b.id, open: true }).map(async (t) => ({ stage: stageOf(t), run: await runStateOf(t) }))), nowMs());
           // Its team (0.16), by id and name, as bot_create and bot_update take it.
@@ -6431,6 +6452,51 @@ export function apply(ctx, config, deps = {}) {
         store.log({ from: bot.id, to: 'user', chat: bot.id, text: body, kind: 'reply', via: target.kind, thread: target.threadKey, ...(delivery ? { delivery } : {}), ...deliveredField(files) });
         const filesSaid = !withFiles ? '.' : filesGo ? `${withFiles}; the Bots panel shows ${files.length === 1 ? 'it' : 'them'} too.` : `. The Bots panel shows it there${withFiles}; the chat app gets only the text.`;
         return { ok: true, text: `Sent to ${threadLabel(target)}${filesSaid}`, thread: target.threadKey, via: target.kind };
+      },
+    }),
+    defineTool({
+      name: 'bot_ask_key',
+      description:
+        "Ask the user to fill in the key of one of your connected apps: one that is off because its key is missing, or one whose service refused the key it has. They get your words with a card that opens the app's form; the key goes into that form and never into a conversation. Use it when the work at hand needs that app, once; never ask for a key, token or password in words.",
+      parameters: {
+        app: { type: 'string', required: true, description: 'The app, as named under "Your apps".' },
+        text: { type: 'string', required: true, description: 'One or two sentences the user reads above the card, in their language: which app, and what you need it for.' },
+      },
+      output: { schema: anyValue, render: (_a, v) => text(v.text), presentationMeta: (_a, v) => lossless({ app: v.app }) },
+      execute: async (args, exec) => {
+        const { sessionId, bot } = actor(exec);
+        if (!bot) throw new Error("bot_ask_key is for a bot's connected apps; this conversation belongs to no bot");
+        const body = String(args.text ?? '').trim();
+        if (body === '') throw new Error('text must not be empty: say which app it is and what you need it for');
+        const mine = appsOf(bot).filter((a) => !isChannel(a));
+        const want = String(args.app ?? '').trim().toLowerCase();
+        const app = mine.find((a) => a.id === want || a.serverName.toLowerCase() === want) ?? mine.find((a) => a.name.toLowerCase() === want);
+        if (!app) throw new Error(`no app "${args.app}" is connected to you${mine.length ? `; yours: ${mine.map((a) => a.serverName).join(', ')}` : ''}. The user connects apps in the Bots panel, on your Connections tab`);
+        const askKey = { app: app.id, name: app.name, ...(appsOffOf(bot).some((a) => a.id === app.id) ? { missing: true } : {}) };
+        const st = turnState.get(sessionId);
+        if (st?.keysAsked?.has(app.id)) return { ok: true, text: `The card for ${app.name} is shown already; do not ask again. End your turn when nothing else is left to do.`, app: app.id };
+        const once = () => {
+          if (st) (st.keysAsked ??= new Set()).add(app.id);
+        };
+        const after = `When they have filled it in they tell you here, and the app's tools are yours from that turn on. Do not repeat this in your answer`;
+        const ticket = ticketOf(sessionId);
+        if (ticket) {
+          if (ticket.ended) throw new Error(`task ${ticket.id} has ended (${stageOf(ticket)}); nobody waits for its work, so no key is needed`);
+          const { ticket: now, shown } = await reportTicket(ticket, 'question', body, { askKey });
+          once();
+          const by = now.requester?.botId ? store.get(now.requester.botId) : null;
+          return { ok: true, text: `${shown ? `Shown to the user with the card, in ${shown.where}` : by ? `Reported to @${by.handle}, who tells the user` : 'Shown to the user on the task, with the card'}: the task waits for the key of ${app.name}. ${after}; end your turn now with only ${NO_REPLY}.`, app: app.id };
+        }
+        // Where this turn's answer goes: its one thread or chat; with several places, the main chat.
+        const plan = channels.replyPlan(sessionId);
+        const sent = plan.mode === 'thread' && plan.target?.kind !== 'panel' ? channels.noteReply(sessionId, `${body}\n\n${askKeyHow(app.name, body)}`) : null;
+        const thread = sent ? sent.threadKey : plan.mode === 'thread' && plan.target?.kind === 'panel' ? plan.target.threadKey : homeThreadOf(sessionId);
+        const topic = isPanelThread(thread) ? panelTopicOf(thread) : '';
+        const logged = store.log({ from: bot.id, to: 'user', chat: bot.id, text: body, kind: 'reply', ...(sent ? { via: sent.kind } : {}), thread, ...(topic ? { topic } : {}), askKey });
+        if (bot.sessionId === sessionId && lastSeq.has(sessionId)) discussions.anchor(messageRef(logged.id), { sessionId, seq: lastSeq.get(sessionId) });
+        once();
+        const others = plan.mode === 'choose' ? ' This turn has several chats: only the panel shows the card, so answer the others with bot_reply.' : '';
+        return { ok: true, text: `Shown to the user with the card for ${app.name}${sent ? `, and sent to ${threadLabel(sent)}` : ''}. ${after}: go on with what does not need the app, or end your turn with only ${NO_REPLY}.${others}`, app: app.id };
       },
     }),
     defineTool({

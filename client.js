@@ -2592,6 +2592,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
           questionOptions && onQuickReply
             ? h(QuestionOptions, { t, id: m.id, options: questionOptions, multiSelect: m.multiSelect === true, onAnswer: (text) => onQuickReply(m, text) })
             : null,
+          m.askKey ? h(KeyCard, { t, ask: m.askKey, botId: m.from, at: m.at, answered: m.answered === true, env, onTell: onQuickReply ? (text) => onQuickReply(m, text) : null }) : null,
           worker && !grouped ? h('div', { 'data-dsh-bots-worker-task': ticketId }, h(TaskCard, { t, id: ticketId, botId: m.from, env, toast })) : null,
           canReply || hasReview
             ? h(
@@ -3656,6 +3657,56 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
     }
 
     /**
+     * A bot's request for an app's key (the Host's `bot_ask_key`): the app, what it still needs, and a button
+     * that opens its form over the chat. The key goes into the form only, never into the conversation. Once
+     * it is in, one click tells the bot to go on (`onTell`).
+     */
+    function KeyCard({ t, ask, botId, at, answered = false, env, onTell }) {
+      const s = useStore();
+      const catalog = useCatalog();
+      const lang = langOf(t);
+      const [busy, setBusy] = useState(false);
+      const [told, setTold] = useState(false);
+      if (!ask || !str(ask.app)) return null;
+      const app = (Array.isArray(s.state?.apps) ? s.state.apps : []).find((a) => a.id === ask.app);
+      const entry = (Array.isArray(catalog?.templates) ? catalog.templates : []).find((e) => e.id === app?.template) ?? null;
+      const mine = Boolean(app) && (app.usedBy ?? []).includes(botId);
+      const lacks = mine ? missingFields(entry, app.values) : [];
+      const state = !mine ? 'gone' : lacks.length || app.issue ? 'missing' : ask.missing || toMs(app.changedAt) > toMs(at) ? 'ready' : 'check';
+      const name = app ? appLabel(app, entry, lang) : str(ask.name) || str(ask.app);
+      const fields = lacks.map((k) => pick(entry.fields.find((f) => f.key === k)?.label, lang)).join(t('listSep'));
+      const tell = () => {
+        if (busy) return;
+        setBusy(true);
+        Promise.resolve(onTell(t('askKeyFilled', { name })))
+          .then((ok) => {
+            if (ok !== false) setTold(true);
+          })
+          .finally(() => setBusy(false));
+      };
+      const line = state === 'missing' ? (fields ? t('askKeyNeeds', { fields }) : t('needsSetup')) : t(`askKey_${state}`);
+      return h(
+        'div',
+        {
+          className: 'dshb-card dshb-fade', 'data-dsh-bots-ask-key': ask.app, 'data-state': state,
+          style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 4, padding: '10px 12px', maxWidth: 520, ...(state === 'missing' || state === 'check' ? { borderColor: tint(C.warn, 45) } : {}) },
+        },
+        h(AppIcon, { entry: entry ?? { id: ask.app, icon: name.slice(0, 1) }, size: 30 }),
+        h(
+          'div',
+          { style: { flex: 1, minWidth: 140, display: 'flex', flexDirection: 'column', gap: 1 } },
+          h('span', { style: { fontSize: SMALL, fontWeight: 600, color: C.primary, overflowWrap: 'anywhere' } }, name),
+          h('span', { style: { fontSize: TINY, color: state === 'ready' ? C.ok : C.muted, lineHeight: 1.5 } }, line),
+        ),
+        (state === 'missing' || state === 'check') && env?.fillKey
+          ? h(Btn, { kind: 'primary', size: 'sm', onClick: () => env.fillKey(ask.app), 'data-dsh-bots-ask-key-fill': ask.app }, t(state === 'missing' ? 'fillKey' : 'askKeyCheck'))
+          : state === 'ready' && onTell && !answered && !told
+            ? h(Btn, { kind: 'primary', size: 'sm', disabled: busy, onClick: tell, 'data-dsh-bots-ask-key-tell': ask.app }, t('askKeyTell'))
+            : null,
+      );
+    }
+
+    /**
      * A bot's question at the bottom of its chat or task. One single-choice question is answered by a
      * click on an option; several questions, or a multiple choice, are ticked and submitted. "Other"
      * takes your own words. An approval or a plan review is answered in the conversation.
@@ -4200,7 +4251,9 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         });
       const quickReply = (m, answerText) => {
         thread.stick();
-        return sendText(answerText, m.id, '', '', [], []).then((r) => {
+        // A key asked for in the main chat is answered there, not in a thread of its own.
+        const here = m.askKey && !m.ticket && !threadOfMsg(m);
+        return sendText(answerText, here ? '' : m.id, '', '', [], []).then((r) => {
           thread.stick();
           return Boolean(r?.ok);
         });
@@ -4601,7 +4654,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
       [/^(?:bots_)?memory_(save|forget)$/, 'remember'],
       [/(^|_)search$|^websearch$/, 'search'],
       [/^(web_fetch|fetch|webfetch|browse|open_url)$/, 'fetch'],
-      [/^ask_user_question$/, 'ask'],
+      [/^(ask_user_question|bot_ask_key)$/, 'ask'],
       [/^generate_image$/, 'draw'],
       [/^(subagent|task|agent|wait_agent)$/, 'helper'],
       [/^(skill|load_skill)$/, 'skill'],
@@ -6740,6 +6793,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
                                 !archived && i === 0 && stage === 'question' && r.status === 'question' && Array.isArray(r.options) && r.options.length > 0
                                   ? h(QuestionOptions, { t, id: `${id}:${r.at}`, options: r.options, multiSelect: r.multiSelect === true, onAnswer: (text) => send(text, [], [], () => {}) })
                                   : null,
+                                !archived && i === 0 && stage === 'question' && r.askKey ? h(KeyCard, { t, ask: r.askKey, botId: v.botId, at: r.at, answered: r.answered === true, env, onTell: (text) => send(text, [], [], () => {}) }) : null,
                               ),
                             ),
                           ),
@@ -10047,6 +10101,27 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         ),
         gallery,
       );
+    }
+
+    /** One app's form over whatever is open (a bot asked for its key in a chat, on a task or a card). */
+    function KeyDialog({ t, toast, catalog, bots, appId, onClose }) {
+      const s = useStore();
+      const apps = Array.isArray(s.state?.apps) ? s.state.apps : [];
+      const entries = Array.isArray(catalog?.templates) ? catalog.templates : [];
+      const { edit, dialogs } = useAppDialogs({ t, toast, lang: langOf(t), entries, apps, bots });
+      const open = dialogs.some(Boolean);
+      const was = useRef(false);
+      useEffect(() => {
+        if (!entries.length) return;
+        const app = apps.find((a) => a.id === appId);
+        if (app) edit(app);
+        else onClose();
+      }, [entries.length]);
+      useEffect(() => {
+        if (open) was.current = true;
+        else if (was.current) onClose();
+      }, [open]);
+      return h(React.Fragment, null, dialogs);
     }
 
     /** The team's apps (Bots 0.23): each added once, with its keys, and connected to the bots that use it. */
@@ -13683,6 +13758,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
       const [leadsGone, setLeadsGone] = useState(false);
       const [offersGone, setOffersGone] = useState([]);
       const [toast, showToast] = useToast();
+      const [keyFor, setKeyFor] = useState(''); // the app whose form a bot's card opened
       const seenNav = useRef(0);
       const bots = Array.isArray(s.state?.bots) ? s.state.bots : [];
       const primaryId = s.state?.primaryId ?? bots.find((b) => b.role === 'primary')?.id ?? null;
@@ -13739,6 +13815,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         workspaceOwner: preview?.owner,
         setWorkspace: workspaceFiles || s.state?.localArtifacts || s.state?.apps?.some((a) => a.template === 'open-agent-artifacts') ? setPreview : null,
         notify: showToast,
+        fillKey: setKeyFor,
         openBot: (bot) =>
           Promise.resolve(env.openBot(bot)).then((ok) => {
             if (ok === false) showToast(t('openFailed'), 'error');
@@ -13896,6 +13973,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
               },
             })
           : null,
+        keyFor ? h(KeyDialog, { key: keyFor, t, toast: showToast, catalog, bots, appId: keyFor, onClose: () => setKeyFor('') }) : null,
         settings ? h(SettingsModal, { t, catalog, toast: showToast, initialTab: settings, onClose: () => setSettings('') }) : null,
         teamEdit ? h(TeamEditModal, { key: teamEdit.id ?? 'new', t, lang, id: teamEdit.id ?? '', toast: showToast, onClose: () => setTeamEdit(null) }) : null,
         h(Toast, { toast }),
@@ -14325,6 +14403,13 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         deliveryMarkedRead: 'Marked as read.',
         jumpToLatest: 'Latest messages',
         questionChoicesHint: 'Click an option to reply',
+        askKeyNeeds: 'Needs: {fields}',
+        askKey_ready: 'Filled in',
+        askKey_check: 'The key it has may no longer work',
+        askKey_gone: 'No longer connected to this bot',
+        askKeyCheck: 'Check the key',
+        askKeyTell: 'Tell it to go on',
+        askKeyFilled: '{name} is set up now. Please go on.',
         elapsedS: '{s}s',
         elapsedM: '{m}m {s}s',
         elapsedH: '{h}h {m}m',
@@ -15876,6 +15961,13 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         deliveryMarkedRead: '已标为已读。',
         jumpToLatest: '回到底部',
         questionChoicesHint: '点击选项快速回复',
+        askKeyNeeds: '还缺：{fields}',
+        askKey_ready: '已填好',
+        askKey_check: '现在的 Key 可能不能用了',
+        askKey_gone: '这个 bot 已不再连接它',
+        askKeyCheck: '检查 Key',
+        askKeyTell: '告诉它继续',
+        askKeyFilled: '{name} 已经设置好了，请继续。',
         elapsedS: '{s} 秒',
         elapsedM: '{m} 分 {s} 秒',
         elapsedH: '{h} 小时 {m} 分',

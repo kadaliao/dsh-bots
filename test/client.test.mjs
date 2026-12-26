@@ -8975,3 +8975,34 @@ test('a message found by a search is scrolled to: its middle, or the word itself
   assert.equal(el.scrollTop, 1660, 'the word in the middle of the view');
   v.hooks.runCleanups();
 });
+
+test('0.39: a bot asking for a key shows a card; the app\'s form opens over the chat, and one click tells the bot to go on', async () => {
+  const ask = (id, extra = {}) => ({ id, from: 'bot-b', to: 'user', chat: 'bot-a', kind: 'reply', text: 'I need the key.', askKey: { app: 'app2', name: 'Tavily Search', missing: true }, at: T0 + 30 * MIN, ...extra });
+  const card = (v, id) => findAll(findAll(mainOf(v.tree), (n) => n.props['data-dsh-bots-msg-id'] === id)[0], (n) => n.props['data-dsh-bots-ask-key'])[0];
+  const v = await threadsChat({ items: [...mainItems(), ask('mkey1')] });
+  assert.equal(card(v, 'mkey1').props['data-state'], 'missing');
+  assert.match(collect(card(v, 'mkey1')).join(' '), /Tavily Search.*Needs: API key.*Fill in/);
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-app-save']).length, 0);
+  click(card(v, 'mkey1'), 'data-dsh-bots-ask-key-fill', 'app2');
+  await v.rerender(3);
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-app-save']).length, 1, 'its form is open');
+  assert.equal(findAll(mainOf(v.tree), (n) => n.props['data-dsh-bots-msg-id'] === 'mkey1').length, 1, 'over the chat, which stays');
+  v.hooks.runCleanups();
+
+  const filled = (over = {}) => TEAM_APPS.map((a) => (a.id === 'app2' ? { ...a, issue: '', values: { TAVILY_API_KEY: '••••••••' }, changedAt: T0 + 31 * MIN, ...over } : a));
+  const old = { askKey: { app: 'app2', name: 'Tavily Search' } };
+  const w = await threadsChat({ state: { apps: filled() }, items: [...mainItems(), ask('mkey1'), ask('mkey2', { answered: true }), ask('mkey3', { ticket: 'tquestion', status: 'question' }), ask('mkey4', { ...old, at: T0 + 32 * MIN }), ask('mkey5', { from: 'bot-c' })] });
+  assert.deepEqual(['mkey1', 'mkey2', 'mkey3', 'mkey4', 'mkey5'].map((id) => card(w, id).props['data-state']), ['ready', 'ready', 'ready', 'check', 'gone']);
+  assert.deepEqual(['mkey1', 'mkey2', 'mkey3', 'mkey4', 'mkey5'].map((id) => findAll(card(w, id), (n) => n.type === 'button').map((n) => collect(n).join(''))), [['Tell it to go on'], [], ['Tell it to go on'], ['Check the key'], []]);
+  // In the main chat it is said there, not in a thread; on a task, as the answer to its question.
+  click(card(w, 'mkey1'), 'data-dsh-bots-ask-key-tell', 'app2');
+  await w.rerender();
+  click(card(w, 'mkey3'), 'data-dsh-bots-ask-key-tell', 'app2');
+  await w.rerender();
+  assert.deepEqual(w.posts.filter((p) => p.path.endsWith('/send')).map((p) => p.body), [
+    { to: 'bot-a', text: 'Tavily Search is set up now. Please go on.' },
+    { to: 'bot-a', text: 'Tavily Search is set up now. Please go on.', replyTo: 'mkey3' },
+  ]);
+  assert.equal(findAll(card(w, 'mkey1'), (n) => n.type === 'button').length, 0, 'told once');
+  w.hooks.runCleanups();
+});

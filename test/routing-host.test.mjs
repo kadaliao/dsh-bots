@@ -5048,3 +5048,101 @@ test('bots as a file: out of one Harness and into another, schedules off, nothin
     b.dispose();
   }
 });
+
+/** The messages of a bot's chat as the panel reads them. */
+const chatOf = (api, id) => api.routes.messages.get(new URL(`http://x/?bot=${id}`)).items;
+
+test('0.39: a bot asks for the key of a connected app with a card; no value is ever said, and the card is over once the person goes on', async () => {
+  const env = boot();
+  const { h, api, call } = env;
+  try {
+    const atlas = api.store.find('atlas');
+    const { app } = api.routes['apps/save'].post({ app: { template: 'brave-search', name: 'Brave Search', serverName: 'brave', values: {} }, bots: [atlas.id] });
+    await call('bot_list', {}, undefined).then((r) => assert.match(r.text, /Brave Search \(off until the user fills in: API key\)/));
+    await api.request('POST', '/__dsh_bots/send', { to: atlas.id, text: 'Search the web for llamas' });
+    await settle();
+    const sid = api.store.get(atlas.id).sessionId;
+    const agent = h.agentsById.get(sid);
+    const ask = { name: 'bot_ask_key', args: { app: 'Brave', text: 'I need Brave Search for this; please fill in its key.' } };
+    const [one, two] = await h.step(sid, { calls: [ask, ask], answer: 'NO_REPLY' });
+    assert.match(agent.prompts.at(-1), /Connected but off[^\n]*brave \(Brave Search: API key\)/);
+    assert.match(agent.prompts.at(-1), /Never ask for a key, token or password in a message/);
+    assert.match(one.text, /Shown to the user with the card for Brave Search/);
+    assert.match(two.text, /shown already/);
+    const cards = () => chatOf(api, atlas.id).filter((m) => m.askKey);
+    assert.equal(cards().length, 1, 'one card a turn');
+    assert.deepEqual([cards()[0].askKey, cards()[0].answered, cards()[0].thread], [{ app: app.id, name: 'Brave Search', missing: true }, undefined, `panel:${sid}`]);
+    await assert.rejects(call('bot_ask_key', { app: 'github', text: 'x' }, sid), /no app "github" is connected to you; yours: brave/);
+    await assert.rejects(call('bot_ask_key', { app: 'brave', text: ' ' }, sid), /text must not be empty/);
+
+    const saved = api.routes['apps/save'].post({ app: { ...api.state().apps[0], values: { BRAVE_API_KEY: 'BSA-very-secret' } } });
+    assert.ok(saved.app.changedAt > 0);
+    const at = saved.app.changedAt;
+    assert.equal(api.routes['apps/save'].post({ app: saved.app }).app.changedAt, at, 'saved as it was, nothing changed');
+    await new Promise((r) => setTimeout(r, 3));
+    await api.request('POST', '/__dsh_bots/send', { to: atlas.id, text: 'Brave Search is set up now.' });
+    await settle();
+    assert.equal(cards()[0].answered, true);
+    await h.step(sid, { answer: 'On it.' });
+    assert.doesNotMatch(agent.prompts.at(-1), /Connected but off/);
+    assert.equal(JSON.stringify([chatOf(api, atlas.id), api.state(), agent.prompts]).includes('BSA-very-secret'), false);
+
+    // Its service refused the key: the same card, for a key that is there.
+    await call('bot_ask_key', { app: 'brave', text: 'Brave refused the key.' }, sid);
+    assert.deepEqual(cards().at(-1).askKey, { app: app.id, name: 'Brave Search' });
+  } finally {
+    env.dispose();
+  }
+});
+
+test('0.39: a task that lacks a key asks as a question on the task, shown to the person even when its reports go to the bot that asked', async () => {
+  const s = await twoChats({ relay: true });
+  const { api, call, tg, ta } = s;
+  try {
+    const forge = api.store.find('forge');
+    const { app } = api.routes['apps/save'].post({ app: { template: 'brave-search', name: 'Brave Search', serverName: 'brave', values: {} }, bots: [forge.id] });
+    tg.c.sent.length = 0;
+    const r = await call('bot_ask_key', { app: 'brave', text: '需要 Brave 搜索的 Key。' }, ta.sessionId);
+    await settle();
+    assert.match(r.text, /Shown to the user with the card/);
+    const last = api.tickets.get(ta.id).reports.at(-1);
+    assert.deepEqual([last.status, last.askKey], ['question', { app: app.id, name: 'Brave Search', missing: true }]);
+    // The chat app has no card: the words say where to fill it in, and not to send the key there.
+    assert.equal(tg.c.sent.length, 1);
+    assert.match(tg.c.sent[0].text, /需要 Brave 搜索的 Key。\n\n在运行 Harness 的电脑上打开 Bots 面板的「应用」，找到「Brave Search」填好.*不要把 Key 发到聊天里/s);
+    const row = () => chatOf(api, api.store.find('atlas').id).find((m) => m.askKey);
+    assert.deepEqual([row().from, row().ticket, row().via, row().answered], [forge.id, ta.id, 'telegram', undefined]);
+    // The person says it is filled in: that is the task's answer, and the card has nothing left to ask.
+    await new Promise((r) => setTimeout(r, 3));
+    assert.equal((await api.request('POST', '/__dsh_bots/send', { to: api.store.find('atlas').id, text: 'It is set up now.', replyTo: row().id })).message.ticket, ta.id);
+    await settle();
+    assert.equal(row().answered, true);
+    assert.equal((await api.request('GET', `/__dsh_bots/tickets/${ta.id}`)).reports.at(-1).answered, true);
+    // Kept when tasks are read back, and never on another kind of report.
+    assert.equal(api.tickets.addReport(ta.id, { status: 'done', text: 'x', askKey: { app: app.id, name: 'B' } }).reports.at(-1).askKey, undefined);
+    await assert.rejects(call('bot_ask_key', { app: 'brave', text: 'x' }, ta.sessionId), /has ended/);
+  } finally {
+    s.dispose();
+  }
+});
+
+test('0.39: asked from a chat app in the main conversation, the words go to that chat', async () => {
+  const env = boot();
+  const { h, api } = env;
+  try {
+    const atlas = api.store.find('atlas');
+    const tg = await withTelegram(env);
+    api.routes['apps/save'].post({ app: { template: 'brave-search', name: 'Brave Search', serverName: 'brave', values: {} }, bots: [atlas.id, api.store.save({ name: 'Forge' }).id] });
+    api.routes['apps/connect'].post({ botId: atlas.id, appId: tg.appId, on: true });
+    tg.say('42', 10, 'Search for llamas');
+    await settle();
+    await h.step(api.store.get(atlas.id).sessionId, { calls: [{ name: 'bot_ask_key', args: { app: 'brave', text: 'I need the key.' } }], answer: 'NO_REPLY' });
+    await settle();
+    assert.equal(tg.c.sent.length, 1);
+    assert.match(tg.c.sent[0].text, /^I need the key\.\n\nOn the computer Harness runs on, open Apps/);
+    const m = chatOf(api, atlas.id).find((x) => x.askKey);
+    assert.deepEqual([m.via, m.thread], ['telegram', tg.key('42')]);
+  } finally {
+    env.dispose();
+  }
+});
