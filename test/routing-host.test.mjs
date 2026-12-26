@@ -4596,6 +4596,14 @@ test('notifications: an approval and a bot’s answer reach a subscribed phone, 
     assert.equal(got.length, 3);
     assert.equal(api.state().asks.length, 2, 'the second approval is there, only not pushed');
 
+    // A Harness window in the background hears the same news, wherever the person is; its first look only learns where it stands.
+    const first = await api.request('GET', '/__dsh_bots/notices?run=&since=0');
+    assert.deepEqual([first.items.length, first.seq > 0], [0, true]);
+    const news = (await api.request('GET', `/__dsh_bots/notices?run=${first.run}&since=0`)).items;
+    assert.deepEqual(news.map((x) => [x.kind, x.zh.title]), [['ask', `${atlas.name} 需要你批准`], ['message', atlas.name], ['task', '任务失败：Look it up'], ['message', atlas.name], ['ask', `${atlas.name} 需要你批准`]]);
+    assert.equal(news[0].en.body, 'Write SKILL.md outside the workspace');
+    assert.deepEqual((await api.request('GET', `/__dsh_bots/notices?run=${first.run}&since=${first.seq}`)).items, []);
+
     // The phone leaves.
     assert.equal((await api.request('POST', '/__dsh_bots/mobile/push/unsubscribe', { endpoint: `http://127.0.0.1:${relay.address().port}/w/abc` })).removed, 1);
   } finally {

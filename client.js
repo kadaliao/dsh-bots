@@ -3683,9 +3683,47 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       ];
     }
 
-    /** Keep draft updates, including IME preedit, out of the message list and task reports. */
-    function MessageComposer({ t, env, toast, kind, bot = '', id = true, scope, placeholder, input, draft = '', onDraft, draftRef, workspaceDraft, quote, onCancelQuote, sending, onSend }) {
-      const [text, setText] = useState(draft);
+    /** A message not sent yet outlives the page: its words, per message box, in this browser. */
+    const DRAFT_KEY = 'dsh-bots:draft:';
+    const DRAFT_DAYS = 30;
+    function readDraft(key) {
+      try {
+        const v = JSON.parse(globalThis.localStorage?.getItem(DRAFT_KEY + key) ?? 'null');
+        return typeof v?.text === 'string' ? v.text : '';
+      } catch {
+        return '';
+      }
+    }
+    function writeDraft(key, text) {
+      try {
+        if (text.trim()) globalThis.localStorage?.setItem(DRAFT_KEY + key, JSON.stringify({ text, at: Date.now() }));
+        else globalThis.localStorage?.removeItem(DRAFT_KEY + key);
+      } catch {
+        // Not kept: the message box works as it is.
+      }
+    }
+    /** Drop the drafts nobody came back to. */
+    function sweepDrafts() {
+      try {
+        const box = globalThis.localStorage;
+        const keys = Array.from({ length: box?.length ?? 0 }, (_, i) => box.key(i)).filter((k) => k?.startsWith(DRAFT_KEY));
+        for (const k of keys) {
+          let at = 0;
+          try {
+            at = Number(JSON.parse(box.getItem(k))?.at) || 0;
+          } catch {
+            // Not one of ours any more.
+          }
+          if (Date.now() - at > DRAFT_DAYS * 86_400_000) box.removeItem(k);
+        }
+      } catch {
+        // No storage here.
+      }
+    }
+    /** Keep draft updates, including IME preedit, out of the message list and task reports. `keep`: where its draft is kept; a box for another conversation is another box (its `key`). */
+    function MessageComposer({ t, keep, env, toast, kind, bot = '', id = true, scope, placeholder, input, draft = '', onDraft, draftRef, workspaceDraft, quote, onCancelQuote, sending, onSend }) {
+      const [text, setText] = useState(() => draft || readDraft(keep));
+      useEffect(() => writeDraft(keep, text), [keep, text]);
       const att = useAttachments(t, toast);
       const dropper = useImageDrop(att);
       // The suggestions in an empty chat can fill the draft from outside the composer.
@@ -3737,6 +3775,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       // Chat and thread sends clear at once; a task keeps the draft until the Host accepts it.
       const clear = () => {
         setText('');
+        // At once: the box may be gone before its next render.
+        writeDraft(keep, '');
         att.clear();
       };
       const send = () => {
@@ -4061,7 +4101,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               // Questions of its own conversation; a task's wait in the task.
               h(AskCards, { t, sessionId: bot.sessionId, env, onAnswered: () => void reload() }),
               h(MessageComposer, {
-                t, env, toast, workspaceDraft, kind: 'chat', bot: bot.id, scope: `bot=${encodeURIComponent(bot.id)}`, placeholder: t('composer', { handle: bot.handle }),
+                key: `chat:${bot.id}`, keep: `chat:${bot.id}`, t, env, toast, workspaceDraft, kind: 'chat', bot: bot.id, scope: `bot=${encodeURIComponent(bot.id)}`, placeholder: t('composer', { handle: bot.handle }),
                 input, draft, onDraft, draftRef, quote, onCancelQuote: () => setQuote(null), onSend: send,
               }),
               h(
@@ -4238,7 +4278,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           { style: { padding: '8px 12px 12px', borderTop: `1px solid ${C.border1}`, position: 'relative' } },
           stick.away ? h(JumpToBottom, { t, onClick: stick.stick, attr: 'data-dsh-bots-thread-jump-bottom' }) : null,
           h(MessageComposer, {
-            t, env, toast, workspaceDraft, kind: 'thread', bot: bot.id, id: rootId, scope: `bot=${encodeURIComponent(bot.id)}`, placeholder: t('threadComposer'),
+            key: `thread:${bot.id}:${rootId}`, keep: `thread:${bot.id}:${rootId}`, t, env, toast, workspaceDraft, kind: 'thread', bot: bot.id, id: rootId, scope: `bot=${encodeURIComponent(bot.id)}`, placeholder: t('threadComposer'),
             quote, onCancelQuote: () => setQuote(null), onSend: send,
           }),
         ),
@@ -6198,7 +6238,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                       'div',
                       { style: { maxWidth: 820 } },
                       h(MessageComposer, {
-                        t, env, toast, workspaceDraft, kind: 'need', id: v.id, scope: `card=1${v.projectId ? `&project=${encodeURIComponent(v.projectId)}` : ''}`,
+                        key: `need:${v.id}`, keep: `need:${v.id}`, t, env, toast, workspaceDraft, kind: 'need', id: v.id, scope: `card=1${v.projectId ? `&project=${encodeURIComponent(v.projectId)}` : ''}`,
                         placeholder: t('needMessagePlaceholder'), sending, onSend: send,
                       }),
                       h('div', { style: { marginTop: 7, fontSize: TINY, color: C.faint } }, t('needMessageHint', { name: front?.name ?? t('dispatcher') })),
@@ -6549,7 +6589,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                       { style: { maxWidth: 820 } },
                       h(AskCards, { t, sessionId: v.sessionId, env, onAnswered: () => void reload() }),
                       h(MessageComposer, {
-                        t, env, toast, workspaceDraft, kind: 'ticket', id, scope: `ticket=${encodeURIComponent(id)}`,
+                        key: `ticket:${id}`, keep: `ticket:${id}`, t, env, toast, workspaceDraft, kind: 'ticket', id, scope: `ticket=${encodeURIComponent(id)}`,
                         placeholder: stage === 'question' ? t('taskAnswerPlaceholder', { name }) : t('taskMessagePlaceholder'), sending, onSend: send,
                       }),
                       // A task for a card: the message is kept in the dispatcher's chat too.
@@ -11995,6 +12035,12 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [saved, setSaved] = useState(null);
       const [foldSidebar, setFoldSidebar] = useState(readFold);
       const canFold = hostEnv?.canFoldSidebar() === true;
+      const [desktopNotify, setDesktopNotify] = useState(readNotify);
+      // The browser only asks on a click, so it is asked here and not on Save.
+      const pickNotify = (on) => {
+        if (!on) return setDesktopNotify(false);
+        void allowNotify().then((ok) => (ok ? setDesktopNotify(true) : toast(t('desktopNotifyDenied'), 'error')));
+      };
       const [busy, setBusy] = useState(false);
       useEffect(() => {
         void getJson('settings').then((r) => {
@@ -12012,7 +12058,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         setTab(id);
         if (body.current) body.current.scrollTop = 0;
       };
-      const dirty = form !== null && (foldSidebar !== readFold() || JSON.stringify(settingsPatch(form)) !== JSON.stringify(settingsPatch(saved)));
+      const dirty = form !== null && (foldSidebar !== readFold() || desktopNotify !== readNotify() || JSON.stringify(settingsPatch(form)) !== JSON.stringify(settingsPatch(saved)));
       const set = (part, patch) => setForm((f) => ({ ...f, [part]: { ...f[part], ...patch } }));
       const models = Array.isArray(catalog?.models) ? catalog.models : [];
       const save = () => {
@@ -12028,6 +12074,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             if (r?.ok) {
               tookSettings(r.settings);
               if (canFold && foldSidebar !== readFold()) hostEnv.foldSidebar(foldSidebar);
+              if (desktopNotify !== readNotify()) writeNotify(desktopNotify);
               toast(t('settingsSaved'));
               onClose();
             } else toast(r?.reason || t('saveFailed'), 'error');
@@ -12066,8 +12113,13 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           : [
               pane(
                 'general',
-                canFold
-                  ? h(Section, { title: t('setPanel') }, row(t('setFoldSidebar'), t('setFoldSidebarHint'), h(Switch, { on: foldSidebar, onChange: setFoldSidebar, title: t('setFoldSidebar'), 'data-dsh-bots-setting': 'foldSidebar' })))
+                canFold || canNotify()
+                  ? h(
+                      Section,
+                      { title: t('setPanel') },
+                      canFold ? row(t('setFoldSidebar'), t('setFoldSidebarHint'), h(Switch, { on: foldSidebar, onChange: setFoldSidebar, title: t('setFoldSidebar'), 'data-dsh-bots-setting': 'foldSidebar' })) : null,
+                      canNotify() ? row(t('setDesktopNotify'), t('setDesktopNotifyHint'), h(Switch, { on: desktopNotify, onChange: pickNotify, title: t('setDesktopNotify'), 'data-dsh-bots-setting': 'desktopNotify' })) : null,
+                    )
                   : null,
                 h(
                   Section,
@@ -13060,6 +13112,81 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             )
           : null,
       );
+    }
+
+    // --- desktop notifications --------------------------------------------------------------------
+
+    /** Tell of news while Harness is in the background: off until switched on in Settings, for this browser. */
+    const NOTIFY_KEY = 'dsh-bots:desktop-notifications';
+    const NOTIFY_POLL_MS = 5_000;
+    const canNotify = () => typeof globalThis.Notification === 'function';
+    function readNotify() {
+      try {
+        return globalThis.localStorage?.getItem(NOTIFY_KEY) === '1';
+      } catch {
+        return false;
+      }
+    }
+    function writeNotify(on) {
+      try {
+        globalThis.localStorage?.setItem(NOTIFY_KEY, on ? '1' : '0');
+      } catch {
+        // Not kept: no notifications.
+      }
+    }
+    /** Ask the browser to allow them (from a click); whether it does. */
+    async function allowNotify() {
+      try {
+        return (globalThis.Notification.permission === 'granted' ? 'granted' : await globalThis.Notification.requestPermission()) === 'granted';
+      } catch {
+        return false;
+      }
+    }
+    /** Whether the person looks at this window now: it says nothing then, what is new is on screen. */
+    function inFront() {
+      try {
+        return document.visibilityState !== 'hidden' && document.hasFocus();
+      } catch {
+        return true;
+      }
+    }
+    /** Looks for news while switched on and in the background; `open(item)` is a click on one. Returns its stop. */
+    function startNotices({ lang, open }) {
+      let run = '';
+      let since = 0;
+      let busy = false;
+      const look = () => {
+        if (busy) return;
+        // Off: what comes meanwhile is not told later either.
+        if (!canNotify() || !readNotify() || globalThis.Notification.permission !== 'granted') return void (run = '');
+        busy = true;
+        return Promise.resolve(getJson(`notices?run=${encodeURIComponent(run)}&since=${since}`))
+          .then((r) => {
+            if (!r || typeof r.run !== 'string') return;
+            run = r.run;
+            since = Number(r.seq) || 0;
+            if (inFront()) return;
+            for (const x of r.items ?? []) {
+              const words = x[lang()] ?? x.en;
+              if (!words?.title) continue;
+              // The same tag in two windows of Harness shows it once.
+              const n = new globalThis.Notification(words.title, { body: str(words.body), tag: `dsh-bots-${run}-${x.seq}` });
+              n.onclick = () => {
+                n.close?.();
+                globalThis.focus?.();
+                open(x);
+              };
+            }
+          })
+          .catch(() => {})
+          .then(() => {
+            busy = false;
+          });
+      };
+      void look();
+      const timer = setInterval(look, NOTIFY_POLL_MS);
+      timer?.unref?.();
+      return () => clearInterval(timer);
     }
 
     // --- Harness's sidebar while Bots is open (#74) ---------------------------------------------
@@ -14961,6 +15088,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         phoneNotifyFailing: 'Failing since {since}: {error}',
         backToHarness: 'Back to Harness',
         setPanel: 'Panel',
+        setDesktopNotify: 'Desktop notifications',
+        setDesktopNotifyHint: 'While Harness is in the background: a question or approval waiting for you, a task that failed or got stuck, and a bot’s answer. Only in this browser.',
+        desktopNotifyDenied: 'Notifications are blocked. Allow them for this page in the browser (a page not opened over https or localhost cannot have them).',
         setFoldSidebar: 'Fold the Harness sidebar while Bots is open',
         setFoldSidebarHint: 'It opens again when you leave Bots. Open it by hand over Bots and it stays open. Only in this browser.',
         setChat: 'Chat',
@@ -16447,6 +16577,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         phoneNotifyFailing: '从 {since} 起发不出去：{error}',
         backToHarness: '返回 Harness',
         setPanel: '面板',
+        setDesktopNotify: '桌面通知',
+        setDesktopNotifyHint: 'Harness 在后台时，有提问或审批等你、任务失败或卡住、Bot 回复了你，都会弹系统通知。只对这个浏览器生效。',
+        desktopNotifyDenied: '通知被拦截了。请在浏览器里允许这个页面发通知（不是用 https 或 localhost 打开的页面发不了）。',
         setFoldSidebar: '打开 Bots 时收起 Harness 左栏',
         setFoldSidebarHint: '离开 Bots 时恢复。在 Bots 里手动展开后，这次就不再收起。只对这个浏览器生效。',
         setChat: '聊天',
@@ -17771,6 +17904,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           },
         };
         hostEnv = env;
+        sweepDrafts();
+        ctx.effect(() => startNotices({ lang: () => langOf(tr), open: (x) => (x.task ? env.showTicket(x.task) : env.showBot(x.bot)) }), 'bots: desktop notifications');
         const withT = (Component, extra) => (props) => h(Component, { ...props, ...extra, env, t: typeof props.t === 'function' ? props.t : tr });
 
         // The model tools' cards in the conversation.

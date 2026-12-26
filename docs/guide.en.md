@@ -127,6 +127,9 @@ when a reply is the final delivery for a request’s current unviewed completion
 While you type an answer of your own there, new messages do not scroll the chat: what you are writing stays where it is,
 and **Latest messages** takes you to them when you are done. The field wraps and grows with what you write; Enter sends
 it, Shift+Enter starts a new line.
+What you typed and did not send stays: it is there after you look at another bot, reload the page or restart
+Harness. Each chat, thread, request and task keeps its own, until it is sent. Drafts are kept in this browser only and
+dropped after 30 days untouched; pictures and file references are not kept.
 
 On wide screens, drag the edge of the Bots navigation, thread or file preview to resize it. You can also Tab to the
 divider and use the left and right arrow keys, or press Home or End for the smallest or largest width. The chat itself
@@ -145,6 +148,14 @@ when you leave; one that was already folded stays folded. Open it by hand over B
 time you open Bots. What folded looks like is up to Harness: the macOS and Windows apps hide the sidebar, a browser
 keeps a narrow strip of icons. Harness opens the sidebar at its default width, not one you dragged it to. The switch is
 not shown when Harness offers no way to fold its sidebar.
+
+**Desktop notifications**: switch on **Settings → General → Desktop notifications** (off by default, and only for this
+browser). While Harness is in the background or behind another window, your computer then tells you when a bot asks you
+something or needs an approval, a task failed or got stuck, or a bot answered you in the panel; a click opens the task
+or chat. Nothing is shown while you are looking at Harness. Harness has to be open, and a window hidden for long is
+slowed down by the browser, so a notification can come about a minute late. With Harness in a browser, the page has to
+be opened over https or localhost and be allowed to send notifications. Phones have their own setting, see
+[Bots on your phone](#bots-on-your-phone).
 
 The gear at the top of the Bots navigation opens the settings of Bots, on six tabs: **General**, **Quick commands**,
 **Tasks & topics**, **Memory**, **Hooks** and **Phone**. From a bot's **Memory** tab or **Team memory** they open on

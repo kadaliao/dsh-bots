@@ -7100,6 +7100,19 @@ export function apply(ctx, config, deps = {}) {
     const tasks = tickets.list({ archived: false }).filter((t) => needsPerson(t) && !askingIn(t.sessionId)).length;
     return asking + tasks;
   }
+  /**
+   * The same news for a Harness window in the background (its desktop notifications, switched on in the
+   * panel): the latest 50, in memory. `run` tells one start of Bots from the next, whose numbers begin again.
+   */
+  const notices = { run: randomUUID(), seq: 0, items: [] };
+  const notice = (words, to) => {
+    notices.items = [...notices.items, { seq: (notices.seq += 1), at: nowMs(), en: words('en'), zh: words('zh'), ...to }].slice(-50);
+  };
+  /** GET /notices?run=&since=: what is new since then; nothing for a window that has not asked this run yet. */
+  function noticesView(url) {
+    const since = url.searchParams.get('run') === notices.run ? Number(url.searchParams.get('since')) : NaN;
+    return { ok: true, run: notices.run, seq: notices.seq, items: Number.isFinite(since) ? notices.items.filter((x) => x.seq > since) : [] };
+  }
   const notified = { asks: new Set(), tasks: new Map(), primed: false };
   let notifying = false;
   /** Every 2 s: questions and troubled tasks that are new since the last look. */
@@ -7124,6 +7137,8 @@ export function apply(ctx, config, deps = {}) {
       notified.tasks = troubled;
       // What was already so when Bots started is not news.
       if (!notified.primed) return void (notified.primed = true);
+      for (const a of freshAsks) notice((lang) => askNote(a, nameOfBot(a.botId), lang), { kind: 'ask', bot: a.botId, ...(a.ticketId ? { task: a.ticketId } : {}) });
+      for (const { t, stage } of freshTasks) notice((lang) => taskNote(t, stage, nameOfBot(t.botId), lang), { kind: 'task', bot: t.botId, task: t.id });
       if (push.count === 0 || (freshAsks.length === 0 && freshTasks.length === 0) || (await atComputer())) return;
       const badge = waitingCount();
       for (const a of freshAsks) {
@@ -7146,8 +7161,10 @@ export function apply(ctx, config, deps = {}) {
   /** A bot's answer, as it is logged. */
   async function notifyMessage(m) {
     try {
-      if (push.count === 0 || !notifiesOf(m) || (await atComputer())) return;
+      if (!notifiesOf(m)) return;
       const bot = m.chat || m.from;
+      notice((lang) => messageNote(m, nameOfBot(m.from), lang), { kind: 'message', bot });
+      if (push.count === 0 || (await atComputer())) return;
       const badge = waitingCount();
       await push.send({
         kind: 'messages',
@@ -8341,6 +8358,8 @@ export function apply(ctx, config, deps = {}) {
     usage: { get: (url) => usageReport(url) },
     // The live part of `state`, cheap enough to poll every second or two while bots work.
     activity: { get: () => activityView() },
+    // What a background window tells the person about (desktop notifications).
+    notices: { get: (url) => noticesView(url) },
     // On-demand observable steps of the current turn when the user expands a working row.
     'activity/steps': { get: (url) => activityStepsView(url) },
     prices: {
@@ -8803,7 +8822,8 @@ export function apply(ctx, config, deps = {}) {
     const targets = [scope.webServer, mobile.registry];
     const web = { register: (route, panelOnly = false) => {
       // What comes through Harness's server is the panel, shown somewhere: noted, so the phone is not buzzed meanwhile.
-      const seen = { ...route, handler: (req, res) => ((panelSeenAt = nowMs()), route.handler(req, res)) };
+      // A window in the background that asks for notices is no sign of the person at the computer.
+      const seen = { ...route, handler: (req, res) => (/\/__dsh_bots\/notices(?:$|[?])/.test(String(req?.url ?? '')) || (panelSeenAt = nowMs()), route.handler(req, res)) };
       const offs = (panelOnly ? targets.slice(0, 1) : targets).map((t) => t.register(t === scope.webServer ? seen : route));
       return () => offs.forEach((off) => typeof off === 'function' && off());
     } };

@@ -3359,6 +3359,103 @@ function withStorage(t, { broken = false } = {}) {
   return kept;
 }
 
+test('drafts: what was typed is there after a reload, each chat with its own, and gone once sent', async (t) => {
+  const kept = withStorage(t);
+  const box = (v) => findAll(v.tree, (n) => n.props['data-dsh-bots-composer'])[0].props;
+  const type = async (v, text) => {
+    box(v).onChange({ target: { value: text, selectionStart: text.length, selectionEnd: text.length }, nativeEvent: {} });
+    await v.rerender(1);
+  };
+  const first = await openTab('chat', 'bot-a');
+  await type(first, 'Half a thought');
+  first.hooks.runCleanups();
+  assert.equal(JSON.parse(kept.get('dsh-bots:draft:chat:bot-a')).text, 'Half a thought');
+  const other = await openTab('chat', 'bot-b');
+  assert.equal(box(other).value, '');
+  other.hooks.runCleanups();
+  const back = await openTab('chat', 'bot-a');
+  assert.equal(box(back).value, 'Half a thought');
+  box(back).onKeyDown({ key: 'Enter', preventDefault() {} });
+  assert.equal(kept.has('dsh-bots:draft:chat:bot-a'), false, 'gone at once, not at the next render');
+  await back.rerender(1);
+  assert.equal(box(back).value, '');
+  back.hooks.runCleanups();
+});
+
+test('drafts: a browser that keeps nothing still lets one type', async (t) => {
+  withStorage(t, { broken: true });
+  const v = await openTab('chat', 'bot-a');
+  const box = () => findAll(v.tree, (n) => n.props['data-dsh-bots-composer'])[0].props;
+  box().onChange({ target: { value: 'Hi', selectionStart: 2, selectionEnd: 2 }, nativeEvent: {} });
+  await v.rerender(1);
+  assert.equal(box().value, 'Hi');
+  v.hooks.runCleanups();
+});
+
+test('desktop notifications: only when switched on and Harness is in the background; a click opens what it is about', async (t) => {
+  const kept = withStorage(t);
+  const shown = [];
+  class FakeNotification {
+    static permission = 'granted';
+    constructor(title, options) {
+      shown.push(Object.assign(this, { title, ...options }));
+    }
+    close() {}
+  }
+  const doc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  let focused = false;
+  globalThis.Notification = FakeNotification;
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { visibilityState: 'visible', hasFocus: () => focused } });
+  t.after(() => {
+    delete globalThis.Notification;
+    if (doc) Object.defineProperty(globalThis, 'document', doc);
+    else delete globalThis.document;
+  });
+  const { exports, hooks } = await loadClient();
+  const { ctx, seen } = fakeContext();
+  mockFetch();
+  const base = globalThis.fetch;
+  const news = [];
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).includes('/notices?')) return base(url, init);
+    const q = new URL(url, 'http://x').searchParams;
+    asked.push(q.get('run'));
+    return { ok: true, json: async () => ({ ok: true, run: 'r1', seq: news.length, items: q.get('run') === 'r1' ? news.slice(Number(q.get('since'))) : [] }) };
+  };
+  const add = (title, to) => news.push({ seq: news.length + 1, en: { title, body: 'b' }, zh: { title, body: 'b' }, ...to });
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const tick = async () => {
+    t.mock.timers.tick(5_000);
+    await flush();
+  };
+  exports.apply(ctx);
+  await tick();
+  assert.deepEqual(asked, [], 'off: nothing is asked for');
+  add('Old', { kind: 'message', bot: 'bot-a' });
+  kept.set('dsh-bots:desktop-notifications', '1');
+  await tick();
+  assert.equal(shown.length, 0, 'what came before it was on is not told');
+  add('Ada needs your approval', { kind: 'ask', bot: 'bot-a', task: 'tworking1' });
+  await tick();
+  assert.deepEqual(shown.map((n) => [n.title, n.body]), [['Ada needs your approval', 'b']]);
+  shown[0].onclick();
+  assert.deepEqual(seen.selected, ['bots']);
+  focused = true;
+  add('Seen on screen', { kind: 'message', bot: 'bot-a' });
+  await tick();
+  focused = false;
+  await tick();
+  assert.equal(shown.length, 1, 'on screen when it came: not told then, nor later');
+  kept.set('dsh-bots:desktop-notifications', '0');
+  await tick();
+  add('While off', { kind: 'message', bot: 'bot-a' });
+  kept.set('dsh-bots:desktop-notifications', '1');
+  await tick();
+  assert.equal(shown.length, 1);
+  hooks.runCleanups();
+});
+
 /** The request `nworking1` with two tasks of its own and sub-tasks two levels down, one of them with a parent that is gone. */
 function withSubtasks(t, subtasks = [
   { ...TICKETS[4], parentId: 'tworking1' },
