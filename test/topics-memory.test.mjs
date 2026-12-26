@@ -726,3 +726,19 @@ test('an in-flight memory pass cannot recreate a deleted squad’s notes', async
   assert.equal(api.memory.journal({ bot: bot.id }).at(-1).squad, undefined);
   assert.deepEqual(get('memory', { bot: scope }).notes, []);
 });
+
+test('a task that went on with the fallback model is summed up by it, one retried on its own model by that', async () => {
+  const own = { provider: 'openai', model: 'big' };
+  const bot = api.store.save({ name: 'Fallback worker', model: own, fallbackModel: { provider: 'deepseek', model: 'flash' } });
+  const desk = await api.userSend(atlas(), 'Check the invoices');
+  reply = { summary: 'Checked.', notes: [], team: [] };
+  for (const [over, model] of [[false, 'flash'], [true, 'big']]) {
+    const job = await call('bot_send_message', { to: `@${bot.handle}`, text: 'Check the invoices of last month' }, desk);
+    const sid = api.tickets.get(job.ticket.id).sessionId;
+    api.tickets.patch(job.ticket.id, { fallback: { at: Date.now(), from: own, to: { provider: 'deepseek', model: 'flash' }, error: 'quota', ...(over ? { over } : {}) } });
+    await h.runTask(sid, { text: 'Check the invoices' });
+    await call('bot_send_message', { text: 'All invoices are fine.', status: 'done' }, sid);
+    await wait();
+    assert.equal(calls.find((r) => r.purpose === 'bots-memory' && r.sessionId === sid).model, model);
+  }
+});

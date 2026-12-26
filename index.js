@@ -1164,7 +1164,9 @@ export function apply(ctx, config, deps = {}) {
     const worth = task.log.some((l) => l.startsWith('[assistant]') || l.startsWith('[tool]'));
     // A short exchange (an acknowledgement, a one-line answer to a teammate) gets a journal line, not a model call.
     const big = transcript.length >= (task.trigger === 'dm' && task.from !== 'user' ? 1200 : 300);
-    const sel = settings.get().memory.auto && worth && big ? memoryModelOf(bot) : null;
+    // A task that went on with the fallback model is summed up by it too: the bot's own just failed.
+    const stoodIn = task.ticket ? tickets.get(task.ticket)?.fallback : undefined;
+    const sel = settings.get().memory.auto && worth && big ? (settings.get().memory.model ?? (stoodIn && !stoodIn.over ? selectionOf(stoodIn.to) : memoryModelOf(bot))) : null;
     // Never attribute queued work to a new squad, even if a deleted squad's id has been reused.
     const sameSquad = () => task.squad && squadOf(store.get(bot.id)) === task.squad && task.start >= squadCreatedAt(task.squad);
     let summary = '';
