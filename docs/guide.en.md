@@ -131,6 +131,14 @@ What you typed and did not send stays: it is there after you look at another bot
 Harness. Each chat, thread, request and task keeps its own, until it is sent. Drafts are kept in this browser only and
 dropped after 30 days untouched; pictures and file references are not kept.
 
+**Searching the chats**: type a few letters in the search box at the top of the Bots sidebar. Below the bots whose names
+match, **Chats** lists the messages that have those letters, newest first, 30 at most. Click one to open that chat at the
+message, marked for a moment. Case does not matter; separate several words with spaces, and a message has to have all of
+them. The search starts at two letters or digits, or one Chinese character. It covers what you and your bots said to each
+other, replies in threads and the names of attached files, but not what bots say among themselves, what is on the Tasks
+pages or the text inside files. Bots keeps about the latest 5,000 messages; older ones are gone. Press Esc or click **×** in
+the box to clear it. For cards on the board, use the board's own search box.
+
 On wide screens, drag the edge of the Bots navigation, thread or file preview to resize it. You can also Tab to the
 divider and use the left and right arrow keys, or press Home or End for the smallest or largest width. The chat itself
 is 880 pixels wide and centred; on a big screen you can widen it: move the pointer into the space beside the chat until

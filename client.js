@@ -169,6 +169,8 @@ window.__ModuleLoader__.load({
       external: null,
       settings: null,
       nav: { botId: null, view: null, ticket: null, tick: 0 },
+      // The message a search went to: its chat scrolls there once (`done`), and marks it while it stays open.
+      found: null,
       focusBound: false,
       tickets: new Map(),
       // The quick poll of what runs now (`activity`), and when it and the state last arrived.
@@ -409,6 +411,11 @@ window.__ModuleLoader__.load({
       store.nav = { botId: botId ?? null, view, ticket: ticket ?? null, tick: store.nav.tick + 1 };
       notify();
     }
+    /** Show one message in its bot's chat. */
+    const openMessage = (botId, id, q = '') => {
+      store.found = { bot: botId, id, q, tick: store.nav.tick + 1, done: false };
+      navigate(botId, 'chat');
+    };
     /** Show one task's detail in the panel. */
     const openTicket = (id) => navigate(null, 'tasks', id);
 
@@ -981,6 +988,10 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
 @media (max-width: 760px){.dshb-threadpane{position:absolute;inset:0;width:auto;z-index:6;border-left:none}}
 @keyframes dshb-breathe{0%{box-shadow:0 0 0 0 ${tint(C.ok, 45)}}70%{box-shadow:0 0 0 5px ${tint(C.ok, 0)}}100%{box-shadow:0 0 0 0 ${tint(C.ok, 0)}}}
 @keyframes dshb-pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.6)}70%{box-shadow:0 0 0 5px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+.dshb-msg[data-found]{border-radius:10px;animation:dshb-found 2.6s ease-out}
+.dshb-msg[data-found=odd]{animation-name:dshb-found-again}
+${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{background:${tint(C.label, 14)};box-shadow:0 0 0 6px ${tint(C.label, 14)}}100%{background:transparent;box-shadow:0 0 0 6px transparent}}`).join('\n')}
+.dshb-hit mark{background:${tint(C.warn, 32)};color:inherit;border-radius:3px;padding:0 1px}
 @keyframes dshb-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .dshb-composer[data-drop=true]{border-color:${C.label};box-shadow:0 0 0 3px ${tint(C.label, 18)}}
 .dshb-attach{display:flex;flex-wrap:wrap;gap:6px;padding:2px 2px 0}
@@ -1707,6 +1718,77 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         // Not kept: it is folded until the panel reloads.
       }
     }
+    /** Enough to search the chats for: two letters, or one character of a script that writes words with one. */
+    const searchable = (q) => [...q].length > 1 || /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(q);
+    /**
+     * The messages that hold the words in the search box, a moment after the typing stops: null while there is
+     * nothing to search for, else `{q, total, items, loading?, failed?}` (what the last search found stays until the next answers).
+     */
+    function useChatSearch(typed) {
+      const q = str(typed).trim();
+      const [found, setFound] = useState(null);
+      const asked = useRef('');
+      useEffect(() => {
+        asked.current = q;
+        if (!searchable(q)) {
+          setFound(null);
+          return undefined;
+        }
+        const timer = setTimeout(() => {
+          getJson(`messages/search?q=${encodeURIComponent(q)}`)
+            .then((r) => {
+              if (asked.current === q) setFound(r?.ok && Array.isArray(r.items) ? { q, total: Number(r.total) || r.items.length, items: r.items } : { q, total: 0, items: [], failed: true });
+            })
+            .catch(() => {
+              if (asked.current === q) setFound({ q, total: 0, items: [], failed: true });
+            });
+        }, 220);
+        return () => clearTimeout(timer);
+      }, [q]);
+      return searchable(q) ? (found ?? { q, total: 0, items: [], loading: true }) : null;
+    }
+    /** `text` with the words of `q` marked. */
+    function markWords(text, q) {
+      const words = [...new Set(str(q).toLowerCase().split(/\s+/).filter(Boolean))].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      if (!words.length) return [str(text)];
+      return str(text).split(new RegExp(`(${words.join('|')})`, 'gi')).map((part, i) => (i % 2 ? h('mark', { key: i }, part) : part));
+    }
+    /** What the search box found in the chats, under the bots it found: a click opens the chat at that message. */
+    function ChatHits({ t, bots, hits }) {
+      const note = (text) => h('div', { 'data-dsh-bots-hits-note': true, style: { padding: '6px 10px', fontSize: TINY, color: C.faint } }, text);
+      return h(
+        'div',
+        { 'data-dsh-bots-hits': hits.items.length, style: { display: 'flex', flexDirection: 'column', gap: 2, marginTop: 4 } },
+        h('div', { style: { display: 'flex', gap: 6, padding: '8px 10px 3px', fontSize: TINY, fontWeight: 700, color: C.faint } }, t('chatHits'), hits.total ? h('span', { style: { fontWeight: 500 } }, hits.total) : null),
+        hits.items.map((m) => {
+          const bot = bots.find((b) => b.id === m.bot);
+          const said = m.from === 'user' ? str(m.who) || t('you') : m.from === m.bot ? '' : str(bots.find((b) => b.id === m.from)?.name);
+          const name = bot ? bot.name || `@${bot.handle}` : '';
+          return h(
+            'button',
+            { key: m.id, type: 'button', className: 'dshb-row', 'data-active': store.found?.id === m.id, 'data-dsh-bots-hit': m.id, onClick: () => openMessage(m.bot, m.id, hits.q), style: { alignItems: 'flex-start', padding: '7px 10px' } },
+            bot ? h(Avatar, { avatar: bot.avatar, name, size: 22 }) : null,
+            h(
+              'span',
+              { style: { display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1, gap: 1 } },
+              h(
+                'span',
+                { style: { display: 'flex', alignItems: 'baseline', gap: 6, minWidth: 0, fontSize: TINY } },
+                h('span', { style: { fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, name),
+                h('span', { style: { marginLeft: 'auto', color: C.faint, flex: 'none' }, title: fmtDate(toMs(m.at)) }, fmtAgo(t, m.at)),
+              ),
+              h(
+                'span',
+                { className: 'dshb-hit', style: { fontSize: TINY, color: C.muted, lineHeight: 1.45, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere' } },
+                said ? h('span', { style: { color: C.faint } }, t('hitBy', { name: said })) : null,
+                markWords(m.text, hits.q),
+              ),
+            ),
+          );
+        }),
+        hits.loading ? note(t('loading')) : hits.failed ? note(t('chatHitsFailed')) : !hits.items.length ? note(t('chatHitsNone')) : hits.total > hits.items.length ? note(t('chatHitsMore', { n: hits.items.length })) : null,
+      );
+    }
     /**
      * One of the rail's views (requests, tasks, activity, …) as a one-line tile: its name, and on the
      * right what needs you (red) and what is under way (a plain count, #86). The longer words are its tooltip.
@@ -1738,6 +1820,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [q, setQ] = useState('');
       const [menu, setMenu] = useState(false);
       const needle = q.trim().toLowerCase();
+      // The chats are searched for what was typed, not for an input method's unfinished text.
+      const [words, setWords] = useState('');
+      const hits = useChatSearch(q && words);
       const shown = bots
         .filter((b) => !needle || [b.name, b.handle, b.bio].some((s) => str(s).toLowerCase().includes(needle)))
         .sort((a, b) => (a.id === primaryId ? -1 : b.id === primaryId ? 1 : 0));
@@ -1829,13 +1914,33 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           'div',
           { style: { position: 'relative', padding: '0 14px 8px' } },
           h('span', { style: { position: 'absolute', left: 24, top: 9, color: C.faint, pointerEvents: 'none' } }, Icon.search(13)),
-          h(Input, { value: q, placeholder: t('search'), onChange: (e) => setQ(e.target.value), style: { paddingLeft: 30, height: 30, fontSize: SMALL } }),
+          h(Input, {
+            value: q,
+            placeholder: t('search'),
+            'aria-label': t('search'),
+            'data-dsh-bots-search': true,
+            onChange: (e) => {
+              setQ(e.target.value);
+              if (!e.isComposing && !e.nativeEvent?.isComposing) setWords(e.target.value);
+            },
+            onCompositionEnd: (e) => setWords(str(e.target?.value)),
+            onKeyDown: (e) => {
+              if (e.key !== 'Escape' || !q || e.nativeEvent?.isComposing) return;
+              e.preventDefault?.();
+              e.stopPropagation?.();
+              setQ('');
+            },
+            style: { paddingLeft: 30, paddingRight: 28, height: 30, fontSize: SMALL },
+          }),
+          q ? h('button', { type: 'button', className: 'dshb-link', 'data-dsh-bots-search-clear': true, title: t('searchClear'), 'aria-label': t('searchClear'), onClick: () => setQ(''), style: { position: 'absolute', right: 22, top: 8, color: C.faint, display: 'inline-flex' } }, Icon.close(12)) : null,
         ),
         h(
           'div',
           { className: 'dshb-scroll', style: { flex: 1, padding: '2px 8px 8px', display: 'flex', flexDirection: 'column', gap: 2 } },
           shown.length === 0
-            ? h('div', { style: { padding: '18px 10px', fontSize: SMALL, color: C.faint, textAlign: 'center' } }, bots.length ? t('noMatch') : t('noBotsShort'))
+            ? hits
+              ? null
+              : h('div', { style: { padding: '18px 10px', fontSize: SMALL, color: C.faint, textAlign: 'center' } }, bots.length ? t('noMatch') : t('noBotsShort'))
             : groups
               ? groups.map((g) => {
                   const id = g.id || 'other';
@@ -1884,6 +1989,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                   );
                 })
               : shown.map(row),
+          hits ? h(ChatHits, { t, bots, hits }) : null,
         ),
         h(
           'div',
@@ -2357,6 +2463,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const notice = messageNotice(m);
       if (between || m.kind === 'system') return h(BotTraffic, { t, items: [m], onPreview, env, toast, level: botMessagesLevel() });
       const canReply = Boolean(onReply && m?.id != null && !m.local);
+      // Gone to from a search: marked for a moment, and a long one is unfolded, since the words may be further down.
+      const found = store.found && store.found.id === m.id ? (store.found.tick % 2 ? 'odd' : 'even') : undefined;
       if (mine) {
         const state = m.pending || m.failed || m.stopped ? h(SendState, { t, m, onRetry }) : null;
         // Images sent with it (Bots 0.17) go above its words, as a chat app shows them; a message may be images alone.
@@ -2368,7 +2476,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         const card = m.card && typeof m.card === 'object' && typeof m.card.id === 'string' ? m.card : null;
         return h(
           'div',
-          { 'data-dsh-bots-msg': 'user', 'data-dsh-bots-msg-id': m.id, 'data-local': m.local ? 'true' : undefined, className: 'dshb-msg dshb-fade', style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3, marginTop: grouped ? 0 : 6 } },
+          { 'data-dsh-bots-msg': 'user', 'data-dsh-bots-msg-id': m.id, 'data-local': m.local ? 'true' : undefined, 'data-found': found, className: 'dshb-msg dshb-fade', style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3, marginTop: grouped ? 0 : 6 } },
           grouped && !moved && !card
             ? null
             : h(
@@ -2398,7 +2506,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                   'div',
                   { style: { maxWidth: '78%', minWidth: 0, padding: '8px 12px', borderRadius: '14px 14px 4px 14px', background: C.label, color: C.onLabel, fontSize: FONT, opacity: m.local && !m.failed ? 0.8 : 1, boxShadow: m.failed ? `0 0 0 2px ${C.error}` : undefined } },
                   quote ? h('div', { style: { marginBottom: 5 } }, h(QuoteLine, { t, q: quote, light: true, onOpen: onQuote ? () => onQuote(m) : null })) : null,
-                  h(Clamp, { t, text: m.text, lines: 14, light: true }),
+                  h(Clamp, { key: found, t, text: m.text, lines: 14, light: true, defaultOpen: Boolean(found) }),
                 ),
               )
             : null,
@@ -2432,7 +2540,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       // A bot speaking to you reads like the main conversation: no box, full-strength text.
       return h(
         'div',
-        { 'data-dsh-bots-msg': m.kind || 'reply', 'data-dsh-bots-msg-id': m.id, 'data-dsh-bots-unread': m.unread || undefined, 'data-dsh-bots-worker': worker ? m.from : undefined, className: 'dshb-msg dshb-fade', style: { display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: grouped ? 4 : 12 } },
+        { 'data-dsh-bots-msg': m.kind || 'reply', 'data-dsh-bots-msg-id': m.id, 'data-dsh-bots-unread': m.unread || undefined, 'data-dsh-bots-worker': worker ? m.from : undefined, 'data-found': found, className: 'dshb-msg dshb-fade', style: { display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: grouped ? 4 : 12 } },
         h('div', { style: { width: 30, flex: 'none' } }, grouped ? null : h(PartyAvatar, { p: from, size: 30 })),
         h(
           'div',
@@ -2465,7 +2573,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 h('span', { style: { minWidth: 0, overflowWrap: 'anywhere' } }, str(m.text)),
               )
             : str(replyText).trim() || (!handed.length && !localPages.length)
-              ? h('div', { className: 'dshb-reply', 'data-dsh-bots-reply-text': true }, h(Clamp, { t, text: replyText, lines: 24, variant: 'body' }))
+              ? h('div', { className: 'dshb-reply', 'data-dsh-bots-reply-text': true }, h(Clamp, { key: found, t, text: replyText, lines: 24, variant: 'body', defaultOpen: Boolean(found) }))
               : null,
           m.stopped ? h('div', null, h(StoppedMark, { t, m })) : null,
           h(MessageImages, { t, images: imagesOf(m) }),
@@ -3037,7 +3145,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
      * and, per message with a thread, `threads[rootId]`, its summary (PLAN-0.10 §7.2). With `topic`, one
      * thread: its root and its replies.
      */
-    function useMessages(botId, active = true, topic = '') {
+    function useMessages(botId, active = true, topic = '', at = '') {
       // Keep an unusually long unread window open as its first replies are read.
       const includeFrom = useRef('unread');
       const [data, setData] = useState(null);
@@ -3053,7 +3161,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       }, [botId, topic]);
       const load = () =>
         Promise.resolve()
-          .then(() => getJson(`messages?limit=${topic ? 500 : 200}${botId ? `&bot=${encodeURIComponent(botId)}` : ''}${topic ? `&topic=${encodeURIComponent(topic)}` : botId ? `&includeFrom=${encodeURIComponent(includeFrom.current)}` : ''}`))
+          .then(() => getJson(`messages?limit=${topic ? 500 : 200}${botId ? `&bot=${encodeURIComponent(botId)}` : ''}${topic ? `&topic=${encodeURIComponent(topic)}` : botId ? `&includeFrom=${encodeURIComponent(includeFrom.current)}${at ? `&at=${encodeURIComponent(at)}` : ''}` : ''}`))
           .then((r) => {
             if (!alive.current) return;
             if (r && Array.isArray(r.items)) {
@@ -3075,7 +3183,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           .catch(() => {
             if (alive.current) setFailed(true);
           });
-      usePoll(() => (active ? load() : undefined), CHAT_POLL_MS, [botId, active, topic]);
+      usePoll(() => (active ? load() : undefined), CHAT_POLL_MS, [botId, active, topic, at]);
       return { items: data ? data.items : null, threads: data ? data.threads : {}, firstUnread: data?.firstUnread, divider: data?.divider, failed, reload: load };
     }
 
@@ -3231,6 +3339,17 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       range.setEnd(node, to);
       return range.getBoundingClientRect();
     }
+    /** Where the first of the words of `q` stands in the text of `root`: `{node, at}`, or null. */
+    function wordIn(root, q) {
+      const words = str(q).toLowerCase().split(/\s+/).filter(Boolean);
+      const texts = document.createTreeWalker(root, 4);
+      for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+        const low = node.data.toLowerCase();
+        const at = Math.min(...words.map((w) => low.indexOf(w)).filter((i) => i >= 0), Infinity);
+        if (at < node.length) return { node, at };
+      }
+      return null;
+    }
     /** The first thing in `root` below `top`, down to one character of a text (`at`): a long message is cut anywhere. */
     function placeBelow(root, top) {
       const below = (rect) => rect.height > 0 && rect.bottom > top + 1;
@@ -3380,7 +3499,23 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         setAway(false);
         toBottom();
       };
-      return { box, content, onScroll, onClickCapture, stick, away };
+      /** Go to one element of the thread and stay there: a message that was searched for. False while the thread is not laid out. */
+      const goTo = (node, q) => {
+        const el = box.current;
+        if (!el?.clientHeight || !node) return false;
+        let rect = node.getBoundingClientRect();
+        // Taller than the view: to the first of the words in it.
+        const word = rect.height > el.clientHeight - 48 ? wordIn(node, q) : null;
+        if (word) rect = rectOf(word.node, word.at, word.at + 1);
+        el.scrollTop += rect.top - el.getBoundingClientRect().top - Math.max(24, (el.clientHeight - rect.height) / 2);
+        const gap = gapOf(el);
+        pinned.current = gap < 2;
+        setAway(gap >= 80);
+        settle(el);
+        mark(el, word ?? { node });
+        return true;
+      };
+      return { box, content, onScroll, onClickCapture, stick, away, goTo };
     }
 
     /** Floating button shown above the composer whenever a chat or thread is scrolled away from its latest messages. */
@@ -3913,7 +4048,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
 
     /** `draft`: what another page wrote for the message box (`onDraft`: it is taken); it is the person who sends it. */
     function ChatTab({ t, bot, env, toast, renderHeader, draft, onDraft }) {
-      const { items: listed, threads, firstUnread, divider, failed, reload } = useMessages(bot.id);
+      const found = store.found?.bot === bot.id ? store.found : null;
+      const { items: listed, threads, firstUnread, divider, failed, reload } = useMessages(bot.id, true, '', found?.id);
       const draftRef = useRef(null);
       // Messages sent from here: shown at once (queued), then the Host's own copy; a failed one stays to be sent again.
       const [local, setLocal] = useState([]);
@@ -3960,6 +4096,18 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         const id = row?.getAttribute('data-dsh-bots-msg-id');
         return id && { id, path: 'messages/seen', body: { bot: bot.id, id }, onSeen: reload };
       });
+      // A message searched for: once it is listed, the chat goes there (after the thread's own first placing, above).
+      useEffect(() => {
+        if (!found || found.done) return;
+        const row = [...(thread.box.current?.querySelectorAll?.('[data-dsh-bots-msg-id]') ?? [])].find((el) => el.getAttribute('data-dsh-bots-msg-id') === found.id);
+        if (row && thread.goTo(row, found.q)) found.done = true;
+      }, [found?.tick, listed]);
+      useEffect(
+        () => () => {
+          if (store.found?.bot === bot.id && store.found.done) store.found = null;
+        },
+        [],
+      );
       const [topicBusy, setTopicBusy] = useState(false);
       // The chat the panel shows comes back to it when Harness closes the panel over a new topic.
       store.lastChat = bot.id;
@@ -13560,6 +13708,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         else if (s.nav.botId) {
           setSelected(s.nav.botId);
           setView('bot');
+          if (s.nav.view === 'chat') setTab('chat');
         }
       }, [s.nav.tick]);
       const current = bots.find((b) => b.id === selected) ?? bots.find((b) => b.id === primaryId) ?? bots[0] ?? null;
@@ -14030,7 +14179,13 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         lang: 'en',
         title: 'Bots',
         newBot: 'New bot',
-        search: 'Search bots',
+        search: 'Search bots and chats',
+        searchClear: 'Clear the search',
+        chatHits: 'Chats',
+        chatHitsNone: 'No message has these words.',
+        chatHitsMore: 'The latest {n} are shown. Add a word to find older ones.',
+        chatHitsFailed: 'The chats could not be searched. Try again in a moment.',
+        hitBy: '{name}: ',
         noMatch: 'No bot matches.',
         noBotsShort: 'No bots yet.',
         noBio: 'No bio yet',
@@ -15575,7 +15730,13 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         lang: 'zh',
         title: 'Bots',
         newBot: '新建 Bot',
-        search: '搜索 Bot',
+        search: '搜索 Bot 和聊天',
+        searchClear: '清除搜索',
+        chatHits: '聊天记录',
+        chatHitsNone: '没有包含这些字的消息。',
+        chatHitsMore: '只显示最近 {n} 条，多输几个字可以找到更早的。',
+        chatHitsFailed: '搜索聊天记录失败，过一会儿再试。',
+        hitBy: '{name}：',
         noMatch: '没有匹配的 Bot。',
         noBotsShort: '还没有 Bot。',
         noBio: '还没有简介',

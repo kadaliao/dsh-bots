@@ -8,6 +8,7 @@ version is out ([Updates](docs/guide.en.md#updates)).
 ## Unreleased
 
 - **A bot can be stopped while it answers.** Only tasks could be stopped before; a bot that went the wrong way in a chat had to be stopped in its Harness conversation. The working row of a chat or thread now has **Stop** at its right, which ends the current round. What the bot had said so far stays in the panel, marked **Stopped**, and is not sent to chat apps such as Feishu and Telegram. Messages and task reports waiting behind it are kept, and the bot goes on with them; tasks already handed out go on, and are still stopped on their own page. A card started from the board and stopped before anyone was given the work goes back to **To do**. The phone app does not have the button yet. See [Chat](docs/guide.en.md#the-chat-reply-to-a-message-to-open-a-thread).
+- **Search what was said in the chats.** The search box at the top of the sidebar used to find bots only. It now also finds what you and your bots said to each other, replies in threads and the names of attached files included. Type a few letters and the messages that have them are listed below, newest first; click one to open that chat at the message, marked for a moment, however far back it is. Separate several words with spaces: a message has to have all of them. What bots say among themselves and what is on the Tasks pages is not searched, and the mobile app does not have this yet. See [The chat](docs/guide.en.md#the-chat-reply-to-a-message-to-open-a-thread).
 
 ## 0.38.0 — 2026-12-26
 

@@ -823,3 +823,36 @@ test('a card whose start is stopped before anyone was given the work goes back t
   assert.equal(await statusOf(), 'todo');
   env.dispose();
 });
+
+test('messages/search finds what you and the bots said, by chat, and GET messages reaches back to one found', async () => {
+  const env = await forgeChat();
+  const { api, forge } = env;
+  const { store } = api;
+  const atlas = store.primary();
+  const find = async (q, more = '') => api.request('GET', `/__dsh_bots/messages/search?q=${encodeURIComponent(q)}${more}`);
+  const old = store.log({ from: 'user', to: forge.id, chat: forge.id, kind: 'user', text: 'the zebra budget is 40k' });
+  const reply = store.log({ from: forge.id, to: 'user', chat: atlas.id, kind: 'reply', text: 'Zebra budget approved.', ticket: 'tzzzzzzz1' });
+  store.log({ from: atlas.id, to: forge.id, kind: 'dm', text: 'zebra budget, between bots' });
+  store.log({ from: 'user', to: forge.id, chat: forge.id, kind: 'user', text: 'zebra budget never sent', hidden: true });
+  store.log({ from: 'user', to: 'bot-gone', chat: 'bot-gone', kind: 'user', text: 'zebra budget of a bot that is gone' });
+  const r = await find('ZEBRA budget');
+  assert.equal(r.ok, true);
+  // Newest first; the report a teammate gave in the dispatcher's chat is found there.
+  assert.deepEqual(r.items.map((m) => [m.id, m.bot, m.from]), [[reply.id, atlas.id, forge.id], [old.id, forge.id, 'user']]);
+  assert.equal(r.total, 2);
+  assert.deepEqual((await find('zebra', `&bot=${forge.id}`)).items.map((m) => m.id), [old.id]);
+  assert.equal((await find('zebra', '&limit=1')).items.length, 1);
+  assert.deepEqual((await find('')).items, []);
+  // All of it read, so the chat opens on its latest messages only.
+  const last = store.mainReplies().get(forge.id).at(-1);
+  await api.request('POST', '/__dsh_bots/messages/seen', { bot: forge.id, id: last });
+  // Far enough back that the chat as it opens does not hold it.
+  for (let i = 0; i < 230; i += 1) store.log({ from: 'user', to: forge.id, chat: forge.id, kind: 'user', text: `line ${i}` });
+  const chat = async (more) => (await api.request('GET', `/__dsh_bots/messages?bot=${forge.id}&limit=200&includeFrom=unread${more}`)).items;
+  assert.ok(!(await chat('')).some((m) => m.id === old.id));
+  const back = await chat(`&at=${old.id}`);
+  assert.equal(back[0].id, old.id);
+  assert.equal(back.at(-1).text, 'line 229', 'up to the latest');
+  assert.equal((await chat('&at=nothing')).length, 200);
+  env.dispose();
+});

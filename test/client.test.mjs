@@ -8876,3 +8876,102 @@ test('Stop on the working row ends the round of a chat or a thread, says what co
   assert.deepEqual(findAll(marked.tree, (n) => n.props['data-dsh-bots-stopped']).map((n) => n.props['data-dsh-bots-stopped']).sort(), [mine.id, said.id].sort());
   marked.hooks.runCleanups();
 });
+
+test('the search box finds messages too: words marked, an input method left alone, a click opens the chat at that message', async (t) => {
+  const list = mainItems();
+  const target = list.find((m) => m.from === 'user');
+  const v = await threadsChat({ items: list });
+  const asked = [];
+  let answer = { ok: true, total: 40, items: [{ id: target.id, bot: 'bot-a', from: 'user', at: target.at, text: 'The Visa (Beijing) visa' }] };
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const u = String(url);
+    if (u.includes('/messages/search')) {
+      asked.push(new URL(u, 'http://x').searchParams.get('q'));
+      return { ok: true, json: async () => answer };
+    }
+    if (u.includes('/messages?') && u.includes('at=')) asked.push(new URL(u, 'http://x').searchParams.get('at'));
+    return prevFetch(url, init);
+  };
+  const box = () => findAll(v.tree, (n) => n.props['data-dsh-bots-search'])[0];
+  const wait = async () => {
+    await new Promise((r) => setTimeout(r, 260));
+    await v.rerender();
+  };
+  await v.rerender();
+  box().props.onChange({ target: { value: 'v' } });
+  await v.rerender();
+  await wait();
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-hits'] !== undefined).length, 0, 'one letter is not searched for');
+  box().props.onChange({ target: { value: 'qian' }, nativeEvent: { isComposing: true } });
+  await v.rerender();
+  await wait();
+  assert.deepEqual(asked, [], 'nor is unfinished text');
+  box().props.onChange({ target: { value: 'visa (bei' } });
+  await v.rerender();
+  await wait();
+  assert.deepEqual(asked, ['visa (bei']);
+  const hit = () => findAll(v.tree, (n) => n.props['data-dsh-bots-hit'] === target.id)[0];
+  assert.deepEqual(findAll(hit(), (n) => n.type === 'mark').map((n) => collect(n).join('')), ['Visa', '(Bei', 'visa']);
+  assert.match(collect(v.tree).join(' '), /The latest 1 are shown/);
+  hit().props.onClick();
+  await v.rerender();
+  assert.equal(asked.at(-1), target.id, 'the chat asks for its messages back to it');
+  assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-msg-id'] === target.id)[0].props['data-found'], 'and marks it');
+  answer = { ok: true, total: 0, items: [] };
+  box().props.onChange({ target: { value: 'nothing here' } });
+  await v.rerender();
+  await wait();
+  assert.match(collect(v.tree).join(' '), /No message has these words/);
+  box().props.onKeyDown({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+  await v.rerender();
+  assert.equal(box().props.value, '');
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-hits'] !== undefined).length, 0);
+  v.hooks.runCleanups();
+});
+
+test('a message found by a search is scrolled to: its middle, or the word itself in one taller than the view', async (t) => {
+  const shim = (key, value) => {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+    t.after(() => (old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]));
+  };
+  const events = { addEventListener() {}, removeEventListener() {} };
+  const text = { nodeType: 3, data: 'and so the Zebra budget', length: 23 };
+  shim('getComputedStyle', () => ({ getPropertyValue: () => '' }));
+  shim('document', {
+    ...events,
+    visibilityState: 'visible',
+    hasFocus: () => false,
+    activeElement: null,
+    createTreeWalker: () => ({ left: [text], nextNode() { return this.left.shift() ?? null; } }),
+    createRange: () => ({ setStart(node, at) { this.at = [node, at]; }, setEnd() {}, getBoundingClientRect() { assert.deepEqual(this.at, [text, 11]); return { top: 1900 - el.scrollTop, bottom: 1920 - el.scrollTop, height: 20 }; } }),
+  });
+  const v = await threadsChat({ items: mainItems() });
+  Object.assign(window, events);
+  const target = mainItems().find((m) => m.from === 'user');
+  let tall = 100;
+  const row = { nodeType: 1, childNodes: [], getAttribute: () => target.id, getBoundingClientRect: () => ({ top: 1000 - el.scrollTop, bottom: 1000 + tall - el.scrollTop, height: tall }) };
+  const el = { ...events, scrollHeight: 3000, clientHeight: 500, scrollTop: 2500, contains: () => true, querySelector: () => null, querySelectorAll: (s) => (s === '[data-dsh-bots-msg-id]' ? [row] : []), getBoundingClientRect: () => ({ top: 0 }) };
+  mainOf(v.tree).props.ref.current = el;
+  mainOf(v.tree).children[0].props.ref.current = { nodeType: 1, childNodes: [], clientWidth: 1, getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0 }) };
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => (String(url).includes('/messages/search') ? { ok: true, json: async () => ({ ok: true, total: 1, items: [{ id: target.id, bot: 'bot-a', from: 'user', at: target.at, text: 'Zebra' }] }) } : prevFetch(url, init));
+  findAll(v.tree, (n) => n.props['data-dsh-bots-search'])[0].props.onChange({ target: { value: 'zebra' } });
+  await v.rerender();
+  await new Promise((r) => setTimeout(r, 260));
+  await v.rerender();
+  const go = async () => {
+    findAll(v.tree, (n) => n.props['data-dsh-bots-hit'] === target.id)[0].props.onClick();
+    await v.rerender();
+  };
+  await go();
+  assert.equal(el.scrollTop, 800, 'the message in the middle of the view');
+  el.scrollTop = 0;
+  await v.rerender();
+  assert.equal(el.scrollTop, 0, 'gone to once: the reader may scroll on');
+  tall = 1500;
+  await go();
+  assert.equal(el.scrollTop, 1660, 'the word in the middle of the view');
+  v.hooks.runCleanups();
+});

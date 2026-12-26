@@ -61,6 +61,7 @@ import { CARD_REF_RE, createProjects, PROJECT_ID_RE } from './lib/projects.mjs';
 import { assignmentText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
 import { checkTickets, FALLBACK_DELAY_MS, isEmptyResponse, isModelRefusal, isTransient, requesterReminders, retryDelay } from './lib/watchdog.mjs';
 import { addressedBot, isLiveSubscriber, isPanelThread, isTopicThread, panelThreadKey, panelTopicOf, parseThreadKey, threadLabel, toThreadKey } from './lib/threads.mjs';
+import { searchMessages } from './lib/chat-search.mjs';
 import { cleanDay, createMemory, dreamBotPrompt, dreamSquadPrompt, dreamTeamPrompt, isProjectScope, KINDS as MEMORY_KINDS, languageOf, looksSecret, parseJsonReply, reflectionPrompt, searchTickets, squadOf, squadScope } from './lib/memory.mjs';
 import { createTopics, rotationReason } from './lib/topics.mjs';
 import { createHookRequests, createHooks, HOOK_NOTE, hookPhrase, hookState, MAX_HOOK_NAME, MAX_HOOKS } from './lib/hooks.mjs';
@@ -8455,6 +8456,7 @@ export function apply(ctx, config, deps = {}) {
     // A link preview card for the chat: YouTube, X posts, or any page's OpenGraph meta.
     unfurl: { get: (url) => unfurlLink(url.searchParams.get('url') ?? '') },
     messages: { get: (url) => messagesView(url) },
+    'messages/search': { get: (url) => chatSearch(url) },
     schedules: {
       get: async (url) => {
         const id = url.searchParams.get('bot');
@@ -8777,7 +8779,8 @@ export function apply(ctx, config, deps = {}) {
     const unread = bot ? discussions.mainUnread(bot, store.mainReplies().get(bot) ?? []) : [];
     const unreadIds = new Set(unread);
     const from = bot && url.searchParams.get('includeFrom');
-    const rows = store.messages({ bot, limit, roots: false, includeFrom: from === 'unread' ? unread[0] : from });
+    // `at`: a message the person went to from a search; the chat reaches back to it.
+    const rows = store.messages({ bot, limit, roots: false, includeFrom: [from === 'unread' ? unread[0] : from, bot && url.searchParams.get('at')] });
     const byId = new Map(rows.map((m) => [m.id, m]));
     const roots = new Set(rows.map(rootIdOf).filter(Boolean));
     const replies = store.replies(bot, roots);
@@ -8795,6 +8798,23 @@ export function apply(ctx, config, deps = {}) {
       if (sum) threads[m.id] = sum;
     }
     return { items, threads, ...(bot ? { unread: unread.length, firstUnread: unread[0] } : {}) };
+  }
+  /**
+   * GET /messages/search?q=&bot=&limit=: what you and the bots said to each other, by the words in it (and the
+   * names of its files), newest first. Not what bots said among themselves, which a chat may not show.
+   */
+  function chatSearch(url) {
+    const only = url.searchParams.get('bot') ?? '';
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(url.searchParams.get('limit')) || 30)));
+    const known = new Set(store.list().map((b) => b.id));
+    const chatOf = (m) => m.chat || (m.from === 'user' ? m.to : m.from);
+    const list = store.messagesWhere((m) => (m.from === 'user' || m.to === 'user') && ['user', 'reply', 'dm', 'report'].includes(m.kind) && known.has(chatOf(m)) && (!only || chatOf(m) === only));
+    const { total, items } = searchMessages(list, url.searchParams.get('q') ?? '', { limit });
+    return {
+      ok: true,
+      total,
+      items: items.map(({ m, snippet }) => ({ id: m.id, bot: chatOf(m), from: m.from, at: m.at, text: snippet, ...(m.via ? { via: m.via } : {}), ...(m.who ? { who: m.who } : {}) })),
+    };
   }
   /**
    * The thread under a panel message as the chat lists it (PLAN-0.10 §7.2): its key, how many
