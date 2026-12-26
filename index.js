@@ -4688,11 +4688,15 @@ export function apply(ctx, config, deps = {}) {
           if (about.length) notePresented(session.id, relayedFiles(event.data), { relayed: true });
           // A note that a drawing the bot asked for ended is news for the person too, like a report.
           const isReport = kind === 'agent-message' && (about.length > 0 || /^bots:(?:report|failed|ended|stalled|remind|avatar):/.test(id));
-          trigger.set(session.id, isReport ? 'report' : kind);
-          answered.delete(session.id);
+          // What Harness puts beside the turn's input (a reminder about its tools after a restart) is not what the turn is for.
+          const beside = kind !== 'schedule-notice' && !TASK_KINDS.has(kind) && turnState.has(session.id);
+          if (!beside) {
+            trigger.set(session.id, isReport ? 'report' : kind);
+            answered.delete(session.id);
+          }
           const st = turnState.get(session.id) ?? { other: false, reports: new Set() };
           if (isReport) for (const t of about) st.reports.add(t.id);
-          else if (kind !== 'schedule-notice') st.other = true;
+          else if (kind !== 'schedule-notice' && !beside) st.other = true;
           const completedRelay = id ? relayedCompletions.get(id) : undefined;
           if (completedRelay) {
             relayedCompletions.delete(id);

@@ -780,6 +780,12 @@ test('a turn that fails after Harness\'s retries says so in the panel and the tu
   assert.match(failures()[0].text, /^Couldn't reply: the model call failed \(Connection error\.\)/);
   assert.equal(failures()[0].via, undefined);
   assert.deepEqual(tg.c.sent, []);
+  // The reminder Harness puts beside the first message after a restart is not what the turn was for (0.39).
+  await api.userSend(atlas, 'Plan the release again');
+  const beside = { id: 'ptc-1', role: 'user', content: [{ type: 'text', text: '<system-reminder>A fresh environment.</system-reminder>' }], source: { kind: 'ptc-mode' } };
+  await h.step(sid, { claim: [...h.agentsById.get(sid).inbox.nextTurn.splice(0), ...h.agentsById.get(sid).inbox.nextStep.splice(0), beside], end: unreachable('Connection error.') });
+  await settle();
+  assert.equal(failures().length, 2);
   // From Telegram: the chat hears it as well, with nothing that looks like a key.
   tg.say('42', 10, 'Are you there?');
   await settle();
@@ -800,7 +806,7 @@ test('a turn that fails after Harness\'s retries says so in the panel and the tu
   await h.step(sid, { end: { kind: 'aborted' } });
   await settle();
   assert.deepEqual(tg.c.sent, []);
-  assert.equal(failures().length, 2);
+  assert.equal(failures().length, 3);
   // A report the dispatcher could not pass on: the notice does not count as telling the person, so the reminder comes.
   api.store.save({ name: 'Forge' });
   tg.say('42', 13, 'Fix the login bug');
@@ -809,7 +815,7 @@ test('a turn that fails after Harness\'s retries says so in the panel and the tu
   await call('bot_send_message', { status: 'done', text: 'Fixed.' }, api.tickets.get(a.ticket.id).sessionId);
   await h.step(sid, { end: unreachable('Connection error.') });
   await settle();
-  assert.equal(failures().length, 3);
+  assert.equal(failures().length, 4);
   assert.match(failures().at(-1).text, /^Couldn't finish: .*Say "continue"/);
   const router = h.agentsById.get(sid);
   const before = router.deliveries.length;
