@@ -3596,8 +3596,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         ask.native
           ? h(
               'div',
-              { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
-              h('span', { style: { fontSize: SMALL, color: C.muted, flex: 1, minWidth: 160 } }, t(!approval ? 'askNativeHint' : approval.canAlways ? 'askApprovalAlwaysHint' : 'askApprovalHint')),
+              { style: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' } },
+              // The longer words have a line of their own above the buttons.
+              h('span', { style: { fontSize: SMALL, color: C.muted, flex: approval?.canAlways ? '1 1 100%' : 1, minWidth: 160 } }, t(!approval ? 'askNativeHint' : approval.canAlways ? 'askApprovalAlwaysHint' : 'askApprovalHint')),
               approval ? h(Btn, { size: 'sm', disabled: busy, onClick: () => decide('rejected'), 'data-dsh-bots-approval-reject': ask.id }, t('approvalReject')) : null,
               approval?.canAlways ? h(Btn, { size: 'sm', disabled: busy, onClick: () => decide('allowed-once', true), 'data-dsh-bots-approval-always': ask.id }, t('approvalAlways')) : null,
               approval ? h(Btn, { kind: 'primary', size: 'sm', disabled: busy, onClick: () => decide('allowed-once'), 'data-dsh-bots-approval-allow': ask.id }, t('approvalAllowOnce')) : null,
