@@ -12,7 +12,7 @@ const { kind, TEXT_LIMIT, MARKDOWN, BOT_SCOPES, BOT_EVENTS, createConnector, nor
 
 const BOT = 'xox' + 'b-1111111111-2222222222-SeCrEtBoTtOkEnVaLuE';
 const APP = 'xap' + 'p-1-A0APPID001-3333333333-deadbeefsecretappvalue0123';
-const SCOPES = 'app_mentions:read,channels:read,chat:write,groups:read,im:history,users:read';
+const SCOPES = 'app_mentions:read,channels:read,chat:write,files:read,files:write,groups:read,im:history,users:read';
 const AUTH = { ok: true, url: 'https://acme.slack.com/', team: 'Acme', user: 'atlas_team', team_id: 'T0TEAM', user_id: 'U0BOT', bot_id: 'B0BOT' };
 const USERS = {
   U0BOT: { id: 'U0BOT', name: 'atlas_team', is_bot: true, profile: { display_name: '', real_name: 'Atlas Team' } },
@@ -402,7 +402,7 @@ test('missing bot scopes are fatal and named; missing optional ones only log', a
 
   const lean = harness({ fetch: ({ method }) => (method === 'auth.test' ? ok(AUTH, { 'x-oauth-scopes': 'app_mentions:read,chat:write,im:history' }) : method === 'users.info' ? err('missing_scope', { needed: 'users:read' }) : undefined) });
   await online(lean);
-  assert.ok(lean.logs.some((l) => /lacks channels:read, groups:read, users:read/.test(l)));
+  assert.ok(lean.logs.some((l) => /lacks channels:read, files:read, files:write, groups:read, users:read; people or channels show by their Slack IDs, files are not passed on/.test(l)));
   assert.equal(lean.statuses.at(-1).state, 'connected');
   await lean.c.stop();
 });
@@ -915,4 +915,93 @@ test('through the hub: pairing in a DM, a DM reply in Markdown, a channel mentio
   await hub.stopAll();
   assert.equal(ws.closedWith, 1000);
   assertNoSecret(w, hubLogs);
+});
+
+// --- pictures and files --------------------------------------------------------------------
+
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+const PDF = new TextEncoder().encode('%PDF-1.7 hello');
+const FILES = 'https://files.slack.com/files-pri/T0TEAM-';
+const picture = { id: 'F1', name: 'shot.png', mimetype: 'image/png', size: 7, url_private_download: `${FILES}F1/shot.png` };
+const report = { id: 'F2', name: 'Q3.pdf', mimetype: 'application/pdf', size: 14, url_private: `${FILES}F2/Q3.pdf` };
+/** A connector online, with Slack's file host answering; `answer({method, params})` first, `headers` on auth.test. */
+async function fileOnline(answer, headers) {
+  const raw = [];
+  const calls = [];
+  const h = harness({
+    fetchImpl: async (url, init) => {
+      if (String(url).startsWith('https://files.slack.com/')) {
+        raw.push({ url: String(url), auth: init.headers?.Authorization, body: init.body });
+        if (init.method === 'POST') return new Response('OK');
+        if (url.includes('F9')) return new Response('<html>Sign in</html>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
+        return new Response(url.includes('F1') ? PNG : PDF);
+      }
+      const method = String(url).split('/').pop();
+      const params = Object.fromEntries(new URLSearchParams(init.body ?? ''));
+      calls.push({ method, params });
+      const custom = answer?.({ method, params });
+      if (custom) return custom;
+      if (method === 'auth.test') return ok(AUTH, headers);
+      if (method === 'apps.connections.open') return ok({ url: 'wss://wss.test/link/?ticket=t-secret&app_id=A0APPID001' });
+      if (method === 'users.info') return ok({ user: USERS[params.user] });
+      if (method === 'conversations.info') return ok({ channel: CHANNELS[params.channel] });
+      if (method === 'files.getUploadURLExternal') return ok({ upload_url: 'https://files.slack.com/upload/v1/abc', file_id: 'F77' });
+      return ok({ ts: '1800000000.000001' });
+    },
+  });
+  const { ws } = await online(h);
+  return { h, ws, raw, calls };
+}
+
+test('files of a DM and a mention read as marks; the bytes come from Slack with the token, asked by the hub', async () => {
+  const { h, ws, raw, calls } = await fileOnline(({ method }) => (method === 'files.info' ? ok({ file: report }) : null));
+  ws.push(env(dm('', { subtype: 'file_share', files: [picture, report] })));
+  // A mention may only name its file.
+  ws.push(env(mention('<@U0BOT> read this', { files: [{ id: 'F2' }] })));
+  ws.push(env(dm('see', { ts: '1700000009.000100', files: [{ id: 'F5', name: 'Doc', mimetype: 'text/plain', is_external: true, url_private: 'https://docs.example/x' }, { ...report, id: 'F6', url_private: 'https://evil.example/slack.com' }] })));
+  await flush(40);
+  assert.deepEqual(h.messages.map((m) => m.text), [
+    '[image] [file: Q3.pdf]',
+    'read this\n[file: Q3.pdf]',
+    'see\n[file: Doc (not read: a link to a file kept outside Slack)] [file: Q3.pdf (not read: Slack gave no address for it)]',
+  ]);
+  assert.deepEqual(calls.filter((c) => c.method === 'files.info').map((c) => c.params), [{ file: 'F2' }]);
+  assert.equal(raw.length, 0);
+  assert.deepEqual(await h.c.readImages(h.messages[0]), [{ mediaType: 'image/png', data: PNG, name: 'shot.png' }]);
+  assert.deepEqual(await h.c.readFiles(h.messages[1]), [{ name: 'Q3.pdf', data: PDF }]);
+  assert.deepEqual(raw.map((r) => r.auth), [`Bearer ${BOT}`, `Bearer ${BOT}`]);
+  assert.deepEqual(await h.c.readFiles({ files: [{ key: 'https://evil.example/a', name: 'a' }, { key: `${FILES}F9/x.pdf`, name: 'x.pdf', type: 'application/pdf' }] }), []);
+  assert.equal(raw.some((r) => r.url.includes('evil')), false, 'the token goes to Slack only');
+  assert.match(h.logs.join('\n'), /x\.pdf: Slack asked to sign in/);
+  assertNoSecret(h);
+  await h.c.stop();
+});
+
+test('an app made before files:read still works: the words say why a file was not read', async () => {
+  const { h, ws, calls } = await fileOnline(null, { 'x-oauth-scopes': 'app_mentions:read,channels:read,chat:write,groups:read,im:history,users:read' });
+  ws.push(env(dm('look', { files: [picture, { id: 'F2' }] })));
+  await flush(40);
+  assert.match(h.messages[0].text, /^look\n\[image \(not read: the Slack app lacks the files:read permission; .*\)\] \[file: file \(not read: /);
+  assert.deepEqual([h.messages[0].images, h.messages[0].files], [undefined, undefined]);
+  assert.equal(calls.some((c) => c.method === 'files.info'), false);
+  assert.match(h.logs.join('\n'), /lacks files:read, files:write; files are not passed on/);
+  assert.equal(h.states().at(-1), 'connected');
+  await h.c.stop();
+});
+
+test('sendFile uploads the bytes and shares the file in the thread a reply goes to; a missing scope is named', async () => {
+  let deny = false;
+  const { h, raw, calls } = await fileOnline(({ method }) => (deny && method === 'files.getUploadURLExternal' ? err('missing_scope', { needed: 'files:write' }) : null));
+  assert.deepEqual(await h.c.sendFile('C0LAUNCH', { name: '报告.pdf', data: PDF }, { threadId: '1700000002.000200' }), { ids: [] });
+  const of = (m) => calls.filter((c) => c.method === m).map((c) => c.params);
+  assert.deepEqual(of('files.getUploadURLExternal'), [{ filename: '报告.pdf', length: '14' }]);
+  assert.deepEqual([raw[0].body, raw[0].auth], [PDF, undefined]);
+  assert.deepEqual(of('files.completeUploadExternal'), [{ files: '[{"id":"F77","title":"报告.pdf"}]', channel_id: 'C0LAUNCH', thread_ts: '1700000002.000200' }]);
+  await h.c.sendFile('D0KADA', { name: 'a.png', data: PNG });
+  assert.equal(of('files.completeUploadExternal')[1].thread_ts, undefined);
+  deny = true;
+  const e = await h.c.sendFile('D0KADA', { name: 'a.png', data: PNG }).catch((x) => x);
+  assert.deepEqual([e.permission, e.app], ['files:write', 'slack']);
+  await assert.rejects(h.c.sendFile('D0KADA', { name: 'a.png', data: new Uint8Array(0) }), (x) => x.empty === true);
+  await h.c.stop();
 });

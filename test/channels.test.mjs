@@ -19,6 +19,7 @@ import {
   sourceHeader,
   splitText,
   toPlainText,
+  filesFailedText,
 } from '../lib/channels.mjs';
 import { askNoticeText } from '../lib/asks.mjs';
 import { catalog } from '../lib/apps.mjs';
@@ -911,6 +912,32 @@ test('images: read through the connector only for a paired person\'s message to 
   await s.hub.stopAll();
 });
 
+test('what is said after a picture waits for it, in that chat only; both reach the bot in order', async () => {
+  const s = await paired();
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 1]);
+  const reading = [];
+  s.c.readImages = () => new Promise((resolve, reject) => reading.push({ resolve, reject }));
+  const from = s.delivered.length;
+  const bodies = () => s.delivered.slice(from).map((d) => d.body);
+  s.c.emit(dm('[image]', { images: ['k1'] }));
+  s.c.emit(dm('look at this'));
+  s.c.emit(dm('[image] two', { images: ['k2'] }));
+  s.c.emit(dm('and that'));
+  s.c.emit({ ...dm('elsewhere'), isDirect: false, mentioned: true, chatId: '-100', chatTitle: 'Team' });
+  await flush();
+  assert.deepEqual(bodies(), ['elsewhere'], 'another chat does not wait');
+  reading[1].resolve([{ mediaType: 'image/png', data: png }]);
+  await flush();
+  assert.deepEqual(bodies(), ['elsewhere'], 'the second picture was read first, and waits too');
+  reading[0].reject(new Error('gone'));
+  await flush();
+  assert.deepEqual(bodies(), ['elsewhere', '[image]', 'look at this', '[image] two', 'and that']);
+  s.c.emit(dm('later'));
+  await flush();
+  assert.equal(bodies().at(-1), 'later');
+  await s.hub.stopAll();
+});
+
 test('images: a follow-up for the tasks on a Thread carries them too', async () => {
   const ticket = { id: 'timages01', threads: ['feishu:atlas/fs:G1:om_1'] };
   const s = await threaded({ subscribers: (key) => (key === 'feishu:atlas/fs:G1:om_1' ? [ticket] : []), toTickets: async (tickets) => tickets.map((t) => `ticket-${t.id}`) });
@@ -1026,4 +1053,11 @@ test('a chat hears a tool waiting for approval in the bot\'s language: in a priv
   // Without text by language, the question's own; a question is answered in the chat.
   assert.match(askNoticeText({ name: 'Builder 开发', handle: 'builder' }, [{ id: 'c1', question: 'Run the tool "bash"' }], { approval: { tool: 'bash' } }), /等你批准：\n\nRun the tool "bash"\n/);
   assert.match(askNoticeText({ name: 'Forge', handle: 'forge' }, [{ id: 'db', question: 'Which database?' }]), /^Forge \(@forge\) asks you:\n\nWhich database\?\n\nReply with your answer\.$/);
+});
+
+test('files that did not reach a chat: Slack and Discord say what to allow there', () => {
+  const f = (error) => [{ name: 'a.pdf', error }];
+  assert.match(filesFailedText(f({ permission: 'files:write', app: 'slack' })), /a\.pdf: the Slack app lacks the files:write scope.*reinstall the app/);
+  assert.match(filesFailedText(f({ permission: 'files:write', app: 'slack' }), { zh: true }), /Slack 应用没有 files:write 权限.*重新安装到工作区/);
+  assert.match(filesFailedText(f({ permission: 'Attach Files', app: 'discord' }), { zh: true }), /「附加文件」（Attach Files）权限/);
 });

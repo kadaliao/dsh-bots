@@ -1629,7 +1629,7 @@ Delivered = { path /* full */, name /* its file name */, description?, sessionId
 ```
 
 - **Home and thread turns.** A turn's files go with its one answer: the panel, its one topic or thread, or its one
-  chat (logged on the reply; Feishu gets the files too, other chat apps only the text). In a turn of several places (two chats, a chat and a
+  chat (logged on the reply; a chat app gets the files too, GitHub only the text). In a turn of several places (two chats, a chat and a
   panel thread, …) plain text carries none: `bot_reply { files }` says where each goes. Files no answer carried are
   logged when the turn ends as a `reply` of their own with `text: ''`: where the answer would go, or, when the turn
   had several places or its place is a chat app that takes no files, in the main chat with `notSent: true` (shown as
@@ -1818,6 +1818,29 @@ its own name (no folder of it; control characters out, the stem cut to 140 chara
 0600, never over a file (`name (2).ext` …), and hands it on as a [file reference](#file-references): the message's
 block after its words, the logged message's `files` (when its turn starts), the files the work of that turn carries, a
 follow-up's to its tasks. One it cannot save is logged and left out.
+
+### Images and files (Telegram, Discord, Slack)
+
+In every chat app, a message that comes after one with `images` or `files` in the same chat is handed over after it, waiting
+at most 75 s; an answer to a bot's question does not wait.
+
+The same contract (`images`, `files`, `readImages`, `readFiles`, `sendFile`, `FILE_LIMIT`), with `lib/channels/media.mjs`
+shared. PNG, JPEG, WebP and GIF are images, anything else a file; each reads as `[image]` or `[file: name]` on a line
+after the words, or as `[file: name (not read: why)]` when it is known not to be readable (too big, more than ten, no
+scope), and is then not in `files`. An entry is `{ key, name?, size?, type?, from?, who? }`; with `from`, it is of the message
+replied to (Telegram `reply_to_message`, Discord `referenced_message`), which is also the `context` item `quoted`, only
+when it carries something. Limits: images 20 MB in 20 s, files 50 MB in 60 s.
+
+- **Telegram.** `photo` (its biggest size), `document`, `animation`, `video`, `audio`, `voice`, `video_note`; read with `getFile`
+  and `/file/bot<token>/<path>`, at most 20 MB. Messages of one `media_group_id` are reported as one, a second after the
+  last of them (at once when another message follows, or on stop). `sendFile`: `sendPhoto` for a PNG, JPEG or WebP of at
+  most 10 MB, on a 400 and for the rest `sendDocument`; `FILE_LIMIT` 50 MB.
+- **Discord.** `attachments`, read from their signed `url` without the token. `sendFile`: one message with `payload_json` and
+  `files[0]`; `FILE_LIMIT` 20 MB. A 413 or code 40005 is `tooBig`; 50013 carries `permission: 'Attach Files'`.
+- **Slack.** `files` of the event, `files.info` for one that has no name or address; read from `url_private_download` with the
+  bot token, which goes to `slack.com` hosts only (scope `files:read`). `sendFile`: `files.getUploadURLExternal`, the bytes to
+  its address, `files.completeUploadExternal` with `channel_id` and `thread_ts` (scope `files:write`); it answers no ids.
+  `FILE_LIMIT` 100 MB. Both scopes are optional at sign-in.
 
 ## GitHub Issues
 

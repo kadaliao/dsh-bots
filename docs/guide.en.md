@@ -210,9 +210,9 @@ without Save.
   open the file as it is now; one that was moved or deleted says so. Files a task's bot hands over go with its report,
   where you asked, and show on the task's reports too; a report that goes to the dispatcher first brings them along
   in its answer. When one turn involves several topics or chats, the bot says with `bot_reply` where each file goes;
-  the rest show in the main chat, marked **Not sent to a topic**. A reply to Feishu / Lark brings the files themselves
-  (pictures as images, other files as attachments; see [Feishu / Lark](#feishu--lark)); other chat apps get only the
-  words, and the cards show in the Bots panel.
+  the rest show in the main chat, marked **Not sent to a topic**. A reply to a chat app brings the files themselves
+  (pictures as images, other files as attachments; see [Pictures and files](#pictures-and-files)); a GitHub issue gets
+  only the words, and the cards show in the Bots panel.
 - **Review and revise in Outputs.** Toggle **Outputs** at the top right of the chat or in the header of a thread, task
   or request page (right beside **History**). The list shows files in the loaded history, latest delivery first, once per source session
   and path. With more than five files you can search paths and descriptions. Click an image to toggle actual size.
@@ -1041,6 +1041,10 @@ Slack uses Socket Mode: the Harness connects out to Slack, so your computer need
 Use one Slack app per bot, and don't run the same app in another program: Slack hands each message to only
 one connection. If you change scopes later, reinstall the app to the workspace and press **Go online again**.
 
+An app made earlier lacks the scopes for files: under **OAuth & Permissions** → **Bot Token Scopes** add `files:read` and
+`files:write`, click **Reinstall to Workspace**, then press **Go online again** in the panel. Without them the chat works
+as before, only without pictures and files.
+
 ```json
 {
   "display_information": {
@@ -1053,7 +1057,7 @@ one connection. If you change scopes later, reinstall the app to the workspace a
     "bot_user": { "display_name": "Bot Team", "always_online": true }
   },
   "oauth_config": {
-    "scopes": { "bot": ["app_mentions:read", "channels:read", "chat:write", "groups:read", "im:history", "users:read"] }
+    "scopes": { "bot": ["app_mentions:read", "channels:read", "chat:write", "files:read", "files:write", "groups:read", "im:history", "users:read"] }
   },
   "settings": {
     "event_subscriptions": { "bot_events": ["app_mention", "message.im"] },
@@ -1063,6 +1067,31 @@ one connection. If you change scopes later, reinstall the app to the workspace a
   }
 }
 ```
+
+### Pictures and files
+
+Feishu, Telegram, Discord and Slack all take pictures and files both ways (for Feishu's details see [above](#feishu--lark)).
+
+- **To a bot**: pictures and files, with words or on their own, reach the bot as if you attached them in the panel. It sees
+  pictures directly; files are saved in the shared workspace under `chat-files/<date>/`, where the bot opens them with its
+  own tools, and they go along with the work it hands out. Ten pictures and ten files per message at most. Telegram's
+  videos, audio and voice messages and any attachment in Discord or Slack count as files. Pictures sent together in
+  Telegram become one message, which waits about a second for the rest.
+- **Replying to a message**: reply to a picture or a file in Telegram or Discord, and the words, pictures and files of that
+  message go to the bot with yours, so you can just ask "what went wrong here?". Pictures and files earlier in a Slack
+  thread are not brought along; send them in the same message.
+- **Files a bot hands over** follow its reply into the chat, pictures shown as such. For one that did not go, a short note
+  says which and why. Telegram compresses pictures; for the original, ask the bot to send it zipped.
+
+| | Pictures in | Files in | Files out | Permissions |
+|---|---|---|---|---|
+| Feishu / Lark | 20 MB | 50 MB | 30 MB | `im:message:readonly`, `im:resource` |
+| Telegram | 20 MB | 20 MB | 50 MB (a picture over 10 MB goes as a file) | none to add |
+| Discord | 20 MB | 50 MB | 20 MB | **Attach Files** in the channel to send files; new invite links include it |
+| Slack | 20 MB | 50 MB | 100 MB (your workspace may allow less) | `files:read`, `files:write` |
+
+When something is too big or may not be read, the bot sees its name and the reason, so it can tell you to send it another
+way. As with words, files are only fetched from messages a paired person sent to the bot.
 
 ### What else to know
 
@@ -1311,7 +1340,7 @@ Connections tab turns it back on.
   people, typing indicators, and the one-line note to strangers; Feishu is also asked for the messages a paired
   person's message replies to, the topic it is in, or the chat history they forwarded to the bot; those may be other
   people's words, unpaired ones too, and they go to the bots' model with the request and are kept with its task,
-  and for the images and files in a paired person's message to the bot and in the messages it points at; the files are saved in the shared workspace under `chat-files/`), the GitHub API with GitHub Issues (reading the
+  and, like the other chat apps, for the images and files in a paired person's message to the bot and in the messages it points at (in Slack only its own); the files are saved in the shared workspace under `chat-files/`), the GitHub API with GitHub Issues (reading the
   watched repositories' labelled issues and comments, and posting the bots' answers as comments), and, with phone
   notifications on, the push relay `dshbots.cclsp.top`, which hands the encrypted notifications to Apple or Google
   (the relay and they see only ciphertext), and the Android phone app querying GitHub for its own public releases and

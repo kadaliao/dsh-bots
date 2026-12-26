@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { kind, TEXT_LIMIT, INTENTS, createConnector, splitMessage, normalizeMessage, backoffDelay } from '../lib/channels/discord.mjs';
+import { FILE_LIMIT, kind, TEXT_LIMIT, INTENTS, createConnector, splitMessage, normalizeMessage, backoffDelay } from '../lib/channels/discord.mjs';
 
 const TOKEN = ['MTA5ODc2NTQzMjEwOTg3NjU0', 'Gx1AbC', 'sEcReT-token_value-do-not-leak'].join('.');
 const BOT = '1098765432109876543';
@@ -669,4 +669,84 @@ test('a missing token fails fast without touching the network', async () => {
   await assert.rejects(h.c.start(), /No Discord bot token/);
   assert.equal(h.calls.length, 0);
   assert.equal(h.statuses.at(-1).fatal, true);
+});
+
+// --- pictures and files --------------------------------------------------------------------
+
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+const PDF = new TextEncoder().encode('%PDF-1.7 hello');
+const CDN = 'https://cdn.discordapp.com/attachments/1/2';
+const shot = { id: '1', filename: 'shot.png', content_type: 'image/png', size: 7, url: `${CDN}/shot.png?ex=sig` };
+const sheet = { id: '2', filename: '预算.xlsx', content_type: 'application/vnd.ms-excel; charset=x', size: 14, url: `${CDN}/b.xlsx?ex=sig` };
+/** A Discord that keeps uploads and serves the attachments above. */
+function filesDiscord(answer = () => null) {
+  const uploads = [];
+  const reads = [];
+  const h = harness();
+  h.c = undefined;
+  const c = createConnector({
+    token: TOKEN,
+    onMessage: (m) => h.messages.push(m),
+    onStatus: (s) => h.statuses.push(s),
+    log: (l) => h.logs.push(l),
+    setTimeoutImpl: h.clock.setTimeout,
+    clearTimeoutImpl: h.clock.clearTimeout,
+    random: () => 0.5,
+    WebSocketImpl: class {
+      constructor() { this.l = {}; h.sockets.push(this); }
+      addEventListener(t, fn) { this.l[t] = fn; }
+      send() {}
+      close() {}
+      push(f) { this.l.message({ data: JSON.stringify(f) }); }
+    },
+    fetchImpl: async (url, init) => {
+      if (url.endsWith('/gateway/bot')) return reply(200, { url: 'wss://gateway.test' });
+      if (url.startsWith(CDN)) {
+        reads.push({ url, headers: init.headers });
+        return url.includes('gone') ? new Response('', { status: 404 }) : new Response(url.includes('shot') ? PNG : PDF);
+      }
+      uploads.push({ url, headers: init.headers, form: init.body instanceof FormData ? init.body : null, json: init.body instanceof FormData ? JSON.parse(init.body.get('payload_json')) : JSON.parse(init.body) });
+      return answer(uploads.length) ?? reply(200, { id: String(5000 + uploads.length) });
+    },
+  });
+  return { ...h, c, uploads, reads, last: h.last };
+}
+
+test('attachments read as marks after the words and are fetched without the token; those of the quoted message come along', async () => {
+  const h = filesDiscord();
+  const { ws } = await online(h);
+  const say = (d) => ws.push({ op: 0, t: 'MESSAGE_CREATE', s: 9, d: { channel_id: '10', author: { id: '42', username: 'kada' }, content: '', ...d } });
+  say({ id: '100', attachments: [shot, sheet] });
+  say({ id: '101', content: 'why?', type: 19, message_reference: { message_id: '90' }, referenced_message: { id: '90', author: { id: '43', global_name: 'May' }, content: 'It broke', attachments: [shot] } });
+  say({ id: '102', content: 'big', attachments: [{ ...sheet, size: 60 * 1024 * 1024 }, { ...shot, url: 'http://elsewhere.test/x.png' }] });
+  say({ id: '103' });
+  assert.deepEqual(h.messages.map((m) => m.text), ['[image] [file: 预算.xlsx]', 'why?', 'big\n[file: 预算.xlsx (not read: 60 MB, more than the 50 MB that can be read from here)]']);
+  assert.deepEqual(await h.c.readImages(h.messages[0]), [{ mediaType: 'image/png', data: PNG, name: 'shot.png' }]);
+  assert.deepEqual(await h.c.readFiles(h.messages[0]), [{ name: '预算.xlsx', data: PDF }]);
+  assert.deepEqual(h.messages[1].context, [{ kind: 'quoted', who: 'May', text: 'It broke\n[image]' }]);
+  assert.equal((await h.c.readImages(h.messages[1]))[0].name, 'in the quoted message, from May');
+  assert.ok(h.reads.every((r) => !JSON.stringify(r.headers).includes('Bot ')), 'the address is signed; the token stays home');
+  assert.deepEqual(await h.c.readFiles({ files: [{ key: `${CDN}/gone.txt`, name: 'gone.txt' }] }), []);
+  assert.match(h.logs.at(-1), /gone\.txt: HTTP 404/);
+  await h.c.stop();
+});
+
+test('sendFile uploads where the words went: the chain is quoted once; too big and not allowed are told apart', async () => {
+  let no = null;
+  const h = filesDiscord(() => no);
+  await online(h);
+  await h.c.send('10', 'Here it is', { threadId: '77' });
+  assert.deepEqual(await h.c.sendFile('10', { name: '图.png', data: PNG }, { threadId: '77' }), { ids: ['5002'] });
+  const [words, file] = h.uploads;
+  assert.equal(words.json.message_reference.message_id, '77');
+  assert.deepEqual(file.json, { allowed_mentions: { parse: [] }, attachments: [{ id: 0, filename: '图.png' }] });
+  assert.equal(file.headers['Content-Type'], undefined);
+  assert.deepEqual([file.form.get('files[0]').name, new Uint8Array(await file.form.get('files[0]').arrayBuffer())], ['图.png', PNG]);
+  no = reply(413, { message: 'Request entity too large', code: 40005 });
+  await assert.rejects(h.c.sendFile('10', { name: 'a.bin', data: PDF }), (e) => e.tooBig === true);
+  no = reply(403, { message: 'Missing Permissions', code: 50013 });
+  await assert.rejects(h.c.sendFile('10', { name: 'a.bin', data: PDF }), (e) => e.permission === 'Attach Files' && e.app === 'discord');
+  await assert.rejects(h.c.sendFile('10', { name: 'a.bin', data: new Uint8Array(FILE_LIMIT + 1) }), (e) => e.tooBig === true && e.limit === FILE_LIMIT);
+  assertNoToken(h);
+  await h.c.stop();
 });

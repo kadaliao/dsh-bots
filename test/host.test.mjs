@@ -1299,7 +1299,7 @@ test('chat channels: the real Discord module connects through the host and a rep
   let ch = capi.state().bots[0].channels[appId];
   assert.equal(ch.state, 'connected');
   assert.equal(ch.account.username, 'helper');
-  assert.equal(ch.invite, `https://discord.com/oauth2/authorize?client_id=${BOT}&scope=bot&permissions=68608`);
+  assert.equal(ch.invite, `https://discord.com/oauth2/authorize?client_id=${BOT}&scope=bot&permissions=101376`);
   // Pair by DM, then ask: the DM becomes a prompt; the reply is posted to the DM channel.
   const dmFrame = (id, content) => ({ op: 0, t: 'MESSAGE_CREATE', s: 2 + Number(id), d: { id, channel_id: 'dm-1', author: { id: '77', username: 'kada', global_name: 'Kada' }, content, type: 0, mentions: [] } });
   ws.push(dmFrame('10', ch.code.code));

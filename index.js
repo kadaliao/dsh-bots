@@ -4521,7 +4521,7 @@ export function apply(ctx, config, deps = {}) {
   /**
    * A home or thread turn ended with files it handed over that no reply carried: they are shown on
    * their own where its answer goes, the panel, its one topic, or its one chat when the chat app takes
-   * files (Feishu, 0.25.4). With several topics or chats in the turn, or a chat app that gets no files,
+   * files (all but GitHub). With several topics or chats in the turn, or a chat app that gets no files,
    * they are shown in the main chat, marked as sent to no topic: bot_reply says where each goes. A turn
    * that answers no person (a teammate's message, a schedule notice) shows none, nor the files a report
    * brought along without words passing it on.
@@ -6366,12 +6366,12 @@ export function apply(ctx, config, deps = {}) {
     defineTool({
       name: 'bot_reply',
       description:
-        'Answer in a topic or chat: the one a task came from (`ticket`: its id), or a thread (`thread`: as message headers "(thread …)" and task cards show it — a panel topic `p…`, or a chat thread key). Use it when this turn involves more than one topic or chat, so each answer stays in its own; your plain text then reaches none of them. With a single one in the turn, plain text goes there already, with the files you presented (a Feishu chat gets the files themselves). Files you presented with `present` in a turn of several topics or chats go only where a bot_reply names them (`files`); the rest show in the main chat as sent to no topic.',
+        'Answer in a topic or chat: the one a task came from (`ticket`: its id), or a thread (`thread`: as message headers "(thread …)" and task cards show it — a panel topic `p…`, or a chat thread key). Use it when this turn involves more than one topic or chat, so each answer stays in its own; your plain text then reaches none of them. With a single one in the turn, plain text goes there already, with the files you presented (a chat app gets the files themselves; GitHub only the words). Files you presented with `present` in a turn of several topics or chats go only where a bot_reply names them (`files`); the rest show in the main chat as sent to no topic.',
       parameters: {
         ticket: { type: 'string', description: 'Id of a task (t…): the reply goes to the topic or chat that task came from.' },
         thread: { type: 'string', description: 'A panel topic (p…) or chat thread key of this turn (or of a task you know of).' },
         text: { type: 'string', description: 'The reply, as the person should read it. May be left out for a panel topic when `files` are given.' },
-        files: { type: 'array', items: { type: 'string' }, description: 'Files you presented with `present` in this turn to go with this reply, by full path or name: cards in the Bots panel, and in a Feishu chat the files themselves (pictures as images). Other chat apps get only the text.' },
+        files: { type: 'array', items: { type: 'string' }, description: 'Files you presented with `present` in this turn to go with this reply, by full path or name: cards in the Bots panel, and in a chat app the files themselves (pictures as images). GitHub gets only the text.' },
       },
       output: { schema: anyValue, render: (_a, v) => text(v.text), presentationMeta: (_a, v) => lossless({ via: v.via, thread: v.thread }) },
       execute: async (args, exec) => {
@@ -6416,7 +6416,7 @@ export function apply(ctx, config, deps = {}) {
           answeredHere();
           return { ok: true, text: topic ? `Shown in the panel, in thread ${topic}${withFiles}.` : `That thread is the panel: the reply is shown there${withFiles}.`, thread: target.threadKey };
         }
-        // A chat app that takes files (Feishu, Bots 0.25.4) gets them after the words; others only the words.
+        // A chat app that takes files gets them after the words; GitHub only the words.
         const filesGo = files.length > 0 && channels.sendsFiles(target);
         if (body === '' && !filesGo) throw new Error(`${threadLabel(target)} is a chat: it gets only text, so give \`text\` too (the files show with it in the Bots panel)`);
         // Said from the home: a reply to it in the chat is a thread that forks here (Bots 0.10).
