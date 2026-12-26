@@ -4753,7 +4753,7 @@ test('live status: the working row, the list, the tasks and a delegation say wha
       assert.ok(row);
       const words = collect(row).join('');
       assert.match(words, /^ADAdaRunning npm test · 4[23]s/);
-      assert.match(words, /step 3 · 1m 0[56]s so far$/);
+      assert.match(words, /step 3 · 1m 0[56]s so farStop$/);
       assert.equal(collect(findAll(row, (n) => n.props.className === 'dshb-act-code')[0]).join(''), 'npm test');
       // The list: a bot at work says what it does; one working on a task says what the task does; a picture being drawn turns on its avatar.
       const rail = (id) => findAll(v.tree, (n) => n.props['data-dsh-bots-row'] === id)[0];
@@ -8836,3 +8836,43 @@ for (const [where, baseURI, mount] of [
     assert.equal(at.savedAvatar, '/__dsh_bots/avatar/bot-b?v=1');
   });
 }
+
+test('Stop on the working row ends the round of a chat or a thread, says what comes next, and marks where it stopped', async () => {
+  const now = Date.now();
+  const home = { kind: 'thinking', startedAt: now - 9_000, stepAt: now - 2_000, steps: 2 };
+  const threads = threadSummaries();
+  threads.pbeijing1 = { ...threads.pbeijing1, answering: true };
+  const state = { bots: BOTS.map((b) => (b.id === 'bot-a' ? { ...b, status: 'running', activity: home } : b)) };
+  const v = await threadsChat({ threads, state });
+  const posts = [];
+  const answers = [{ ok: true, stopped: true, queued: 2 }, { ok: true, stopped: true, queued: 0 }];
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/turn/stop')) {
+      posts.push(JSON.parse(init.body));
+      return { ok: true, json: async () => answers[posts.length - 1] };
+    }
+    return prevFetch(url, init);
+  };
+  const button = (key) => findAll(v.tree, (n) => n.props['data-dsh-bots-turn-stop'] === key)[0];
+  await v.rerender();
+  assert.ok(button('bot-a'), 'the chat has it while the bot works');
+  button('bot-a').props.onClick();
+  await v.rerender();
+  assert.deepEqual(posts[0], { bot: 'bot-a', turn: home.startedAt });
+  assert.equal(button('bot-a').props.disabled, true, 'until the round has ended');
+  assert.match(collect(v.tree).join(' '), /goes on with the 2 messages/);
+  click(v.tree, 'data-dsh-bots-thread-bar', 'pbeijing1');
+  await v.rerender();
+  button('thread:pbeijing1').props.onClick();
+  await v.rerender();
+  assert.deepEqual(posts[1], { bot: 'bot-a', topic: 'pbeijing1' });
+  v.hooks.runCleanups();
+  const list = mainItems();
+  const mine = list.findLast((m) => m.from === 'user');
+  const said = list.findLast((m) => m.from === 'bot-a' && m.kind === 'reply');
+  for (const m of [mine, said]) m.stopped = true;
+  const marked = await threadsChat({ items: list });
+  assert.deepEqual(findAll(marked.tree, (n) => n.props['data-dsh-bots-stopped']).map((n) => n.props['data-dsh-bots-stopped']).sort(), [mine.id, said.id].sort());
+  marked.hooks.runCleanups();
+});

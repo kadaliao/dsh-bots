@@ -1534,6 +1534,8 @@ export function apply(ctx, config, deps = {}) {
       if (key) noteDelivered(agent.session?.id, message.id);
       return { message, mode: how, skipped: false, held: true };
     }
+    // One that comes while a stopped turn is still ending was sent after the stop: it stays.
+    stopping.get(agent.session?.id)?.queued.add(message.id);
     agent[how](message);
     if (key) noteDelivered(agent.session?.id, message.id);
     await flush(agent);
@@ -1547,6 +1549,76 @@ export function apply(ctx, config, deps = {}) {
    * only: a note lost with the process was only good to know.
    */
   const heldNotes = new Map();
+  /** Turns the person stopped that have not ended yet, by Session: `{queued}`, the ids of what waited behind them. */
+  const stopping = new Map();
+  /** The panel message a card was started with → `{id, before}`: the card, and how it was in To do (see `messageStopped`). */
+  const cardStarts = new Map();
+  /** The turn on message `id` was stopped. A card it started that no one was given yet goes back to where it was, to be started again. */
+  function messageStopped(id, { mark = true } = {}) {
+    const start = cardStarts.get(id);
+    cardStarts.delete(id);
+    const n = start && needs.get(start.id);
+    if (n && !n.closed && !n.tickets.length) {
+      needs.restore(n.id, start.before);
+      // It waits for nothing any more, or it would start by itself again at once.
+      if (needs.get(n.id).after?.length) needs.wait(n.id, { after: [], startWith: n.startWith ?? '' });
+    }
+    if (mark) store.patchMessage(id, { stopped: true });
+  }
+  /** What wakes a conversation: a person's message, a schedule, a bot's. */
+  const WAKING_KINDS = new Set(['user', 'schedule', 'agent-message']);
+  /**
+   * Stop what a bot's home or thread is doing now, as Harness's own stop button does: the turn ends,
+   * and what waits behind it (your next messages, reports) stays. Harness would leave those until
+   * something else wakes the conversation; `afterStop` goes on with them. `turn`: when the turn the
+   * person saw began, so a click that comes late does not stop the next one.
+   * @returns {{stopped: boolean, queued?: number}}
+   */
+  function stopTurn(sessionId, { turn } = {}) {
+    const agent = agents()?.get?.(sessionId);
+    if (agent?.status !== 'running' || typeof agent.cancel !== 'function') return { stopped: false };
+    const now = activity.get(sessionId)?.startedAt;
+    if (Number(turn) > 0 && now && Number(turn) !== now) return { stopped: false };
+    const behind = pendingOf(agent).filter((m) => WAKING_KINDS.has(m?.source?.kind));
+    if (!stopping.has(sessionId)) stopping.set(sessionId, { queued: new Set(behind.map((m) => m.id)) });
+    try {
+      agent.cancel({ kind: 'user' }, { keepInbox: true });
+    } catch (error) {
+      stopping.delete(sessionId);
+      throw error;
+    }
+    return { stopped: true, queued: behind.length };
+  }
+  /**
+   * The stopped turn of `sessionId` is over. A message it had taken but not shown the model yet comes
+   * back to the front of the inbox: a person's was stopped with the turn, so it goes; anything else
+   * (a report) stays for the next turn. Then what waited behind the stop is taken up.
+   */
+  function afterStop(sessionId, agent) {
+    const stop = stopping.get(sessionId);
+    if (!stop) return;
+    stopping.delete(sessionId);
+    if (typeof agent?.inbox?.remove !== 'function') return;
+    for (const m of pendingOf(agent)) {
+      if (stop.queued.has(m.id) || !/^bots:(?:panel|chat):/.test(String(m.id))) continue;
+      agent.inbox.remove(m.id);
+      const panelId = /^bots:panel:(p[a-z0-9]{8})$/.exec(m.id)?.[1];
+      if (panelId) messageStopped(panelId);
+    }
+    // Not from inside Harness's own status event: it is still settling the turn that ended.
+    queueMicrotask(() => {
+      try {
+        if (agent.status === 'running') return;
+        const waits = (list) => (Array.isArray(list) ? list : []).findLast((m) => stop.queued.has(m?.id));
+        const step = waits(agent.inbox.nextStep);
+        const last = step ?? waits(agent.inbox.nextTurn);
+        // Nothing wakes an Agent but a message: the last one in its queue is handed over again, in the same place.
+        if (last && agent.inbox.remove(last.id)) agent[step && typeof agent.steer === 'function' ? 'steer' : 'followup'](last);
+      } catch (error) {
+        ctx.logger?.warn?.(`bots: going on after a stopped turn in ${sessionId}: ${error?.message ?? error}`);
+      }
+    });
+  }
   function holdNote(agent, message) {
     const sid = agent.session?.id;
     if (!sid) return;
@@ -2199,7 +2271,10 @@ export function apply(ctx, config, deps = {}) {
     needs.start(n.id, { botId: front.id });
     try {
       if (bot && bot.id !== front.id) await openCardTicket(needs.get(n.id), bot, after, attached);
-      else await userSend(front, cardText(n), { card: needs.get(n.id), cardAfter: after, ...attached });
+      else {
+        const sent = await userSend(front, cardText(n), { card: needs.get(n.id), cardAfter: after, ...attached });
+        if (sent.message && !had) cardStarts.set(sent.message.id, { id: n.id, before });
+      }
     } catch (error) {
       // Not handed out: as the person left it (in To do, or dropped).
       if ((needs.get(n.id)?.tickets.length ?? 0) === had) needs.restore(n.id, before);
@@ -4537,6 +4612,7 @@ export function apply(ctx, config, deps = {}) {
     turnFiles.delete(sessionId);
     activity.clear(sessionId);
     heldNotes.delete(sessionId);
+    stopping.delete(sessionId);
   }
   /** Kinds of user message that start (or join) a task. */
   const TASK_KINDS = new Set(['user', 'schedule', 'agent-message']);
@@ -4680,6 +4756,7 @@ export function apply(ctx, config, deps = {}) {
           };
           if (kind === 'user' && typed) {
             // Logged when it was sent.
+            (st.heard ??= []).push(typed.id);
             asked(typed);
           } else if (kind === 'user') {
             const topic = !via && isPanelThread(thread) ? panelTopicOf(thread) : '';
@@ -4687,6 +4764,7 @@ export function apply(ctx, config, deps = {}) {
             const issueCard = issueDeliveries.get(id);
             issueDeliveries.delete(id);
             const logged = store.log(via ? { from: 'user', to: bot.id, text: via.body, kind: 'user', via: via.kind, who: via.who, ...(thread ? { thread } : {}), ...(issueCard ? { need: issueCard } : {}), ...imageIdsOf(seen), ...filesOf(chatFiles) } : { from: 'user', to: bot.id, text: said, kind: 'user', ...(thread ? { thread } : {}), ...(topic ? { topic } : {}) });
+            (st.heard ??= []).push(logged.id);
             asked(logged);
             if (home) {
               const refs = [messageRef(logged.id)];
@@ -4712,6 +4790,8 @@ export function apply(ctx, config, deps = {}) {
         }
         // NO_REPLY: the bot had nothing to say (an empty answer is an error in Harness), so nothing is shown or sent.
         const text = calls.length > 0 || isNoReply(textOf(content)) ? '' : textOf(content);
+        // Cut off by a stop: shown in the panel as far as it got, and never sent to a chat app as an answer.
+        const cut = event.data?.interrupted === true;
         const why = trigger.get(session.id);
         // Shown in the bot's chat: what it says to the user. Hidden: acknowledging a schedule notice,
         // the closing words of a turn that answered a bot by DM, and those of a turn whose only inputs
@@ -4726,7 +4806,13 @@ export function apply(ctx, config, deps = {}) {
         const panelToo = plan.origins.some((o) => !isTopicThread(o.threadKey));
         const allAnswered = topicsOfTurn.length > 0 && unanswered.length === 0 && !panelToo;
         const hidden = why === 'schedule-notice' || (why === 'agent-message' && (bot.role !== 'primary' || answered.has(session.id))) || (why === 'report' && closingOnly(session.id)) || allAnswered;
-        if (text && !hidden) {
+        if (text && !hidden && cut) {
+          const thread = homeThreadOf(session.id);
+          const topic = isPanelThread(thread) ? panelTopicOf(thread) : '';
+          const logged = store.log({ from: bot.id, to: 'user', chat: bot.id, text, kind: 'reply', stopped: true, ...(thread ? { thread } : {}), ...(topic ? { topic } : {}) });
+          if (st) st.cut = true;
+          if (bot.sessionId === session.id) discussions.anchor(messageRef(logged.id), { sessionId: session.id, seq: event.seq });
+        } else if (text && !hidden) {
           // To the turn's one chat Thread; with several (or the panel and a chat) it stays in the panel,
           // and bot_reply says where each answer goes.
           const home = bot.sessionId === session.id;
@@ -4754,6 +4840,11 @@ export function apply(ctx, config, deps = {}) {
       } else if (event.type === 'turn/end') {
         // Before the turn's chats are forgotten: a turn that failed says so where its answer would have gone.
         failedTurnNotice(bot, session.id, event);
+        // One the person stopped (here or in Harness): what it had said so far is marked, else what they had asked.
+        const { heard = [], cut = false } = turnState.get(session.id) ?? {};
+        if (event.data?.reason?.kind === 'aborted' && event.data.reason.reason?.kind === 'user') {
+          heard.forEach((id, i) => messageStopped(id, { mark: !cut && i === heard.length - 1 }));
+        } else for (const id of heard) cardStarts.delete(id);
         // And files it handed over that no answer carried are shown on their own.
         try {
           showLeftoverFiles(bot, session.id);
@@ -4829,6 +4920,7 @@ export function apply(ctx, config, deps = {}) {
     try {
       const sid = payload?.agent?.session?.id;
       if (sid && payload.status === 'idle') releaseNotes(sid, payload.agent);
+      if (sid && payload.status === 'idle') afterStop(sid, payload.agent);
       if (sid && payload.status === 'idle') activity.clear(sid);
       if (sid && payload.status === 'idle' && openTasks.has(sid)) settleSoon(sid, 300);
       else if (sid && payload.status === 'idle' && memoStale.delete(sid)) memoText.delete(sid);
@@ -7431,67 +7523,9 @@ export function apply(ctx, config, deps = {}) {
    * non-Bots sessions cannot be queried, and ended or idle targets return `{active: false, items: []}`.
    */
   function activityStepsView(url) {
-    const q = url?.searchParams;
-    const botId = (q?.get('bot') ?? '').trim();
-    const ticketId = (q?.get('ticket') ?? '').trim();
-    const topicId = (q?.get('topic') ?? '').trim();
-    const sessionParam = (q?.get('session') ?? '').trim();
-    if (!botId && !ticketId && !topicId) return { ok: false, reason: 'specify a bot, task or thread' };
-    if (ticketId && topicId) return { ok: false, reason: 'specify either a task or a thread' };
-    let sessionId = '';
-    if (ticketId) {
-      const t = tickets.get(ticketId);
-      if (!t) return { ok: false, reason: 'no such task' };
-      if (botId) {
-        const b = store.get(botId);
-        if (!b) return { ok: false, reason: 'no such bot' };
-        if (t.botId !== b.id) return { ok: false, reason: 'that task does not belong to this bot' };
-      }
-      if (!store.get(t.botId)) return { ok: false, reason: 'no such bot' };
-      if (t.ended || t.archivedAt || !t.sessionId) {
-        if (sessionParam && sessionParam !== (t.sessionId ?? '')) return { ok: false, reason: 'that session does not belong to this task' };
-        return { ok: true, at: nowMs(), active: false, items: [] };
-      }
-      const owner = ticketOf(t.sessionId);
-      if (!owner || owner.id !== t.id) return { ok: false, reason: 'that session does not belong to this task' };
-      sessionId = t.sessionId;
-    } else if (topicId) {
-      let bot = null;
-      if (botId) {
-        bot = store.get(botId);
-        if (!bot) return { ok: false, reason: 'no such bot' };
-      }
-      const m = store.message(topicId);
-      const matches = discussions.list().filter((x) => x.rootId === topicId);
-      if (!bot && matches.length > 1) return { ok: false, reason: 'specify a bot for this thread' };
-      const d = bot ? matches.find((x) => x.botId === bot.id) : matches[0];
-      if (!d && !m) return { ok: false, reason: 'no such thread' };
-      if (bot) {
-        if (!d && matches.length > 0) return { ok: false, reason: 'that thread does not belong to this bot' };
-        if (!d && m && !inChat(m, bot.id)) return { ok: false, reason: 'that thread does not belong to this bot' };
-      } else if (d && !store.get(d.botId)) {
-        return { ok: false, reason: 'no such bot' };
-      }
-      if (!d || d.archivedAt || !d.sessionId) {
-        if (sessionParam && sessionParam !== (d?.sessionId ?? '')) return { ok: false, reason: 'that session does not belong to this thread' };
-        return { ok: true, at: nowMs(), active: false, items: [] };
-      }
-      const owner = discussions.bySession(d.sessionId);
-      if (!owner || owner.key !== d.key || (bot && owner.botId !== bot.id)) return { ok: false, reason: 'that session does not belong to this thread' };
-      sessionId = d.sessionId;
-    } else {
-      const b = store.get(botId);
-      if (!b) return { ok: false, reason: 'no such bot' };
-      if (!b.sessionId) {
-        if (sessionParam) return { ok: false, reason: 'that session does not belong to this bot' };
-        return { ok: true, at: nowMs(), active: false, items: [] };
-      }
-      const owner = store.bySession(b.sessionId);
-      if (!owner || owner.id !== b.id) return { ok: false, reason: 'that session does not belong to this bot' };
-      sessionId = b.sessionId;
-    }
-    if (sessionParam && sessionParam !== sessionId) return { ok: false, reason: 'that session does not belong to this target' };
-    const trace = activity.trace(sessionId);
+    const at = workTarget(url?.searchParams);
+    if (at.reason) return { ok: false, reason: at.reason };
+    const trace = at.sessionId ? activity.trace(at.sessionId) : null;
     if (!trace) return { ok: true, at: nowMs(), active: false, items: [] };
     const { items, truncated, dropped, ...current } = trace;
     return {
@@ -7502,6 +7536,69 @@ export function apply(ctx, config, deps = {}) {
       items,
       ...(truncated ? { truncated: true, dropped } : {}),
     };
+  }
+  /** The conversation a bot, task or thread works in, checked to be its own: `{sessionId}` ('' when it has none now) or `{reason}`. */
+  function workTarget(q) {
+    const botId = (q?.get('bot') ?? '').trim();
+    const ticketId = (q?.get('ticket') ?? '').trim();
+    const topicId = (q?.get('topic') ?? '').trim();
+    const sessionParam = (q?.get('session') ?? '').trim();
+    if (!botId && !ticketId && !topicId) return { reason: 'specify a bot, task or thread' };
+    if (ticketId && topicId) return { reason: 'specify either a task or a thread' };
+    let sessionId = '';
+    if (ticketId) {
+      const t = tickets.get(ticketId);
+      if (!t) return { reason: 'no such task' };
+      if (botId) {
+        const b = store.get(botId);
+        if (!b) return { reason: 'no such bot' };
+        if (t.botId !== b.id) return { reason: 'that task does not belong to this bot' };
+      }
+      if (!store.get(t.botId)) return { reason: 'no such bot' };
+      if (t.ended || t.archivedAt || !t.sessionId) {
+        if (sessionParam && sessionParam !== (t.sessionId ?? '')) return { reason: 'that session does not belong to this task' };
+        return { sessionId: '' };
+      }
+      const owner = ticketOf(t.sessionId);
+      if (!owner || owner.id !== t.id) return { reason: 'that session does not belong to this task' };
+      sessionId = t.sessionId;
+    } else if (topicId) {
+      let bot = null;
+      if (botId) {
+        bot = store.get(botId);
+        if (!bot) return { reason: 'no such bot' };
+      }
+      const m = store.message(topicId);
+      const matches = discussions.list().filter((x) => x.rootId === topicId);
+      if (!bot && matches.length > 1) return { reason: 'specify a bot for this thread' };
+      const d = bot ? matches.find((x) => x.botId === bot.id) : matches[0];
+      if (!d && !m) return { reason: 'no such thread' };
+      if (bot) {
+        if (!d && matches.length > 0) return { reason: 'that thread does not belong to this bot' };
+        if (!d && m && !inChat(m, bot.id)) return { reason: 'that thread does not belong to this bot' };
+      } else if (d && !store.get(d.botId)) {
+        return { reason: 'no such bot' };
+      }
+      if (!d || d.archivedAt || !d.sessionId) {
+        if (sessionParam && sessionParam !== (d?.sessionId ?? '')) return { reason: 'that session does not belong to this thread' };
+        return { sessionId: '' };
+      }
+      const owner = discussions.bySession(d.sessionId);
+      if (!owner || owner.key !== d.key || (bot && owner.botId !== bot.id)) return { reason: 'that session does not belong to this thread' };
+      sessionId = d.sessionId;
+    } else {
+      const b = store.get(botId);
+      if (!b) return { reason: 'no such bot' };
+      if (!b.sessionId) {
+        if (sessionParam) return { reason: 'that session does not belong to this bot' };
+        return { sessionId: '' };
+      }
+      const owner = store.bySession(b.sessionId);
+      if (!owner || owner.id !== b.id) return { reason: 'that session does not belong to this bot' };
+      sessionId = b.sessionId;
+    }
+    if (sessionParam && sessionParam !== sessionId) return { reason: 'that session does not belong to this target' };
+    return { sessionId };
   }
   /** The panel threads a bot is answering in now, by bot: `{botId: [rootId, …]}` (the phone's chat follows them, Bots 0.24). */
   function answeringThreads() {
@@ -8523,6 +8620,14 @@ export function apply(ctx, config, deps = {}) {
     notices: { get: (url) => noticesView(url) },
     // On-demand observable steps of the current turn when the user expands a working row.
     'activity/steps': { get: (url) => activityStepsView(url) },
+    // Stop what a bot's chat or one of its threads is doing now; a task is stopped as a task (`tickets/<id>/stop`).
+    'turn/stop': {
+      post: (body) => {
+        const at = workTarget(new URLSearchParams({ bot: String(body?.bot ?? ''), topic: String(body?.topic ?? '') }));
+        if (at.reason) return { ok: false, reason: at.reason };
+        return { ok: true, ...(at.sessionId ? stopTurn(at.sessionId, { turn: body?.turn }) : { stopped: false }) };
+      },
+    },
     prices: {
       get: () => pricesView(),
       post: (body) => {

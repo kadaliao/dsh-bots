@@ -847,6 +847,8 @@ a.dshb-lc:hover{border-color:${C.border};background:${C.layer2}}
 .dshb-live-time{color:${C.faint};font-variant-numeric:tabular-nums;white-space:nowrap}
 .dshb-working{display:flex;flex-direction:column;min-width:0;padding:6px 0 2px}
 .dshb-card .dshb-working{padding:2px 0}
+.dshb-workrow{display:flex;align-items:center;gap:8px;min-width:0}
+.dshb-workrow>.dshb-workhead{flex:1;width:auto}
 .dshb-workhead{display:flex;align-items:center;gap:10px;width:calc(100% + 12px);min-width:0;padding:4px 6px;margin:0 -6px;border:none;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left}
 button.dshb-workhead{cursor:pointer;transition:background .12s}
 button.dshb-workhead:hover{background:${C.hover}}
@@ -2310,6 +2312,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             t('replyAction'),
           )
         : null;
+    /** Where the person stopped the bot: under what it had said so far, or under the message it had not answered. */
+    const StoppedMark = ({ t, m }) =>
+      h('span', { 'data-dsh-bots-stopped': m.id, title: t('msgStoppedHint'), style: { display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: TINY, color: C.muted } }, Icon.stop(10), t('msgStopped'));
     /** Under one of your messages: still waiting for the bot to take it, or not sent (with a way to send it again). */
     function SendState({ t, m, onRetry }) {
       if (m.failed) {
@@ -2321,6 +2326,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           onRetry ? h('button', { type: 'button', className: 'dshb-link', 'data-dsh-bots-resend': m.id, onClick: () => onRetry(m), style: { fontSize: TINY, color: C.error, fontWeight: 600 } }, t('resend')) : null,
         );
       }
+      if (m.stopped) return h(StoppedMark, { t, m });
       if (m.pending) return h('span', { 'data-dsh-bots-pending': m.id, title: t('msgPendingHint'), style: { fontSize: TINY, color: C.faint } }, t('msgPending'));
       return null;
     }
@@ -2352,7 +2358,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       if (between || m.kind === 'system') return h(BotTraffic, { t, items: [m], onPreview, env, toast, level: botMessagesLevel() });
       const canReply = Boolean(onReply && m?.id != null && !m.local);
       if (mine) {
-        const state = m.pending || m.failed ? h(SendState, { t, m, onRetry }) : null;
+        const state = m.pending || m.failed || m.stopped ? h(SendState, { t, m, onRetry }) : null;
         // Images sent with it (Bots 0.17) go above its words, as a chat app shows them; a message may be images alone.
         const imgs = imagesOf(m);
         // The files it references go under its words; a message may be references alone.
@@ -2461,6 +2467,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             : str(replyText).trim() || (!handed.length && !localPages.length)
               ? h('div', { className: 'dshb-reply', 'data-dsh-bots-reply-text': true }, h(Clamp, { t, text: replyText, lines: 24, variant: 'body' }))
               : null,
+          m.stopped ? h('div', null, h(StoppedMark, { t, m })) : null,
           h(MessageImages, { t, images: imagesOf(m) }),
           unsent ? h('div', { 'data-dsh-bots-files-not-sent': handed.length, style: { fontSize: TINY, color: C.muted } }, t('deliveredNotSent')) : null,
           h(DeliveredFiles, { t, files: handed, onPreview }),
@@ -3055,7 +3062,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               const threads = r.threads && typeof r.threads === 'object' ? r.threads : r.topics && typeof r.topics === 'object' ? r.topics : {};
               // Keep an extended (>200) window anchored once opened so clearing `firstUnread` never drops messages off the top and shifts scrollTop.
               if (botId && !topic && r.items.length > 200) includeFrom.current = r.items[0].id;
-              const sig = `${r.firstUnread ?? ''}|${r.items.map((m) => `${m?.id}${m?.pending ? '~' : ''}${m?.movedTo ? `>${m.movedTo}` : ''}${m?.review ? `!${m.review.need}:${m.review.completion}` : ''}${m?.answered ? '^' : ''}${m?.request ? `@${m.request.id}` : ''}${Array.isArray(m?.options) ? `:${m.options.length}` : ''}`).join(',')}|${JSON.stringify(threads)}`;
+              const sig = `${r.firstUnread ?? ''}|${r.items.map((m) => `${m?.id}${m?.pending ? '~' : ''}${m?.stopped ? 'x' : ''}${m?.movedTo ? `>${m.movedTo}` : ''}${m?.review ? `!${m.review.need}:${m.review.completion}` : ''}${m?.answered ? '^' : ''}${m?.request ? `@${m.request.id}` : ''}${Array.isArray(m?.options) ? `:${m.options.length}` : ''}`).join(',')}|${JSON.stringify(threads)}`;
               setData((prev) => {
                 if (prev?.sig === sig) return prev;
                 // Keep the original boundary in place as the person reads down the page.
@@ -4091,7 +4098,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                     onQuote: (m) => openThread(threadOfMsg(m) || m.id),
                     empty: h(ChatEmpty, { t, bot, onPick: (value) => draftRef.current?.(value) }),
                   }),
-              running || answering || ownWork ? h('div', { style: { maxWidth: CHAT_WIDTH, margin: '0 auto' } }, h(WorkingRow, { t, bot, a: running ? live.activity : ownWork, attr: bot.id, target: workTarget })) : null,
+              running || answering || ownWork ? h('div', { style: { maxWidth: CHAT_WIDTH, margin: '0 auto' } }, h(WorkingRow, { t, bot, a: running ? live.activity : ownWork, attr: bot.id, target: workTarget, toast, reload })) : null,
             ),
           ),
           h(
@@ -4270,7 +4277,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                 })
               : null,
             facts.answering
-              ? h('div', { 'data-dsh-bots-thread-working': rootId, style: { paddingTop: 2 } }, h(WorkingRow, { t, bot, a: null, attr: `thread:${rootId}`, target: { bot: bot.id, topic: rootId } }))
+              ? h('div', { 'data-dsh-bots-thread-working': rootId, style: { paddingTop: 2 } }, h(WorkingRow, { t, bot, a: null, attr: `thread:${rootId}`, target: { bot: bot.id, topic: rootId }, toast, reload }))
               : facts.running
                 ? h('div', { 'data-dsh-bots-thread-working': rootId, style: { fontSize: TINY, color: C.label, padding: '6px 0 0 40px' } }, t('threadRunning'))
                 : null,
@@ -4552,11 +4559,14 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     /**
      * The working row of a chat, thread or task: the bot, what it does now (ticking), then the step and
      * the turn's time so far. With `target`, clicking expands the current turn's observable steps in place
-     * and keeps them updated until collapsed, switched away, or the turn ends.
+     * and keeps them updated until collapsed, switched away, or the turn ends. With `toast`, a chat's or
+     * thread's turn can be stopped here (a task is stopped on its own page).
      */
-    function WorkingRow({ t, bot, a, attr, target }) {
+    function WorkingRow({ t, bot, a, attr, target, toast, reload }) {
       useTick(true);
       const path = activityStepsPath(target);
+      const canStop = Boolean(toast && target?.bot && !target.ticket);
+      const [stopping, setStopping] = useState('');
       const targetKey = path ? `${target.ticket ?? ''}:${target.bot ?? ''}:${target.topic ?? ''}:${target.session ?? ''}` : '';
       const [openKey, setOpenKey] = useState('');
       const open = Boolean(path) && openKey === targetKey;
@@ -4648,6 +4658,30 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         if (open && el && stepsPinnedRef.current) el.scrollTop = el.scrollHeight;
       }, [open, items.length, lastItem?.id, lastItem?.endedAt]);
 
+      // Asked to stop: the button waits for the turn to end, and comes back for the next one (or when this one does not end).
+      const turnKey = `${targetKey}:${propTurn}`;
+      useEffect(() => {
+        if (!stopping) return undefined;
+        const timer = setTimeout(() => setStopping(''), 10_000);
+        timer?.unref?.();
+        return () => clearTimeout(timer);
+      }, [stopping]);
+      const stopTurn = () => {
+        setStopping(turnKey);
+        postJson('turn/stop', { bot: target.bot, ...(target.topic ? { topic: target.topic } : {}), ...(propTurn ? { turn: propTurn } : {}) }).then((r) => {
+          if (!r?.ok) toast(r?.reason || t('actionFailed'), 'error');
+          else if (r.stopped && Number(r.queued) > 0) toast(t(Number(r.queued) === 1 ? 'turnStoppedNextOne' : 'turnStoppedNext', { n: Number(r.queued) }));
+          if (!r?.ok || !r.stopped) setStopping('');
+          // The turn ends a moment after: then the row goes, and the chat shows where it stopped.
+          const timer = setTimeout(() => {
+            void refreshLive();
+            void refreshState();
+            void reload?.();
+          }, 400);
+          timer?.unref?.();
+        });
+      };
+
       const now = hostNow();
       const shown = a ?? (trace?.active && trace.activity && typeof trace.activity === 'object' ? trace.activity : null);
       const name = bot ? bot.name || `@${bot.handle}` : '';
@@ -4685,7 +4719,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       return h(
         'div',
         { 'data-dsh-bots-working': attr ?? true, 'data-expanded': open ? 'true' : undefined, className: 'dshb-fade dshb-working' },
-        path
+        h('div', { className: 'dshb-workrow' }, path
           ? h(
               'button',
               {
@@ -4699,6 +4733,9 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               ...headerBody,
             )
           : h('div', { className: 'dshb-workhead' }, ...headerBody),
+        canStop
+          ? h(Btn, { size: 'sm', icon: Icon.stop(12), disabled: stopping === turnKey, title: t('turnStopHint'), onClick: stopTurn, 'data-dsh-bots-turn-stop': attr ?? true }, t(stopping === turnKey ? 'turnStopping' : 'turnStop'))
+          : null),
         open
           ? h(
               'div',
@@ -14086,6 +14123,13 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         working: '{name} is working…',
         workingPlain: 'Working…',
         liveTotal: 'step {n} · {time} so far',
+        turnStop: 'Stop',
+        turnStopping: 'Stopping…',
+        turnStopHint: 'Stop this round. Tasks already handed out go on.',
+        turnStoppedNextOne: 'Stopped. It goes on with the message waiting behind it.',
+        turnStoppedNext: 'Stopped. It goes on with the {n} messages waiting behind it.',
+        msgStopped: 'Stopped',
+        msgStoppedHint: 'The bot was stopped here. Send another message to go on.',
         liveStepsShow: 'Show this turn’s steps',
         liveStepsHide: 'Hide this turn’s steps',
         liveStepsEmpty: 'No steps recorded for this turn yet.',
@@ -15624,6 +15668,13 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         working: '{name} 正在工作…',
         workingPlain: '工作中…',
         liveTotal: '第 {n} 步 · 已用 {time}',
+        turnStop: '停止',
+        turnStopping: '正在停止…',
+        turnStopHint: '停止当前这一轮。已经分派出去的任务会继续。',
+        turnStoppedNextOne: '已停止，接着处理排在后面的 1 条消息。',
+        turnStoppedNext: '已停止，接着处理排在后面的 {n} 条消息。',
+        msgStopped: '已停止',
+        msgStoppedHint: 'bot 做到这里停下了。再发一条消息就能继续。',
         liveStepsShow: '展开本轮执行过程',
         liveStepsHide: '收起本轮执行过程',
         liveStepsEmpty: '本轮还没有记录到步骤。',

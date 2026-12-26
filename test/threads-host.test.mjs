@@ -665,3 +665,161 @@ test('activity/steps validates thread ownership and isolates discussion turns fr
   assert.deepEqual([ended.ok, ended.active, ended.items], [true, false, []]);
   env.dispose();
 });
+
+/**
+ * Give a fake Agent the parts of Harness's that a stop needs: `inbox.remove`, a `cancel` that keeps the inbox when
+ * asked to, and `begin` / `abort`: a turn that takes its input and is cut off (`unread`: before the model was shown it).
+ */
+function stoppable(h, agent) {
+  agent.inbox.remove = (id) => {
+    for (const list of [agent.inbox.nextStep, agent.inbox.nextTurn]) {
+      const i = list.findIndex((m) => m.id === id);
+      if (i >= 0) return list.splice(i, 1), true;
+    }
+    return false;
+  };
+  agent.stops = [];
+  agent.cancel = (cause, options) => {
+    agent.stops.push({ cause, options });
+    if (!options?.keepInbox) agent.inbox.nextStep.length = agent.inbox.nextTurn.length = 0;
+  };
+  let taken = [];
+  const say = (type, data) => h.emit('session/event', agent.session, { type, seq: 1000 + h.events.length, time: Date.now(), data });
+  return {
+    begin({ unread = false } = {}) {
+      taken = [...agent.inbox.nextStep.splice(0), ...agent.inbox.nextTurn.splice(0, 1)];
+      agent.status = 'running';
+      h.emit('agent/status', { agent, status: 'running' });
+      say('turn/start', { turn: 1 });
+      if (!unread) for (const m of taken.splice(0)) say('user/message', m);
+    },
+    async abort({ partial, by = { kind: 'user' } } = {}) {
+      if (partial) say('assistant/message', { interrupted: true, message: { content: [{ type: 'text', text: partial }], source: { kind: 'model', provider: 'magpie', model: 'm' } } });
+      agent.inbox.nextTurn.unshift(...taken.splice(0));
+      say('turn/end', { turn: 1, reason: { kind: 'aborted', reason: by } });
+      agent.status = 'idle';
+      h.emit('agent/status', { agent, status: 'idle' });
+      await settle(3);
+    },
+  };
+}
+const stopNow = (api, body) => api.request('POST', '/__dsh_bots/turn/stop', body);
+
+test('Stop ends the round a bot is on: its message is marked, and nothing starts by itself when nothing waits', async () => {
+  const env = await forgeChat();
+  const { api, h, forge } = env;
+  assert.deepEqual(await stopNow(api, { bot: forge.id }), { ok: true, stopped: false }, 'idle: nothing to stop');
+  const agent = h.agentsById.get(api.store.get(forge.id).sessionId);
+  const turn = stoppable(h, agent);
+  const sent = await sendPanel(api, forge, '把整个仓库重写一遍');
+  turn.begin();
+  assert.deepEqual(await stopNow(api, { bot: forge.id, turn: 5 }), { ok: true, stopped: false }, 'a click meant for an earlier turn');
+  assert.equal(agent.stops.length, 0);
+  assert.deepEqual(await stopNow(api, { bot: forge.id }), { ok: true, stopped: true, queued: 0 });
+  assert.deepEqual(agent.stops, [{ cause: { kind: 'user' }, options: { keepInbox: true } }]);
+  const before = agent.deliveries.length;
+  await turn.abort();
+  assert.equal(agent.deliveries.length, before, 'nothing wakes it');
+  const row = (await chatOf(api, forge)).items.find((m) => m.id === sent.message.id);
+  assert.equal(row.stopped, true);
+  assert.equal((await stopNow(api, { bot: 'nobody' })).ok, false);
+  env.dispose();
+});
+
+test('Stop keeps what waits behind the round, and the bot goes on with it in the same order', async () => {
+  const env = await forgeChat();
+  const { api, h, forge } = env;
+  const agent = h.agentsById.get(api.store.get(forge.id).sessionId);
+  const turn = stoppable(h, agent);
+  await sendPanel(api, forge, 'one');
+  turn.begin();
+  const two = await sendPanel(api, forge, 'two');
+  const three = await sendPanel(api, forge, 'three');
+  assert.deepEqual(await stopNow(api, { bot: forge.id }), { ok: true, stopped: true, queued: 2 });
+  const before = agent.deliveries.length;
+  await turn.abort();
+  const ids = [...agent.inbox.nextStep, ...agent.inbox.nextTurn].map((m) => m.id);
+  assert.deepEqual(ids, [`bots:panel:${two.message.id}`, `bots:panel:${three.message.id}`], 'both still wait, once each, in order');
+  assert.equal(agent.deliveries.length, before + 1, 'one of them is handed over again, which wakes it');
+  const rows = (await chatOf(api, forge)).items;
+  assert.deepEqual(rows.filter((m) => m.stopped).map((m) => m.text), ['one']);
+  env.dispose();
+});
+
+test('Stop before the model saw a message takes that message back; a report stays for the next round, and so does one sent after the stop', async () => {
+  const env = await forgeChat();
+  const { api, h, forge } = env;
+  const agent = h.agentsById.get(api.store.get(forge.id).sessionId);
+  const turn = stoppable(h, agent);
+  const sent = await sendPanel(api, forge, 'wrong one');
+  const report = { id: 'bots:report:tzzzzzzz1:1', role: 'user', content: [{ type: 'text', text: 'done' }], source: { kind: 'agent-message' } };
+  agent.inbox.nextStep.push(report);
+  turn.begin({ unread: true });
+  await stopNow(api, { bot: forge.id });
+  const later = await sendPanel(api, forge, 'right one');
+  await turn.abort();
+  const ids = [...agent.inbox.nextStep, ...agent.inbox.nextTurn].map((m) => m.id);
+  assert.ok(!ids.includes(`bots:panel:${sent.message.id}`), 'the stopped message is not taken up again');
+  assert.deepEqual([...ids].sort(), [report.id, `bots:panel:${later.message.id}`].sort());
+  assert.equal(api.store.message(sent.message.id).stopped, true);
+  assert.equal(api.store.message(later.message.id).stopped, undefined);
+  env.dispose();
+});
+
+test('an answer cut off by Stop is shown as far as it got, marked; a turn cut off by anything else marks nothing', async () => {
+  const env = await forgeChat();
+  const { api, h, forge, offer } = env;
+  // In a thread, which is stopped by itself.
+  const r = await sendPanel(api, forge, 'explain', offer.id);
+  const agent = h.agentsById.get(r.sessionId);
+  const turn = stoppable(h, agent);
+  turn.begin();
+  assert.equal((await stopNow(api, { bot: forge.id })).stopped, false, 'the main chat is idle');
+  assert.equal((await stopNow(api, { bot: api.store.primary().id, topic: offer.id })).ok, false, "not another bot's");
+  assert.equal((await stopNow(api, { bot: forge.id, topic: offer.id })).stopped, true);
+  await turn.abort({ partial: 'It works by' });
+  let items = (await threadOf(api, forge, offer.id)).items;
+  assert.deepEqual([items.at(-1).text, items.at(-1).from, items.at(-1).stopped], ['It works by', forge.id, true]);
+  assert.equal(items.find((m) => m.text === 'explain').stopped, undefined, 'marked once, on the answer');
+  await sendPanel(api, forge, 'again', offer.id);
+  turn.begin();
+  await turn.abort({ by: { kind: 'disposed' } });
+  items = (await threadOf(api, forge, offer.id)).items;
+  assert.equal(items.find((m) => m.text === 'again').stopped, undefined);
+  env.dispose();
+});
+
+test('a card whose start is stopped before anyone was given the work goes back to To do', async () => {
+  const env = await forgeChat();
+  const { api, h } = env;
+  const made = await api.request('POST', '/__dsh_bots/needs/create', { title: 'Tidy the docs', start: false });
+  const id = made.id ?? made.need?.id;
+  assert.ok(id, JSON.stringify(made));
+  const front = api.store.primary();
+  const started = await api.request('POST', `/__dsh_bots/needs/${id}/start`, {});
+  assert.equal(started.ok, true, started.reason);
+  assert.notEqual(started.status, 'todo');
+  const agent = h.agentsById.get(api.store.get(front.id).sessionId);
+  const turn = stoppable(h, agent);
+  turn.begin();
+  assert.equal((await stopNow(api, { bot: front.id })).stopped, true);
+  await turn.abort();
+  assert.equal((await api.request('GET', `/__dsh_bots/needs/${id}`)).status, 'todo');
+  assert.equal((await api.request('POST', `/__dsh_bots/needs/${id}/start`, {})).ok, true, 'and can be started again');
+  // One that started by itself once the card it waited for was done does not start itself again.
+  const first = await api.request('POST', '/__dsh_bots/needs/create', { title: 'First', start: false });
+  const second = await api.request('POST', '/__dsh_bots/needs/create', { title: 'Second', start: false });
+  await api.request('POST', `/__dsh_bots/needs/${second.id}/save`, { after: [first.id] });
+  await api.request('POST', `/__dsh_bots/needs/${first.id}/done`, {});
+  const statusOf = async () => (await api.request('GET', `/__dsh_bots/needs/${second.id}`)).status;
+  for (let i = 0; i < 50 && (await statusOf()) === 'todo'; i += 1) await settle(2);
+  assert.equal(await statusOf(), 'working', 'it started by itself');
+  while (agent.inbox.nextStep.length + agent.inbox.nextTurn.length) {
+    turn.begin();
+    await stopNow(api, { bot: front.id });
+    await turn.abort();
+  }
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(await statusOf(), 'todo');
+  env.dispose();
+});

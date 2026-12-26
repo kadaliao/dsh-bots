@@ -167,6 +167,12 @@ without Save.
 
 - In chats, threads and task details, composing with an input method does not redraw the message or report list on each keystroke. Enter can confirm a candidate without sending it; after composition, Enter sends and Shift+Enter starts a new line.
 - **What you send shows at once**, marked **Queued** until the bot takes it.
+- **Stop it at any time.** While a bot works in a chat or thread, **Stop** at the right of its working row ends the
+  current round. What it had said so far stays in the panel, marked **Stopped**, and does not go to a chat app; stopped
+  before it said anything, your message carries the mark. Messages and task reports waiting behind it are taken up next,
+  so you can send a correction first and then press **Stop**. Tasks it already handed out and background commands it
+  started go on; a task is stopped on its own page. A card started from the board and stopped before anyone was given the
+  work goes back to **To do**, waits for no other card any more, and starts when you start it.
 - **Send images.** Click the image button, paste a screenshot, or drop images on the box (PNG, JPEG, WebP or GIF, up
   to ten a message; images alone are a message too). The bot sees them, when its model reads images, and the chat
   shows them; click one to see it large. Work handed on takes them along: a task the dispatcher opens from your
