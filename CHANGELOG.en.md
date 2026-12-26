@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **Fixed: Bots could not be reached when a reverse proxy serves Harness under a path.** With Harness at `https://app.example/ui/`, for example, what Bots asked for left out `/ui/` and went to the root of the host, and the panel only said that Bots can't be reached. Its requests, avatars, images in messages, app logos and file downloads now follow the address Harness is at. Nothing changes when you open Harness directly or in the desktop app. Previews of local interactive artifacts still open only on the computer Harness runs on, directly and not through a reverse proxy. See [Install](docs/guide.en.md#install). (#96)
+
 ## 0.37.0 — 2026-12-25
 
 - **Cards on the board can show less, and a result can be marked read without opening it.** At the right of the filters, **Show progress** can be switched off to leave out the line under a card's title with its latest report; cards under **Waiting for you** keep it, since it says what a bot asks or what went wrong. It is on by default, and this browser remembers your choice. Cards under **To review** have **Mark read** at the bottom right: when knowing that it is done is enough, one click moves the card to **Done**. The phone app's board has neither for now. See [The board](docs/guide.en.md#the-board-every-request-as-a-card-filed-under-projects).
