@@ -233,6 +233,8 @@ and answers once.
 | Method | Path | Body | Answer |
 |---|---|---|---|
 | GET | `teams` | – | `TeamTemplate[]`, the template gallery |
+| POST | `bots/export` | `{ bots: [id], notes?: true, lang? }` | `{ ok, file, removed, left }`: the bots as one JSON document (`format: 'dsh-bots'`, `version: 1`; lib/portable.mjs says what is in it). `removed`: keys taken out of its words; `left`: scheduled tasks that could not be read |
+| POST | `bots/import` | `{ file, preview?: true, pick?: [index] }` | With `preview`, `{ ok, bots }`: what the file (its text or the object) holds and the handles its bots would get; nothing is made. Else `{ ok, bots, schedules, skipped }`: the bots made, how many scheduled tasks were added (switched off), and what was left out or is left to do (`kind`: `app`, `skill`, `skillFiles`, `model`, `schedule`, `team`). Always new bots, never the dispatcher, no app connected |
 | POST | `teams/hire` | `{ id, lang: 'zh' \| 'en', name?, tagline? \| description?, color? }` | `{ ok, team, bots: Bot[], dispatcherId, kickoff: string, skipped: { bot, kind: 'skill' \| 'app' \| 'schedule', name, reason? }[], moved, teamView? }` (10–30 s: skills are imported from GitHub). `bots`: the members, after the dispatcher when the hire made one; `teamView` when a name, tagline or colour was given |
 
 ```ts

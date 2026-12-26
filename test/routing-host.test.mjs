@@ -4981,3 +4981,64 @@ test('0.34: bot_hook makes hooks that wait for the person, lists them, and never
   assert.equal((await api.request('GET', '/hooks')).port.on, false);
   assert.match((await call('bot_hook', { action: 'create', name: 'Another' }, sid)).text, /local port is switched off/);
 });
+
+test('bots as a file: out of one Harness and into another, schedules off, nothing that gives access', async () => {
+  const schedules = () => {
+    const entries = [];
+    return {
+      entries,
+      async create(req) {
+        const e = { id: `sch-${entries.length + 1}`, title: req.title, prompt: req.prompt, kind: 'daily', time: '09:00', timeZone: 'UTC', status: 'active', target: req.target };
+        entries.push(e);
+        return e;
+      },
+      catalog: async () => entries,
+      async edit({ id, action, patch }) {
+        const e = entries.find((x) => x.id === id);
+        if (action === 'delete') entries.splice(entries.indexOf(e), 1);
+        else if ('active' in patch) e.status = patch.active ? 'active' : 'paused';
+        return e;
+      },
+    };
+  };
+  const from = schedules();
+  const to = schedules();
+  const a = boot({ services: { schedule: from } });
+  const b = boot({ services: { schedule: to } });
+  try {
+    const lead = a.api.store.save({ name: 'Ada', handle: 'ada', persona: 'Work with @bo. Secret sk-aaaaaaaaaaaaaaaaaaaaaaaa.', skills: [{ name: 'Brief', source: 'own', content: 'Ask @bo first.' }], autoApprove: true, tools: { deny: [] } });
+    const bo = a.api.store.save({ name: 'Bo', handle: 'bo' });
+    a.api.routes['teams/create'].post({ name: 'Studio', color: '#112233', members: [lead.id, bo.id], lead: lead.id });
+    a.api.memory.put(lead.id, { text: 'Reports are short.', kind: 'preference' });
+    await a.api.routes['schedules/save'].post({ botId: lead.id, title: 'Morning', prompt: 'Ask @bo for news.', timing: { kind: 'daily', time: '09:00', timeZone: 'UTC' } });
+    const quiet = await a.api.request('POST', '/__dsh_bots/bots/export', { bots: [lead.id] });
+    assert.deepEqual([quiet.file.bots.length, quiet.file.bots[0].notes.length, quiet.removed], [1, 0, 1]);
+    const { file } = await a.api.request('POST', '/__dsh_bots/bots/export', { bots: [lead.id, bo.id], notes: true });
+
+    // Bo is taken there: the newcomer is bo-2, and Ada speaks of bo-2.
+    b.api.store.save({ name: 'Bo', handle: 'bo', bio: 'mine' });
+    const text = JSON.stringify(file);
+    const seen = await b.api.request('POST', '/__dsh_bots/bots/import', { file: text, preview: true });
+    assert.deepEqual(seen.bots.map((x) => [x.handle, x.was, x.team, x.notes, x.schedules.length]), [['ada', undefined, 'Studio', 1, 1], ['bo-2', 'bo', 'Studio', 0, 0]]);
+    assert.equal(b.api.store.list().length, 2, 'looking makes nothing');
+    const done = await b.api.request('POST', '/__dsh_bots/bots/import', { file: text });
+    assert.deepEqual([done.ok, done.bots.length, done.schedules], [true, 2, 1]);
+    const ada = b.api.store.find('ada');
+    assert.match(ada.persona, /Work with @bo-2\. Secret <removed>/);
+    assert.match(ada.skills[0].content, /@bo-2 first/);
+    assert.deepEqual([ada.role, ada.lead, ada.autoApprove], ['bot', true, undefined]);
+    assert.ok(ada.tools.deny.length > 0, 'what a new bot starts without stays off');
+    assert.equal(b.api.store.find('bo-2').team, ada.team);
+    assert.equal(b.api.store.find('bo').bio, 'mine');
+    assert.deepEqual(b.api.memory.notes(ada.id).map((n) => n.text), ['Reports are short.']);
+    assert.deepEqual(to.entries.map((e) => [e.status, e.prompt]), [['paused', 'Ask @bo-2 for news.']]);
+
+    // Again, only one of them: a second Ada, in a team of the same name with a number.
+    const again = await b.api.request('POST', '/__dsh_bots/bots/import', { file: text, pick: [0] });
+    assert.deepEqual(again.bots.map((x) => x.handle), ['ada-2']);
+    await assert.rejects(async () => b.api.request('POST', '/__dsh_bots/bots/import', { file: 'x' }), /not JSON/);
+  } finally {
+    a.dispose();
+    b.dispose();
+  }
+});

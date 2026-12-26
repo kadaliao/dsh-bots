@@ -1726,7 +1726,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           : null,
         aside,
       );
-    function Rail({ t, bots, primaryId, selected, onSelect, onNew, onNewTeam, onEditTeam, onTeams, view, onActivity, messageCount, onUsage, onMemory, onApps, appCount = 0, onSettings, teamNotes, onTasks, attention = 0, tasksWorking = 0, onNeeds, needCounts = {}, onLeave }) {
+    function Rail({ t, bots, primaryId, selected, onSelect, onNew, onImport, onExport, onNewTeam, onEditTeam, onTeams, view, onActivity, messageCount, onUsage, onMemory, onApps, appCount = 0, onSettings, teamNotes, onTasks, attention = 0, tasksWorking = 0, onNeeds, needCounts = {}, onLeave }) {
       const needsWaiting = Number(needCounts?.waiting) || 0;
       const needsWorking = Number(needCounts?.working) || 0;
       const review = Number(needCounts?.review) || 0;
@@ -1816,6 +1816,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                     { id: 'team', label: t('fromTeam'), icon: Icon.team(13), run: onTeams },
                     // A team of your own (Bots 0.17).
                     ...(onNewTeam ? [{ id: 'newteam', label: t('newTeam'), icon: Icon.layers(13), run: onNewTeam }] : []),
+                    ...(onImport ? [{ id: 'import', label: t('importBots'), icon: Icon.file(13), run: onImport }] : []),
+                    ...(onExport && bots.length ? [{ id: 'export', label: t('exportBots'), icon: Icon.download(13), run: onExport }] : []),
                   ],
                 })
               : null,
@@ -10641,6 +10643,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
     function BotDetail({ t, bot, bots, primaryId, env, toast, catalog, tab, setTab, onDeleted, onSettings, onOpenApps }) {
       const [menu, setMenu] = useState(false);
       const [confirm, setConfirm] = useState(false);
+      const [exporting, setExporting] = useState(false);
       const [opening, setOpening] = useState(false);
       // What Connections wrote for the chat's message box, until the chat takes it.
       const [draft, setDraft] = useState('');
@@ -10716,6 +10719,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                     items: [
                       { id: 'copy', label: t('copyHandle'), icon: Icon.edit(13), run: () => copyText(`@${bot.handle}`) },
                       { id: 'refresh', label: t('refresh'), icon: Icon.refresh(13), run: () => void refreshState() },
+                      { id: 'export', label: t('exportBot'), icon: Icon.download(13), run: () => setExporting(true) },
                       { id: 'delete', label: t('deleteBot'), icon: Icon.trash(13), danger: true, disabled: isPrimary && botsOf().length > 1, run: () => setConfirm(true) },
                     ],
                   })
@@ -10740,6 +10744,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         { 'data-dsh-bots-detail': bot.id, style: { display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, minHeight: 0 } },
         body ? renderHeader(null) : null,
         body ?? h(ChatTab, { key: bot.id, t, bot, env, toast, renderHeader, draft, onDraft: () => setDraft('') }),
+        exporting ? h(ExportModal, { t, lang: langOf(t), toast, initial: [bot.id], onClose: () => setExporting(false) }) : null,
         confirm
           ? h(Confirm, {
               t,
@@ -13115,6 +13120,157 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       );
     }
 
+    // --- bots as a file ----------------------------------------------------------------------------
+
+    /** Hand the browser a file to save. */
+    function saveFile(name, text) {
+      const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)?.unref?.();
+    }
+    /** One bot to tick, in the export and the import dialog. */
+    const PackRow = ({ on, onToggle, avatar, name, sub, children, attr }) =>
+      h(
+        'label',
+        { ...attr, style: { display: 'flex', alignItems: 'flex-start', gap: 10, padding: '7px 2px', cursor: 'pointer', minWidth: 0 } },
+        h('input', { type: 'checkbox', checked: on, onChange: onToggle, style: { marginTop: 7, accentColor: 'var(--dsw-alias-brand-primary)' } }),
+        h(Avatar, { avatar, name, size: 28 }),
+        h('div', { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 } }, h('div', { style: { fontWeight: 600 } }, name), h('div', { style: { fontSize: SMALL, color: C.muted } }, sub), children),
+      );
+    /** Choose bots and save them as a file; `initial`: the ids ticked at first (all without it). */
+    function ExportModal({ t, lang, toast, initial, onClose }) {
+      const bots = botsOf();
+      const [sel, setSel] = useState(() => initial ?? bots.map((b) => b.id));
+      const [notes, setNotes] = useState(false);
+      const [busy, setBusy] = useState(false);
+      const chosen = bots.filter((b) => sel.includes(b.id));
+      const all = chosen.length === bots.length;
+      const go = () => {
+        setBusy(true);
+        void Promise.resolve(postJson('bots/export', { bots: chosen.map((b) => b.id), notes, lang }))
+          .then((r) => {
+            if (!r?.ok) return toast(r?.reason || t('exportFailed'), 'error');
+            const day = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+            saveFile(`${chosen.length === 1 ? chosen[0].handle : 'bots'}-${day}.dshbots.json`, JSON.stringify(r.file, null, 1));
+            toast([t('exported', { n: chosen.length }), r.removed ? t('exportRemoved', { n: r.removed }) : '', r.left?.length ? t('exportNoSchedules') : ''].filter(Boolean).join(' '));
+            onClose();
+          })
+          .catch(() => toast(t('exportFailed'), 'error'))
+          .finally(() => setBusy(false));
+      };
+      return h(
+        Modal,
+        {
+          title: t('exportTitle'),
+          closeLabel: t('close'),
+          width: 520,
+          onClose,
+          footer: [
+            h(Btn, { key: 'c', onClick: onClose }, t('cancel')),
+            h(Btn, { key: 'g', kind: 'primary', icon: Icon.download(14), disabled: busy || chosen.length === 0, onClick: go, 'data-dsh-bots-export-go': chosen.length }, t('exportGo', { n: chosen.length })),
+          ],
+        },
+        h('div', { style: { fontSize: SMALL, color: C.muted, lineHeight: 1.6 } }, t('exportHint')),
+        h('div', null, h('button', { type: 'button', className: 'dshb-link', 'data-dsh-bots-export-all': true, onClick: () => setSel(all ? [] : bots.map((b) => b.id)) }, t(all ? 'pickNone' : 'pickAll'))),
+        h('div', { className: 'dshb-scroll', style: { maxHeight: 300 } }, bots.map((b) => h(PackRow, { key: b.id, attr: { 'data-dsh-bots-export-bot': b.id }, on: sel.includes(b.id), onToggle: () => setSel((x) => (x.includes(b.id) ? x.filter((k) => k !== b.id) : [...x, b.id])), avatar: b.avatar, name: b.name, sub: `@${b.handle}${b.team ? ` · ${teamNameOf(b.team, lang)}` : ''}` }))),
+        settingRow(t('exportNotes'), t('exportNotesHint'), h(Switch, { on: notes, onChange: setNotes, title: t('exportNotes'), 'data-dsh-bots-export-notes': true })),
+      );
+    }
+    /** Read a file of bots, show what is in it, and make the ones ticked. */
+    function ImportModal({ t, toast, onClose, onDone }) {
+      const [file, setFile] = useState(null);
+      const [bots, setBots] = useState(null);
+      const [sel, setSel] = useState([]);
+      const [error, setError] = useState('');
+      const [busy, setBusy] = useState(false);
+      const [done, setDone] = useState(null);
+      const input = useRef(null);
+      const read = (f) => {
+        if (!f) return;
+        setError('');
+        setBots(null);
+        setBusy(true);
+        void Promise.resolve(f.text())
+          .then((text) => Promise.resolve(postJson('bots/import', { file: text, preview: true })).then((r) => {
+            if (!r?.ok) return setError(r?.reason || t('importFailed'));
+            setFile(text);
+            setBots(r.bots);
+            setSel(r.bots.map((_, i) => i));
+          }))
+          .catch((e) => setError(e?.message || t('importFailed')))
+          .finally(() => setBusy(false));
+      };
+      const go = () => {
+        setBusy(true);
+        void Promise.resolve(postJson('bots/import', { file, pick: sel }))
+          .then((r) => {
+            void refreshState();
+            if (!r?.ok) return setError(r?.reason || t('importFailed'));
+            toast(t('imported', { n: r.bots.length }));
+            if (!r.skipped.length && !r.schedules) return onDone(r.bots[0]);
+            setDone(r);
+          })
+          .catch((e) => setError(e?.message || t('importFailed')))
+          .finally(() => setBusy(false));
+      };
+      if (done) {
+        return h(
+          Modal,
+          { title: t('importedTitle', { n: done.bots.length }), closeLabel: t('close'), width: 520, onClose, footer: [h(Btn, { key: 'o', kind: 'primary', onClick: () => onDone(done.bots[0]), 'data-dsh-bots-import-done': true }, t('importOpen'))] },
+          done.schedules ? h('div', { 'data-dsh-bots-import-schedules': done.schedules, style: { lineHeight: 1.6 } }, t('importSchedulesOff', { n: done.schedules })) : null,
+          done.skipped.length
+            ? h(
+                'div',
+                { 'data-dsh-bots-import-skipped': done.skipped.length, className: 'dshb-scroll', style: { display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 320 } },
+                h('div', { style: { fontWeight: 600 } }, t('importLeft')),
+                done.skipped.map((x, i) => h('div', { key: i, title: x.reason || undefined, style: { fontSize: SMALL, color: C.muted } }, `${x.bot ? `@${x.bot} · ` : ''}${t(`importLeft_${x.kind}`, { name: x.name })}`)),
+              )
+            : null,
+        );
+      }
+      const line = (label, words) => (words ? h('div', { style: { fontSize: SMALL, color: C.muted, overflowWrap: 'anywhere' } }, `${label}${words}`) : null);
+      return h(
+        Modal,
+        {
+          title: t('importTitle'),
+          closeLabel: t('close'),
+          width: 560,
+          onClose,
+          footer: [
+            h(Btn, { key: 'c', onClick: onClose }, t('cancel')),
+            h(Btn, { key: 'g', kind: 'primary', disabled: busy || !bots || sel.length === 0, onClick: go, 'data-dsh-bots-import-go': sel.length }, bots ? t('importGo', { n: sel.length }) : t('importBots')),
+          ],
+        },
+        h('div', { style: { fontSize: SMALL, color: C.muted, lineHeight: 1.6 } }, t('importHint')),
+        h('input', { ref: input, type: 'file', accept: '.json,application/json', 'data-dsh-bots-import-file': true, style: { display: 'none' }, onChange: (e) => { read(e.target.files?.[0]); e.target.value = ''; } }),
+        h('div', null, h(Btn, { icon: Icon.file(14), disabled: busy, onClick: () => input.current?.click?.(), 'data-dsh-bots-import-pick': true }, t(bots ? 'importOther' : 'importPick'))),
+        error ? h('div', { 'data-dsh-bots-import-error': true, style: { fontSize: SMALL, color: C.error } }, error) : null,
+        bots
+          ? h(
+              'div',
+              { className: 'dshb-scroll', style: { maxHeight: 380 } },
+              bots.map((b, i) =>
+                h(
+                  PackRow,
+                  { key: i, attr: { 'data-dsh-bots-import-bot': b.handle }, on: sel.includes(i), onToggle: () => setSel((x) => (x.includes(i) ? x.filter((k) => k !== i) : [...x, i].sort((p, q) => p - q))), avatar: b.avatar, name: b.name, sub: [`@${b.handle}`, b.was ? t('importWas', { handle: b.was }) : '', b.team, b.bio].filter(Boolean).join(' · ') },
+                  b.persona ? h(Clamp, { t, text: b.persona, lines: 2, style: { fontSize: SMALL, color: C.muted } }) : null,
+                  line(t('importSkills'), b.skills.map((x) => (x.missing ? t('importMissing', { name: x.name }) : x.name)).join(', ')),
+                  line(t('importApps'), b.apps.join(', ')),
+                  line(t('importSchedules'), b.schedules.map((x) => x.title).join(', ')),
+                  line('', b.notes ? t('importNotes', { n: b.notes }) : ''),
+                  line('', b.modelMissing ? t('importModelMissing', { model: b.modelMissing }) : ''),
+                ),
+              ),
+            )
+          : null,
+      );
+    }
+
     // --- desktop notifications --------------------------------------------------------------------
 
     /** Tell of news while Harness is in the background: off until switched on in Settings, for this browser. */
@@ -13330,6 +13486,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const [detail, setDetail] = useState(null); // a team shown in the detail modal
       const [hire, setHire] = useState(null); // {team, phase: confirm|start|busy|done|error, primary, result?}
       const [teamEdit, setTeamEdit] = useState(null); // {id} a team whose name, description and colour are edited; {} a new one (Bots 0.17)
+      const [pack, setPack] = useState(''); // bots as a file: 'export' or 'import'
       // The tab Settings opens on, '' while it is closed.
       const [settings, setSettings] = useState('');
       const [preview, setPreview] = useState(null);
@@ -13444,6 +13601,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
             setView('bot');
           },
           onNew: () => setCreating(true),
+          onImport: () => setPack('import'),
+          onExport: () => setPack('export'),
           onNewTeam: () => setTeamEdit({}),
           onEditTeam: (id) => setTeamEdit({ id }),
           onTeams: () => setView('teams'),
@@ -13539,6 +13698,18 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
           ? h(TeamDetailModal, { t, lang, team: detail, desk: bots.find((b) => b.id === primaryId) ?? null, entries: catalog?.templates, onClose: () => setDetail(null), onHire: (team) => startHire(team, true) })
           : null,
         hire ? h(HireModal, { t, lang, hire, setHire, toast: showToast, catalog, onDone: openBotTab, onOpenBot: openBotTab, onOpenApps: openApps }) : null,
+        pack === 'export' ? h(ExportModal, { t, lang, toast: showToast, onClose: () => setPack('') }) : null,
+        pack === 'import'
+          ? h(ImportModal, {
+              t,
+              toast: showToast,
+              onClose: () => setPack(''),
+              onDone: (bot) => {
+                setPack('');
+                openBotTab(bot.id, 'profile');
+              },
+            })
+          : null,
         settings ? h(SettingsModal, { t, catalog, toast: showToast, initialTab: settings, onClose: () => setSettings('') }) : null,
         teamEdit ? h(TeamEditModal, { key: teamEdit.id ?? 'new', t, lang, id: teamEdit.id ?? '', toast: showToast, onClose: () => setTeamEdit(null) }) : null,
         h(Toast, { toast }),
@@ -15089,6 +15260,44 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         phoneNotifyFailing: 'Failing since {since}: {error}',
         backToHarness: 'Back to Harness',
         setPanel: 'Panel',
+        exportBot: 'Export',
+        exportBots: 'Export bots',
+        importBots: 'Import bots',
+        exportTitle: 'Export bots',
+        exportHint: 'Saves the bots as a file, to keep, move to another computer or give away: persona, picture, model, tools, skills and scheduled tasks. Keys, app settings, conversations, chat pairings and what you always allow stay here. Look the file over before you give it to someone: personas and prompts go along as written.',
+        exportNotes: 'Include their memory',
+        exportNotesHint: 'The notes of each bot ticked, which may say things about you. Global, team and project notes are never included.',
+        exportGo: 'Export {n}',
+        exported: 'Exported {n} bot(s).',
+        exportRemoved: '{n} key(s) found in the text were left out.',
+        exportNoSchedules: 'Scheduled tasks could not be read and are not in the file.',
+        exportFailed: 'Could not export',
+        pickAll: 'Select all',
+        pickNone: 'Select none',
+        importTitle: 'Import bots',
+        importHint: 'Import only files you trust: a persona, a skill or a scheduled task tells a bot what to do on this computer. The bots are added as new ones and change nothing you have. Scheduled tasks arrive switched off, and apps have to be connected again.',
+        importPick: 'Choose a file',
+        importOther: 'Choose another file',
+        importGo: 'Import {n}',
+        importFailed: 'Could not import the file',
+        importWas: '@{handle} is taken here',
+        importSkills: 'Skills: ',
+        importMissing: '{name} (not installed here)',
+        importApps: 'Apps to connect: ',
+        importSchedules: 'Scheduled tasks: ',
+        importNotes: '{n} memory note(s)',
+        importModelMissing: 'Model {model} is not available here; the default is used',
+        imported: 'Imported {n} bot(s).',
+        importedTitle: 'Imported {n} bot(s)',
+        importOpen: 'Open the bot',
+        importSchedulesOff: '{n} scheduled task(s) are there, switched off. Switch them on under each bot’s Schedules.',
+        importLeft: 'Left to do, or left out:',
+        importLeft_app: 'Connect the app {name}',
+        importLeft_skill: 'Skill {name} is not here',
+        importLeft_skillFiles: 'Skill {name}: only its text came along, its other files could not be fetched',
+        importLeft_model: 'Model {name} is not available here; the default is used',
+        importLeft_schedule: 'Scheduled task {name} could not be added',
+        importLeft_team: 'Team {name} could not be made',
         setDesktopNotify: 'Desktop notifications',
         setDesktopNotifyHint: 'While Harness is in the background: a question or approval waiting for you, a task that failed or got stuck, and a bot’s answer. Only in this browser.',
         desktopNotifyDenied: 'Notifications are blocked. Allow them for this page in the browser (a page not opened over https or localhost cannot have them).',
@@ -16578,6 +16787,44 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         phoneNotifyFailing: '从 {since} 起发不出去：{error}',
         backToHarness: '返回 Harness',
         setPanel: '面板',
+        exportBot: '导出',
+        exportBots: '导出 Bot',
+        importBots: '导入 Bot',
+        exportTitle: '导出 Bot',
+        exportHint: '把 Bot 存成一个文件，用来备份、换电脑或分享给别人。包括人设、头像、模型、工具开关、技能和定时任务；密钥、应用设置、会话、聊天配对和「总是允许」的操作不会导出。人设和提示词会原样写进文件，分享前请先看一遍。',
+        exportNotes: '包含记忆',
+        exportNotesHint: '所选 Bot 自己的笔记，里面可能有关于你的内容。全局、小队和项目笔记不会导出。',
+        exportGo: '导出 {n} 个',
+        exported: '已导出 {n} 个 Bot。',
+        exportRemoved: '文字里发现 {n} 处密钥，已去掉。',
+        exportNoSchedules: '没能读取定时任务，文件里不含定时任务。',
+        exportFailed: '导出失败',
+        pickAll: '全选',
+        pickNone: '全不选',
+        importTitle: '导入 Bot',
+        importHint: '只导入你信任的文件：人设、技能和定时任务会决定 Bot 在这台电脑上做什么。导入的都是新 Bot，不会改动现有的。定时任务导入后是关闭的，应用需要重新连接。',
+        importPick: '选择文件',
+        importOther: '换一个文件',
+        importGo: '导入 {n} 个',
+        importFailed: '无法导入这个文件',
+        importWas: '@{handle} 在这里已被占用',
+        importSkills: '技能：',
+        importMissing: '{name}（这里没装）',
+        importApps: '需要连接的应用：',
+        importSchedules: '定时任务：',
+        importNotes: '{n} 条记忆笔记',
+        importModelMissing: '这里没有模型 {model}，将使用默认模型',
+        imported: '已导入 {n} 个 Bot。',
+        importedTitle: '已导入 {n} 个 Bot',
+        importOpen: '打开 Bot',
+        importSchedulesOff: '{n} 个定时任务已导入，目前是关闭的。到各个 Bot 的「定时任务」页打开。',
+        importLeft: '还需要处理，或没有导入的：',
+        importLeft_app: '连接应用 {name}',
+        importLeft_skill: '这里没有技能 {name}',
+        importLeft_skillFiles: '技能 {name} 只导入了正文，其他文件没能下载',
+        importLeft_model: '这里没有模型 {name}，已改用默认模型',
+        importLeft_schedule: '没能添加定时任务 {name}',
+        importLeft_team: '没能创建团队 {name}',
         setDesktopNotify: '桌面通知',
         setDesktopNotifyHint: 'Harness 在后台时，有提问或审批等你、任务失败或卡住、Bot 回复了你，都会弹系统通知。只对这个浏览器生效。',
         desktopNotifyDenied: '通知被拦截了。请在浏览器里允许这个页面发通知（不是用 https 或 localhost 打开的页面发不了）。',

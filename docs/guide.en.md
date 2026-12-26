@@ -1309,6 +1309,27 @@ Connections tab turns it back on.
   messages and tasks reference; but a message may reference any file here, so a phone that reaches Bots can read
   whatever your account can read (as it could by asking a bot to read it).
 
+## Back up, move and share bots
+
+Choose **New bot → Export bots** in the Bots navigation, tick the bots, and save them as one `.dshbots.json` file. For a
+single bot, **⋯ → Export** at the top right of its page does the same. On the other computer (or someone else's), choose
+**New bot → Import bots**, pick the file, look at what is in it, and tick the bots to add.
+
+- **In the file**: name, persona, picture, model, switched-off tools, skills, scheduled tasks and the team. The bot's own
+  notes only with **Include their memory** on; global, squad and project notes never.
+- **Not in the file**: app settings and keys, conversations and chat history, chat pairings, automatic approval and what
+  you always allow. Apps are only named: connect them again after the import.
+- Text in personas, skills and scheduled tasks that looks like a key, and the keys you filled in for apps, are taken out,
+  and you are told how many. Nothing recognizes other private words: look the file over before you share it.
+- A skill from GitHub or a web address is downloaded from there again; when that fails, the text in the file is used. A
+  skill linked to a folder on your computer goes along as the text of its `SKILL.md`, without the files beside it. A
+  Harness skill is only named, and left out where it is not installed.
+- The bots are always new ones and change nothing you have. A handle that is taken gets a number, and bots imported
+  together use the new one in personas, skills and scheduled tasks. A team is always a new one; a dispatcher arrives as an
+  ordinary bot.
+- Scheduled tasks arrive switched off. Switch them on under the bot's **Schedules** once you have checked them.
+- **Import only files you trust**: personas, skills and scheduled tasks tell a bot what to do on your computer.
+
 ## Install
 
 Add the [DSH Plugins](https://github.com/kadaliao/dsh-plugins) index in DeepSeek Harness (**Plugins → Discover → Sources**):

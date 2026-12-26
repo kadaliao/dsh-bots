@@ -56,6 +56,7 @@ import { createPriceCatalog, priceOf } from './lib/prices.mjs';
 import { createLedger, promptTokens, report, ticketUsage, todayByBot, usageRow } from './lib/usage.mjs';
 import { createSlots, createTickets, normalizeReportOptions, MAX_TRIAGE, parkedOf, REPORT_STATUSES, sessionIdOf, stageOf, triaging } from './lib/tickets.mjs';
 import { clampNeedTitle, createNeeds, MAX_AFTER, MAX_DESCRIPTION, NEED_ID_RE, needStatus } from './lib/needs.mjs';
+import { handlesFor, packBots, readPack, renameMentions } from './lib/portable.mjs';
 import { CARD_REF_RE, createProjects, PROJECT_ID_RE } from './lib/projects.mjs';
 import { assignmentText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
 import { checkTickets, FALLBACK_DELAY_MS, isEmptyResponse, isModelRefusal, isTransient, requesterReminders, retryDelay } from './lib/watchdog.mjs';
@@ -7893,6 +7894,161 @@ export function apply(ctx, config, deps = {}) {
     return { team: team.id, bots, dispatcherId: desk.id, kickoff: pick(team.kickoff), skipped, moved };
   }
 
+  // --- bots as a file (lib/portable.mjs) -----------------------------------------------
+  /** Values of the team's apps that may be keys: never in a file, wherever they were written. */
+  const appSecrets = () => {
+    const out = new Set(channelSecrets());
+    for (const a of library.list()) {
+      for (const v of [...Object.values(a.values ?? {}), ...Object.values(a.config?.env ?? {}), ...Object.values(a.config?.headers ?? {})]) {
+        // Not an address, a folder or a sentence.
+        if (typeof v === 'string' && v.length >= 12 && !/\s|^(?:https?:|[/~])/.test(v)) out.add(v);
+      }
+    }
+    return [...out];
+  };
+  /** POST /bots/export {bots: ids, notes?, lang?}: the file, and how many keys were taken out of its words. */
+  async function exportBots(body) {
+    const ids = new Set((Array.isArray(body?.bots) ? body.bots : []).map(String));
+    const chosen = store.list().filter((b) => ids.has(b.id));
+    if (chosen.length === 0) return { ok: false, reason: 'choose at least one bot' };
+    const lang = body.lang === 'zh' ? 'zh' : 'en';
+    const left = [];
+    const bots = [];
+    for (const bot of chosen) {
+      let picture = '';
+      if (bot.avatar?.kind === 'image') {
+        try {
+          picture = `data:${readFileSync(join(dir, 'avatars', `${bot.id}.type`), 'utf8')};base64,${readFileSync(join(dir, 'avatars', bot.id)).toString('base64')}`;
+        } catch {
+          // Its picture file is gone: the letters go along.
+        }
+      }
+      const skills = bot.skills.map((s) => {
+        if (s.source === 'dsh') return { ...s, kind: 'dsh' };
+        // One linked to a folder here goes along as its text: the folder is not there on another computer.
+        if (s.linked) return { ...s, kind: 'own', origin: '', content: readLinkedSkill(s.dir)?.content ?? s.content };
+        return s.source === 'import' && /^https:/i.test(s.origin ?? '') ? { ...s, kind: 'import' } : { ...s, kind: 'own', origin: '' };
+      });
+      let schedules = [];
+      if (bot.sessionId) {
+        try {
+          schedules = await schedulesOf(bot);
+        } catch (error) {
+          left.push({ bot: bot.handle, kind: 'schedule', name: '', reason: error?.message ?? String(error) });
+        }
+      }
+      bots.push({ bot, picture, skills, apps: appsOf(bot), schedules, notes: body.notes === true ? memory.notes(bot.id) : [] });
+    }
+    const used = new Set(chosen.map((b) => b.team).filter(Boolean));
+    const teams = teamsHere().filter((t) => used.has(t.id)).map((t) => ({ id: t.id, name: t.name?.[lang] ?? t.name?.en ?? t.id, tagline: t.tagline?.[lang] ?? t.tagline?.en ?? '', color: t.color }));
+    return { ok: true, left, ...packBots({ bots, teams, secrets: appSecrets(), version: VERSION, now: nowMs() }) };
+  }
+  /**
+   * POST /bots/import {file, preview?, pick?: [index]}: what the file holds (`preview`), or its bots made here.
+   * They are always new bots; nothing here is changed. Apps are only named (a file does not get at the
+   * person's accounts), scheduled tasks arrive switched off, and none becomes the dispatcher.
+   */
+  async function importBots(body) {
+    const pack = readPack(body?.file);
+    const names = handlesFor(pack.bots, store.list().map((b) => b.handle), (n) => slugify(n));
+    const skillsHere = new Map((await dshSkills()).map((x) => [x.name, x.description]));
+    const models = (await catalog()).models ?? [];
+    // With no list of models to look in, the file is believed.
+    const modelHere = (m) => !m || models.length === 0 || models.some((x) => x.provider === m.provider && x.model === m.model);
+    const teamName = (id) => pack.teams.find((t) => t.id === id)?.name ?? '';
+    if (body.preview === true) {
+      return {
+        ok: true,
+        bots: pack.bots.map((b, i) => ({
+          name: b.name, handle: names[i], ...(b.handle && b.handle !== names[i] ? { was: b.handle } : {}), avatar: b.avatar, bio: b.bio, persona: b.persona, team: teamName(b.team), lead: b.lead === true, dispatcher: b.dispatcher,
+          skills: b.skills.map((s) => ({ name: s.name, ...(s.kind === 'dsh' && !skillsHere.has(s.name) ? { missing: true } : {}) })),
+          schedules: b.schedules.map((s) => ({ title: s.title, prompt: s.prompt })), notes: b.notes.length, apps: b.apps.map((a) => a.name),
+          ...(modelHere(b.model) ? {} : { modelMissing: b.model.model }),
+        })),
+      };
+    }
+    const picked = Array.isArray(body.pick) ? new Set(body.pick.map(Number)) : null;
+    const rows = pack.bots.map((b, i) => ({ b, handle: names[i] })).filter((_, i) => !picked || picked.has(i));
+    if (rows.length === 0) return { ok: false, reason: 'choose at least one bot' };
+    const renamed = new Map(rows.filter(({ b, handle }) => b.handle && b.handle !== handle).map(({ b, handle }) => [b.handle, handle]));
+    const words = (text) => renameMentions(text, renamed);
+    const skipped = [];
+    const made = [];
+    for (const { b, handle } of rows) {
+      const skills = [];
+      for (const s of b.skills) {
+        const own = { name: s.name, source: 'own', description: s.description, content: words(s.content), enabled: s.enabled };
+        if (s.kind === 'dsh') {
+          if (skillsHere.has(s.name)) skills.push({ name: s.name, source: 'dsh', description: skillsHere.get(s.name) ?? '', enabled: s.enabled });
+          else skipped.push({ bot: handle, kind: 'skill', name: s.name });
+        } else if (s.kind === 'import' && s.origin) {
+          try {
+            skills.push({ ...(await importSkill({ url: s.origin })), enabled: s.enabled });
+          } catch (error) {
+            // Its text came along; only the files beside it are missing.
+            if (s.content) skills.push(own);
+            skipped.push({ bot: handle, kind: s.content ? 'skillFiles' : 'skill', name: s.name, reason: error?.message ?? String(error) });
+          }
+        } else skills.push(own);
+      }
+      const model = modelHere(b.model) ? b.model : null;
+      if (b.model && !model) skipped.push({ bot: handle, kind: 'model', name: b.model.model });
+      const bot = store.save(
+        {
+          name: b.name, handle, bio: words(b.bio), persona: words(b.persona), avatar: b.avatar, skills, model,
+          ...(b.fallbackModel && modelHere(b.fallbackModel) ? { fallbackModel: b.fallbackModel } : {}),
+          // What a new bot starts without stays off, whatever the file says.
+          tools: { deny: [...new Set([...newBotTools().deny, ...b.toolsOff])] },
+        },
+        { createdBy: 'user' },
+      );
+      made.push({ id: bot.id, b });
+      if (b.picture) {
+        const bytes = Buffer.from(b.picture.slice(b.picture.indexOf(',') + 1), 'base64');
+        const type = pictureType(bytes);
+        if (type && bytes.length <= MAX_AVATAR) savePicture(bot, bytes, type);
+      }
+      for (const n of b.notes) {
+        try {
+          memory.put(bot.id, { ...n, text: words(n.text) });
+        } catch {
+          // Not a note memory keeps (it looks like a key).
+        }
+      }
+      for (const a of b.apps) skipped.push({ bot: handle, kind: 'app', name: a.name });
+    }
+    for (const team of pack.teams) {
+      const members = made.filter(({ id, b }) => b.team === team.id && store.get(id)?.role !== 'primary');
+      if (members.length === 0) continue;
+      let name = team.name;
+      for (let n = 2; nameTaken(name); n += 1) name = `${team.name.slice(0, 55)} ${n}`;
+      try {
+        createTeam({ name, tagline: team.tagline, ...(team.color ? { color: team.color } : {}), members: members.map((x) => x.id), lead: members.find((x) => x.b.lead)?.id });
+      } catch (error) {
+        skipped.push({ bot: '', kind: 'team', name: team.name, reason: error?.message ?? String(error) });
+      }
+    }
+    // Last, each on a conversation of its bot; off until the person switches it on.
+    let schedules = 0;
+    for (const { id, b } of made) {
+      for (const s of b.schedules) {
+        try {
+          const e = await scheduleSave(store.get(id), { title: s.title, prompt: words(s.prompt), timing: s.timing });
+          try {
+            checkEntry(await schedule().edit({ id: e.id, action: 'update', patch: { active: false } }));
+            schedules += 1;
+          } catch (error) {
+            await schedule().edit({ id: e.id, action: 'delete' });
+            throw error;
+          }
+        } catch (error) {
+          skipped.push({ bot: store.get(id).handle, kind: 'schedule', name: s.title, reason: error?.message ?? String(error) });
+        }
+      }
+    }
+    return { ok: true, bots: made.map(({ id }) => publicBot(store.get(id))), schedules, skipped };
+  }
+
   /**
    * Teams hired before their template had a lead of its own (0.16, `ADDED_LEADS`): the team is hired,
    * none of its bots leads it, its lead's handle is not among them, and the offer was not turned down.
@@ -7990,6 +8146,9 @@ export function apply(ctx, config, deps = {}) {
     },
     // The panel's language for the dispatcher Bots seeded, while its words are still the defaults (Bots 0.26.1).
     'desk/language': { post: (body) => ({ ok: true, changed: deskInLanguage(body?.lang === 'zh' ? 'zh' : 'en') }) },
+    // Bots as a file, to keep, move to another computer or give away.
+    'bots/export': { post: (body) => exportBots(body ?? {}) },
+    'bots/import': { limit: MAX_IMAGE_UPLOAD, post: (body) => importBots(body ?? {}) },
     'teams/hire': {
       post: async (body) => {
         // The person's own name, description or colour for it, given with the hire (Bots 0.17): checked before anything is made.

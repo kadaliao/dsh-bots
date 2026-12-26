@@ -3456,6 +3456,72 @@ test('desktop notifications: only when switched on and Harness is in the backgro
   hooks.runCleanups();
 });
 
+test('bots as a file: choose, save, and look at a file before anything is made', async (t) => {
+  const saved = [];
+  const old = { doc: Object.getOwnPropertyDescriptor(globalThis, 'document'), make: URL.createObjectURL, drop: URL.revokeObjectURL };
+  URL.createObjectURL = (blob) => (saved.push(blob), 'blob:x');
+  URL.revokeObjectURL = () => {};
+  const link = { click() {}, remove() {} };
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => link, body: { appendChild() {} }, visibilityState: 'visible', hasFocus: () => true } });
+  t.after(() => {
+    URL.createObjectURL = old.make;
+    URL.revokeObjectURL = old.drop;
+    if (old.doc) Object.defineProperty(globalThis, 'document', old.doc);
+    else delete globalThis.document;
+  });
+  const v = await openTab('chat', 'bot-b');
+  const base = globalThis.fetch;
+  const sent = [];
+  const answers = {
+    export: { ok: true, removed: 2, left: [], file: { format: 'dsh-bots', version: 1, bots: [] } },
+    preview: { ok: true, bots: [{ name: 'Ada', handle: 'ada-2', was: 'ada', avatar: { kind: 'initials', color: '#112233' }, bio: '', persona: 'P', team: 'Studio', skills: [{ name: 'x', missing: true }], schedules: [{ title: 'Morning' }], notes: 1, apps: ['Mail'] }, { name: 'Bo', handle: 'bo-9', avatar: {}, bio: '', persona: '', team: '', skills: [], schedules: [], notes: 0, apps: [] }] },
+    import: { ok: true, bots: [{ id: 'bot-b' }], schedules: 1, skipped: [{ bot: 'ada-2', kind: 'app', name: 'Mail' }] },
+  };
+  globalThis.fetch = async (url, init) => {
+    const what = /\/bots\/(export|import)$/.exec(String(url))?.[1];
+    if (!what) return base(url, init);
+    const body = JSON.parse(init.body);
+    sent.push([what, body]);
+    return { ok: true, json: async () => answers[body.preview ? 'preview' : what] };
+  };
+  const by = (key) => findAll(v.tree, (n) => n.props?.[key] !== undefined);
+  const textOf = (n) => collect(n).join('');
+  const menu = async (label) => {
+    by('data-dsh-bots-new')[0].props.onClick();
+    await v.rerender(1);
+    findAll(v.tree, (n) => typeof n.props?.onClick === 'function' && textOf(n) === label).at(-1).props.onClick({ stopPropagation() {} });
+    await v.rerender(1);
+  };
+  await menu('Export bots');
+  const n = by('data-dsh-bots-export-bot').length;
+  assert.ok(n > 1);
+  by('data-dsh-bots-export-all')[0].props.onClick();
+  await v.rerender(1);
+  assert.equal(by('data-dsh-bots-export-go')[0].props.disabled, true);
+  const box = findAll(by('data-dsh-bots-export-bot')[1], (x) => x.props.type === 'checkbox')[0];
+  box.props.onChange();
+  await v.rerender(1);
+  by('data-dsh-bots-export-go')[0].props.onClick();
+  await v.rerender();
+  assert.deepEqual([sent[0][0], sent[0][1].bots.length, sent[0][1].notes], ['export', 1, false]);
+  assert.match(await saved[0].text(), /"format": "dsh-bots"/);
+  assert.match(link.download, /\.dshbots\.json$/);
+
+  await menu('Import bots');
+  by('data-dsh-bots-import-file')[0].props.onChange({ target: { files: [{ text: async () => 'FILE' }] } });
+  await v.rerender();
+  assert.deepEqual(sent[1], ['import', { file: 'FILE', preview: true }]);
+  const shown = textOf(by('data-dsh-bots-import-bot')[0]);
+  for (const words of ['@ada-2', '@ada is taken here', 'Studio', 'x (not installed here)', 'Morning', 'Mail']) assert.ok(shown.includes(words), words);
+  findAll(by('data-dsh-bots-import-bot')[1], (x) => x.props.type === 'checkbox')[0].props.onChange();
+  await v.rerender(1);
+  by('data-dsh-bots-import-go')[0].props.onClick();
+  await v.rerender();
+  assert.deepEqual(sent[2], ['import', { file: 'FILE', pick: [0] }]);
+  assert.match(textOf(by('data-dsh-bots-import-skipped')[0]), /Connect the app Mail/);
+  v.hooks.runCleanups();
+});
+
 /** The request `nworking1` with two tasks of its own and sub-tasks two levels down, one of them with a parent that is gone. */
 function withSubtasks(t, subtasks = [
   { ...TICKETS[4], parentId: 'tworking1' },
