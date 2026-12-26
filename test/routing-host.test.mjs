@@ -1868,6 +1868,85 @@ test('a tool approval the window answers, the call withdraws, or the window fail
   env.dispose();
 });
 
+/** A dispatcher with one task of @forge, whose Session's model can be switched. */
+async function fallbackTask(bot = {}) {
+  const timers = [];
+  const env = boot({ setTimeout: (fn, ms) => (timers.push({ fn, ms }), timers.length), clearTimeout: () => {} });
+  const { h, api } = env;
+  const main = { provider: 'openai', model: 'big' };
+  const forge = api.store.save({ name: 'Forge', model: main, fallbackModel: { provider: 'deepseek', model: 'flash' }, ...bot });
+  const sid = await api.userSend(api.store.find('atlas'), 'Fix it');
+  const [r] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@forge', text: 'Fix the login bug.' } }] });
+  const id = r.ticket.id;
+  const agent = h.agentsById.get(api.tickets.get(id).sessionId);
+  let model = main;
+  const picked = [];
+  agent.model = { select: (m) => (picked.push(m.model), (model = m)), current: () => model };
+  const fail = async (error) => {
+    timers.length = 0;
+    h.emit('agent/error', { agent, turn: 1, step: 1, error });
+    await settle();
+    return timers.filter((x) => x.ms === 2_000 || x.ms >= 15_000);
+  };
+  return { ...env, forge, id, agent, picked, fail, ticket: () => api.tickets.get(id) };
+}
+const NO_QUOTA = Object.assign(new Error('insufficient_quota'), { status: 429 });
+const DOWN = Object.assign(new Error('Service Unavailable'), { status: 503 });
+
+test('fallback model: a refused model hands the task to it once; a retry starts on the main model again', async () => {
+  const x = await fallbackTask();
+  const [timer, ...more] = await x.fail(NO_QUOTA);
+  assert.deepEqual([timer.ms, more.length, x.ticket().ended], [2_000, 0, undefined]);
+  timer.fn();
+  await settle();
+  assert.deepEqual(x.picked, ['flash']);
+  assert.match(textOfMsg(x.agent.deliveries.at(-1).message), /^\[Retry\] The model working on task .* failed \(insufficient_quota\); you go on with it as another model/);
+  const view = x.api.ticketView(x.ticket());
+  assert.deepEqual([view.fallback.from.model, view.fallback.to.model, view.fallback.error], ['big', 'flash', 'insufficient_quota']);
+  // Saving something else about the bot leaves the task where it is.
+  x.api.routes.save.post({ bot: { id: x.forge.id, bio: 'Fixes things.' } });
+  assert.deepEqual(x.picked, ['flash']);
+  // The fallback fails too: the task fails, there is no third model.
+  assert.deepEqual(await x.fail(NO_QUOTA), []);
+  assert.equal(x.ticket().ended.outcome, 'failed');
+  await x.h.tools.get('bot_ticket').execute({ id: x.id, action: 'retry' }, { agent: x.h.agentsById.get(x.ticket().requester.sessionId) });
+  assert.deepEqual(x.picked, ['flash', 'big']);
+  assert.equal(x.ticket().fallback, undefined);
+  // And that round may fall back again.
+  assert.equal((await x.fail(NO_QUOTA))[0].ms, 2_000);
+  x.dispose();
+});
+
+test('fallback model: temporary errors use up their retries first, and the fallback gets its own', async () => {
+  const x = await fallbackTask();
+  for (const ms of [15_000, 30_000, 60_000, 2_000, 15_000]) {
+    const [timer] = await x.fail(DOWN);
+    assert.equal(timer.ms, ms);
+    timer.fn();
+    await settle();
+  }
+  assert.deepEqual(x.picked, ['flash']);
+  // A new choice of model takes over from the fallback.
+  x.api.routes.save.post({ bot: { id: x.forge.id, model: { provider: 'openai', model: 'other' } } });
+  assert.deepEqual([x.picked.at(-1), x.ticket().fallback], ['other', undefined]);
+  x.dispose();
+});
+
+test('fallback model: none set, the same model, a coding agent, or an error no model can help: the task fails as before', async () => {
+  for (const [bot, error] of [
+    [{ fallbackModel: null }, NO_QUOTA],
+    [{ fallbackModel: { provider: 'openai', model: 'big' } }, NO_QUOTA],
+    [{ fallbackModel: { provider: 'claude-code', model: 'opus' } }, NO_QUOTA],
+    [{}, Object.assign(new Error('bad request'), { status: 400 })],
+  ]) {
+    const x = await fallbackTask(bot);
+    assert.deepEqual(await x.fail(error), []);
+    assert.equal(x.ticket().ended.outcome, 'failed');
+    assert.deepEqual(x.picked, []);
+    x.dispose();
+  }
+});
+
 test('a bot set to approve tools automatically (#20): only from the panel, its home and its tasks are allowed without asking, other bots still ask', async () => {
   const env = boot();
   const { h, api } = env;

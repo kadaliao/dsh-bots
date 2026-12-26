@@ -159,6 +159,7 @@ Bot = {
   apps: App[],                      // read-only: the apps it is connected to, in that order, keys masked
   tools: { deny: string[], routerAllow?: string[] },   // see Abilities and tool limits
   model: { provider, model, reasoningEffort? } | null, // null = Harness's default
+  fallbackModel?: { provider, model, reasoningEffort? }, // what a task goes on with when `model` fails; set in the panel only (`save`; null clears it)
   sessionId: string | null,     // the bot's home Session
   team?: string,                // a team id (a hired template's, or one of your own)
   lead?: true,                  // leads its team; only with `team`, never the dispatcher, one per team
@@ -916,7 +917,7 @@ TicketRow = { id, title, botId, stage, requester: { kind: 'bot', botId } | { kin
   need?: { id, title, ref? } /* the request/card this task serves, if any */ }
 TicketView = TicketRow & {
   text, parentId?, children: string[], requesterSessionId: string | null, origin,
-  startedAt?, ended?, error?, archivedAt?, nudgedAt?, stalledAt?, retries? /* when not 0 */,
+  startedAt?, ended?, error?, archivedAt?, nudgedAt?, stalledAt?, retries? /* when not 0 */, fallback? /* { at, from?, to, error }: on the bot's fallback model now */,
   reports: { at, status, text, files?: Delivered[], options?: { label, description? }[], multiSelect?: true }[],   // `files`: what the worker handed over with it; `options`/`multiSelect`: optional structured choices on a `question` report
   threads: { key, kind, label }[],
   runs: { id, trigger, title, start, end, status, tokens, calls, cost }[],   // oldest first
@@ -950,8 +951,12 @@ The 5-minute upkeep (`lib/watchdog.mjs`):
   `stalledAt`, a `[Stalled]` note to the requester, and its slot is freed. A task waiting on a question or an approval
   is left alone;
 - `agent/error` in a task Session: HTTP 408, 429 or 5xx, or a refused, reset or timed-out connection (not quota or
-  billing errors), gets a "continue" after 15, 30 and 60 s (`retries`); then, or for any other error, the task ends as
-  `failed` and the requester gets a `[Failed]` note. A completed turn resets `retries`;
+  billing errors), gets a "continue" after 15, 30 and 60 s (`retries`). When those are used up, or the provider refuses
+  the model (quota, balance or key: Harness's `QUOTA`, `ACCOUNT_QUOTA`, `AUTH`, `MISSING_CREDENTIAL`, HTTP 401, 402, 403),
+  the task goes on with its bot's `fallbackModel`, if it has one that is not the current model or a coding agent's program:
+  2 s later the Session's model is switched, `fallback` is set, `retries` starts at 0 again, and it gets a "continue".
+  Once per round: opening the task again (`retry`, a follow-up) puts the bot's own model back. Then, or for any other
+  error, the task ends as `failed` and the requester gets a `[Failed]` note. A completed turn resets `retries`;
 - a requester Session that is idle, whose unarchived tasks have all settled (`done`, `failed`, `stopped`, `stalled`)
   and that said nothing since (a home: a timeline `reply` not marked `notSent` and no error notice; a task Session: a
   report): one `[Reminder]` (`remindedAt`), at least a minute after the last one settled. A task Session whose task has

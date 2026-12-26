@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { RETRY_DELAYS_MS, SETTLED_STAGES, checkTickets, isEmptyResponse, isTransient, requesterReminders, retryDelay } from '../lib/watchdog.mjs';
+import { RETRY_DELAYS_MS, SETTLED_STAGES, checkTickets, isEmptyResponse, isModelRefusal, isTransient, requesterReminders, retryDelay } from '../lib/watchdog.mjs';
 
 const NOW = Date.parse('2026-11-17T12:00:00Z');
 const ago = (min) => NOW - min * 60_000;
@@ -240,4 +240,19 @@ test('a requester that is an ended task is not reminded: its work is over', () =
   assert.deepEqual(requesterReminders([{ ticket: child, stage: 'done' }], (sid) => (sid === 'ticket-tparent01' ? { status: 'idle', ended: true } : idle()), now), []);
   // An open parent is reminded as before.
   assert.deepEqual(requesterReminders([{ ticket: { ...parent, ended: undefined }, stage: 'working' }, { ticket: child, stage: 'done' }], idle, now).map((r) => r.sessionId), ['ticket-tparent01']);
+});
+
+test('a model refused for good: quota, balance or key, however the provider says it', () => {
+  for (const e of [
+    { code: 'QUOTA', message: 'x' },
+    { name: 'LlmError', message: 'x', failure: { code: 'ACCOUNT_QUOTA', message: 'x', status: 429 } },
+    { status: 401 },
+    { status: 402 },
+    { statusCode: 403 },
+    Object.assign(new Error('insufficient_quota'), { status: 429 }),
+    new Error('Incorrect API key provided'),
+    'You exceeded your current quota',
+    { error: { type: 'authentication_error', message: 'invalid x-api-key' } },
+  ]) assert.equal(isModelRefusal(e), true, JSON.stringify(e));
+  for (const e of [{ status: 429, message: 'Rate limit reached' }, { status: 503 }, { status: 400, message: 'context too long' }, Object.assign(new Error('stopped: unauthorized'), { name: 'AbortError' }), new Error('ECONNRESET'), null]) assert.equal(isModelRefusal(e), false, JSON.stringify(e));
 });

@@ -8,6 +8,7 @@ version is out ([Updates](docs/guide.en.md#updates)).
 ## Unreleased
 
 - **A memory consolidation that got it wrong can be undone.** The nightly consolidation (and **Consolidate now**) merges, rewrites and removes notes, and there was no way back from a mistake. **Consolidation history** under each list of notes now shows what the latest ones added, changed and removed, and **Undo** takes one back; notes added since and notes you changed again are left alone, and the undoing can be undone too. The latest 30 are kept, starting with the first consolidation after the upgrade. Not in the phone app yet. See [Memory](docs/guide.en.md#memory).
+- **A bot can have a fallback model, so a used-up quota no longer fails its tasks.** Pick a **Fallback model** under **Profile → Model** (none by default). A task whose model is out of quota or balance, whose key is refused, or that still fails after three retries goes on with it in the same conversation, and the task's page says which model took over. Once per round: new tasks and retries start on the bot's own model. Only tasks switch, not chats or scheduled messages sent to the bot's own conversation, and programs like Claude Code and Antigravity cannot be the fallback. See [Each bot on its own model](docs/guide.en.md#each-bot-on-its-own-model).
 
 ## 0.37.1 — 2026-12-26
 

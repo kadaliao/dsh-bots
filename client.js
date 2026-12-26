@@ -6475,6 +6475,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
                     fact(t('taskFactBot'), h('button', { type: 'button', className: 'dshb-link', onClick: () => navigate(v.botId), style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, h(BotFace, { id: v.botId, size: 16 }), name), 'bot'),
                     fact(t('taskFactAsked'), requesterBot(v) ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, h(BotFace, { id: requesterBot(v), size: 16 }), requesterName(t, v)) : requesterName(t, v), 'requester'),
                     fact(t('taskFactFrom'), fromValue, 'from'),
+                    v.fallback?.to ? fact(t('taskFactModel'), h('span', { title: str(v.fallback.error) }, t('taskFallback', { model: str(v.fallback.to.model), from: str(v.fallback.from?.model) || t('fallbackOwn') })), 'model') : null,
                     fact(t('taskFactUpdated'), h('span', { title: fmtDate(toMs(v.updatedAt)) }, fmtAgo(t, v.updatedAt)), 'updated'),
                   ),
                   str(v.text).trim() ? h(Section, { title: t('taskAsked') }, h('div', { className: 'dshb-card', 'data-dsh-bots-ticket-text': true, style: { display: 'flex', flexDirection: 'column', gap: 8 } }, h(Clamp, { t, text: v.text, lines: 8, style: { fontSize: SMALL } }), h(MessageImages, { t, images: imagesOf(v), max: 120 }), h(MessageFiles, { files: filesOf(v) }))) : null,
@@ -7900,6 +7901,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       persona: str(bot.persona),
       avatar: avatarOf(bot.avatar),
       model: bot.model && bot.model.model ? { provider: str(bot.model.provider), model: str(bot.model.model), ...(bot.model.reasoningEffort ? { reasoningEffort: str(bot.model.reasoningEffort) } : {}) } : null,
+      fallbackModel: bot.fallbackModel?.model ? { provider: str(bot.fallbackModel.provider), model: str(bot.fallbackModel.model), ...(bot.fallbackModel.reasoningEffort ? { reasoningEffort: str(bot.fallbackModel.reasoningEffort) } : {}) } : null,
       deny: Array.isArray(bot.tools?.deny) ? bot.tools.deny.slice().sort() : [],
       routerAllow: Array.isArray(bot.tools?.routerAllow) ? bot.tools.routerAllow.map(String).sort() : [],
       team: str(bot.team),
@@ -7993,7 +7995,7 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const save = () => {
         if (!valid || busy) return;
         setBusy(true);
-        const payload = { id: bot.id, name: draft.name.trim(), handle: draft.handle, bio: draft.bio.trim(), persona: draft.persona, model: draft.model, tools: { deny: draft.deny, routerAllow: draft.routerAllow }, ...(bot.role !== 'primary' && draft.team !== str(bot.team) ? { team: draft.team } : {}), ...(draft.team && bot.role !== 'primary' ? { lead: draft.lead } : {}), autoApprove: draft.autoApprove };
+        const payload = { id: bot.id, name: draft.name.trim(), handle: draft.handle, bio: draft.bio.trim(), persona: draft.persona, model: draft.model, fallbackModel: draft.fallbackModel, tools: { deny: draft.deny, routerAllow: draft.routerAllow }, ...(bot.role !== 'primary' && draft.team !== str(bot.team) ? { team: draft.team } : {}), ...(draft.team && bot.role !== 'primary' ? { lead: draft.lead } : {}), autoApprove: draft.autoApprove };
         if (draft.avatar) payload.avatar = avatarOf(draft.avatar);
         postJson('save', { bot: payload })
           .then((r) => {
@@ -8034,6 +8036,8 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
       const clearAvatar = () => postJson('avatar/clear', { id: bot.id }).then((r) => tookAvatar(r, t('avatarSaved')));
       const tools = Array.isArray(catalog?.tools) ? catalog.tools : [];
       const models = Array.isArray(catalog?.models) ? catalog.models : [];
+      // What its tasks can fall back to: not the model itself, nor a coding agent's program.
+      const fallbacks = models.filter((m) => m.source !== 'agent' && modelKey(m) !== modelKey(draft.model));
       const needle = toolQ.trim().toLowerCase();
       const shownTools = tools.filter((x) => !needle || str(x.name).toLowerCase().includes(needle) || str(x.description).toLowerCase().includes(needle));
       const denied = new Set(draft.deny);
@@ -8160,6 +8164,28 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
               ),
               chosen ? h('div', { 'data-dsh-bots-model-info': true, style: { fontSize: TINY, color: C.faint } }, [chosen.group || chosen.provider, chosen.source ? t(`msrc_${chosen.source}`) : '', chosen.context ? t('modelContext', { k: fmtNum(chosen.context) }) : ''].filter(Boolean).join(' · ')) : null,
               routing ? h('div', { 'data-dsh-bots-router-model-hint': true, style: { display: 'flex', alignItems: 'flex-start', gap: 6, fontSize: TINY, color: C.muted, lineHeight: 1.5 } }, h('span', { style: { color: C.label, display: 'inline-flex', paddingTop: 1 } }, Icon.sparkle(12)), t('routerModelHint')) : null,
+              h(
+                'label',
+                { style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: SMALL } },
+                h('span', { style: { color: C.muted } }, t('fallbackModel')),
+                h(
+                  'select',
+                  {
+                    className: 'dshb-input',
+                    'data-dsh-bots-fallback-model': true,
+                    value: modelKey(draft.fallbackModel),
+                    style: { maxWidth: 360, flex: '1 1 220px' },
+                    onChange: (e) => {
+                      const [provider, ...rest] = e.target.value.split('::');
+                      set({ fallbackModel: rest.length ? { provider, model: rest.join('::') } : null });
+                    },
+                  },
+                  h('option', { value: '' }, t('fallbackNone')),
+                  draft.fallbackModel && !fallbacks.some((m) => modelKey(m) === modelKey(draft.fallbackModel)) ? h('option', { value: modelKey(draft.fallbackModel) }, `${draft.fallbackModel.provider} · ${draft.fallbackModel.model}`) : null,
+                  modelGroups(fallbacks).map((g) => h('optgroup', { key: g.name, label: g.source ? `${g.name} · ${t(`msrc_${g.source}`)}` : g.name }, g.models.map((m) => h('option', { key: modelKey(m), value: modelKey(m) }, m.name || m.model)))),
+                ),
+              ),
+              h('div', { style: { fontSize: TINY, color: C.muted, lineHeight: 1.5 } }, t('fallbackHint')),
             ),
             h(
               Section,
@@ -13935,6 +13961,12 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         personaPlaceholder: 'You are …',
         model: 'Model',
         modelHint: 'The model this bot’s conversation uses.',
+        fallbackModel: 'Fallback model',
+        fallbackNone: 'None',
+        fallbackHint: 'When a task’s model is out of quota, its key is refused, or it still fails after three retries, the task goes on with this model, once. New tasks start on the model above. Chats and scheduled messages in the bot’s own conversation do not switch.',
+        fallbackOwn: 'the bot’s own model',
+        taskFactModel: 'Model',
+        taskFallback: 'Went on with the fallback {model} after {from} failed',
         modelDefault: 'Default (DSH setting)',
         toolAccess: 'Tool access',
         toolAccessHint: '{allowed} of {total} DSH tools allowed. Unchecked tools are hidden from this bot.',
@@ -15419,6 +15451,12 @@ button.dshb-qline-light:hover{color:inherit;opacity:1}
         personaPlaceholder: '你是……',
         model: '模型',
         modelHint: '这个 Bot 的会话使用的模型。',
+        fallbackModel: '备用模型',
+        fallbackNone: '不设置',
+        fallbackHint: '任务用的模型额度用完、Key 被拒绝，或重试三次仍然失败时，任务换这个模型接着做，只换一次。新任务仍用上面的模型。和 Bot 的聊天、发到它主会话的定时消息不会切换。',
+        fallbackOwn: 'Bot 自己的模型',
+        taskFactModel: '模型',
+        taskFallback: '{from} 出错，已换备用模型 {model} 接着做',
         modelDefault: '默认（DSH 设置）',
         toolAccess: '工具权限',
         toolAccessHint: '允许 {total} 个 DSH 工具中的 {allowed} 个。未勾选的工具对这个 Bot 不可见。',

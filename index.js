@@ -57,8 +57,8 @@ import { createLedger, promptTokens, report, ticketUsage, todayByBot, usageRow }
 import { createSlots, createTickets, normalizeReportOptions, MAX_TRIAGE, parkedOf, REPORT_STATUSES, sessionIdOf, stageOf, triaging } from './lib/tickets.mjs';
 import { clampNeedTitle, createNeeds, MAX_AFTER, MAX_DESCRIPTION, NEED_ID_RE, needStatus } from './lib/needs.mjs';
 import { CARD_REF_RE, createProjects, PROJECT_ID_RE } from './lib/projects.mjs';
-import { assignmentText, clip, discussionNoteText, failedNoticeText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
-import { checkTickets, isEmptyResponse, isTransient, requesterReminders, retryDelay } from './lib/watchdog.mjs';
+import { assignmentText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
+import { checkTickets, FALLBACK_DELAY_MS, isEmptyResponse, isModelRefusal, isTransient, requesterReminders, retryDelay } from './lib/watchdog.mjs';
 import { addressedBot, isLiveSubscriber, isPanelThread, isTopicThread, panelThreadKey, panelTopicOf, parseThreadKey, threadLabel, toThreadKey } from './lib/threads.mjs';
 import { cleanDay, createMemory, dreamBotPrompt, dreamSquadPrompt, dreamTeamPrompt, isProjectScope, KINDS as MEMORY_KINDS, languageOf, looksSecret, parseJsonReply, reflectionPrompt, searchTickets, squadOf, squadScope } from './lib/memory.mjs';
 import { createTopics, rotationReason } from './lib/topics.mjs';
@@ -2599,6 +2599,7 @@ export function apply(ctx, config, deps = {}) {
       ...(t.nudgedAt ? { nudgedAt: t.nudgedAt } : {}),
       ...(t.stalledAt ? { stalledAt: t.stalledAt } : {}),
       ...(t.retries ? { retries: t.retries } : {}),
+      ...(t.fallback && !t.fallback.over ? { fallback: t.fallback } : {}),
       reports: t.reports.map((r) => ({
         at: r.at,
         status: r.status,
@@ -3111,6 +3112,7 @@ export function apply(ctx, config, deps = {}) {
       const found = await controller.resolveAgent(wanted).catch((error) => ({ error }));
       if (found && !('error' in found) && found.agent) {
         reconcile(found.agent);
+        ownModelAgain(t.id, bot, found.agent);
         return found.agent;
       }
     }
@@ -3146,6 +3148,19 @@ export function apply(ctx, config, deps = {}) {
       }
     }
     return agent;
+  }
+
+  /** A ticket opened again after it ended on the fallback model starts over on the bot's own (`tickets.resume` says so). */
+  function ownModelAgain(id, bot, agent) {
+    const f = tickets.get(id)?.fallback;
+    if (!f?.over) return;
+    const own = bot.model ?? f.from;
+    try {
+      if (own) agent.model?.select?.(selectionOf(own));
+    } catch {
+      // It goes on with the model it has.
+    }
+    tickets.patch(id, { fallback: undefined });
   }
 
   /** How a ticket's requester appears as a message source in the worker's Session. */
@@ -3921,8 +3936,9 @@ export function apply(ctx, config, deps = {}) {
 
   /**
    * A ticket Session's turn failed (`agent/error`). A temporary error (HTTP 408, 429, 5xx, a dropped
-   * connection) gets a "continue" after 15, 30 and 60 s; then, or for any other error, the ticket
-   * fails and its requester hears of it.
+   * connection) gets a "continue" after 15, 30 and 60 s. When those are used up, or the provider
+   * refuses the model (quota, balance, key), the ticket goes on once with the bot's fallback model, if
+   * it has one. Else, and for any other error, it fails and its requester hears of it.
    */
   function ticketError(t, error) {
     if (!t || t.ended || retryTimers.has(t.id)) return;
@@ -3933,7 +3949,11 @@ export function apply(ctx, config, deps = {}) {
     // A model failure is an `LlmError` whose `failure` holds the facts (`status`, `message`, `code`).
     const facts = error?.failure && typeof error.failure === 'object' ? error.failure : error;
     const reason = String(facts?.message ?? error?.message ?? error?.error?.message ?? (typeof error === 'string' ? error : '') ?? '').trim() || 'the model call failed';
-    const delay = isTransient(facts) || isTransient(error) ? retryDelay(t.retries) : undefined;
+    const temporary = isTransient(facts) || isTransient(error);
+    const refused = isModelRefusal(facts) || isModelRefusal(error);
+    const other = temporary || refused ? fallbackFor(t) : null;
+    const delay = temporary && !(refused && other) ? retryDelay(t.retries) : undefined;
+    if (delay === undefined && other) return goOnWith(t, other, reason);
     if (delay !== undefined) {
       const attempt = (t.retries ?? 0) + 1;
       const timer = setTimer(() => {
@@ -3949,6 +3969,51 @@ export function apply(ctx, config, deps = {}) {
       retryTimers.set(t.id, timer);
       return;
     }
+    failTicket(t, reason);
+  }
+  /** The model a failing ticket can go on with: its bot's fallback, once, and not the one that just failed. */
+  function fallbackFor(t) {
+    const m = store.get(t.botId)?.fallbackModel;
+    // A coding agent's program is no stand-in: it would start a conversation of its own.
+    if (!m || t.fallback || cliAgent(m.provider)) return null;
+    const agent = agents()?.get?.(t.sessionId);
+    if (typeof agent?.model?.select !== 'function') return null;
+    const cur = modelNow(agent);
+    return cur?.provider === m.provider && cur?.model === m.model ? null : m;
+  }
+  function modelNow(agent) {
+    try {
+      const m = agent.model.current?.();
+      return m?.provider && m?.model ? selectionOf(m) : null;
+    } catch {
+      return null;
+    }
+  }
+  /** Hand a ticket to another model and have it continue, once the failed turn has closed. */
+  function goOnWith(t, model, reason) {
+    const timer = setTimer(() => {
+      retryTimers.delete(t.id);
+      const cur = tickets.get(t.id);
+      if (!cur || cur.ended || agentStatusOf(cur.sessionId) === 'running') return;
+      const agent = agents()?.get?.(cur.sessionId);
+      const from = agent ? modelNow(agent) ?? store.get(cur.botId)?.model : null;
+      try {
+        agent.model.select(selectionOf(model));
+      } catch (e) {
+        ctx.logger?.warn?.(`bots: task ${cur.id} could not go on with ${model.provider}/${model.model}: ${e?.message ?? e}`);
+        return failTicket(cur, reason);
+      }
+      // The new model gets its own retries.
+      tickets.patch(cur.id, { retries: 0, error: reason, fallback: { at: nowMs(), ...(from ? { from: selectionOf(from) } : {}), to: selectionOf(model), error: reason.slice(0, 500) } });
+      ctx.logger?.info?.(`bots: task ${cur.id} goes on with the fallback model ${model.provider}/${model.model}`);
+      void toTicket(cur, { content: [{ type: 'text', text: fallbackText(cur, { error: reason }) }], source: sourceFrom(cur.requester), key: `fallback:${cur.id}:${nowMs()}` }).catch((e) =>
+        ctx.logger?.warn?.(`bots: continuing task ${cur.id} on the fallback model: ${e?.message ?? e}`),
+      );
+    }, FALLBACK_DELAY_MS);
+    timer?.unref?.();
+    retryTimers.set(t.id, timer);
+  }
+  function failTicket(t, reason) {
     beginTriage(t, 'failed');
     const failed = tickets.end(t.id, { by: 'system', outcome: 'failed', error: reason });
     if (!failed) return;
@@ -5214,10 +5279,13 @@ export function apply(ctx, config, deps = {}) {
     return agent ? (agent.status === 'running' ? 'running' : 'idle') : 'offline';
   }
 
-  function applyModel(bot) {
+  /** Put `bot`'s model on its open conversations. A task on the fallback model stays there unless the model is a new choice (`chosen`). */
+  function applyModel(bot, chosen = false) {
     if (!bot.model) return;
     const live = agents();
-    const ids = [bot.sessionId, ...discussions.list({ botId: bot.id, archived: false }).map((d) => d.sessionId), ...tickets.list({ botId: bot.id, open: true }).map((t) => t.sessionId)].filter(Boolean);
+    const open = tickets.list({ botId: bot.id, open: true }).filter((t) => chosen || !t.fallback);
+    for (const t of open) if (t.fallback) tickets.patch(t.id, { fallback: undefined });
+    const ids = [bot.sessionId, ...discussions.list({ botId: bot.id, archived: false }).map((d) => d.sessionId), ...open.map((t) => t.sessionId)].filter(Boolean);
     for (const id of ids) {
       try {
         live?.get?.(id)?.model?.select?.(selectionOf(bot.model));
@@ -8080,8 +8148,9 @@ export function apply(ctx, config, deps = {}) {
           }
         }
         if (!prev && input.tools === undefined) input.tools = newBotTools();
+        const had = JSON.stringify(prev?.model ?? null);
         const bot = store.save(input, { createdBy: 'user' });
-        applyModel(bot);
+        applyModel(bot, JSON.stringify(bot.model) !== had);
         return { ok: true, bot: { ...publicBot(bot), status: botStatus(bot) } };
       },
     },

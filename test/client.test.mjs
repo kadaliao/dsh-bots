@@ -2020,6 +2020,23 @@ test('profile: approving tools automatically is off by default, warns when switc
   v.hooks.runCleanups();
 });
 
+test('profile: a fallback model is picked from the same list, without the main one, and saved with the bot', async () => {
+  const v = await openTab('profile', 'bot-a');
+  const picker = () => findAll(v.tree, (n) => n.props['data-dsh-bots-fallback-model'])[0];
+  const values = findAll(picker(), (n) => n.type === 'option').map((o) => o.props.value);
+  const main = findAll(v.tree, (n) => n.props['data-dsh-bots-model'])[0].props.value;
+  assert.equal(picker().props.value, '');
+  assert.ok(values.length > 1 && (!main || !values.includes(main)));
+  picker().props.onChange({ target: { value: values.at(-1) } });
+  await v.rerender(1);
+  assert.equal(picker().props.value, values.at(-1));
+  findAll(v.tree, (n) => n.props['data-dsh-bots-save'])[0].props.onClick();
+  await flush();
+  const [provider, ...rest] = values.at(-1).split('::');
+  assert.deepEqual(v.posts.find((p) => p.path.endsWith('/save')).body.bot.fallbackModel, { provider, model: rest.join('::') });
+  v.hooks.runCleanups();
+});
+
 test('apps: MCP servers from other agents import into the team by from/name; taken ones are disabled', async () => {
   const v = await openApps();
   assert.match(collect(v.tree).join(' '), /Found 3 MCP servers \(Codex, Claude Code\)/);
@@ -2885,8 +2902,8 @@ test('the model picker groups by provider and shows the thinking levels of the c
   CATALOG.defaultModel = { provider: 'p', model: 'm' };
   try {
     const v = await openTab('profile', 'bot-b');
-    const groups = findAll(v.tree, (n) => n.type === 'optgroup').map((n) => n.props.label);
-    assert.deepEqual(groups, ['P', 'Local · your endpoint']);
+    const groupsOf = (attr) => findAll(findAll(v.tree, (n) => n.props[attr])[0], (n) => n.type === 'optgroup').map((n) => n.props.label);
+    assert.deepEqual(groupsOf('data-dsh-bots-model'), ['P', 'Local · your endpoint']);
     const text = collect(v.tree).join(' ');
     assert.match(text, /Harness default \(m\)/);
     assert.match(text, /P · context window 1\.0M tokens/);

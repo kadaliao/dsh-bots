@@ -522,8 +522,10 @@ Every 5 minutes Bots checks the tasks in progress by fixed rules; no model judge
   that has had no news for 20 minutes is asked once for a status report. With still no report 20 minutes later, it is
   **Stuck**, and the bot that asked deals with it first.
 - After a step fails with a temporary error (HTTP 408, 429 or 5xx, a dropped or refused connection), the task is told
-  to continue 15 seconds later, then 30, then 60. A fourth such failure in a row, or any other error, and it has
-  **Failed**; the bot that asked deals with it first.
+  to continue 15 seconds later, then 30, then 60. After a fourth such failure in a row it goes on with the bot's
+  [fallback model](#each-bot-on-its-own-model), if there is one; without one, when that fails too, or after any other
+  error, it has **Failed**, and the bot that asked deals with it first. When the quota is used up or the key is refused,
+  the fallback model takes over without waiting for retries.
 - When every task a bot asked for the reports of has settled (done, failed, stopped or stuck) and that bot has said
   nothing since (an answer marked **Not sent** doesn't count), it gets one reminder to tell whoever asked. Tasks that
   answered the person themselves need no reminder. A task that asked for
@@ -655,7 +657,16 @@ A bot works in ordinary Harness conversations, so everything Harness can do, a b
 ## Each bot on its own model
 
 A bot's **Profile → Model** picks the model its conversations run on (its tasks' too), grouped by provider, with the
-model's thinking levels when it has them. Besides the models Harness already has, **Model sources** adds:
+model's thinking levels when it has them.
+
+**Fallback model** below it is off by default. With one picked, a task of this bot whose model is out of quota or
+balance, whose key is refused, or that still fails after three retries goes on with that model in the same conversation;
+the task's page says which one took over. That happens once per round: new tasks, retries and ended tasks taken up again
+start on the model picked above. Only tasks switch, not chats with the bot, threads or scheduled messages sent to its own
+conversation. Programs on this computer (Claude Code, Antigravity) cannot be the fallback. Pick one from another
+provider: when a provider's quota is used up, another model of the same provider does not help.
+
+Besides the models Harness already has, **Model sources** adds:
 
 - **Your own endpoint**: any OpenAI-compatible (Chat Completions or Responses), Anthropic-compatible or
   Gemini base URL, a key and model ids (or **Fetch models** to tick them from the endpoint's list). It
