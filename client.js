@@ -5724,7 +5724,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
             'span',
             { style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginLeft: 'auto', flexWrap: 'wrap' } },
             h('span', { style: { color: C.faint }, title: fmtDate(toMs(row.updatedAt)) }, when),
-            // What can be done to it from the list (an archived card: Restore; a result to review: Mark read), without opening it.
+            // What can be done to it from the list (a result to review: Mark read; a finished card: Archive; an archived one: Restore), without opening it.
             action ? h('span', { onClick: (e) => e.stopPropagation?.(), onKeyDown: (e) => e.stopPropagation?.(), style: { display: 'inline-flex' } }, action) : null,
           ),
         ),
@@ -6087,7 +6087,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
       const act = (row, action) =>
         postJson(`needs/${encodeURIComponent(row.id)}/${action}`, {}).then((r) => {
           if (r && r.ok !== false) {
-            toast(t(action === 'start' ? 'cardStarted' : action === 'unarchive' ? 'cardRestored' : 'cardMarkedDone'));
+            toast(t(action === 'start' ? 'cardStarted' : action === 'archive' ? 'cardArchivedToast' : action === 'unarchive' ? 'cardRestored' : 'cardMarkedDone'));
             void reload();
             void refreshState();
           } else toast(r?.reason || t('actionFailed'), 'error');
@@ -6104,7 +6104,12 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
           void refreshState();
           return !r.review;
         });
-      const readAction = (r) => (r.review && r.completion ? h(MarkReadAction, { key: r.completion, t, m: { review: { need: r.id, completion: r.completion, ref: r.ref, title: r.title } }, onMarkRead: markRead }) : null);
+      // What a card on the board offers: Mark read on a result to review, Archive on one that is done or dropped (#105).
+      const cardAction = (r) => {
+        if (r.review && r.completion) return h(MarkReadAction, { key: r.completion, t, m: { review: { need: r.id, completion: r.completion, ref: r.ref, title: r.title } }, onMarkRead: markRead });
+        if (!['done', 'stopped'].includes(needGroupOf(r))) return null;
+        return h('button', { type: 'button', className: 'dshb-link', title: t('cardArchiveHint'), 'data-dsh-bots-need-archive': r.id, onClick: () => void act(r, 'archive'), style: { fontSize: TINY } }, t('cardArchive'));
+      };
       // Done closes the tasks still under way: asked first.
       const dropCard = (row, action) => {
         setDragging(null);
@@ -6199,7 +6204,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
                   columns.filter((g) => view.review ? g.id === 'review' : g.id !== 'review' || g.rows.length).map((g) =>
                     h(
                       BoardColumn,
-                      { key: g.id, t, col: g, rows: g.rows, count: g.id === 'done' ? doneCount : undefined, dragging, over, onOver: setOver, onDropCard: dropCard, onOpen, onDrag: setDragging, progress, actionOf: readAction },
+                      { key: g.id, t, col: g, rows: g.rows, count: g.id === 'done' ? doneCount : undefined, dragging, over, onOver: setOver, onDropCard: dropCard, onOpen, onDrag: setDragging, progress, actionOf: cardAction },
                       g.id === 'done' && doneCount > doneShown ? h('div', null, h(Btn, { size: 'sm', kind: 'ghost', onClick: () => setDoneShown((n) => n + DONE_PAGE), 'data-dsh-bots-needs-more': true }, t('showMore'))) : null,
                     ),
                   ),
@@ -6209,7 +6214,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
                       'div',
                       { key: 'stopped', 'data-dsh-bots-need-group': 'stopped', 'data-count': stopped.length },
                       h(Btn, { size: 'sm', kind: 'ghost', onClick: () => setShowStopped((x) => !x), 'data-dsh-bots-needs-stopped': true }, showStopped ? t('needsHideStopped') : t('needsShowStopped', { n: stopped.length })),
-                      showStopped ? h('div', { style: { marginTop: 8, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8 } }, stopped.map((r) => h(BoardCard, { key: r.id, t, row: r, onOpen, onDrag: setDragging, progress }))) : null,
+                      showStopped ? h('div', { style: { marginTop: 8, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8 } }, stopped.map((r) => h(BoardCard, { key: r.id, t, row: r, onOpen, onDrag: setDragging, progress, action: cardAction(r) }))) : null,
                     )
                   : null,
               ],

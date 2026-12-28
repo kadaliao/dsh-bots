@@ -4080,6 +4080,71 @@ test('board: Mark read on a result that is no longer the latest leaves the card 
   v.hooks.runCleanups();
 });
 
+test('board: a card that is done or dropped has Archive, which takes it off the board without opening it; no other card has it (#105)', async () => {
+  const card = (id, status, over) => ({ ...needView('ndone0001'), id, title: `Card ${id}`, status, ...over });
+  let board = [
+    card('ntodo0009', 'todo'),
+    card('nwork0001', 'working'),
+    card('nwait0001', 'waiting'),
+    card('nfail0001', 'failed'),
+    card('nread0001', 'done', { review: true, completion: 1 }),
+    card('ndone0008', 'done'),
+    card('ndone0009', 'done'),
+    card('nstop0001', 'stopped'),
+  ];
+  const { v, gets } = await openBoard((url) => (url.pathname === '/__dsh_bots/needs' ? { items: board, next_offset: null } : null));
+  const base = globalThis.fetch;
+  let answer;
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).endsWith('/archive')) return base(url, init);
+    v.posts.push({ path: String(url), body: JSON.parse(init.body) });
+    return answer(String(url).split('/').at(-2));
+  };
+  const offered = () => attrs(v.tree, 'data-dsh-bots-need-archive');
+  const button = (id) => findAll(v.tree, (n) => n.props['data-dsh-bots-need-archive'] === id)[0];
+  const text = () => collect(v.tree).join(' ');
+  click(v.tree, 'data-dsh-bots-board-period', 'month');
+  await v.rerender();
+  assert.deepEqual(offered(), ['ndone0008', 'ndone0009'], 'the dropped cards are folded');
+  click(v.tree, 'data-dsh-bots-needs-stopped');
+  await v.rerender(1);
+  assert.deepEqual(offered(), ['ndone0008', 'ndone0009', 'nstop0001']);
+  assert.deepEqual(attrs(v.tree, 'data-dsh-bots-mark-read'), ['nread0001'], 'a result to review is read first');
+  assert.deepEqual(collect(button('ndone0008')), ['Archive']);
+  assert.match(button('ndone0008').props.title, /^Take it off the board\./);
+  // Neither the click nor a key on the button reaches the card, which would open.
+  const [slot] = findAll(v.tree, (n) => typeof n.props.onKeyDown === 'function' && !n.props['data-dsh-bots-need'] && n.children[0] === button('ndone0008'));
+  let stopped = 0;
+  const event = { key: 'Enter', stopPropagation: () => (stopped += 1) };
+  slot.props.onKeyDown(event);
+  slot.props.onClick(event);
+  assert.equal(stopped, 2);
+  // Refused: why, and the card stays.
+  answer = () => ({ ok: false, status: 500 });
+  click(v.tree, 'data-dsh-bots-need-archive', 'ndone0008');
+  await v.rerender();
+  assert.match(text(), /HTTP 500/);
+  assert.doesNotMatch(text(), /Archived\. It is under Archived/);
+  assert.deepEqual(offered(), ['ndone0008', 'ndone0009', 'nstop0001']);
+  // Archived: the list is read again without the card, and the word is the archive's.
+  answer = (id) => {
+    board = board.filter((r) => r.id !== id);
+    return { ok: true, json: async () => ({ ok: true }) };
+  };
+  const from = gets.length;
+  click(v.tree, 'data-dsh-bots-need-archive', 'ndone0008');
+  await v.rerender();
+  assert.ok(gets.slice(from).some((u) => u.startsWith('/__dsh_bots/needs?')), 'the list is read again');
+  assert.match(text(), /Archived\. It is under Archived on the board\./);
+  assert.deepEqual(offered(), ['ndone0009', 'nstop0001']);
+  click(v.tree, 'data-dsh-bots-need-archive', 'nstop0001');
+  await v.rerender();
+  assert.deepEqual(offered(), ['ndone0009']);
+  assert.deepEqual(v.posts, ['ndone0008', 'ndone0008', 'nstop0001'].map((id) => ({ path: `/__dsh_bots/needs/${id}/archive`, body: {} })));
+  assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-need-detail'] !== undefined).length, 0, 'no card is opened');
+  v.hooks.runCleanups();
+});
+
 test('the words of the board\'s progress switch: English and Chinese, in the client and in locale/ (#91)', async () => {
   const { exports } = await loadClient();
   const { ctx, seen } = fakeContext();
