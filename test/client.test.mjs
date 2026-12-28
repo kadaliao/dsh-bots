@@ -9006,3 +9006,270 @@ test('0.39: a bot asking for a key shows a card; the app\'s form opens over the 
   assert.equal(findAll(card(w, 'mkey1'), (n) => n.type === 'button').length, 0, 'told once');
   w.hooks.runCleanups();
 });
+
+// --- updates that install themselves (#100) ---------------------------------------------------------
+
+const HOUR = 60 * MIN;
+/**
+ * The client with Harness's plugin manager offering `version`, out for `age` ms, over 0.39.0. `host` is what the
+ * Host says: whether it is switched on, and its answer to a claim; `asked` and `installed` are what it and the
+ * plugin manager were asked for. Time stands still until `tick`, which also lets the page read its state.
+ */
+async function updating(t, { version = '0.40.0', age = 25 * HOUR, host = {}, update, access = true, bundle = {}, chosen, into, fresh = false } = {}) {
+  if (!into) t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.parse('2026-12-28T12:00:00Z') });
+  const env = into ?? { host: { on: true, last: null, tried: '', busy: [], claim: { ok: true }, version: '0.39.0', ...host }, asked: [], installed: [], has: '0.39.0' };
+  const kept = into ? globalThis.window : null;
+  const { exports, hooks } = await loadClient();
+  // A copy that takes over does so in the same window.
+  if (kept) globalThis.window = kept;
+  // What Later or Skip left in this browser.
+  if (chosen) globalThis.window.localStorage = { getItem: () => JSON.stringify({ v: 1, ...chosen }), setItem() {} };
+  const publishedAt = age === null ? undefined : new Date(Date.now() - age).toISOString();
+  const remote = {
+    $on: () => () => {},
+    pluginManager: {
+      listBundles: async () => ({ ok: true, value: [{ name: '@kadaliao/dsh-bots', version: env.has, installed: true, enabled: true, update: 'registry', meta: { title: { en: 'Bots', zh: 'Bots' } }, ...bundle }] }),
+      listVersions: async () => ({ ok: true, value: { status: 'listed', installed: env.has, registry: null, attempts: [], omitted: 0, versions: env.has === version ? [] : [{ version, publishedAt, tags: [], prerelease: false, bundle: true }] } }),
+      updateBundle: async (name, to) => {
+        env.installed.push(to);
+        return update ? update(to) : ((env.has = to), { ok: true, value: { result: { application: 'applied' } } });
+      },
+    },
+  };
+  const { ctx, seen } = fakeContext({ services: { remote, remoteAccess: { whenAccess: (_, fn) => (access ? fn() : undefined) } } });
+  const offs = [];
+  ctx.effect = (fn) => void offs.push(fn());
+  const posts = mockFetch();
+  const rest = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const path = String(url).replace('/__dsh_bots/', '');
+    const json = (value) => ({ ok: true, json: async () => value });
+    const { on, last, tried, busy, claim } = env.host;
+    if (path === 'state') return json({ ...STATE, bots: BOTS.map((b) => ({ ...b, status: 'idle' })), botsVersion: undefined, autoUpdate: { on, last, tried } });
+    if (path === 'updates/auto') return json({ ok: true, on, last, tried, busy, version: env.host.version });
+    if (path.startsWith('updates/auto/')) {
+      env.asked.push([path.slice('updates/auto/'.length), JSON.parse(init.body)]);
+      return json(path.endsWith('/start') ? await (typeof claim === 'function' ? claim() : claim) : { ok: true });
+    }
+    return rest(url, init);
+  };
+  exports.apply(ctx);
+  const settle = async () => {
+    for (let i = 0; i < 12; i += 1) await flush();
+  };
+  const panel = seen.slots.find((s) => s.options.name === 'main').component;
+  env.settle = settle;
+  env.posts = posts;
+  env.phases = () => globalThis.window.__kadaliaoDshSelfUpdate.phases;
+  env.tick = async (ms) => (t.mock.timers.tick(ms), settle());
+  env.dispose = () => offs.splice(0).forEach((off) => off?.());
+  env.render = async (n = 3) => {
+    for (let i = 0; i < n; i += 1) {
+      hooks.rewind();
+      env.tree = panel({});
+      await settle();
+    }
+    return env.tree;
+  };
+  /** The panel opens; what closes it again. */
+  env.open = async () => {
+    hooks.reset();
+    await env.render();
+    return async () => (hooks.runCleanups(), settle());
+  };
+  env.all = (attr) => findAll(env.tree, (n) => n.props[attr] !== undefined);
+  env.notice = () => env.all('data-dsh-bots-auto-update').map((n) => collect(n).join('')).join('|');
+  env.waits = () => env.all('data-dsh-bots-auto-update-waits').map((n) => collect(n).join('')).join('|');
+  await settle();
+  // Past the minute after the page opens.
+  if (!fresh) await env.tick(MIN + 5000);
+  return env;
+}
+const claimed = { from: '0.39.0', to: '0.40.0' };
+
+test('#100: switched on, a version out for a day installs itself while nothing runs, and the Host hears how it went', async (t) => {
+  const env = await updating(t, { fresh: true });
+  await env.tick(30_000);
+  assert.deepEqual(env.asked, [], 'the page has only just opened: the person may be on the way to Bots');
+  await env.tick(35_000);
+  assert.deepEqual(env.installed, ['0.40.0']);
+  assert.deepEqual(env.asked, [['start', claimed], ['done', { to: '0.40.0', step: 'done', restart: false, reason: '' }]]);
+  assert.deepEqual(env.phases(), {}, 'the panel says it from here, not the update bar for 15 seconds');
+  env.dispose();
+});
+
+test('#100: nothing installs itself while it is off, too new, undated, tried, put off, skipped, not from npm or not allowed', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.parse('2026-12-28T12:00:00Z') });
+  const cases = {
+    off: { host: { on: false } },
+    'a Host from before': { host: { on: undefined } },
+    'out for less than a day': { age: 23 * HOUR },
+    'no date': { age: null },
+    tried: { host: { tried: '0.40.0' } },
+    'put off': { chosen: { snoozed: '0.40.0', snoozedUntil: Date.now() + HOUR } },
+    skipped: { chosen: { skipped: '0.40.0' } },
+    'from Git': { bundle: { update: 'git' } },
+    'a folder': { bundle: { update: undefined } },
+    'switched off in Harness': { bundle: { enabled: false } },
+    'no access': { access: false },
+  };
+  for (const [name, options] of Object.entries(cases)) {
+    t.mock.timers.reset();
+    const env = await updating(t, options);
+    await env.tick(5 * MIN);
+    assert.deepEqual([env.asked, env.installed], [[], []], name);
+    env.dispose();
+  }
+});
+
+test('#100: while something runs it waits, asks again a minute later at the earliest, and installs once that is over', async (t) => {
+  const env = await updating(t, { host: { claim: { ok: false, why: 'busy', busy: [{ kind: 'tasks', n: 1 }] } } });
+  assert.deepEqual([env.asked.length, env.installed], [1, []]);
+  env.host.claim = { ok: true };
+  await env.tick(30_000);
+  assert.equal(env.asked.length, 1, 'the page read its state meanwhile; the Host is not asked each time');
+  await env.tick(35_000);
+  assert.deepEqual(env.asked.map(([what]) => what), ['start', 'start', 'done']);
+  assert.deepEqual(env.installed, ['0.40.0']);
+  env.dispose();
+});
+
+test('#100: not while the panel is open, nor right after; opened while the Host is asked, the claim is given back', async (t) => {
+  let answer;
+  const env = await updating(t, { host: { on: false, claim: () => new Promise((resolve) => { answer = resolve; }) } });
+  let close = await env.open();
+  env.host.on = true;
+  await env.tick(5 * MIN);
+  assert.deepEqual(env.asked, [], 'open');
+  await close();
+  await env.tick(30_000);
+  assert.deepEqual(env.asked, [], 'the person may be back in a moment');
+  await env.tick(35_000);
+  assert.deepEqual(env.asked, [['start', claimed]]);
+  close = await env.open();
+  answer({ ok: true });
+  await env.settle();
+  assert.deepEqual(env.asked.at(-1), ['done', { to: '0.40.0', step: 'cancelled' }]);
+  assert.deepEqual(env.installed, []);
+  await close();
+  env.dispose();
+});
+
+test('#100: a version that fails is not tried again by itself; the bar keeps its Try again', async (t) => {
+  const env = await updating(t, { update: () => ({ ok: true, value: { result: { application: 'failed', error: { diagnostic: 'Progress: 1\nERR_PNPM_FETCH_404 not found' } }, restore: { application: 'applied' } } }) });
+  assert.deepEqual(env.asked.at(-1), ['done', { to: '0.40.0', step: 'failed', restart: false, reason: 'ERR_PNPM_FETCH_404 not found' }]);
+  env.host.tried = '0.40.0';
+  env.host.last = { ...claimed, at: 1, step: 'failed', reason: 'ERR_PNPM_FETCH_404 not found' };
+  await env.tick(10 * MIN);
+  assert.equal(env.installed.length, 1);
+  await env.open();
+  assert.equal(env.phases()['@kadaliao/dsh-bots'].step, 'failed');
+  assert.equal(env.notice(), '', 'the bar says it');
+  const later = findAll(env.tree, (n) => n.props['data-kadaliao-update-action'] === 'later')[0];
+  assert.ok(findAll(env.tree, (n) => n.props['data-kadaliao-update-action'] === 'update').length, 'Try again');
+  later.props.onClick();
+  await env.render();
+  assert.deepEqual(env.asked.at(-1), ['dismiss', {}], 'closed there, it is not said a second time');
+  env.dispose();
+});
+
+test('#100: a restart that is due stays on the sidebar entry', async (t) => {
+  const env = await updating(t, { update: () => ({ ok: true, value: { result: { application: 'restart-required' } } }) });
+  assert.deepEqual(env.asked.at(-1), ['done', { to: '0.40.0', step: 'done', restart: true, reason: '' }]);
+  assert.equal(env.phases()['@kadaliao/dsh-bots'].restart, true);
+  env.dispose();
+});
+
+test('#100: the copy of Bots replaced by its own update still says how it went, and the next one does not start over', async (t) => {
+  let finish;
+  const env = await updating(t, { update: () => new Promise((resolve) => { finish = resolve; }) });
+  assert.deepEqual(env.installed, ['0.40.0']);
+  env.dispose();
+  env.has = '0.40.0';
+  await updating(t, { into: env });
+  finish({ ok: true, value: { result: { application: 'applied' } } });
+  await env.settle();
+  assert.deepEqual(env.asked, [['start', claimed], ['done', { to: '0.40.0', step: 'done', restart: false, reason: '' }]]);
+  assert.deepEqual(env.phases(), {});
+  await env.tick(5 * MIN);
+  assert.equal(env.installed.length, 1);
+  env.dispose();
+});
+
+test('#100: the panel says how the last one went until it is closed, and what a waiting version waits for', async (t) => {
+  const env = await updating(t, { host: { on: true, tried: '0.39.0', last: { from: '0.38.0', to: '0.39.0', at: 5, step: 'done' }, busy: [{ kind: 'chats', n: 1 }, { kind: 'tasks', n: 2 }], claim: { ok: false } } });
+  const close = await env.open();
+  assert.equal(env.notice(), 'Bots updated itself: 0.38.0 → 0.39.0');
+  assert.equal(env.waits(), '0.40.0 will install itself once nothing runs. Still running: conversations (1), tasks in progress or queued (2).');
+  env.host.busy = [];
+  await env.tick(5000);
+  await env.render();
+  assert.equal(env.waits(), '0.40.0 will install itself about a minute after you leave Bots.');
+  env.host.version = '0.38.0';
+  await env.tick(5000);
+  await env.render();
+  assert.match(env.waits(), /after DeepSeek Harness is restarted/);
+  env.all('data-dsh-bots-auto-update-close')[0].props.onClick();
+  await env.render();
+  assert.equal(env.notice(), '');
+  assert.deepEqual(env.asked.at(-1), ['dismiss', {}]);
+  for (const [last, words] of [
+    [{ step: 'done', restart: true }, /0\.38\.0 → 0\.39\.0\. Restart DeepSeek Harness/],
+    [{ step: 'failed', reason: 'ERR_X' }, /could not update itself to 0\.39\.0 and is still 0\.38\.0\. It will not try this version again; .+ Reason: ERR_X$/],
+    [{ step: 'unknown' }, /did not finish updating itself to 0\.39\.0 .+ yourself\.$/],
+  ]) {
+    env.host.last = { from: '0.38.0', to: '0.39.0', at: env.host.last.at + 1, ...last };
+    await env.tick(5000);
+    await env.render();
+    assert.match(env.notice(), words);
+  }
+  await close();
+  env.dispose();
+  t.mock.timers.reset();
+
+  const young = await updating(t, { age: 2 * HOUR });
+  await young.open();
+  assert.match(young.waits(), /^0\.40\.0 will install itself while nothing runs, once it has been out for 24 hours \(from .+\)\.$/);
+  assert.equal(young.notice(), '');
+  young.host.on = false;
+  await young.tick(5000);
+  await young.render();
+  assert.equal(young.waits(), '', 'nothing about it while it is off');
+  young.dispose();
+});
+
+test('#100: the switch is in Settings → General, saved with the rest; a Host from before has none', async () => {
+  const old = await openView('data-dsh-bots-settings');
+  assert.equal(findAll(old.tree, (n) => n.props['data-dsh-bots-setting'] === 'autoUpdate').length, 0);
+  old.hooks.runCleanups();
+  SETTINGS.updates = { auto: false };
+  try {
+    const v = await openView('data-dsh-bots-settings');
+    const s = settingsOf(() => v.tree);
+    assert.equal(s.field('autoUpdate')['aria-checked'], false);
+    findAll(s.pane('general'), (n) => n.props['data-dsh-bots-setting'] === 'autoUpdate')[0].props.onClick();
+    await v.rerender(1);
+    assert.deepEqual(s.foot(), ['save', 'unsaved']);
+    click(v.tree, 'data-dsh-bots-settings-save');
+    await v.rerender();
+    assert.deepEqual(v.posts.find((p) => p.path.endsWith('/settings')).body.patch.updates, { auto: true });
+    v.hooks.runCleanups();
+  } finally {
+    delete SETTINGS.updates;
+  }
+});
+
+test('the words of updates that install themselves: English and Chinese, in the client and in locale/ (#100)', async () => {
+  const { exports } = await loadClient();
+  const { ctx, seen } = fakeContext();
+  exports.apply(ctx);
+  const { en, zh } = seen.locale.dict;
+  const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
+  const keys = Object.keys(en).filter((k) => /^(autoUpdate|setAutoUpdate|setUpdates)/.test(k));
+  assert.ok(keys.length > 15);
+  for (const k of keys) {
+    assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
+    assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
+    assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
+  }
+});

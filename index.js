@@ -74,6 +74,7 @@ import { attachmentHeader, deliveredKey, deliveredOf, deliveredRefs, deliveredVi
 import { callShown, MAX_RULES, ruleFor, sameRule } from './lib/approvals.mjs';
 import { answeredText, approvalWord, askNoticeText, decidedText, notAnsweredText, pickOptions, whichAskText, zhBot } from './lib/asks.mjs';
 import { chatMessageRef, createDiscussions, forkPoint, messageRef, seqByTime } from './lib/discussions.mjs';
+import { createAutoUpdate } from './lib/auto-update.mjs';
 import { CLI_AGENTS, cliAgent, createCliAdapter, createCliSessions } from './lib/cli-agents.mjs';
 import { createToolBridge } from './lib/cli-bridge.mjs';
 import { API_KINDS, CODEX_ROUTE, PI_SCOPE, ROUTE_PREFIX, codexAuthFile, createCodexSync, detectLogins, discoverModels, endpointView, keyRefFor, profileFor, readCodexAuth, codexCredential } from './lib/models.mjs';
@@ -337,6 +338,8 @@ export function apply(ctx, config, deps = {}) {
   /** The apps `bot` is connected to, as its own apps were until 0.22 (`{id, template, name, serverName, enabled, values, config}`). */
   const appsOf = (bot) => connectedApps(bot, library.list());
   const settings = createSettings(dir);
+  // Versions Bots installed by itself (#100): see "updates that install themselves" below.
+  const autoUpdate = createAutoUpdate(dir, { version: VERSION, now: nowMs });
   const ledger = createLedger(dir);
   const memory = createMemory(join(dir, 'memory'));
   const topics = createTopics(dir);
@@ -3922,15 +3925,17 @@ export function apply(ctx, config, deps = {}) {
   /**
    * What keeps a ticket Session busy in the background: its shell jobs still running (Harness
    * `jobs.list`) and its subagents still running (`subagents.listChildren`, or `listDescendants` as
-   * Harness 0.2.2 has it). Nothing is waited for; a service that is missing counts nothing.
+   * Harness 0.2.2 has it). Nothing is waited for; a service that is missing counts nothing, and
+   * `unread` hears of one that could not be read.
    */
-  async function backgroundOf(sessionId) {
+  async function backgroundOf(sessionId, unread = () => {}) {
     let n = 0;
     const jobs = service(ctx, 'jobs');
     try {
       if (typeof jobs?.list === 'function') n += (jobs.list(sessionId) ?? []).filter((j) => j?.owner === sessionId && (j.status === 'running' || j.status === 'stopping')).length;
     } catch {
       // No job registry view for this Session.
+      unread();
     }
     const subagents = service(ctx, 'subagents');
     try {
@@ -3938,6 +3943,7 @@ export function apply(ctx, config, deps = {}) {
       if (list) n += ((await list(sessionId, AbortSignal.timeout(5000))) ?? []).filter((c) => c && c.kind !== 'diagnostic' && c.activity === 'running').length;
     } catch {
       // A catalog that cannot be read counts nothing.
+      unread();
     }
     return n;
   }
@@ -7574,6 +7580,7 @@ export function apply(ctx, config, deps = {}) {
       display: s.display,
       // The person's quick commands (#67), offered as `/` is typed in a message box.
       commands: s.commands,
+      autoUpdate: autoUpdateState(),
     };
   }
   /** A bot's live fields in state: what its home does now (`activity`), and a picture being drawn for it (`avatarPending`). */
@@ -7694,6 +7701,58 @@ export function apply(ctx, config, deps = {}) {
 
   let imagesInstalling = false;
   let axlineInstalling = false;
+
+  // --- updates that install themselves (#100) ------------------------------------------------------
+  /**
+   * What replacing Bots now would cut off, as `{kind, n}[]`; empty while nothing runs. Every Harness conversation
+   * counts, not only the bots': any of them may be calling a tool of Bots or running on a coding agent it provides.
+   * What cannot be read counts as running (`unknown`).
+   */
+  async function workNow() {
+    let unread = 0;
+    let live = [];
+    try {
+      live = agents().list();
+    } catch {
+      unread += 1;
+    }
+    const idOf = (agent) => agent?.session?.id ?? agent?.id;
+    const ids = live.map(idOf).filter(Boolean);
+    // A run that just ended counts until it is written down (`openTasks`).
+    const turns = new Set(ids.filter((id) => openTasks.has(id) || agentStatusOf(id) === 'running'));
+    const atWork = new Set(tickets.open().filter((t) => ['working', 'queued'].includes(stageOf(t)) || retryTimers.has(t.id)).map((t) => t.id));
+    let chats = rotating.size;
+    for (const id of turns) {
+      const t = ticketOf(id);
+      if (t) atWork.add(t.id);
+      else chats += 1;
+    }
+    // A plain conversation's jobs go on without Bots; a bot's lose who hears of them. One not loaded has none.
+    const jobs = await Promise.all(ids.filter((id) => botOfSession(id)).map((id) => backgroundOf(id, () => (unread += 1))));
+    const counts = {
+      chats,
+      tasks: atWork.size,
+      background: jobs.reduce((n, x) => n + x, 0),
+      memory: reflecting.size + (dreaming ? 1 : 0),
+      drawing: drawings.size,
+      messages: channels.sending(),
+      installs: Number(imagesInstalling) + Number(axlineInstalling),
+      unknown: unread,
+    };
+    return Object.entries(counts).filter(([, n]) => n > 0).map(([kind, n]) => ({ kind, n }));
+  }
+  /** The part of it `state` has: whether it is switched on, how the last one went, and the version not tried again. */
+  const autoUpdateState = () => ({ on: settings.get().updates.auto, last: autoUpdate.last(), tried: autoUpdate.tried() });
+  /** A window is about to have Harness install `to` over `from`: refused unless it is switched on, nothing runs and no other window is at it. */
+  async function startAutoUpdate({ from, to }) {
+    if (!settings.get().updates.auto) return { ok: false, why: 'off', reason: 'Bots does not update itself (Settings → General)' };
+    // An update waits for a restart of Harness already: another over it would only be noticed later still.
+    if (from !== VERSION) return { ok: false, why: 'restart', reason: `Harness still runs Bots ${VERSION}: restart it first` };
+    const busy = await workNow();
+    if (busy.length) return { ok: false, why: 'busy', busy, reason: 'something still runs' };
+    // Nothing is awaited from here on, so of two windows asking at once one gets it.
+    return autoUpdate.start(to);
+  }
   // --- skills from elsewhere -------------------------------------------------------
   const skillDir = join(dir, 'skills');
   /** Import one skill (local folder, GitHub folder or URL) as a bot skill object, files kept under the cache. */
@@ -8740,6 +8799,7 @@ export function apply(ctx, config, deps = {}) {
         // Said, not dropped: a command left out in silence would be lost.
         const badCommands = 'commands' in patch ? commandsProblem(patch.commands) : '';
         if (badCommands) return { ok: false, reason: badCommands };
+        if ('updates' in patch && typeof patch.updates?.auto !== 'boolean') return { ok: false, reason: 'updates.auto must be a boolean' };
         const previous = settings.get().openArtifacts;
         const saved = settings.save(patch);
         let closing;
@@ -8755,6 +8815,11 @@ export function apply(ctx, config, deps = {}) {
         return closing ? closing.then(() => result) : result;
       },
     },
+    // Updates that install themselves (#100): the window asks here before it has Harness install one, and says how it went.
+    'updates/auto': { panelOnly: true, get: async () => ({ ok: true, ...autoUpdateState(), version: VERSION, busy: await workNow() }) },
+    'updates/auto/start': { panelOnly: true, post: (body) => startAutoUpdate(body) },
+    'updates/auto/done': { panelOnly: true, post: (body) => (autoUpdate.finish(body), { ok: true }) },
+    'updates/auto/dismiss': { panelOnly: true, post: () => (autoUpdate.dismiss(), { ok: true }) },
     // The one-time notice that an upgraded team's dispatcher now routes: dismissed for good.
     'router-notice/dismiss': { post: () => (settings.save({ routerNotice: 'dismissed' }), { ok: true, routerNoticePending: false }) },
     'lead-notice/dismiss': { post: () => (settings.save({ leadNotice: 'dismissed' }), { ok: true, oldLeads: [] }) },

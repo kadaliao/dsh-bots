@@ -434,6 +434,7 @@ window.__ModuleLoader__.load({
         if (store.state && next.display && typeof next.display === 'object') store.state = { ...store.state, display: next.display };
         // And message boxes offer the new quick commands.
         if (store.state && Array.isArray(next.commands)) store.state = { ...store.state, commands: next.commands };
+        if (store.state?.autoUpdate && next.updates) store.state = { ...store.state, autoUpdate: { ...store.state.autoUpdate, on: next.updates.auto === true } };
         notify();
       }
     }
@@ -12290,6 +12291,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         topics: { idleHours: Number(form.topics.idleHours) || 0, maxContextK: Number(form.topics.maxContextK) || 0 },
         memory: form.memory,
         ...(commands ? { commands } : {}),
+        ...(form.updates ? { updates: { auto: form.updates.auto === true } } : {}),
       };
     };
 
@@ -12402,6 +12404,13 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
                     ),
                   ),
                 ),
+                form.updates
+                  ? h(
+                      Section,
+                      { title: t('setUpdates') },
+                      row(t('setAutoUpdate'), t('setAutoUpdateHint'), h(Switch, { on: form.updates.auto === true, onChange: (auto) => set('updates', { auto }), title: t('setAutoUpdate'), 'data-dsh-bots-setting': 'autoUpdate' })),
+                    )
+                  : null,
               ),
               tabs.includes('commands')
                 ? pane('commands', h(Section, { title: t('setCommands'), hint: t('setCommandsHint') }, h(CommandsEditor, { t, list: form.commands, onChange: (commands) => setForm((f) => ({ ...f, commands })) })))
@@ -13606,6 +13615,175 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
       return () => clearInterval(timer);
     }
 
+    // --- updates that install themselves (#100) --------------------------------------------------
+
+    /** A version is installed by itself once it has been out this long: one replaced within the day never is. */
+    const AUTO_UPDATE_AGE_MS = 24 * 3600e3;
+    /** Between two questions to the Host whether anything runs, and after the page opens or the panel closes: the person may be on the way to Bots. */
+    const AUTO_UPDATE_PAUSE_MS = 60e3;
+    /** When `offer` has been out that long; NaN when npm does not say since when. */
+    const autoUpdateAt = (offer) => Date.parse(offer?.publishedAt ?? '') + AUTO_UPDATE_AGE_MS;
+    /**
+     * Has Harness install the version that `updates` (the update block at the end of this file) offers, as a click on
+     * its Update does, once Settings allows it, the version has been out for a day, the panel is closed here and the
+     * Host finds nothing running. It looks when the offer changes and when the panel closes, and while a version
+     * waits also at every state this page reads anyway: it has no timer of its own.
+     */
+    function autoUpdater(updates) {
+      let busy = false;
+      let stopped = false;
+      let notBefore = 0;
+      let unwatch = null;
+      /** The version the bar offers now: none that was put off or skipped, nor while an update runs or the bar says how one ended. */
+      const offered = () => {
+        const view = updates.shown();
+        return view !== null && view.phase === undefined ? view.offer : null;
+      };
+      const on = () => store.state?.autoUpdate?.on === true;
+      const ready = () => {
+        const offer = offered();
+        return offer !== null && on() && updates.local.remote !== null && updates.local.viewing === 0 && autoUpdateAt(offer) <= Date.now() ? offer : null;
+      };
+      const watch = (want) => {
+        if (want === (unwatch !== null)) return;
+        if (want) unwatch = subscribe(() => void look());
+        else {
+          unwatch();
+          unwatch = null;
+        }
+      };
+      const tell = async (body) => {
+        // Bots may be a moment from being back on the Host.
+        for (let i = 1; i <= 5; i += 1) {
+          if ((await postJson('updates/auto/done', body))?.ok) return;
+          await new Promise((resolve) => setTimeout(resolve, 1000 * i));
+        }
+      };
+      async function install(offer) {
+        const claim = await postJson('updates/auto/start', { from: offer.installed, to: offer.version });
+        if (claim?.ok !== true) return;
+        // The panel was opened, or the version put off, while the Host was asked.
+        if (stopped || ready()?.version !== offer.version) return tell({ to: offer.version, step: 'cancelled' });
+        await updates.update();
+        // This copy of Bots may be gone by now; how it went is in what all copies share.
+        const phase = updates.shown()?.phase;
+        const end = phase?.to === offer.version ? phase : {};
+        await tell({ to: offer.version, step: end.step ?? 'unknown', restart: end.restart === true, reason: updates.headline(end.reason) });
+        // The bar would say so for 15 seconds, AutoUpdateNotice does until it is closed. A restart that is due stays on the sidebar entry.
+        if (end.step === 'done' && !end.restart) updates.close();
+      }
+      async function look() {
+        if (busy || stopped) return;
+        busy = true;
+        try {
+          if (offered() !== null && store.state === null) await refreshState();
+          if (stopped) return;
+          watch(on() && offered() !== null);
+          const offer = ready();
+          if (offer === null || offer.version === store.state.autoUpdate.tried || busyNow() || Date.now() < notBefore) return;
+          notBefore = Date.now() + AUTO_UPDATE_PAUSE_MS;
+          await install(offer);
+        } finally {
+          busy = false;
+        }
+      }
+      const changed = () => void look();
+      return {
+        offered,
+        /** What the update bar shows an update doing, or how it ended. */
+        phase: () => updates.shown()?.phase,
+        /** Hear when that or the offer changes; returns how to stop. */
+        subscribe(fn) {
+          updates.handoff.listeners.add(fn);
+          return () => updates.handoff.listeners.delete(fn);
+        },
+        /** The panel closed. */
+        closed() {
+          notBefore = Math.max(notBefore, Date.now() + AUTO_UPDATE_PAUSE_MS);
+          // Once the update block has heard of it too.
+          void Promise.resolve().then(look);
+        },
+        start() {
+          notBefore = Date.now() + AUTO_UPDATE_PAUSE_MS;
+          updates.handoff.listeners.add(changed);
+          changed();
+          return () => {
+            stopped = true;
+            updates.handoff.listeners.delete(changed);
+            watch(false);
+          };
+        },
+      };
+    }
+    /** On top of the panel: how the last update that installed itself went, until it is closed; and what a version that will install itself waits for. */
+    function AutoUpdateNotice({ t, auto }) {
+      const s = useStore();
+      const [, redraw] = useState(0);
+      const [host, setHost] = useState(null);
+      const [closed, setClosed] = useState(0);
+      const failedBar = useRef('');
+      useEffect(() => {
+        const off = auto.subscribe(() => redraw((n) => n + 1));
+        return () => {
+          off();
+          auto.closed();
+        };
+      }, []);
+      const info = s.state?.autoUpdate ?? {};
+      const last = info.last && info.last.at !== closed ? info.last : null;
+      const phase = auto.phase();
+      const offer = auto.offered();
+      const waits = info.on === true && offer !== null && offer.version !== info.tried;
+      const aged = waits && autoUpdateAt(offer) <= Date.now();
+      // Whether anything runs is the Host's to say, asked again with every state.
+      useEffect(() => {
+        if (aged) void getJson('updates/auto').then((r) => setHost(r?.ok === true ? r : null)).catch(() => {});
+      }, [aged, s.stateAt]);
+      const close = () => {
+        setClosed(last.at);
+        void postJson('updates/auto/dismiss', {}).then(() => refreshState());
+      };
+      // Put off or skipped on the bar, a failure needs no second closing here.
+      const failed = phase?.step === 'failed' || phase?.step === 'unknown' ? phase.to : '';
+      useEffect(() => {
+        if (!phase && last && failedBar.current === last.to) close();
+        failedBar.current = failed;
+      }, [failed]);
+      const waiting = () => {
+        const { version } = offer;
+        const at = autoUpdateAt(offer);
+        if (Number.isNaN(at)) return t('autoUpdateUndated', { version });
+        if (!aged) return t('autoUpdateYoung', { version, when: fmtDate(at) });
+        if (host === null) return '';
+        if (host.version !== offer.installed) return t('autoUpdateOwesRestart', { version });
+        const work = (Array.isArray(host.busy) ? host.busy : []).map((x) => t(`autoUpdateBusy_${x.kind}`, { n: x.n }));
+        return work.length ? t('autoUpdateBusy', { version, what: work.join(t('listSep')) }) : t('autoUpdateReady', { version });
+      };
+      const wait = waits ? waiting() : '';
+      // The bar says it itself while it shows an update.
+      if ((!last || phase) && !wait) return null;
+      const good = last?.step === 'done';
+      const color = good && !last.restart ? C.ok : C.warn;
+      const words = () => {
+        if (good) return t(last.restart ? 'autoUpdateRestart' : 'autoUpdateDone', last);
+        return [t(last.step === 'failed' ? 'autoUpdateFailed' : 'autoUpdateUnknown', last), t('autoUpdateNoRetry'), last.reason && t('autoUpdateReason', last)].filter(Boolean).join(langOf(t) === 'zh' ? '' : ' ');
+      };
+      return h(
+        React.Fragment,
+        null,
+        last && !phase
+          ? h(
+              'div',
+              { role: 'status', 'data-dsh-bots-auto-update': last.step, className: 'dshb-fade', style: { display: 'flex', alignItems: 'center', gap: 10, margin: '12px 24px 0', padding: '9px 14px', borderRadius: 12, border: `1px solid ${tint(color, 45)}`, background: tint(color, 9), fontSize: SMALL, lineHeight: 1.5 } },
+              h('span', { style: { color, display: 'inline-flex', flex: 'none' } }, good && !last.restart ? Icon.check(15) : Icon.alert(15)),
+              h('span', { style: { flex: 1, minWidth: 0, overflowWrap: 'anywhere' } }, words()),
+              h(Btn, { kind: 'ghost', size: 'sm', icon: Icon.close(13), title: t('close'), onClick: close, 'data-dsh-bots-auto-update-close': true }),
+            )
+          : null,
+        wait ? h('div', { 'data-dsh-bots-auto-update-waits': offer.version, style: { display: 'flex', alignItems: 'center', gap: 6, margin: '10px 24px 0', fontSize: TINY, lineHeight: 1.5, color: C.muted } }, h('span', { style: { display: 'inline-flex', flex: 'none' } }, Icon.clock(12)), h('span', { style: { minWidth: 0 } }, wait)) : null,
+      );
+    }
+
     // --- Harness's sidebar while Bots is open (#74) ---------------------------------------------
 
     /** Fold it while Bots is open: off until switched on in Settings, kept in this browser like the widths. */
@@ -13899,6 +14077,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
             'div',
             { 'data-dsh-bots-notices': true, 'data-window-drag': true, style: { flex: 'none', display: 'flex', flexDirection: 'column' } },
             hostVersion(s.state) && hostVersion(s.state) !== BOTS_VERSION ? h(VersionBanner, { t, server: hostVersion(s.state) }) : null,
+            env.autoUpdate ? h(AutoUpdateNotice, { t, auto: env.autoUpdate }) : null,
             !noticeGone && routerNotice.pending(s.state)
               ? h(RouterNoticeBanner, {
                   t,
@@ -15746,6 +15925,28 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         dreamOff: 'Daily consolidation is off.',
         settingsTitle: 'Bots settings',
         setGeneral: 'General',
+        setUpdates: 'Updates',
+        setAutoUpdate: 'Update Bots by itself while idle',
+        setAutoUpdateHint: 'Installs a new stable version once it has been out for 24 hours, while no conversation, task or background work runs and the Bots panel is closed. A Harness window has to be open. Only for Bots installed from npm; other plugins are left alone.',
+        autoUpdateDone: 'Bots updated itself: {from} → {to}',
+        autoUpdateRestart: 'Bots updated itself: {from} → {to}. Restart DeepSeek Harness to use the new version.',
+        autoUpdateFailed: 'Bots could not update itself to {to} and is still {from}.',
+        autoUpdateUnknown: 'Bots did not finish updating itself to {to} and is still {from}.',
+        autoUpdateNoRetry: 'It will not try this version again; click Update to try it yourself.',
+        autoUpdateReason: 'Reason: {reason}',
+        autoUpdateYoung: '{version} will install itself while nothing runs, once it has been out for 24 hours (from {when}).',
+        autoUpdateUndated: 'npm does not say when {version} came out, so it will not install itself. Click Update to install it.',
+        autoUpdateOwesRestart: '{version} will install itself after DeepSeek Harness is restarted: the last update is not in use yet.',
+        autoUpdateBusy: '{version} will install itself once nothing runs. Still running: {what}.',
+        autoUpdateReady: '{version} will install itself about a minute after you leave Bots.',
+        autoUpdateBusy_chats: 'conversations ({n})',
+        autoUpdateBusy_tasks: 'tasks in progress or queued ({n})',
+        autoUpdateBusy_background: 'background commands or subagents ({n})',
+        autoUpdateBusy_memory: 'memory being written',
+        autoUpdateBusy_drawing: 'an avatar being drawn',
+        autoUpdateBusy_messages: 'messages being sent to chat apps',
+        autoUpdateBusy_installs: 'another install',
+        autoUpdateBusy_unknown: 'background work that could not be checked',
         setTasksTopics: 'Tasks & topics',
         settingsSaved: 'Settings saved',
         setTopics: 'Topics',
@@ -17293,6 +17494,28 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         dreamOff: '每日整理已关闭。',
         settingsTitle: 'Bots 设置',
         setGeneral: '常规',
+        setUpdates: '更新',
+        setAutoUpdate: '空闲时自动更新 Bots',
+        setAutoUpdateHint: '新的稳定版发布满 24 小时后，趁没有对话、任务和后台工作在进行，而且 Bots 面板关着，自动装上。需要有 Harness 窗口开着。只对从 npm 安装的 Bots 有效，不动其他插件。',
+        autoUpdateDone: 'Bots 已自动更新：{from} → {to}',
+        autoUpdateRestart: 'Bots 已自动更新：{from} → {to}，重启 DeepSeek Harness 后生效。',
+        autoUpdateFailed: 'Bots 自动更新到 {to} 没有成功，现在仍是 {from}。',
+        autoUpdateUnknown: 'Bots 自动更新到 {to} 没有完成，现在仍是 {from}。',
+        autoUpdateNoRetry: '这个版本不会再自动安装，可以点「更新」手动再试。',
+        autoUpdateReason: '原因：{reason}',
+        autoUpdateYoung: '{version} 发布满 24 小时后（{when} 起），会在空闲时自动安装。',
+        autoUpdateUndated: 'npm 没有给出 {version} 的发布时间，不会自动安装，要装请点「更新」。',
+        autoUpdateOwesRestart: '{version} 要等重启 DeepSeek Harness 后才会自动安装：上一次更新还没有生效。',
+        autoUpdateBusy: '{version} 会在空闲时自动安装，现在还有：{what}。',
+        autoUpdateReady: '{version} 会在你离开 Bots 面板约一分钟后自动安装。',
+        autoUpdateBusy_chats: '{n} 个对话正在进行',
+        autoUpdateBusy_tasks: '{n} 个任务正在进行或排队',
+        autoUpdateBusy_background: '{n} 个后台命令或子 agent 正在运行',
+        autoUpdateBusy_memory: '正在整理记忆',
+        autoUpdateBusy_drawing: '正在画头像',
+        autoUpdateBusy_messages: '正在往聊天应用发消息',
+        autoUpdateBusy_installs: '正在安装别的东西',
+        autoUpdateBusy_unknown: '读不到后台工作的状态',
         setTasksTopics: '任务与话题',
         settingsSaved: '设置已保存',
         setTopics: '话题',
@@ -18230,6 +18453,8 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         ctx.effect(() => ctx.locale.register(NS, DICTIONARY), 'bots: dictionaries');
         // This plugin's update reminder, checked when its own view opens (see the block above).
         const updates = kadaliaoUpdates(ctx, { React, name: '@kadaliao/dsh-bots', version: BOTS_VERSION, reopen: () => openPanel() });
+        const autoUpdate = autoUpdater(updates);
+        ctx.effect(() => autoUpdate.start(), 'bots: updates that install themselves');
         About = updates.About;
         let bound = null;
         const tr = (key, params) => {
@@ -18367,6 +18592,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
           return () => { workspaceFiles = null; };
         }));
         const env = {
+          autoUpdate,
           workspaceFiles: () => workspaceFiles,
           sessionDir: (id) => {
             try { return str(service('sessions')?.list?.getSnapshot?.()?.byId?.[id]?.cwd); }
