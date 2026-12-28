@@ -99,6 +99,7 @@ State = {
   taskActivity: { [ticketId]: Activity & { botId, title } },   // open tasks whose Session runs now
   display: { botMessages: 'line' | 'short' | 'full' },
   commands: { name, text, hint? }[],            // the person's quick commands (Settings)
+  autoUpdate: AutoUpdate,                       // see Updates that install themselves
   at: number,                                   // the Host's clock (ms), to time what runs
 }
 ```
@@ -1531,6 +1532,7 @@ Settings = {
   leadOffers: { [teamId]: 'dismissed' },
   teams: { [id]: { name?, tagline?, color?, custom?: true, at? } },
   leadNotice: null | 'dismissed',      // state.oldLeads was dismissed
+  updates: { auto: boolean },          // false; true: Bots installs its new stable versions by itself (see below)
   prices: { [model]: Price },          // your own prices, written by POST prices
   codex: { sync: boolean, route: boolean },   // the Codex login: kept in step with ~/.codex/auth.json, its route made
 }
@@ -1539,7 +1541,40 @@ Settings = {
 | Method | Path | Body | Answer |
 |---|---|---|---|
 | GET | `settings` | – | `{ settings }` |
-| POST | `settings` | `{ patch: { topics?, memory?, display?, tickets?, commands? } }` | `{ ok, settings }`; `dispatcher` and `teams` in a patch are ignored; `commands` replaces the list, and a list with an unusable one is refused (`{ ok: false, reason }`) |
+| POST | `settings` | `{ patch: { topics?, memory?, display?, tickets?, commands?, updates? } }` | `{ ok, settings }`; `dispatcher` and `teams` in a patch are ignored; `commands` replaces the list, and a list with an unusable one is refused (`{ ok: false, reason }`), as is an `updates.auto` that is not a boolean |
+
+### Updates that install themselves
+
+With `settings.updates.auto` on, an open Harness window has Harness's plugin manager install the version the update bar
+offers, as a click on **Update** does: the newest stable one on npm that Harness allows, for a copy installed from npm.
+It does so once the version has been out for 24 hours (never when npm gives no date), at least a minute after the page
+opened or its Bots panel closed, and when the Host says nothing runs. The window looks whenever the page reads `state`;
+it asks the Host at most once a minute. The phone has none of this.
+
+```ts
+AutoUpdate = {
+  on: boolean,                         // settings.updates.auto
+  last: null | {                       // how the latest one went, until it is dismissed or another version runs
+    from: string, to: string, at: number,
+    step: 'done' | 'failed' | 'unknown',   // unknown: the window was gone before it could say
+    restart?: true,                    // installed; runs once Harness is restarted
+    reason?: string,                   // why it failed, ≤ 300 characters
+  },
+  tried: string,                       // the version not installed by itself again, or ''
+}
+```
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| GET | `updates/auto` | – | `AutoUpdate & { ok, version, busy }`: `version` runs now; `busy: { kind, n }[]` is what an update would cut off, empty when nothing runs |
+| POST | `updates/auto/start` | `{ from, to }` | `{ ok: true }`: the window may install `to` now. Else `{ ok: false, why, reason, busy? }`, `why`: `off`, `restart` (`from` is not what runs), `busy`, `installing` (another window is at it; its claim lasts 10 minutes), `tried` (each version once) or `version` (not `x.y.z`) |
+| POST | `updates/auto/done` | `{ to, step: 'done' \| 'failed' \| 'unknown' \| 'cancelled', restart?, reason? }` | `{ ok }`; `cancelled`: it did not begin, so `to` may be tried again |
+| POST | `updates/auto/dismiss` | – | `{ ok }`: `last` was read |
+
+These are the panel's only. `kind` is `chats` (a turn runs in any Harness conversation, not only a bot's, or a topic is
+being changed), `tasks` (working, queued or about to retry), `background` (running jobs and subagents of bots'
+conversations), `memory`, `drawing`, `messages` (on their way to chat apps), `installs`, or `unknown` (background work
+that could not be read, which counts as running).
 
 ## Images
 
@@ -2081,6 +2116,7 @@ JSON in its shape is set aside as `<name>.corrupt-<ms>` and starts empty; a `tic
 | `channels.json` | per channel: pairings, pairing codes, the replay guard's highest message ids, `scheduleReplies`, a connector's cursors (`memo`) |
 | `images.json` | attachment id → `ImageAttachmentRef`, the newest 5000 |
 | `settings.json` | [Settings](#settings) |
+| `auto-update.json` | the latest version Bots set out to install by itself, and how it went ([Updates that install themselves](#updates-that-install-themselves)) |
 | `topics.json` | per bot, the current topic's activity and a short history of past ones |
 | `memory/` | `notes.json` (`{ bots, team, squads, projects }`; `team` is the existing global `Note[]`, `squads` maps team ids to `Note[]` and defaults to empty for older files), `journal.jsonl`, `digests.json`, `dream.json`, `history/<id>.json` (what each of the latest 30 consolidations changed) |
 | `usage.jsonl`, `tasks.jsonl` | one row per model call, one per run ([Usage](#usage-and-prices)) |

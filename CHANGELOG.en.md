@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **Bots can update itself while idle.** Switch on **Update Bots by itself while idle** under **Settings → General → Updates** (off by default), and a stable version that has been out for 24 hours installs itself while no conversation, task or background work runs and you are not on the Bots panel, with the same compatibility check and the same way back as **Update**. While it waits, the panel says what for; afterwards it says which version is in, or why it failed. If Harness has to be restarted, it tells you and does not do it itself. Only for Bots installed from npm, and a Harness window has to be open. See [Updates](docs/guide.en.md#updates).
+
 ## 0.39.1 — 2026-12-27
 
 - **Android phones without Google services can get notifications in the app.** Most Android phones sold in mainland China had to rely on Feishu. The app's notification settings now have **Use Getui**, which starts after you tap **Agree and use** and can be switched back at any time. Notifications are still encrypted on your computer and Getui cannot read them; it collects the phone's model, system version, carrier, network state and device identifiers, and does not run unless you pick it. Nothing arrives once the system has stopped the app, until you open it again: let DSH Bots start by itself and run in the background, or keep using Feishu. Needs version 1.0.5 of the Android app, but no new version of Bots; if you run your own push relay, update it and give it a Getui app's keys. See [Bots on your phone](docs/guide.en.md#bots-on-your-phone).

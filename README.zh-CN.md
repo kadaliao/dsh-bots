@@ -34,4 +34,6 @@ Android 版 DSH Bots App 支持在应用内检查、下载并校验新版本 APK
 
 Harness 放在反向代理的子路径下时怎么用 Bots，见[安装](docs/guide.md#安装)。
 
+让 Bots 在空闲时自己更新，以及它什么时候不会动手，见[更新](docs/guide.md#更新)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).

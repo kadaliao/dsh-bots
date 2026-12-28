@@ -1431,6 +1431,22 @@ with your Harness; if the install fails, the version you had is put back. While 
 closes, and it opens again once the new version is in. **Later** hides the reminder for a day, **Skip
 this version** until the next one. Copies installed from a folder or from Git are not checked.
 
+To skip the click, switch on **Update Bots by itself while idle** under **Settings → General → Updates** (off by
+default). It updates only Bots, with the same compatibility check and the same way back as **Update**, and installs a
+version when all of this holds:
+
+- It is a stable version on npm that has been out for 24 hours. One without a release date is never installed by
+  itself, nor one you put off with **Later** or **Skip this version**, for as long as that lasts.
+- Nothing runs: no conversation in Harness (a bot's or not), no task in progress or queued, no background command or
+  subagent of a bot, and no memory, avatar or chat app message is being worked on.
+- A Harness window is open, but not on the Bots panel. After the window opens or you leave the panel, it waits about a
+  minute first.
+
+While a new version waits, the top of the panel says what for, such as how many conversations still run. Afterwards the
+panel says which version it went from and to, until you close that notice. Some updates need a restart of Harness, which
+is known only once they are installed; the notice then says so, and Bots never restarts Harness itself. When an update
+fails, the notice gives the reason, and that version is not tried by itself again; you can still click **Update**.
+
 What each version changed, and what to do after upgrading, is in the [changelog](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.en.md).
 
 ## Limits

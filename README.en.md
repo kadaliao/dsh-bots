@@ -144,7 +144,8 @@ then install **Bots**. The Discover tab is part of the experimental **Custom plu
 under **Plugins → Experimental plugins** if you don't see it. Without Discover, paste the package name
 `@kadaliao/dsh-bots` into the plugin manager.
 
-Refresh the page once after installing. When a new version is out, the panel tells you; click **Update**. Harness under a
+Refresh the page once after installing. When a new version is out, the panel tells you; click **Update**, or let Bots
+[update itself while idle](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#updates) (off by default). Harness under a
 path of a reverse proxy works too, see [Install](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#install).
 
 ## Documentation
