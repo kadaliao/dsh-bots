@@ -8,6 +8,7 @@ version is out ([Updates](docs/guide.en.md#updates)).
 ## Unreleased
 
 - **Archive a finished card right on the board.** You had to open the card first. A card under **Done** now has **Archive** at its bottom right, which puts it under **Archived** without opening it; dropped cards have it too once unfolded. A card under **To review** still has **Mark read**, and can be archived from the board once it is read. An archived card can be restored at any time. See [The board](docs/guide.en.md#the-board-every-request-as-a-card-filed-under-projects).
+- **Avatars drawn by AI no longer take over 1 MB each.** Image models draw at 1024×1024, and that picture was kept as it came. A PNG is now made 256×256 first, which stays sharp on high-density screens and phones; other formats such as JPEG, and pictures you upload, are unchanged. **Avatars drawn before do not shrink by themselves**: draw them again to save the space. See [Built on what Harness already does](docs/guide.en.md#built-on-what-harness-already-does).
 
 ## 0.40.0 — 2026-12-28
 

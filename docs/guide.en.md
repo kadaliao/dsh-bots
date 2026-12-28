@@ -712,7 +712,9 @@ A bot works in ordinary Harness conversations, so everything Harness can do, a b
   ask the dispatcher to give the team new avatars and describe the look, or point it at an image file. A bot's
   drawing runs in the background, so it goes on answering you: a ring turns around the avatar while the picture is
   drawn, the new one shows when it is ready, and the bot hears that it is ready (or why it failed) and tells you. A restart of
-  Harness drops a drawing under way.
+  Harness drops a drawing under way. Image models draw at 1024×1024; a PNG is made 256×256 before it is kept as the
+  avatar, so it takes little room and loads fast, while other formats such as JPEG, and pictures you upload, stay as
+  they are. Avatars drawn with an earlier version do not shrink by themselves: draw them again.
 - **Logos**: each app in the gallery shows its vendor's own logo (the App Store icon where there is an app,
   otherwise the logo from the vendor's site or repository). The logos are their owners' trademarks and
   only identify each service.

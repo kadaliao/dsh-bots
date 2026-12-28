@@ -208,6 +208,11 @@ as initials.
 | POST | `avatar/generate` | `{ id, style? }` | `{ ok, bot }`: a picture drawn with the Images plugin (`generate_image`); takes 10–90 s |
 | POST | `avatar/clear` | `{ id }` | `{ ok, bot }`: back to initials |
 
+A picture drawn by AI is asked for at 1024×1024, a size image models take, and kept smaller (`lib/avatar-image.mjs`,
+for `avatar/generate` and `avatar_prompt` alike): an 8-bit PNG without interlacing is averaged down until its shorter
+side is 256 px, with its proportions, transparency and colour profile. Any other picture (JPEG, WebP, GIF, a PNG that
+cannot be read, is that small already or would only grow) is kept as it came, as are uploads and `avatar_file`.
+
 The tools manage avatars too: `bot_create` and `bot_update` take `avatar_prompt` (a picture drawn by the Images plugin
 from that description; without the plugin the result says so at once and the rest of the change still applies) and
 `avatar_file` (an absolute path to a PNG, JPEG, WebP or GIF of at most 2 MB); `bot_update` also takes `avatar_clear:
