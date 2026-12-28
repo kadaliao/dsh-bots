@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **Archive a finished card right on the board.** You had to open the card first. A card under **Done** now has **Archive** at its bottom right, which puts it under **Archived** without opening it; dropped cards have it too once unfolded. A card under **To review** still has **Mark read**, and can be archived from the board once it is read. An archived card can be restored at any time. See [The board](docs/guide.en.md#the-board-every-request-as-a-card-filed-under-projects).
+
 ## 0.40.0 — 2026-12-28
 
 - **The office: every bot in one picture.** Click **Office** in the sidebar. A bot at work sits at its own desk, with what it is doing and for how long over its head; one that needs you (a question, an approval, a task that failed or is stuck) stands in **Waiting for you**; the rest are in the **Break area**, grey while offline. Desks stand by team, and the dispatcher is at the front desk. Click a bot to open its chat, or the question or task it waits with; click the bubble over it to open the task it is on. With several tasks at once, the number beside its face says how many are running. The picture follows the bots by itself, and Harness's light or dark appearance. Not in the phone app yet. See [The office](docs/guide.en.md#the-office-who-is-doing-what-at-a-glance).
