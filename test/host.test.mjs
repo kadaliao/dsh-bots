@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ABILITIES } from '../lib/abilities.mjs';
+import { makePng, readPng } from './png-fixture.mjs';
 
 process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'bots-home-'));
 const { apply, mcpConfigOf, templates } = await import('../index.js');
@@ -667,6 +668,58 @@ test('a bot manages avatars: drawn by AI from a description, taken from an image
   writeFileSync(txt, 'not a picture');
   await assert.rejects(call('bot_update', { bot: '@researcher', avatar_file: txt }), /must be a PNG, JPEG, WebP or GIF image/);
   await assert.rejects(call('bot_update', { bot: '@researcher', avatar_file: 'portrait.png' }), /absolute path/);
+});
+
+test('a picture drawn by AI is kept at 256×256; one a person or a bot hands over is kept as it is', async () => {
+  const png = join(process.env.DSH_HOME, 'drawn-1024.png');
+  const drawn = makePng({ width: 1024, height: 1024, pixel: (x, y) => [(x * y) & 255, x & 255, y & 255] });
+  writeFileSync(png, drawn);
+  const sizes = [];
+  let answer = { path: png, mediaType: 'image/png' };
+  h.tools.set('generate_image', {
+    name: 'generate_image',
+    async execute(args) {
+      sizes.push(args.size);
+      return { images: [answer] };
+    },
+  });
+  const original = h.ctx.tools.get;
+  h.ctx.tools.get = (name) => h.tools.get(name);
+  const kept = (id) => readFileSync(join(process.env.DSH_HOME, 'cache', 'bots', 'avatars', id));
+  const sizeOf = (bytes) => {
+    const { width, height } = readPng(bytes);
+    return [width, height];
+  };
+  const bot = api.store.find('researcher');
+  try {
+    // The panel, and both tools. The model is still asked for a size every image model takes.
+    assert.equal((await api.routes['avatar/generate'].post({ id: bot.id })).ok, true);
+    assert.deepEqual(sizeOf(kept(bot.id)), [256, 256]);
+    assert.ok(kept(bot.id).length < drawn.length / 4);
+    const made = await call('bot_create', { name: 'Miniature', avatar_prompt: 'watercolour fox' });
+    assert.deepEqual(sizeOf(kept(made.bot.id)), [256, 256]);
+    await call('bot_update', { bot: '@researcher', avatar_clear: true });
+    await call('bot_update', { bot: '@researcher', avatar_prompt: 'watercolour owl' });
+    assert.deepEqual(sizeOf(kept(bot.id)), [256, 256]);
+    assert.deepEqual(sizes, ['1024x1024', '1024x1024', '1024x1024']);
+    assert.ok(readFileSync(png).equals(drawn), "the Images plugin's own file is left alone");
+    // A kind of picture that is not made smaller still becomes the avatar.
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(3000, 7)]);
+    answer = { path: join(process.env.DSH_HOME, 'drawn.jpg'), mediaType: 'image/jpeg' };
+    writeFileSync(answer.path, jpeg);
+    assert.equal((await api.routes['avatar/generate'].post({ id: bot.id })).ok, true);
+    assert.ok(kept(bot.id).equals(jpeg));
+  } finally {
+    h.ctx.tools.get = original;
+    h.tools.delete('generate_image');
+  }
+  const small = makePng({ width: 400, height: 400, pixel: (x, y) => [(x * y) & 255, x & 255, y & 255] });
+  assert.equal(api.routes.avatar.post({ id: bot.id, dataUrl: `data:image/png;base64,${small.toString('base64')}` }).ok, true);
+  assert.ok(kept(bot.id).equals(small));
+  const file = join(process.env.DSH_HOME, 'mine.png');
+  writeFileSync(file, small);
+  await call('bot_update', { bot: '@researcher', avatar_file: file });
+  assert.ok(kept(bot.id).equals(small));
 });
 
 test('teams: every bot is bilingual, timings parse, apps exist in the catalog; every team has a lead, listed first', async () => {

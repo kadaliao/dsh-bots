@@ -68,6 +68,7 @@ import { createHookRequests, createHooks, HOOK_NOTE, hookPhrase, hookState, MAX_
 import { createMobileGateway } from './lib/mobile.mjs';
 import { qrSvg } from './lib/qr.mjs';
 import { askNote, createPush, idleSeconds, messageNote, notifiesOf, taskNote } from './lib/push.mjs';
+import { shrinkAvatar } from './lib/avatar-image.mjs';
 import { createImages, IMAGE_TYPES, idList, imageId, imageNoteText, imageView, MAX_MESSAGE_IMAGES, refsInContent } from './lib/images.mjs';
 import { fileNoteText, fileRefs, MAX_MESSAGE_FILES, pickerFiles, resolveFile, resolveFiles } from './lib/files.mjs';
 import { attachmentHeader, deliveredKey, deliveredOf, deliveredRefs, deliveredView, pickDelivered } from './lib/delivered.mjs';
@@ -5676,7 +5677,8 @@ export function apply(ctx, config, deps = {}) {
     if (!path || !/^image\/(png|jpeg|webp|gif)$/.test(String(type))) throw new Error('the image model returned no picture');
     const bytes = readFileSync(path);
     if (bytes.length > 8 * 1024 * 1024) throw new Error('the generated picture is too large');
-    return { bytes, type };
+    // Asked for at 1024×1024 all the same: many image models refuse a size as small as an avatar needs.
+    return { bytes: type === 'image/png' ? shrinkAvatar(bytes) : bytes, type };
   }
 
   /**
