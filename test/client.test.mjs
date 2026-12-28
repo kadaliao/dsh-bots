@@ -1391,7 +1391,7 @@ test('the window can be moved by the top of every view; menus and dividers over 
   assert.ok(column.children[0].props['data-dsh-bots-drag-strip']);
   const header = () => rows(main());
   assert.equal(header().length, 1, 'bot');
-  for (const [entry, title] of [['needs-entry', /Requests/], ['tasks-entry', /Tasks/], ['activity', /Activity/], ['usage-entry', /Usage/], ['memory-entry', /memory/i], ['apps-entry', /Apps/]]) {
+  for (const [entry, title] of [['needs-entry', /Requests/], ['tasks-entry', /Tasks/], ['activity', /Activity/], ['office-entry', /Office/], ['usage-entry', /Usage/], ['memory-entry', /memory/i], ['apps-entry', /Apps/]]) {
     click(v.tree, `data-dsh-bots-${entry}`);
     await v.rerender();
     assert.equal(header().length, 1, entry);
@@ -1684,7 +1684,7 @@ test('0.16.1: the rail\'s views are one-line tiles, two to a line, with their wo
     const nav = findAll(v.tree, (n) => n.props['data-dsh-bots-nav'])[0];
     assert.equal(nav.props.style.gridTemplateColumns, 'repeat(2, minmax(0, 1fr))');
     const tiles = findAll(nav, (n) => n.type === 'button');
-    assert.deepEqual(tiles.map((n) => collect(n).join(' ').split(' ')[0]), ['Requests', 'Tasks', 'Activity', 'Usage', 'Memory', 'Apps', 'Hire']);
+    assert.deepEqual(tiles.map((n) => collect(n).join(' ').split(' ')[0]), ['Requests', 'Tasks', 'Activity', 'Office', 'Usage', 'Memory', 'Apps', 'Hire']);
     // Under way, not waiting for you: a plain count, no red badge.
     const requests = tiles[0];
     assert.equal(findAll(requests, (n) => n.props['data-dsh-bots-needs-badge'] !== undefined).length, 0);
@@ -9269,6 +9269,181 @@ test('the words of updates that install themselves: English and Chinese, in the 
   assert.ok(keys.length > 15);
   for (const k of keys) {
     assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
+    assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
+    assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
+  }
+});
+
+// --- the office (#101) ---------------------------------------------------------------------------
+
+const officeOf = (tree) => Object.fromEntries(findAll(tree, (n) => n.props['data-dsh-bots-office-bot']).map((n) => [n.props['data-dsh-bots-office-bot'], n]));
+const officeAreas = (tree) => Object.fromEntries(Object.entries(officeOf(tree)).map(([id, n]) => [id, n.props['data-area']]));
+const RUNNING = (more = {}) => ({ kind: 'tool', tool: 'bash', detail: 'npm test', startedAt: Date.now() - 9_000, stepAt: Date.now() - 4_000, steps: 2, ...more });
+
+test('office: a bot is at its desk while it or a task of it runs, with what waits for you when something does, else at rest (#101)', async () => {
+  const cases = [
+    ['nothing to do', {}, 'rest', 'Bob: Idle'],
+    ['not started since Harness was', { bots: [null, { status: 'offline' }] }, 'rest', 'Bob: Offline'],
+    ['its own conversation runs', { bots: [null, { status: 'running', activity: RUNNING() }] }, 'desk', 'Bob: Running npm test'],
+    ['its turn has just begun', { bots: [null, { status: 'running' }] }, 'desk', 'Bob: Working…'],
+    ['a task of it runs', { state: { taskActivity: { tworking1: RUNNING({ botId: 'bot-b', title: 'Fix the login bug' }) } }, bots: [null, { status: 'offline' }] }, 'desk', 'Bob: Running npm test'],
+    ['it asks something in its chat', { state: { asks: [{ ...DB_ASK, botId: 'bot-b', sessionId: 'sess-b' }] }, bots: [null, { status: 'running', activity: RUNNING() }] }, 'waiting', 'Bob: Asks you'],
+    ['a task of it waits for an approval', { state: { asks: [{ ...DB_ASK, botId: 'bot-b', sessionId: 'ticket-tworking1', ticketId: 'tworking1', approval: { tool: 'bash' } }], attention: [{ ...TICKETS[3], asking: true, askingApproval: true }] } }, 'waiting', 'Bob: Needs your approval · Fix the login bug'],
+    ['a task of it failed', { state: { attention: [TICKETS[0]] } }, 'waiting', 'Bob: Failed · Deploy the site'],
+  ];
+  for (const [what, patch, area, label] of cases) {
+    await withLive(patch, async () => {
+      const v = await openView('data-dsh-bots-office-entry');
+      const bob = officeOf(v.tree)['bot-b'];
+      assert.equal(bob.props['data-area'], area, what);
+      const [button] = findAll(bob, (n) => n.props['data-dsh-bots-office-open'] === 'bot-b');
+      assert.equal(button.type, 'button', 'reached with the keyboard');
+      assert.equal(button.props['aria-label'], label, what);
+      assert.equal(findAll(bob, (n) => n.props.className === 'dshb-office-bubble').length, area === 'rest' ? 0 : 1, what);
+      // The others have nothing to do with it (Ada is at work all along).
+      assert.deepEqual(officeAreas(v.tree), { 'bot-a': 'desk', 'bot-b': area, 'bot-c': 'rest' }, what);
+      v.hooks.runCleanups();
+    });
+  }
+});
+
+test('office: a bot with several tasks shows once, with how many run; the bubble opens the one it tells of, the number its tasks (#101)', async () => {
+  const taskActivity = {
+    tworking1: RUNNING({ botId: 'bot-b', title: 'Fix the login bug', stepAt: Date.now() - 2_000 }),
+    tqueued01: RUNNING({ botId: 'bot-b', title: 'Translate the docs', stepAt: Date.now() - 8_000 }),
+  };
+  await withLive({ state: { taskActivity } }, async () => {
+    const v = await openView('data-dsh-bots-office-entry');
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-office-bot'] === 'bot-b').length, 1);
+    const [badge] = findAll(v.tree, (n) => n.props['data-dsh-bots-office-tasks']);
+    assert.equal(badge.props['data-dsh-bots-office-tasks'], 2);
+    assert.equal(badge.props['aria-label'], 'Bob: Tasks running: 2');
+    assert.match(collect(findAll(v.tree, (n) => n.props['data-dsh-bots-office-task'] === 'tworking1')[0]).join(''), /^Running npm test· [23]s$/);
+    badge.props.onClick();
+    await v.rerender();
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-tasks-bot'])[0].props.value, 'bot-b');
+    v.hooks.runCleanups();
+    const w = await openView('data-dsh-bots-office-entry');
+    click(w.tree, 'data-dsh-bots-office-task', 'tworking1');
+    await w.rerender();
+    assert.equal(findAll(w.tree, (n) => n.props['data-dsh-bots-ticket'] === 'tworking1').length, 1);
+    w.hooks.runCleanups();
+  });
+  // One task is what the bubble says already.
+  await withLive({ state: { taskActivity: { tworking1: taskActivity.tworking1 } } }, async () => {
+    const v = await openView('data-dsh-bots-office-entry');
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-office-tasks']).length, 0);
+    v.hooks.runCleanups();
+  });
+});
+
+test('office: a click on a bot opens its chat, or what it wants from you (#101)', async () => {
+  const opened = async (patch, id) => {
+    let out;
+    await withLive(patch, async () => {
+      const v = await openView('data-dsh-bots-office-entry');
+      click(v.tree, 'data-dsh-bots-office-open', id);
+      await v.rerender();
+      assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-office']).length, 0, 'leaves the office');
+      const [task] = findAll(v.tree, (n) => n.props['data-dsh-bots-ticket']);
+      const [row] = findAll(v.tree, (n) => n.props['data-dsh-bots-row'] && n.props['data-active']);
+      out = task ? `task ${task.props['data-dsh-bots-ticket']}` : `chat ${row?.props['data-dsh-bots-row']}${askCard(v.tree, 'ask-1') ? ' with its question' : ''}`;
+      v.hooks.runCleanups();
+    });
+    return out;
+  };
+  assert.equal(await opened({}, 'bot-b'), 'chat bot-b');
+  assert.equal(await opened({ bots: [null, { status: 'running', activity: RUNNING() }] }, 'bot-b'), 'chat bot-b');
+  assert.equal(await opened({ state: { asks: [DB_ASK] } }, 'bot-a'), 'chat bot-a with its question');
+  assert.equal(await opened({ state: { attention: ATTENTION } }, 'bot-c'), 'task tstalled1');
+  // Of several, the question first; the bubble says how many there are.
+  await withLive({ state: { attention: ATTENTION, asks: [{ ...DB_ASK, botId: 'bot-b', sessionId: 'ticket-tquestion', ticketId: 'tquestion' }] } }, async () => {
+    const v = await openView('data-dsh-bots-office-entry');
+    const [says] = findAll(v.tree, (n) => n.props['data-dsh-bots-office-says'] === 'bot-b');
+    assert.equal(collect(says).join(' '), 'Asks you Which logo do you prefer? 2');
+    says.props.onClick();
+    await v.rerender();
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-ticket'] === 'tquestion').length, 1);
+    v.hooks.runCleanups();
+  });
+});
+
+test('office: a pause between two turns keeps a bot at its desk; it goes to rest once the pause lasts (#101)', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.parse('2026-12-28T12:00:00Z') });
+  const at = async (v, status, ms) => {
+    BOTS[1].status = status;
+    t.mock.timers.tick(ms);
+    await flush();
+    await v.rerender();
+    return officeAreas(v.tree)['bot-b'];
+  };
+  await withLive({ bots: [null, { status: 'running' }] }, async () => {
+    const v = await openView('data-dsh-bots-office-entry');
+    assert.equal(officeAreas(v.tree)['bot-b'], 'desk');
+    assert.equal(await at(v, 'idle', 5_000), 'desk', 'it has only just stopped');
+    assert.equal(findAll(officeOf(v.tree)['bot-b'], (n) => n.props.className === 'dshb-office-bubble').length, 0, 'and says no more that it works');
+    assert.equal(await at(v, 'running', 5_000), 'desk');
+    assert.equal(await at(v, 'idle', 5_000), 'desk', 'counted from when it last worked');
+    assert.equal(await at(v, 'idle', 5_000), 'rest');
+    assert.equal(await at(v, 'running', 5_000), 'desk', 'back to work at once');
+    v.hooks.runCleanups();
+  });
+});
+
+test('office: desks stand by team, the dispatcher at the front desk; everyone has a desk and a seat (#101)', async () => {
+  const saved = STATE.teams;
+  const crew = Array.from({ length: 12 }, (_, i) => ({ ...BOTS[2], id: `bot-${i}`, handle: `b${i}`, name: `Bot ${i}`, team: i < 7 ? 'opc' : 'dev' }));
+  STATE.teams = [{ id: 'opc', name: { en: 'One-person company', zh: '一人公司' }, color: '#7c5cff' }, { id: 'dev', name: { en: 'Software squad', zh: '研发小队' }, color: '#0f766e' }, { id: 'none', name: { en: 'Nobody yet', zh: '空' }, custom: true, color: '#000000' }];
+  const signs = (v) => findAll(v.tree, (n) => n.props['data-dsh-bots-office-area']).map((n) => [n.props['data-dsh-bots-office-area'], collect(n).join(' ')]);
+  const spots = (v) => findAll(v.tree, (n) => n.props['data-dsh-bots-office-bot']).map((n) => n.props.style.transform);
+  try {
+    await withRoster([BOTS[0], ...crew], async () => {
+      const v = await openView('data-dsh-bots-office-entry');
+      assert.deepEqual(Object.fromEntries(signs(v)), { desk: 'Front desk', waiting: 'Waiting for you nothing right now', rest: 'Break area 12', 'team:opc': 'One-person company 7', 'team:dev': 'Software squad 5' });
+      assert.match(collect(v.tree).join(' '), /1 working · 0 waiting for you · 12 resting/);
+      assert.equal(new Set(spots(v)).size, 13, 'no two in one spot');
+      v.hooks.runCleanups();
+      // Eight wait, in more than one row: still nobody shares a spot.
+      await withLive({ state: { attention: crew.slice(0, 8).map((b, i) => ticketRow(`tstuck${i}`, b.id, 'stalled', `Work ${i}`)) } }, async () => {
+        const w = await openView('data-dsh-bots-office-entry');
+        assert.equal(Object.values(officeAreas(w.tree)).filter((a) => a === 'waiting').length, 8);
+        assert.equal(new Set(spots(w)).size, 13);
+        w.hooks.runCleanups();
+      });
+    });
+  } finally {
+    if (saved === undefined) delete STATE.teams;
+    else STATE.teams = saved;
+  }
+  // Without teams the bots share one room of desks.
+  const v = await openView('data-dsh-bots-office-entry');
+  assert.deepEqual(signs(v).map(([, words]) => words).sort(), ['Break area 2', 'Desks 2', 'Front desk', 'Waiting for you nothing right now']);
+  v.hooks.runCleanups();
+});
+
+test('office: with the dispatcher alone it offers to hire a team (#101)', async () => {
+  await withRoster([BOTS[0]], async () => {
+    const v = await openView('data-dsh-bots-office-entry');
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-office-scene']).length, 0);
+    assert.match(collect(v.tree).join(' '), /No teammates here yet/);
+    click(v.tree, 'data-dsh-bots-office-hire');
+    await v.rerender();
+    assert.ok(findAll(v.tree, (n) => n.props['data-dsh-bots-team-detail'] === 'opc').length > 0, 'the team templates');
+    v.hooks.runCleanups();
+  });
+});
+
+test('the words of the office: English and Chinese, in the client and in locale/ (#101)', async () => {
+  const { exports } = await loadClient();
+  const { ctx, seen } = fakeContext();
+  exports.apply(ctx);
+  const { en, zh } = seen.locale.dict;
+  const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
+  const keys = Object.keys(en).filter((k) => /^office/.test(k));
+  assert.equal(keys.length, 12);
+  for (const k of keys) {
+    assert.ok(zh[k] && en[k] !== zh[k], k);
+    assert.deepEqual(zh[k].match(/\{\w+\}/g), en[k].match(/\{\w+\}/g), k);
     assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
     assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
   }

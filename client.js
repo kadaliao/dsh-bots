@@ -689,6 +689,7 @@ window.__ModuleLoader__.load({
       chevron: (s = 12) => svg(s, ['M6 9l6 6 6-6']),
       back: (s = 12) => svg(s, ['M19 12H5', 'M11 6l-6 6 6 6']),
       tasks: (s = 14) => svg(s, ['M10 6h10', 'M10 12h10', 'M10 18h10', 'M3.5 6l1.5 1.5L7.5 5', 'M3.5 12l1.5 1.5 2.5-2.5', 'M3.5 18l1.5 1.5 2.5-2.5']),
+      office: (s = 15) => svg(s, ['M3 21h18', 'M5 21V6l8-3v18', 'M13 9l6 2v10', 'M8.5 9h1M8.5 13h1M8.5 17h1']),
       target: (s = 14) => svg(s, ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M12 12h.01']),
       stop: (s = 13) => svg(s, ['M7 7h10v10H7z']),
       chart: (s = 14) => svg(s, ['M4 20V10', 'M10 20V4', 'M16 20v-7', 'M21 20H3']),
@@ -1071,6 +1072,48 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
 .dshb-lightbox-bar{position:absolute;left:0;right:0;bottom:18px;display:flex;justify-content:center;align-items:center;gap:12px;color:#fff;font-size:12.5px}
 .dshb-lightbox-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:none;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
 .dshb-lightbox-btn:hover{background:rgba(255,255,255,.26)}
+.dshb-office{position:relative;flex:none;margin:auto;isolation:isolate}
+.dshb-office-room{position:absolute;inset:0;overflow:visible}
+.dshb-office-shadow{fill:#000;opacity:.16;filter:blur(14px);transform:translateY(20px)}
+.dshb-office-piece{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.dshb-office-sign{position:absolute;left:0;top:0;transform-origin:0 0;display:flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:6px;background:${C.base};border:1px solid ${C.border};font-size:${TINY};color:${C.muted};white-space:nowrap;pointer-events:none}
+.dshb-office-sign b{min-width:0;font-weight:650;color:${C.primary};overflow:hidden;text-overflow:ellipsis}
+.dshb-office-bot{position:absolute;left:0;top:0;width:0;height:0;transition:transform 1.1s cubic-bezier(.45,.05,.3,1)}
+.dshb-office-who{position:absolute;left:-28px;top:-78px;width:56px;height:84px;padding:0;border:none;background:none;color:${C.primary};font:inherit;cursor:pointer;border-radius:12px}
+.dshb-office-who:focus-visible{outline:2px solid ${C.label};outline-offset:2px}
+.dshb-office-figure{position:absolute;left:0;top:8px;width:56px;height:70px;transform-origin:50% 100%;transition:transform .5s}
+.dshb-office-body{position:absolute;left:0;top:0;overflow:visible}
+.dshb-office-under{fill:#000;opacity:.14}
+.dshb-office-face{position:absolute;left:10px;top:9px;display:inline-flex}
+.dshb-office-arm{transform-box:fill-box;transform-origin:50% 10%}
+.dshb-office-bot[data-area=desk] .dshb-office-figure{transform:translateY(-10px)}
+.dshb-office-bot[data-area=desk] .dshb-office-body{clip-path:polygon(0 0,100% 0,100% 61px,0 53px)}
+.dshb-office-bot[data-area=rest] .dshb-office-figure{transform:translateY(-10px) scale(.86)}
+.dshb-office-bot[data-area=waiting] .dshb-office-arm{transform:translate(5px,-1px) rotate(-138deg)}
+.dshb-office-bot[data-status=offline] .dshb-office-figure{filter:grayscale(1);opacity:.72}
+.dshb-office-laptop{position:absolute;left:11px;top:47px;width:34px;height:21px;border-radius:3px 3px 1px 1px;background:color-mix(in srgb, #475569 70%, ${C.layer1});border-bottom:2px solid color-mix(in srgb, #1e293b 70%, ${C.layer1});transform:skewY(9deg);animation:dshb-in .2s .8s ease-out both}
+.dshb-office-laptop::after{content:'';position:absolute;left:14px;top:7px;width:6px;height:6px;border-radius:50%;background:${C.faint}}
+.dshb-office-name{position:absolute;left:50%;top:86px;transform:translateX(-50%);display:flex;align-items:center;gap:3px;max-width:var(--dshb-office-each);height:17px;padding:0 6px;border-radius:999px;background:${C.base};border:1px solid ${C.border};font-size:11px;font-weight:600;white-space:nowrap}
+.dshb-office-bot[data-area=rest] .dshb-office-name{top:82px}
+.dshb-office-name>span:last-child{overflow:hidden;text-overflow:ellipsis}
+.dshb-office-who:hover .dshb-office-name{border-color:${C.label}}
+.dshb-office-bubble{position:absolute;left:0;bottom:80px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;width:max-content;max-width:min(230px,var(--dshb-office-each));height:23px;padding:0 8px;border-radius:9px;background:${C.base};border:1px solid ${C.border};color:${C.primary};font:inherit;font-size:${TINY};white-space:nowrap;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.1)}
+.dshb-office-bot[data-area=waiting] .dshb-office-bubble{bottom:72px}
+.dshb-office-bubble::after{content:'';position:absolute;left:50%;bottom:-4.5px;width:7px;height:7px;margin-left:-4px;transform:rotate(45deg);background:inherit;border:solid ${C.border};border-width:0 1px 1px 0}
+.dshb-office-bubble>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dshb-office-bubble b{flex:none;font-weight:650}
+.dshb-office[data-small] .dshb-office-bubble{padding:0 6px}
+.dshb-office[data-small] .dshb-office-bubble>svg{display:none}
+.dshb-office-bubble[data-needs]{border-color:${tint(C.warn, 70)};background:color-mix(in srgb, ${C.warn} 14%, ${C.base})}
+.dshb-office-bubble:hover{border-color:${C.label}}
+.dshb-office-tasks{position:absolute;left:14px;bottom:54px;display:flex;align-items:center;gap:3px;height:18px;padding:0 6px;border-radius:999px;border:2px solid ${C.base};box-sizing:content-box;background:${C.label};color:${C.onLabel};font:inherit;font-size:11px;font-weight:700;line-height:18px;cursor:pointer}
+:is(.dshb-office-bubble,.dshb-office-tasks):focus-visible{outline:2px solid ${C.label};outline-offset:2px}
+.dshb-office-bot[data-busy][data-area=desk] :is(.dshb-office-body,.dshb-office-face){animation:dshb-office-bob 1.2s ease-in-out infinite}
+.dshb-office-bot[data-busy] .dshb-office-laptop::after{background:#4ade80;box-shadow:0 0 7px 2px rgba(74,222,128,.7)}
+.dshb-office-bot[data-area=waiting] .dshb-office-arm{animation:dshb-office-wave 1.6s ease-in-out infinite}
+@keyframes dshb-office-bob{50%{transform:translateY(-1.5px)}}
+@keyframes dshb-office-wave{0%,60%,100%{transform:translate(5px,-1px) rotate(-138deg)}30%{transform:translate(5px,-1px) rotate(-108deg)}}
+@media (prefers-reduced-motion:reduce){.dshb-office,.dshb-office *{animation:none!important;transition:none!important}}
 @keyframes dshb-blink{0%,100%{opacity:.25}50%{opacity:1}}
 @keyframes dshb-spin{to{transform:rotate(360deg)}}
 `;
@@ -1811,7 +1854,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
           : null,
         aside,
       );
-    function Rail({ t, bots, primaryId, selected, onSelect, onNew, onImport, onExport, onNewTeam, onEditTeam, onTeams, view, onActivity, messageCount, onUsage, onMemory, onApps, appCount = 0, onSettings, teamNotes, onTasks, attention = 0, tasksWorking = 0, onNeeds, needCounts = {}, onLeave }) {
+    function Rail({ t, bots, primaryId, selected, onSelect, onNew, onImport, onExport, onNewTeam, onEditTeam, onTeams, view, onActivity, onOffice, messageCount, onUsage, onMemory, onApps, appCount = 0, onSettings, teamNotes, onTasks, attention = 0, tasksWorking = 0, onNeeds, needCounts = {}, onLeave }) {
       const needsWaiting = Number(needCounts?.waiting) || 0;
       const needsWorking = Number(needCounts?.working) || 0;
       const review = Number(needCounts?.review) || 0;
@@ -2029,6 +2072,8 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
               })
             : null,
           h(NavTile, { icon: Icon.activity(15), label: t('activity'), hint: t('activityHint', { n: messageCount ?? 0 }), active: view === 'activity', attr: 'data-dsh-bots-activity', onClick: onActivity }),
+          // Every bot in one picture (#101).
+          onOffice ? h(NavTile, { icon: Icon.office(15), label: t('office'), hint: t('officeHint'), active: view === 'office', attr: 'data-dsh-bots-office-entry', onClick: onOffice }) : null,
           onUsage ? h(NavTile, { icon: Icon.chart(15), label: t('usage'), hint: t('usageHint', { tokens: fmtNum(bots.reduce((n, b) => n + (Number(b.usageToday) || 0), 0)) }), active: view === 'usage', attr: 'data-dsh-bots-usage-entry', onClick: onUsage }) : null,
           onMemory ? h(NavTile, { icon: Icon.brain(15), label: t('navMemory'), hint: `${t('teamMemoryTitle')} · ${t('teamMemoryHint', { n: teamNotes ?? 0 })}`, active: view === 'memory', attr: 'data-dsh-bots-memory-entry', onClick: onMemory }) : null,
           // The team's apps (Bots 0.23): added once, connected per bot.
@@ -5183,6 +5228,331 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
           ),
         ),
         h('div', { className: 'dshb-scroll', style: { flex: 1, padding: '18px 24px 28px' } }, h('div', { style: { maxWidth: 900, margin: '0 auto' } }, body)),
+      );
+    }
+
+    // --- the office: who is at a desk, who waits for you, who rests (#101) -----------------------
+
+    /** How long a bot stays where it is once its work stops: the gap between two turns does not send it away and back. */
+    const OFFICE_STAY_MS = 6000;
+    /** What waits for the person at one bot: its questions and approvals, then its tasks in trouble. `ticket`: '' for its own conversation. */
+    function officeWaiting(botId) {
+      const mine = (list) => (Array.isArray(list) ? list : []).filter((x) => x && x.botId === botId);
+      const rows = mine(store.state?.attention);
+      const asks = mine(store.state?.asks);
+      return [
+        ...asks.map((a) => ({ word: a.approval ? 'approvalChip' : 'askingChip', title: str(rows.find((r) => r.id === a.ticketId)?.title), ticket: str(a.ticketId) })),
+        ...rows.filter((r) => !asks.some((a) => a.ticketId === r.id)).map((r) => ({ word: r.asking ? (r.askingApproval ? 'approvalChip' : 'askingChip') : `stage_${r.stage}`, title: str(r.title), ticket: r.id })),
+      ];
+    }
+    /** What the office shows of one bot: its area (`waiting` for you, at its `desk`, or at `rest`), and why. */
+    function officeBot(bot) {
+      const live = liveBot(bot);
+      const waiting = officeWaiting(bot.id);
+      const tasks = Object.values(liveTasks()).filter((a) => a?.botId === bot.id).length;
+      const work = live.activity ?? botTaskActivity(bot.id);
+      const busy = Boolean(work) || live.status === 'running';
+      return { bot, live, waiting, tasks, work, busy, area: waiting.length ? 'waiting' : busy ? 'desk' : 'rest' };
+    }
+    /** Where a bot is drawn, given where it was (`{area, at}`, `at`: when it last belonged there): it goes to rest only after a while with nothing to do. */
+    const officeStay = (was, area, now) => (area === 'rest' && was && was.area !== 'rest' && now - was.at < OFFICE_STAY_MS ? was : { area, at: now });
+
+    // The room is drawn at an angle: `u` runs along the back wall, `v` towards you (leaning left by `lean`), `z` up.
+    const ISO = { rise: 0.16, depth: 0.6 };
+    const isoOf = (lean) => (u, v, z = 0) => [u - lean * v, u * ISO.rise + v * ISO.depth - z];
+    /** Sizes on the floor: `first` and `row` leave room above a bot for its bubble, `front` for its name and the desk before it. */
+    const DESKS = { first: 204, row: 214, front: 62 };
+    const SEATS = { cell: 84, first: 146, row: 152, front: 36 };
+    /**
+     * The floor plan for a page `width` px wide: the areas in rows, as many to a row as fit, each with the spots
+     * bots take in it. Every bot has its own desk and its own seat, and the waiting area keeps its width and
+     * gets another row when it is full, so what moves is the bots.
+     */
+    function officePlan({ teams, waiting, seats, width }) {
+      const small = width < 560;
+      const cell = small ? 126 : 148;
+      const margin = small ? 12 : 26;
+      const pad = small ? 10 : 18;
+      const gap = 12;
+      const slant = Math.min(170, width * 0.16);
+      const room = Math.max(2 * cell, Math.min(1240, width - slant - 2 * margin) - 2 * pad);
+      const area = (id, n, most, size, extra) => {
+        const rows = Math.ceil(n / Math.max(1, Math.min(n, most)));
+        const cols = Math.ceil(n / rows);
+        return { id, cols, size, w: cols * size.cell, d: size.first + (rows - 1) * size.row + size.front, ...extra };
+      };
+      const desks = { ...DESKS, cell };
+      const most = Math.floor(room / cell);
+      const front = teams.filter((g) => g.id === 'desk').map((g) => area('desk', g.bots.length, most, desks, { team: g }));
+      const left = room - front.reduce((n, a) => n + a.w + gap, 0);
+      const beside = left - 2 * cell - gap;
+      // The seats go beside the front desk when two rows of them hold everyone, else after the desks of the teams.
+      const near = Math.floor(beside / SEATS.cell) * 2 >= seats;
+      const space = near ? 2 * cell : left >= 2 * cell ? left : room;
+      const wait = area('waiting', Math.max(2, waiting), Math.floor(space / cell), desks, { w: space });
+      const rest = area('rest', seats, Math.floor((near ? beside : room) / SEATS.cell), SEATS);
+      const pods = teams.filter((g) => g.id !== 'desk').map((g) => area(`team:${g.id}`, g.bots.length, most, desks, { team: g }));
+      const lines = [];
+      for (const a of [...front, wait, ...(near ? [rest, ...pods] : [...pods, rest])]) {
+        const line = lines[lines.length - 1];
+        if (line && line.w + gap + a.w <= room) {
+          line.areas.push(a);
+          line.w += gap + a.w;
+        } else lines.push({ areas: [a], w: a.w });
+      }
+      const inner = Math.max(...lines.map((l) => l.w));
+      let v = pad;
+      for (const l of lines) {
+        const d = Math.max(...l.areas.map((a) => a.d));
+        let u = pad;
+        for (const a of l.areas) {
+          Object.assign(a, { u, v, w: a.w + (inner - l.w) / l.areas.length, d });
+          a.each = Math.floor(a.w / a.cols) - 6; // what one bot's name and bubble may take
+          u += a.w + gap;
+        }
+        v += d + gap;
+      }
+      const w = inner + 2 * pad;
+      const d = v - gap + pad;
+      const lean = Math.min(0.42, slant / d);
+      const wall = small ? 64 : 88;
+      const iso = isoOf(lean);
+      const origin = [margin + lean * d, wall + 14];
+      const at = (...p) => iso(...p).map((n, i) => Math.round((n + origin[i]) * 10) / 10);
+      const areas = lines.flatMap((l) => l.areas);
+      const spot = (a, i) => at(a.u + ((i % a.cols) + 0.5) * (a.w / a.cols), a.v + a.size.first + Math.floor(i / a.cols) * a.size.row);
+      return { w, d, wall, small, areas, at, iso, spot, width: Math.ceil(w + lean * d + 2 * margin), height: Math.ceil(origin[1] + w * ISO.rise + d * ISO.depth + 34) };
+    }
+
+    const shade = (color, pct) => `color-mix(in srgb, ${color} ${100 - pct}%, #000)`;
+    /** A material: its own colour, taken towards the theme's surface, so the room is light or dark with Harness. */
+    const stuff = (color, pct) => `color-mix(in srgb, ${color} ${pct}%, ${C.layer1})`;
+    const WOOD = stuff('#c8935a', 58);
+    const FLOOR = stuff('#cf9f68', 26);
+    const GREY = stuff('#64748b', 46);
+    const points = (...list) => list.map((p) => p.join(',')).join(' ');
+    const face = (key, fill, ...list) => h('polygon', { key, points: points(...list), style: { fill } });
+    /** The three sides of a box you see: `[u, v, z]` is its far lower corner, `[w, d, t]` its size. */
+    const box = (iso, key, [u, v, z], [w, d, t], color) => [
+      face(`${key}t`, color, iso(u, v, z + t), iso(u + w, v, z + t), iso(u + w, v + d, z + t), iso(u, v + d, z + t)),
+      face(`${key}f`, shade(color, 9), iso(u, v + d, z + t), iso(u + w, v + d, z + t), iso(u + w, v + d, z), iso(u, v + d, z)),
+      face(`${key}s`, shade(color, 20), iso(u + w, v, z + t), iso(u + w, v + d, z + t), iso(u + w, v + d, z), iso(u + w, v, z)),
+    ];
+    const leaves = (x, y, size) =>
+      [[-0.62, -0.5, -38], [0.62, -0.5, 38], [-0.3, -0.95, -14], [0.34, -0.9, 18], [0, -0.55, 0]].map(([dx, dy, turn], i) =>
+        h('ellipse', { key: `l${i}`, cx: x + dx * size, cy: y + dy * size, rx: size * 0.34, ry: size * 0.72, transform: `rotate(${turn} ${x + dx * size} ${y + dy * size})`, style: { fill: stuff(i % 2 ? '#3f9d6a' : '#2f8557', 82) } }),
+      );
+    /** A piece of furniture around the spot `at` it stands on; what stands nearer to you is drawn over it. */
+    const Piece = ({ at: [x, y], over = 0, children }) =>
+      h('svg', { className: 'dshb-office-piece', 'aria-hidden': 'true', width: 1, height: 1, style: { transform: `translate(${x}px,${y}px)`, zIndex: Math.round(y) + over } }, children);
+    const Plant = ({ at, iso }) => h(Piece, { at }, box(iso, 'pot', [-8, -8, 0], [16, 16, 14], stuff('#b5654a', 78)), leaves(0, -14, 17));
+    /** A desk with its chair behind it; something different stands on each. */
+    function Desk({ at, iso, i, front, color }) {
+      const w = front ? 116 : 92;
+      const top = front ? stuff(color, 42) : WOOD;
+      const thing = [
+        () => [h('ellipse', { key: 'm', cx: 0, cy: 0, rx: 5, ry: 3, style: { fill: stuff('#e2574c', 80) } }), h('path', { key: 'n', d: 'M-5 0v-8h10v8a5 3 0 0 1-10 0z', style: { fill: stuff('#e2574c', 80) } }), h('ellipse', { key: 'o', cx: 0, cy: -8, rx: 5, ry: 2.6, style: { fill: shade(stuff('#e2574c', 80), 35) } })],
+        () => [box(iso, 'pot', [-5, -5, 0], [10, 10, 8], stuff('#e6e0d6', 80)), leaves(0, -8, 9)],
+        () => [box(iso, 'b1', [-9, -6, 0], [20, 13, 4], stuff('#3b82f6', 62)), box(iso, 'b2', [-7, -5, 4], [18, 12, 4], stuff('#f59e0b', 66))],
+      ][i % 3];
+      const [x, y] = iso(w / 2 - 18, 34, 30);
+      return [
+        h(Piece, { key: 'chair', at }, box(iso, 'back', [-19, -12, 14], [38, 6, 34], GREY)),
+        h(
+          Piece,
+          { key: 'desk', at, over: 2 },
+          h('polygon', { key: 'shadow', points: points(iso(-w / 2 - 4, 14), iso(w / 2 + 8, 14), iso(w / 2 + 8, 62), iso(-w / 2 - 4, 62)), style: { fill: '#000', opacity: 0.08 } }),
+          front ? box(iso, 'desk', [-w / 2, 12, 0], [w, 42, 30], top) : [box(iso, 'leg', [-w / 2 + 3, 15, 0], [w - 6, 34, 26], shade(top, 14)), box(iso, 'top', [-w / 2, 12, 26], [w, 42, 4], top)],
+          h('g', { key: 'thing', transform: `translate(${x} ${y})` }, thing()),
+        ),
+      ];
+    }
+    const Armchair = ({ at, iso, color }) =>
+      h(
+        Piece,
+        { at },
+        box(iso, 'back', [-25, -14, 0], [50, 9, 34], color),
+        box(iso, 'left', [-25, -8, 0], [8, 28, 21], color),
+        box(iso, 'seat', [-17, -8, 0], [34, 26, 12], `color-mix(in srgb, ${color} 82%, #fff)`),
+        box(iso, 'right', [17, -8, 0], [8, 28, 21], color),
+      );
+    /** The floor, the two walls behind it with their windows, and the carpet of each area. */
+    function Room({ plan }) {
+      const { at, w, d, wall } = plan;
+      const paint = stuff('#94a3b8', 17);
+      const sky = stuff('#7dbdf0', 52);
+      const frame = stuff('#ffffff', 40);
+      const boards = [];
+      for (let v = 34; v < d; v += 34) boards.push(`M${at(0, v)}L${at(w, v)}`);
+      const pane = (key, a, b) => [
+        face(`${key}f`, frame, a(-3, 23), b(3, 23), b(3, wall - 13), a(-3, wall - 13)),
+        face(`${key}g`, sky, a(0, 26), b(0, 26), b(0, wall - 16), a(0, wall - 16)),
+        h('path', { key: `${key}l`, d: `M${a(0, 26 + (wall - 42) * 0.55)}L${b(0, 26 + (wall - 42) * 0.55)}`, style: { stroke: frame, strokeWidth: 2 } }),
+      ];
+      const windows = [];
+      for (let u = 40; u + 96 < w; u += 142) windows.push(...pane(`b${u}`, (o, z) => at(u + o, 0, z), (o, z) => at(u + 96 + o, 0, z)));
+      for (let v = 46; v + 100 < d; v += 156) windows.push(...pane(`l${v}`, (o, z) => at(0, v + 100 - o, z), (o, z) => at(0, v - o, z)));
+      return h(
+        'svg',
+        { className: 'dshb-office-room', 'aria-hidden': 'true', width: plan.width, height: plan.height },
+        h('polygon', { key: 'shadow', className: 'dshb-office-shadow', points: points(at(0, 0), at(w, 0), at(w, d), at(0, d)) }),
+        face('back', paint, at(0, 0), at(w, 0), at(w, 0, wall), at(0, 0, wall)),
+        face('left', shade(paint, 7), at(0, 0), at(0, d), at(0, d, wall), at(0, 0, wall)),
+        windows,
+        face('floor', FLOOR, at(0, 0), at(w, 0), at(w, d), at(0, d)),
+        h('path', { key: 'boards', d: boards.join(''), style: { stroke: shade(FLOOR, 8), strokeWidth: 1 } }),
+        plan.areas.map((a) =>
+          h('polygon', { key: a.id, points: points(at(a.u, a.v), at(a.u + a.w, a.v), at(a.u + a.w, a.v + a.d), at(a.u, a.v + a.d)), style: { fill: `color-mix(in srgb, ${a.color} 15%, ${FLOOR})`, stroke: `color-mix(in srgb, ${a.color} 34%, ${FLOOR})`, strokeWidth: 1.5 } }),
+        ),
+        // Where those who wait for you stand.
+        plan.areas.filter((a) => a.id === 'waiting').map((a) =>
+          Array.from({ length: Math.max(a.cols, a.n) }, (_, i) => {
+            const [cx, cy] = plan.spot(a, i);
+            return h('ellipse', { key: `spot${i}`, cx, cy, rx: 27, ry: 10, style: { fill: `color-mix(in srgb, ${a.color} 26%, ${FLOOR})`, stroke: `color-mix(in srgb, ${a.color} 62%, ${FLOOR})`, strokeWidth: 1.5 } });
+          }),
+        ),
+        face('edgef', shade(WOOD, 16), at(0, d), at(w, d), at(w, d, -9), at(0, d, -9)),
+        face('edges', shade(WOOD, 30), at(w, 0), at(w, d), at(w, d, -9), at(w, 0, -9)),
+        h('path', { key: 'rim', d: `M${at(0, d, wall)}L${at(0, 0, wall)}L${at(w, 0, wall)}`, style: { fill: 'none', stroke: WOOD, strokeWidth: 4, strokeLinejoin: 'round' } }),
+      );
+    }
+    /** A bot in the room: its avatar on a small body, its name, and over it what it does or what it wants from you. */
+    function OfficeBot({ t, at: [x, y], each, area, item }) {
+      const { bot, live, waiting, tasks, work, busy } = item;
+      const name = bot.name || `@${bot.handle}`;
+      const color = str(bot.avatar?.color) || COLORS[0];
+      const shell = `color-mix(in srgb, ${color} 58%, #eef1f6)`;
+      const [need] = waiting;
+      const status = busy ? 'running' : (live.status ?? 'offline');
+      const open = () => (need?.ticket ? openTicket(need.ticket) : navigate(bot.id, 'chat'));
+      const says = need ? [t(need.word), need.title].filter(Boolean).join(' · ') : work ? activityLine(t, work) : busy ? t('workingPlain') : t(`status_${status}`);
+      // A task's bubble is a way into the task; any other one goes where its bot goes.
+      const task = !need && work?.ticket ? work : null;
+      // What runs besides what the bubble tells of.
+      const more = tasks > (task ? 1 : 0) ? t('officeTasks', { n: tasks }) : '';
+      const label = t('quoteWho', { name }) + [says, more].filter(Boolean).join(' · ');
+      const part = (px, py, w, height, rx, extra) => h('rect', { x: px, y: py, width: w, height, rx, style: { fill: shell }, ...extra });
+      const words = need ? [h('b', { key: 'w' }, t(need.word)), need.title ? h('span', { key: 't' }, need.title) : null, waiting.length > 1 ? h(NeedsBadge, { key: 'n', n: waiting.length, label: t('tasksNeedYou', { n: waiting.length }), attr: 'data-dsh-bots-office-needs' }) : null] : work ? h(LiveLine, { t, a: work, attr: bot.id }) : t('workingPlain');
+      return h(
+        'div',
+        { className: 'dshb-office-bot', 'data-dsh-bots-office-bot': bot.id, 'data-area': area, 'data-busy': busy || undefined, 'data-status': status, style: { transform: `translate(${x}px,${y}px)`, zIndex: Math.round(y) + 4, '--dshb-office-each': `${each}px` } },
+        h(
+          'button',
+          { type: 'button', className: 'dshb-office-who', 'data-dsh-bots-office-open': bot.id, 'aria-label': label, title: label, onClick: open },
+          h(
+            'span',
+            { className: 'dshb-office-figure' },
+            h(
+              'svg',
+              { 'aria-hidden': 'true', width: 56, height: 76, viewBox: '-28 -70 56 76', className: 'dshb-office-body' },
+              h('ellipse', { className: 'dshb-office-under', cx: 0, cy: 0, rx: 17, ry: 6 }),
+              h('path', { d: 'M0-60v-6', style: { stroke: shell, strokeWidth: 2 } }),
+              h('circle', { cx: 0, cy: -67, r: 2.6, style: { fill: color } }),
+              part(-22, -50, 6, 14, 2.5),
+              part(16, -50, 6, 14, 2.5),
+              part(-9, -10, 7, 11, 3, { style: { fill: shade(shell, 22) } }),
+              part(2, -10, 7, 11, 3, { style: { fill: shade(shell, 22) } }),
+              part(-17, -26, 6, 15, 3, { style: { fill: shade(shell, 12) } }),
+              part(11, -26, 6, 15, 3, { className: 'dshb-office-arm', style: { fill: shade(shell, 12) } }),
+              part(-12, -29, 24, 22, 8),
+              h('circle', { cx: 0, cy: -16, r: 2.6, style: { fill: color } }),
+            ),
+            h('span', { className: 'dshb-office-face' }, h(Avatar, { avatar: bot.avatar, name, size: 36, status, pending: live.avatarPending })),
+            area === 'desk' ? h('span', { className: 'dshb-office-laptop' }) : null,
+          ),
+          h('span', { className: 'dshb-office-name' }, bot.role === 'primary' ? h('span', { style: { color: '#f5b301', display: 'inline-flex', flex: 'none' } }, Icon.crown(10)) : null, h('span', null, name)),
+        ),
+        need || busy
+          ? task
+            ? h('button', { type: 'button', className: 'dshb-office-bubble', 'data-dsh-bots-office-task': task.ticket, title: str(task.title), 'aria-label': `${t('openTask')}: ${str(task.title)}`, onClick: () => openTicket(task.ticket) }, Icon.tasks(11), words)
+            : h('span', { className: 'dshb-office-bubble', 'data-dsh-bots-office-says': bot.id, 'data-needs': need ? true : undefined, 'aria-hidden': 'true', title: says, onClick: open }, words)
+          : null,
+        more ? h('button', { type: 'button', className: 'dshb-office-tasks', 'data-dsh-bots-office-tasks': tasks, title: more, 'aria-label': t('quoteWho', { name }) + more, onClick: () => navigate(bot.id, 'tasks') }, Icon.tasks(10), tasks > 99 ? '99+' : tasks) : null,
+      );
+    }
+    /** The office: every bot where its work has it now. It only shows what the store polls anyway. */
+    function OfficeView({ t, bots, primaryId, onTeams }) {
+      const lang = langOf(t);
+      const places = useRef(new Map());
+      const [box, setBox] = useState(null);
+      const [room, setRoom] = useState(0);
+      const measured = typeof ResizeObserver === 'function';
+      useEffect(() => {
+        if (!box || !measured) return undefined;
+        const observer = new ResizeObserver(([entry]) => setRoom(Math.floor(entry.contentRect.width)));
+        observer.observe(box);
+        return () => observer.disconnect();
+      }, [box]);
+      const staffed = bots.some((b) => b.id !== primaryId);
+      const now = Date.now();
+      const items = bots.map((b) => {
+        const item = officeBot(b);
+        const place = officeStay(places.current.get(b.id), item.area, now);
+        return { ...item, place, at: place.area };
+      });
+      places.current = new Map(items.map((x) => [x.bot.id, x.place]));
+      const inArea = (area) => items.filter((x) => x.at === area);
+      const waiting = inArea('waiting');
+      // Laid out once the page's width is known: a bot placed twice would walk in from the wrong spot.
+      const width = room || (measured ? 0 : 960);
+      let scene = null;
+      if (staffed && width) {
+        const teams = (groupByTeam(t, lang, bots) ?? [{ id: 'desk', bots: bots.filter((b) => b.id === primaryId) }, { id: '', label: t('officeDesks'), bots: bots.filter((b) => b.id !== primaryId) }]).filter((g) => g.bots.length);
+        const plan = officePlan({ teams, waiting: waiting.length, seats: bots.length, width });
+        const { spot, iso, at } = plan;
+        const look = {
+          desk: { label: t('officeFront'), color: '#f5b301' },
+          waiting: { label: t('officeWaiting'), color: C.warn, n: waiting.length },
+          rest: { label: t('officeRest'), color: '#14b8a6', n: inArea('rest').length },
+        };
+        plan.areas.forEach((a, i) => Object.assign(a, look[a.id] ?? { label: a.team.label, color: a.team.color || COLORS[i % COLORS.length], n: a.team.bots.length }));
+        const areaOf = (id) => plan.areas.find((a) => a.id === id);
+        const spots = new Map();
+        const take = (area, id, a, i) => spots.set(`${area}:${id}`, { at: spot(a, i), each: a.each });
+        bots.forEach((b, i) => take('rest', b.id, areaOf('rest'), i));
+        waiting.forEach((x, i) => take('waiting', x.bot.id, areaOf('waiting'), i));
+        const furniture = [];
+        for (const a of plan.areas) {
+          (a.team?.bots ?? []).forEach((b, i) => {
+            take('desk', b.id, a, i);
+            furniture.push(h(Desk, { key: `desk:${b.id}`, at: spot(a, i), iso, i, front: a.id === 'desk', color: a.color }));
+          });
+          if (a.id === 'rest') bots.forEach((b, i) => furniture.push(h(Armchair, { key: `rest:${b.id}`, at: spot(a, i), iso, color: stuff(['#5b8def', '#e08a4f', '#4fae93', '#a57be0'][i % 4], 52) })));
+        }
+        scene = h(
+          'div',
+          { className: 'dshb-office', role: 'group', 'aria-label': t('office'), 'data-dsh-bots-office-scene': true, 'data-small': plan.small || undefined, style: { width: plan.width, height: plan.height } },
+          h(Room, { plan }),
+          h(Plant, { at: at(plan.w - 18, 16), iso }),
+          h(Plant, { at: at(plan.w - 18, plan.d - 16), iso }),
+          furniture,
+          plan.areas.map((a) => {
+            const [x, y] = at(a.u + 7, a.v + 6, 9);
+            return h(
+              'div',
+              { key: `sign:${a.id}`, className: 'dshb-office-sign', 'data-dsh-bots-office-area': a.id, style: { transform: `translate(${x}px,${y}px) skewY(${(Math.atan(ISO.rise) * 180) / Math.PI}deg)`, zIndex: Math.round(y), maxWidth: Math.floor(a.w - 14) } },
+              h('span', { style: { width: 7, height: 7, borderRadius: '50%', background: a.color, flex: 'none' } }),
+              h('b', null, a.label),
+              a.n === undefined ? null : h('span', null, a.id === 'waiting' && !a.n ? t('officeClear') : a.n),
+            );
+          }),
+          items.map((x) => h(OfficeBot, { key: x.bot.id, t, ...spots.get(`${x.at}:${x.bot.id}`), area: x.at, item: x })),
+        );
+      }
+      return h(
+        'div',
+        { 'data-dsh-bots-office': true, style: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 } },
+        h(
+          'div',
+          { 'data-window-drag': true, style: { display: 'flex', alignItems: 'center', gap: 12, padding: '18px 24px 12px', borderBottom: `1px solid ${C.border1}` } },
+          h('span', { style: { width: 44, height: 44, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', background: C.layer2, color: C.label } }, Icon.office(20)),
+          h('div', { style: { flex: 1, minWidth: 0 } }, h('div', { style: { fontWeight: 700, fontSize: 17 } }, t('office')), h('div', { style: { fontSize: SMALL, color: C.muted } }, staffed ? t('officeSub', { working: inArea('desk').length, waiting: waiting.length, resting: inArea('rest').length }) : t('officeHint'))),
+        ),
+        h(
+          'div',
+          { className: 'dshb-scroll', ref: setBox, style: { flex: 1, display: 'flex', scrollbarGutter: 'stable' } },
+          staffed ? scene : h('div', { style: { margin: 'auto' } }, h(Empty, { icon: Icon.office(28), title: t('officeEmptyTitle'), body: t('officeEmptyBody'), action: h(Btn, { kind: 'primary', icon: Icon.team(14), onClick: onTeams, 'data-dsh-bots-office-hire': true }, t('officeHire')) })),
+        ),
       );
     }
 
@@ -14015,6 +14385,8 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         main = ticketId ? h(TicketDetail, { key: ticketId, t, id: ticketId, env: env2, toast: showToast, onBack: () => setTicketId(null) }) : h(TasksView, { t, bots, focusBot: tasksBot, onOpen: setTicketId, env: env2, toast: showToast });
       } else if (shownView === 'activity') {
         main = h(ActivityView, { t, bots });
+      } else if (shownView === 'office') {
+        main = h(OfficeView, { t, bots, primaryId, onTeams: () => setView('teams') });
       } else if (shownView === 'usage') {
         main = h(UsageView, { t, bots });
       } else if (shownView === 'memory') {
@@ -14048,6 +14420,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
           onEditTeam: (id) => setTeamEdit({ id }),
           onTeams: () => setView('teams'),
           onActivity: () => setView('activity'),
+          onOffice: () => setView('office'),
           onUsage: () => setView('usage'),
           onMemory: () => setView('memory'),
           onApps: () => openApps(),
@@ -14502,6 +14875,18 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         activitySub: 'Every message between you, your bots and their schedules.',
         activityEmptyTitle: 'Nothing yet',
         activityEmptyBody: 'When bots message each other, or you message a bot, it shows up here.',
+        office: 'Office',
+        officeHint: 'What every bot is doing, in one picture',
+        officeSub: '{working} working · {waiting} waiting for you · {resting} resting',
+        officeFront: 'Front desk',
+        officeWaiting: 'Waiting for you',
+        officeClear: 'nothing right now',
+        officeRest: 'Break area',
+        officeDesks: 'Desks',
+        officeTasks: 'Tasks running: {n}',
+        officeEmptyTitle: 'No teammates here yet',
+        officeEmptyBody: 'Hire a team, and this is where you see who is working, who waits for you and who is resting.',
+        officeHire: 'Hire a team',
         filterBot: 'Filter by bot',
         allBots: 'All bots',
         status_running: 'Working',
@@ -16082,6 +16467,18 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         activitySub: '你、你的 Bot 以及定时任务之间的所有消息。',
         activityEmptyTitle: '暂无动态',
         activityEmptyBody: 'Bot 之间互发消息，或你给 Bot 发消息时，会显示在这里。',
+        office: '办公室',
+        officeHint: '一眼看到每个 Bot 在做什么',
+        officeSub: '{working} 个在忙 · {waiting} 个等你处理 · {resting} 个在休息',
+        officeFront: '前台',
+        officeWaiting: '等你处理',
+        officeClear: '暂时没有',
+        officeRest: '休息区',
+        officeDesks: '工位',
+        officeTasks: '正在运行的任务：{n}',
+        officeEmptyTitle: '办公室里还没有队友',
+        officeEmptyBody: '雇用一支团队，就能在这里看到谁在忙、谁在等你、谁在休息。',
+        officeHire: '雇用一支团队',
         filterBot: '按 Bot 筛选',
         allBots: '全部 Bot',
         status_running: '工作中',

@@ -216,6 +216,18 @@
   "hookFull": "There are {n} hooks, as many as Bots keeps. Delete one under Settings → Hooks to add another.",
   "hookCopyUrl": "Copy address",
   "needHookWords": "What the script added",
+  "office": "Office",
+  "officeHint": "What every bot is doing, in one picture",
+  "officeSub": "{working} working · {waiting} waiting for you · {resting} resting",
+  "officeFront": "Front desk",
+  "officeWaiting": "Waiting for you",
+  "officeClear": "nothing right now",
+  "officeRest": "Break area",
+  "officeDesks": "Desks",
+  "officeTasks": "Tasks running: {n}",
+  "officeEmptyTitle": "No teammates here yet",
+  "officeEmptyBody": "Hire a team, and this is where you see who is working, who waits for you and who is resting.",
+  "officeHire": "Hire a team",
   "apps": {
     "keenable": {
       "name": "Keenable Search",

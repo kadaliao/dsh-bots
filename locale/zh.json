@@ -216,6 +216,18 @@
   "hookFull": "已经有 {n} 个 Hook，到上限了。先在「设置 → Hook」里删掉一个再添加。",
   "hookCopyUrl": "复制地址",
   "needHookWords": "脚本补充的内容",
+  "office": "办公室",
+  "officeHint": "一眼看到每个 Bot 在做什么",
+  "officeSub": "{working} 个在忙 · {waiting} 个等你处理 · {resting} 个在休息",
+  "officeFront": "前台",
+  "officeWaiting": "等你处理",
+  "officeClear": "暂时没有",
+  "officeRest": "休息区",
+  "officeDesks": "工位",
+  "officeTasks": "正在运行的任务：{n}",
+  "officeEmptyTitle": "办公室里还没有队友",
+  "officeEmptyBody": "雇用一支团队，就能在这里看到谁在忙、谁在等你、谁在休息。",
+  "officeHire": "雇用一支团队",
   "apps": {
     "keenable": {
       "name": "Keenable 搜索",
