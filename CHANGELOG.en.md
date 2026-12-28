@@ -7,6 +7,7 @@ version is out ([Updates](docs/guide.en.md#updates)).
 
 ## Unreleased
 
+- **The office: every bot in one picture.** Click **Office** in the sidebar. A bot at work sits at its own desk, with what it is doing and for how long over its head; one that needs you (a question, an approval, a task that failed or is stuck) stands in **Waiting for you**; the rest are in the **Break area**, grey while offline. Desks stand by team, and the dispatcher is at the front desk. Click a bot to open its chat, or the question or task it waits with; click the bubble over it to open the task it is on. With several tasks at once, the number beside its face says how many are running. The picture follows the bots by itself, and Harness's light or dark appearance. Not in the phone app yet. See [The office](docs/guide.en.md#the-office-who-is-doing-what-at-a-glance).
 - **Bots can update itself while idle.** Switch on **Update Bots by itself while idle** under **Settings → General → Updates** (off by default), and a stable version that has been out for 24 hours installs itself while no conversation, task or background work runs and you are not on the Bots panel, with the same compatibility check and the same way back as **Update**. While it waits, the panel says what for; afterwards it says which version is in, or why it failed. If Harness has to be restarted, it tells you and does not do it itself. Only for Bots installed from npm, and a Harness window has to be open. See [Updates](docs/guide.en.md#updates).
 
 ## 0.39.1 — 2026-12-27

@@ -25,6 +25,8 @@ handing out work to the phone app and Feishu, one topic per episode, two to thre
   that opened it. What needs your approval waits for you; choose "Always allow" and the bot stops asking about that exact step.
 - **A board.** Every request is a card, numbered within its project (`OPC-12`), and a card can wait for others; drag
   one from To do to In progress and work starts.
+- **The office.** Every bot in one picture: at its desk with what it is doing over its head, in **Waiting for you** when
+  it needs you, or in the break area. Click one to open its chat, its question or its task.
 - **A chat that reads like a chat app.** Reply to any message to open a thread, where the bot sees that message and
   what came before it. Message actions (**Reply** and **Mark read** on final deliveries) sit at the bottom right of each
   message, a report opens its task or the request it is for, a **Latest messages** button jumps back when you scroll up, and structured question reports offer clickable choices
