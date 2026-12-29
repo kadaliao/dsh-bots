@@ -316,12 +316,14 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   saying what you get rather than who does it ("Q3 competitor pricing table (North America + Europe)", not "@scout
   researches North American pricing"). Tasks for the same request count toward it, and what you add later joins it.
   When the dispatcher did not restate one, the title is your own words, and the page says so.
-- Cards filed for later start in **To do**. Follow the work in **In progress**. **Waiting for you** holds questions,
-  tool approvals and work that stalled or failed. Dropped cards fold away below.
+- Cards filed for later start in **To do**. Follow the work in **In progress**. A card whose own tasks are done stays
+  there while sub-tasks they handed on have not ended, and says how many; it is done once they have. **Waiting for you**
+  holds questions, tool approvals and work that stalled or failed. Dropped cards fold away below.
 - **To review** holds results you haven’t opened yet, including cards the dispatcher marked done. The sidebar shows
   the count beside **Requests**. Choose **Only show results to review** to find them across pages. When you open a
   card and its details load, it moves to **Done**. When knowing that it is done is enough, click **Mark read** at the
-  bottom right of the card instead, which does not open it. A reopened card returns to **To review** when it finishes again.
+  bottom right of the card instead, which does not open it. A follow-up or a retry on a task or sub-task of a card
+  that is done, dropped or archived puts it back **In progress**, and it returns to **To review** when it finishes again.
   Cards you mark done yourself and cards already done before the upgrade count as read. Archived cards are excluded.
   Work that depends on a card can start as soon as it finishes, even before you review it. The mobile app's board also
   shows a **To review** tab and puts the unreviewed count on the **Board** tab icon; opening a loaded card in the
@@ -336,8 +338,8 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   about tasks that failed or got stuck stay too. This browser remembers the choice, and **Clear filters** does not change it.
 - **Order and dragging.** The first three columns show the latest change on top. To review, Done, dropped cards and
   **Archived** show the last to finish first. Viewing a result, archiving a task or renaming a card keeps its finish time.
-  Drag a card from **To do** to **In progress** to start it, or onto **Done** to mark it done (its tasks still under way
-  are closed after you confirm).
+  Drag a card from **To do** to **In progress** to start it, or onto **Done** to mark it done (its tasks and sub-tasks
+  still under way are closed after you confirm).
 - **File a card yourself**: in **New card**, write what you want in the box (the first line is the title, the rest the
   description), choose a project and who takes it, and press ⌘ or Ctrl + Enter to start it. For a project that is not
   there yet, choose **+ New project…** and name it: it is made along with the card, folder and all. Given to the
@@ -381,10 +383,10 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   button opens it as a floating card (Esc or a click elsewhere closes it). The sub-tasks teammates handed on are in it too,
   however deep, and the switch on top shows them two ways: **List** has one row per task, a sub-task naming the task it is
   part of; **Tree** starts from the card and shows who handed work to whom, and a click on a task opens it. Its lines stand
-  for handing out only, not for the order the work runs in, and the progress on the board still counts only the card's own
+  for handing out only, not for the order the work runs in, and “1/3 done” on the board still counts only the card's own
   tasks. This browser remembers the view you picked.
   You can also **Rename** it, edit its description, move it to another project (it gets a number there), **Start** it,
-  **Mark done**, or **Drop it** (its unfinished tasks stop). A task's page has a **Back to request** action, and in
+  **Mark done**, or **Drop it** (its unfinished tasks and sub-tasks stop). A task's page has a **Back to request** action, and in
   chat the card's message and **Open request**, beside **Open task**, lead back too.
 - **History**: **History** on a card's page opens beside it everything about the request, in time order: each thing
   you said (in the panel, in a chat app or on the card's page), which bot took on which task, and every report of
@@ -424,7 +426,7 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   gets a note that doesn't wake it. When the bot that asked wants the reports back (to put several results together),
   they reach it at once instead and it passes them on; so do a sub-task's reports, and those of a task that came from
   no chat (a scheduled run). A report from a task that has already ended, or from a sub-task whose task has ended, is
-  only kept on the task. Anything else the working bot writes stays in the task's conversation.
+  only kept on the task; what such a sub-task delivers is listed among the results on the card's page. Anything else the working bot writes stays in the task's conversation.
 - **Trouble goes to the bot that asked first**: when a task is blocked, fails or gets stuck, the bot that handed it out is
   woken. It can supply what is missing, retry the task, or give the work to another bot and stop the old task. Meanwhile
   the request stays **In progress**, the task reads **Bot on it**, and it neither counts as waiting for you nor notifies
@@ -438,9 +440,10 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   to the task that asked for it. A sub-task that is blocked, fails or gets stuck is for that task to deal with, not for
   you: it reads **Bot on it**, is not under **Needs you** and does not notify your phone. You hear of the task that
   opened it, as above, when that one cannot go on either. A question or an approval in a sub-task still comes to you.
-  When a task ends, its sub-tasks that are still blocked or stuck stop with it; those at work go on.
+  When a task ends, its sub-tasks that are still blocked or stuck stop with it; those at work, queued or waiting for
+  your answer go on, and the request is done only once they have ended.
 - **Once a request is done or dropped**, a task of it that failed no longer counts as waiting for you: it is listed
-  under **Recently done**, still marked **Failed**.
+  under **Recently done**, still marked **Failed**. If you have it tried again after that and it fails again, you hear of it.
 - **How many at once**: 4 tasks are worked on at the same time; more wait in line and start as others finish. A
   person's message to a task that has already started (a follow-up, an answer) may use one place more, so new work
   cannot hold it up; a bot's message to it, the dispatcher's too, waits for a free place, and the task shows as
