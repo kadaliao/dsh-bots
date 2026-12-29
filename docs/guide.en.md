@@ -506,7 +506,8 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
 ### The office: who is doing what, at a glance
 
 **Office** in the sidebar draws all your bots in one office. Where a bot is and how it holds itself tell what it is up
-to. It is day there while Harness is in its light appearance, and night in the dark one:
+to. A bot wears its own color, and a picture avatar shows behind the round window of its helmet. It is day there while
+Harness is in its light appearance, and night in the dark one:
 
 - **At its desk**: its own conversation or a task of it is running. It sits typing, with its screen and lamp on, and the
   bubble over its head says what it is doing and for how long, in the words of the live status. Every bot has its own
@@ -524,6 +525,9 @@ on a task to open that task. A bot with several tasks is drawn once: the number 
 running, and opens the list of its tasks. Tab moves from bot to bot and Enter opens one. With many bots or a narrow
 panel the office gets longer; scroll down for the rest. If your system asks for reduced motion, bots appear in their
 new place without walking there, and nothing else in the picture moves either.
+
+The pictures it is made of come with Bots. If you see avatars only and no furniture, they did not load: right after an
+upgrade, restart Harness once.
 
 Until the dispatcher has a teammate, this page offers to hire a team. The phone app does not have the office yet.
 
