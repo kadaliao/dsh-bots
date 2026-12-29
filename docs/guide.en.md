@@ -140,13 +140,13 @@ pages or the text inside files. Bots keeps about the latest 5,000 messages; olde
 the box to clear it. For cards on the board, use the board's own search box.
 In the phone app the search box is at the top of **Chat** and works the same (from version 1.0.4 of the app).
 
-On wide screens, drag the edge of the Bots navigation, thread or file preview to resize it. You can also Tab to the
-divider and use the left and right arrow keys, or press Home or End for the smallest or largest width. The chat itself
-is 880 pixels wide and centred; on a big screen you can widen it: move the pointer into the space beside the chat until
+On wide screens, drag the edge of the Bots navigation, thread, file preview or the list of tasks beside a page to
+resize it. You can also Tab to the divider and use the left and right arrow keys, or press Home or End for the smallest
+or largest width. The chat itself is 880 pixels wide and centred; on a big screen you can widen it: move the pointer into the space beside the chat until
 it shows left and right arrows, and drag. Both sides move together, and the messages and the composer follow, from 640
 pixels to the whole chat. Double-click to go back to the default width; the keyboard works on it as on the other
-dividers. This browser remembers each of these four widths separately. When space is tight, the thread opens over the
-chat, the file preview moves below it and the chat narrows for the time being. Widen the window to restore your
+dividers. This browser remembers each of these five widths separately (the tasks of a request and of a task share one).
+When space is tight, the thread opens over the chat, the file preview moves below it and the chat narrows for the time being. Widen the window to restore your
 widths. The panel follows Harness's appearance (**Settings → General → Appearance**: Light, Dark, or System) rather
 than keeping a separate theme of its own.
 
@@ -372,17 +372,20 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
 - **A card can wait for others**: on its page (**Starts after**), in **New card**, or by asking the dispatcher ("do
   OPC-12 after OPC-11"). It stays in To do and starts by itself once they are all done, with whoever you chose (the
   dispatcher, or one teammate), and reads what they delivered. If one of them is dropped or not done, it does not
-  start by itself, and the board says so.
+  start by itself, and the board says so. Cards already done or dropped are not offered.
 - Open a card for its description, collapsible **What you said** (folded by default once results arrive, toggleable any time),
   the question waiting for you (**Answer** opens its task), and delivered results newest first (the latest expanded by default,
   with delivered file cards ready to preview or download). The header puts **Tasks**, **Outputs** and **History**
   side by side. **Tasks** lists the tasks behind the card, with a button beside each to open its own conversation: on a wide
-  enough page the list is open from the start beside the content, and stays closed once you close it; on a narrower page the
-  button opens it as a floating card (Esc or a click elsewhere closes it). The sub-tasks teammates handed on are in it too,
+  enough page the list is open from the start beside the content, and stays closed once you close it; drag its
+  left edge to resize it. On a narrower page the button opens it as a floating card (Esc or a click elsewhere closes it). The sub-tasks teammates handed on are in it too,
   however deep, and the switch on top shows them two ways: **List** has one row per task, a sub-task naming the task it is
-  part of; **Tree** starts from the card and shows who handed work to whom, and a click on a task opens it. Its lines stand
-  for handing out only, not for the order the work runs in, and the progress on the board still counts only the card's own
-  tasks. This browser remembers the view you picked.
+  part of; **Tree** starts from the card and shows who handed work to whom, a click on a task opens it, and the button
+  beside it opens its conversation. The lines of the tree stand for handing out only, not for the order the work runs in, and the progress on the board still counts only the card's own
+  tasks. Beside the switch you pick the order: **Active first** (the default: what waits for you, then what is in
+  progress, then what is over, the last started first in each), **Newest first** or **Oldest first**, by when tasks
+  started. The tree is ordered level by level: a sub-task stays under the task that handed it on, and a branch with an
+  active sub-task counts as active. This browser remembers the view and the order you picked.
   You can also **Rename** it, edit its description, move it to another project (it gets a number there), **Start** it,
   **Mark done**, or **Drop it** (its unfinished tasks stop). A task's page has a **Back to request** action, and in
   chat the card's message and **Open request**, beside **Open task**, lead back too.
