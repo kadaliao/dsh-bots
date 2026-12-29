@@ -316,12 +316,14 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   saying what you get rather than who does it ("Q3 competitor pricing table (North America + Europe)", not "@scout
   researches North American pricing"). Tasks for the same request count toward it, and what you add later joins it.
   When the dispatcher did not restate one, the title is your own words, and the page says so.
-- Cards filed for later start in **To do**. Follow the work in **In progress**. **Waiting for you** holds questions,
-  tool approvals and work that stalled or failed. Dropped cards fold away below.
+- Cards filed for later start in **To do**. Follow the work in **In progress**. A card whose own tasks are done stays
+  there while sub-tasks they handed on have not ended, and says how many; it is done once they have. **Waiting for you**
+  holds questions, tool approvals and work that stalled or failed. Dropped cards fold away below.
 - **To review** holds results you haven’t opened yet, including cards the dispatcher marked done. The sidebar shows
   the count beside **Requests**. Choose **Only show results to review** to find them across pages. When you open a
   card and its details load, it moves to **Done**. When knowing that it is done is enough, click **Mark read** at the
-  bottom right of the card instead, which does not open it. A reopened card returns to **To review** when it finishes again.
+  bottom right of the card instead, which does not open it. A follow-up or a retry on a task or sub-task of a card
+  that is done, dropped or archived puts it back **In progress**, and it returns to **To review** when it finishes again.
   Cards you mark done yourself and cards already done before the upgrade count as read. Archived cards are excluded.
   Work that depends on a card can start as soon as it finishes, even before you review it. The mobile app's board also
   shows a **To review** tab and puts the unreviewed count on the **Board** tab icon; opening a loaded card in the
@@ -336,8 +338,8 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   about tasks that failed or got stuck stay too. This browser remembers the choice, and **Clear filters** does not change it.
 - **Order and dragging.** The first three columns show the latest change on top. To review, Done, dropped cards and
   **Archived** show the last to finish first. Viewing a result, archiving a task or renaming a card keeps its finish time.
-  Drag a card from **To do** to **In progress** to start it, or onto **Done** to mark it done (its tasks still under way
-  are closed after you confirm).
+  Drag a card from **To do** to **In progress** to start it, or onto **Done** to mark it done (its tasks and sub-tasks
+  still under way are closed after you confirm).
 - **File a card yourself**: in **New card**, write what you want in the box (the first line is the title, the rest the
   description), choose a project and who takes it, and press ⌘ or Ctrl + Enter to start it. For a project that is not
   there yet, choose **+ New project…** and name it: it is made along with the card, folder and all. Given to the
@@ -381,17 +383,18 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   left edge to resize it. On a narrower page the button opens it as a floating card (Esc or a click elsewhere closes it). The sub-tasks teammates handed on are in it too,
   however deep, and the switch on top shows them two ways: **List** has one row per task, a sub-task naming the task it is
   part of; **Tree** starts from the card and shows who handed work to whom, a click on a task opens it, and the button
-  beside it opens its conversation. The lines of the tree stand for handing out only, not for the order the work runs in, and the progress on the board still counts only the card's own
+  beside it opens its conversation. The lines of the tree stand for handing out only, not for the order the work runs in, and “1/3 done” on the board still counts only the card's own
   tasks. Beside the switch you pick the order: **Active first** (the default: what waits for you, then what is in
   progress, then what is over, the last started first in each), **Newest first** or **Oldest first**, by when tasks
   started. The tree is ordered level by level: a sub-task stays under the task that handed it on, and a branch with an
   active sub-task counts as active. This browser remembers the view and the order you picked.
   You can also **Rename** it, edit its description, move it to another project (it gets a number there), **Start** it,
-  **Mark done**, or **Drop it** (its unfinished tasks stop). A task's page has a **Back to request** action, and in
+  **Mark done**, or **Drop it** (its unfinished tasks and sub-tasks stop). A task's page has a **Back to request** action, and in
   chat the card's message and **Open request**, beside **Open task**, lead back too.
 - **History**: **History** on a card's page opens beside it everything about the request, in time order: each thing
   you said (in the panel, in a chat app or on the card's page), which bot took on which task, and every report of
-  every task with the files it delivered. Click a task, or **Open task**, to go to it; on a narrow window the history
+  every task with the files it delivered. When what you said answered a question of a task (or of a sub-task), its bubble
+  quotes that question first. Click a task, or **Open task**, to go to it; on a narrow window the history
   covers the page, and Esc or the cross closes it.
 - **Add to a card on its page**: the box at the bottom of a card's page works like sending `OPC-12 add…` in the chat.
   While one task works on the card, the message goes straight to that task and the dispatcher gets a note without
@@ -427,7 +430,7 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   gets a note that doesn't wake it. When the bot that asked wants the reports back (to put several results together),
   they reach it at once instead and it passes them on; so do a sub-task's reports, and those of a task that came from
   no chat (a scheduled run). A report from a task that has already ended, or from a sub-task whose task has ended, is
-  only kept on the task. Anything else the working bot writes stays in the task's conversation.
+  only kept on the task; what such a sub-task delivers is listed among the results on the card's page. Anything else the working bot writes stays in the task's conversation.
 - **Trouble goes to the bot that asked first**: when a task is blocked, fails or gets stuck, the bot that handed it out is
   woken. It can supply what is missing, retry the task, or give the work to another bot and stop the old task. Meanwhile
   the request stays **In progress**, the task reads **Bot on it**, and it neither counts as waiting for you nor notifies
@@ -441,9 +444,10 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   to the task that asked for it. A sub-task that is blocked, fails or gets stuck is for that task to deal with, not for
   you: it reads **Bot on it**, is not under **Needs you** and does not notify your phone. You hear of the task that
   opened it, as above, when that one cannot go on either. A question or an approval in a sub-task still comes to you.
-  When a task ends, its sub-tasks that are still blocked or stuck stop with it; those at work go on.
+  When a task ends, its sub-tasks that are still blocked or stuck stop with it; those at work, queued or waiting for
+  your answer go on, and the request is done only once they have ended.
 - **Once a request is done or dropped**, a task of it that failed no longer counts as waiting for you: it is listed
-  under **Recently done**, still marked **Failed**.
+  under **Recently done**, still marked **Failed**. If you have it tried again after that and it fails again, you hear of it.
 - **How many at once**: 4 tasks are worked on at the same time; more wait in line and start as others finish. A
   person's message to a task that has already started (a follow-up, an answer) may use one place more, so new work
   cannot hold it up; a bot's message to it, the dispatcher's too, waits for a free place, and the task shows as
@@ -467,8 +471,12 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   box reads **Answering:** and the question, so you know what you answer before you send. To add something that is not an
   answer, click **×** on that line: the question goes on waiting. A report that comes while you write changes neither the
   question you chose nor what you wrote. In the list of reports each question is marked **Needs your answer** or
-  **Answered**; once the task has ended none waits any more, and one you never answered is not marked as answered. The
-  phone app's task page does not have this yet. The newest report comes first
+  **Answered**; once the task has ended none waits any more, and one you never answered is not marked as answered.
+  **Under a question that was answered stands its answer**, with who gave it and when: what you wrote on the task's page
+  or in a chat app, or what the bot that handed out the task answered for you, images and files included. One message
+  that answered several questions stands under each. Of a very long answer the first 4000 characters are kept here; the
+  bot got all of it. A question answered in an older version is only marked **Answered**, as what was said was not kept
+  with it. The phone app's task page does not have any of this yet. The newest report comes first
   and is the one shown in full; **Show more** opens an older one. A task with sub-tasks has a **Sub-tasks** button
   in the header, which lists them the way **Tasks** does on a request's page. The button beside its parent or a sub-task
   opens that task's conversation. When the task counts toward a card, what you send it from its page is also
@@ -477,19 +485,24 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   **Tasks** tab lists what it is working on.
 - **What bots say to each other stays out of your way**: in a bot's chat, hand-offs, reports and messages between
   bots run together as one quiet group under your conversation with it; those about a task that came from a thread
-  show in that thread. **Settings → General → Messages between bots**
+  show in that thread. A scheduled run's prompt, and the messages about the tasks it opens, stay out of the chat and
+  are on the **Activity** page; what the bot tells you about it still shows in the chat. **Settings → General → Messages between bots**
   sets how much of them shows, the same on every device: **One line** (the default: who hands what to whom, its
   stage and time; a click opens the task, the icon at the right its request), **Short** (and the first two lines of the message) or **Full** (the whole
   message, with the task's card). The bot's replies to you read like the main conversation, without a box.
 - **Live status**: while a bot works, its chat, open thread, and task detail page show what it is doing right now and
-  for how long ("Running `npm test` · 42s", "Thinking · 8s", then the step and the time since it started); click that
-  working row to expand the current turn's execution steps in place—seeing completed stages, active or parallel tool
-  calls, and each step's duration updating live without opening the Harness conversation. The bot's line in the list,
-  its rows in **Tasks**, and any running hand-off update alongside it every second or two. Expanded steps are kept in
-  memory for the current running turn only (capped at the latest 100 entries per session) and cleared once the turn
-  ends, the task stops, or the session changes; only observable stages and the same scrubbed, clipped tool summaries
-  show (a command's first line, a file's name, the words searched for, with keys and tokens taken out)—never tool
-  return contents or raw internal model reasoning.
+  for how long ("Running `npm test` · 42s", "Thinking · 8s", then the step and the time since it started). What the bot
+  says as it goes ("The fields match, now the tests") shows instead of "Thinking" until it says the next thing; when it
+  calls its tools from a program (Harness's PTC mode), you see the call that runs now, or the program's own description.
+  Click that working row to expand the current turn's execution steps in place—seeing completed stages, active or
+  parallel tool calls, and each step's duration updating live without opening the Harness conversation. What the bot said
+  is a heading over what it did next, a program's calls stand indented under it, and thinking under 3 seconds gets no
+  row. The bot's line in the list, its rows in **Tasks**, and any running hand-off update alongside it every second or
+  two. Expanded steps are kept in memory for the current running turn only (capped at the latest 100 entries per
+  session) and cleared once the turn
+  ends, the task stops, or the session changes; only observable stages, what the bot says as it goes, and tool summaries
+  show (a command's first line, a file's name, the words searched for, a program's description), all clipped and with
+  keys and tokens taken out—never a program's code, tool return contents or raw internal model reasoning.
 - **Progress is looked up before it is told**: a task that shows **Working** is not finished, but its conversation may
   have stopped. When you ask how work is going, or the dispatcher is about to say so itself, it first looks whether
   each task is running right now; for one that stopped without a report, it tells you so and asks its bot for a
@@ -502,7 +515,8 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
 ### The office: who is doing what, at a glance
 
 **Office** in the sidebar draws all your bots in one office. Where a bot is and how it holds itself tell what it is up
-to. It is day there while Harness is in its light appearance, and night in the dark one:
+to. A bot wears its own color, and a picture avatar shows behind the round window of its helmet. It is day there while
+Harness is in its light appearance, and night in the dark one:
 
 - **At its desk**: its own conversation or a task of it is running. It sits typing, with its screen and lamp on, and the
   bubble over its head says what it is doing and for how long, in the words of the live status. Every bot has its own
@@ -520,6 +534,9 @@ on a task to open that task. A bot with several tasks is drawn once: the number 
 running, and opens the list of its tasks. Tab moves from bot to bot and Enter opens one. With many bots or a narrow
 panel the office gets longer; scroll down for the rest. If your system asks for reduced motion, bots appear in their
 new place without walking there, and nothing else in the picture moves either.
+
+The pictures it is made of come with Bots. If you see avatars only and no furniture, they did not load: right after an
+upgrade, restart Harness once.
 
 Until the dispatcher has a teammate, this page offers to hire a team. The phone app does not have the office yet.
 

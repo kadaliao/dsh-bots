@@ -38,7 +38,8 @@ tools do, and what the plugin stores. It describes the current version; what cha
 
 All routes live under `/__dsh_bots/`. GET returns JSON; state-changing calls are `POST` with
 `content-type: application/json` and return `{ ok: true, ... }` or `{ ok: false, reason }`. A body may be up to 4 MB
-(`images`: 40 MB). An unknown path answers `no such route`.
+(`images`: 40 MB). An unknown path answers `no such route`. `GET office/day.webp` and `office/night.webp` are the pictures
+the panel draws the office with (made by `scripts/office-art.py`, which also writes their table, `OFFICE_ART` in `client.js`).
 
 Words: the panel says **task**, **request** and **thread**; the code, routes, tools and files say **ticket**, **need**
 and **discussion** (a thread forked from a conversation) or **Thread** (where a message came from and replies go, see
@@ -109,16 +110,23 @@ itself again when Harness closes it within 3 s of `rotatedAt` (Harness closes th
 behind it is archived).
 
 `Activity` is what a Session does right now, while a turn runs: `{ kind: 'thinking' | 'tool' | 'writing', tool?,
-detail?, startedAt, stepAt, steps }`. `tool` is the running tool's name; `detail` a summary of what it works on, ≤ 80
-characters, only for tools the Host knows: a shell command's first line (`bash`, `pwsh`), a file's name (`read`,
+detail?, note?, startedAt, stepAt, steps }`. `tool` is the running tool's name; `detail` a summary of what it works on,
+≤ 80 characters, only for tools the Host knows: a shell command's first line (`bash`, `pwsh`), a file's name (`read`,
 `edit`, `write`), the search words (`web_search`, `…_search`, `grep`), a page's host and path (`web_fetch`), the
-@handle work is handed to (`bot_send_message` with `to`; `#<id>` with `ticket`; none for a report), a skill's name.
+@handle work is handed to (`bot_send_message` with `to`; `#<id>` with `ticket`; none for a report), a skill's name, a
+program's own `description` (`run_code`, `cua_run_code`; never its code). While a program runs, the latest call it makes
+shows in its place (Harness's `tool/ptc-dispatch-start` and `tool/ptc-dispatch` events), unless the program has a
+`detail` and that call has none. `note`: what the bot last said beside its tool calls in this turn, one line without
+markdown, ≤ 160 characters; absent until it says something, and again once it writes its answer.
 Channel tokens and anything shaped or named like a key, token or password are replaced with `<redacted>`; tool
-results are never read. `startedAt`: the turn's start; `stepAt`: the current activity's; `steps`: model calls so far
-in the turn. The panel words it from `tool`, `detail` and its own dictionary.
+results and the model's reasoning are never read. `startedAt`: the turn's start; `stepAt`: the current activity's;
+`steps`: model calls so far in the turn (a program's calls do not count). The panel words it from `tool`, `detail` and
+its own dictionary, and shows `note` in place of "Thinking".
 
-`ActivityStep` is one entry in `GET activity/steps`'s `items`: `{ id, kind: 'thinking' | 'tool' | 'writing', tool?,
-detail?, step, startedAt, endedAt? }`. Entries without `endedAt` are still running (parallel tool calls stay open until
+`ActivityStep` is one entry in `GET activity/steps`'s `items`: `{ id, kind: 'thinking' | 'tool' | 'writing' | 'note',
+tool?, detail?, note?, parent?, step, startedAt, endedAt? }`. A `note` entry is something the bot said (`note`), listed
+ahead of the calls it came with and ended as it starts. `parent`: the `id` of the program that made this call; its calls
+follow it in the list. Entries without `endedAt` are still running (parallel tool calls stay open until
 each call's result arrives). Tool entries reuse the same scrubbed, clipped `tool` and `detail` summaries as `Activity`;
 tool return contents and internal model reasoning text are never stored or returned. Steps live in memory for the
 current running turn only (capped at the latest 100 entries per Session; when older completed entries are evicted,
@@ -546,11 +554,11 @@ replied message, so it sees that message and what came before, and nothing the m
 | Method | Path | Body / query | Answer |
 |---|---|---|---|
 | POST | `send` | `{ to, text, replyTo?, images?, files? }` | `{ ok, sessionId, message }`: `message` is the logged message (`topic`: the root id when it went into a thread; `pending`); none for `/new` alone. `replyTo`: a main-chat message opens (or joins) its thread; a message in a thread keeps it in that thread, quoted. Refused: `/new` in a thread (`a thread has no new topic: send /new in the main chat`), a message of another bot's chat (`that message is not in this chat`). With `images` or `files` ([File references](#file-references)), `text` may be empty |
-| GET | `messages` | `?bot=<id>&limit=200&includeFrom=unread` | `{ items: Message[], threads: { [rootId]: ThreadSummary }, unread: number, firstUnread?: string }`: the chat as it was said, oldest first (messages whose `chat` is the bot, and those without `chat` from or to it), the messages of threads among the rest with their `quote` (the window as it is: a root older than it is not brought along); `threads` for each item that has a thread |
+| GET | `messages` | `?bot=<id>&limit=200&includeFrom=unread` | `{ items: Message[], threads: { [rootId]: ThreadSummary }, unread: number, firstUnread?: string }`: the chat as it was said, oldest first (messages whose `chat` is the bot, and those without `chat` from or to it), the messages of threads among the rest with their `quote` (the window as it is: a root older than it is not brought along); `threads` for each item that has a thread. A scheduled run's prompt and what bots say to each other about its work are left out |
 | GET | `messages` | `?bot=<id>&at=<messageId>` | the same, reaching back to that message when it is older than the window (what a search went to); an id that is not in the chat changes nothing |
 | GET | `messages/search` | `?q=<words>&bot=<id>&limit=30` | `{ ok, total: number, items: { id, bot, from, at, text, via?, who? }[] }`: messages between the person and the bots (`user`, `reply`, `dm`, `report`; not bot to bot, not `hidden`) whose text or file names hold every word of `q`, in any case, newest first. `bot`: the chat it is in; `text`: one line of at most 120 characters around the first word. `limit` at most 100; an empty `q` finds nothing |
 | GET | `messages` | `?bot=<id>&topic=<rootId>&limit=500` | `{ items: [root, ...replies], threads }` for one thread |
-| GET | `messages` | `?limit=200` | every message, oldest first |
+| GET | `messages` | `?limit=200` | every message, oldest first, scheduled runs too |
 | POST | `messages/seen` | `{ bot, id }` | `{ ok, unread }` after reading through this main-chat reply in log order. An earlier receipt has no effect. An unknown reply or one from another chat returns `{ ok: false, reason }` |
 | POST | `threads/seen` | `{ bot, root }` | `{ ok, unread: 0 }`: the thread's replies up to now count as read (kept in `discussions.json`, so the same on every device) |
 
@@ -651,6 +659,7 @@ Message = {
   ticket?: string,                  // a task's report, or a message that went to that task
   status?: 'done' | 'blocked' | 'question' | 'stalled' | 'failed',
   added?: true,                     // a message added to a task opened earlier
+  scheduled?: boolean,              // a `dm` between bots: on the one that opened a task, whether a scheduled run's work opened it; on one outside a task, `true` when sent in such work
   notSent?: true, choices?: string[],   // plain text of a turn with several places, sent to none of them
   stopped?: true,                   // the person stopped the bot here: on what it had said so far, else on their last message of the turn
   error?: string,                   // a failed turn's notice
@@ -826,7 +835,8 @@ Ticket = {
   files?: FileRef[],                   // the files its assignment references, ≤ 10
   reports: { at, status: 'progress' | 'done' | 'blocked' | 'question', text,  // newest 200, each ≤ 20 000 characters
     question?,                         // on a `question`: what it asks, one line, ≤ 300 characters
-    answeredAt?, lapsed?: true }[],    // on a `question`: when it was answered (0: not yet); nobody waits for it any more
+    answeredAt?, lapsed?: true,        // on a `question`: when it was answered (0: not yet); nobody waits for it any more
+    answer?: { by: 'user' | 'bot', botId?, via?, who?, text, images?: string[], files?: FileRef[] } }[],  // what answered it (`text` ≤ 4000 characters, the worker got all of it); absent on one answered in Bots 0.42 or older
   createdAt, updatedAt, startedAt?,
   lastEventAt?,                        // latest event in its Session
   lastHumanAt?, lastRequesterAt?,      // latest message from a person / from the requester
@@ -893,7 +903,8 @@ person. The worker's tool result says where it was shown.
 A `done` report ends the task, except while a person's message to it waits unread (pending in its conversation, or
 parked for a slot): the report is passed on as usual, the task stays open (`addReport(…, { keepOpen: true })`), and
 the worker's tool result says the message comes next and to report again. A report from a task that has ended, or from
-a sub-task whose parent has ended, is only recorded.
+a sub-task whose parent has ended, is only recorded; the page of the need shows such a sub-task's `done` report among
+its results.
 
 ### Trouble
 
@@ -923,10 +934,10 @@ checking its parent). A sub-task's questions and approvals still wait for the pe
 
 Trouble of a task whose purpose is over is nobody's: the row has `moot: true` and is left out in the same places. That
 is a sub-task whose parent task has ended, unless a person wrote to it or retried it since, and a failed task of a need
-that is `done` or `stopped`, unless it was reopened after the need was `closed`. A need `closed` while the requester has
-the trouble also ends that without a post.
+that is `done` or `stopped`, unless a person wrote to it or retried it after the need's other tasks had ended. A need
+`closed` while the requester has the trouble also ends that without a post.
 A task that ends stops its open sub-tasks in trouble (`ended.by: 'system'`), and theirs; the upkeep does so for ones that
-got into trouble later. Those at work, or waiting for the person's answer, go on.
+got into trouble later. Those at work, or waiting for the person's answer, go on, and keep their need `working`.
 
 ### Routes
 
@@ -941,7 +952,7 @@ TicketRow = { id, title, botId, stage, requester: { kind: 'bot', botId } | { kin
 TicketView = TicketRow & {
   text, parentId?, children: string[], requesterSessionId: string | null, origin,
   startedAt?, ended?, error?, archivedAt?, nudgedAt?, stalledAt?, retries? /* when not 0 */, fallback? /* { at, from?, to, error }: on the bot's fallback model now */,
-  reports: { at, status, text, question?, waiting?: true, answered?: true, files?: Delivered[], options?: { label, description? }[], multiSelect?: true, askKey?: { app, name, missing? } }[],   // `files`: what the worker handed over with it. On a `question` report: `question`, what it asks in one line (`text` holds it too); `waiting` or `answered`, neither when the task ended or went on without an answer; `askKey`, the app whose key it asks for; `options`/`multiSelect`, optional structured choices
+  reports: { at, status, text, question?, waiting?: true, answered?: true, files?: Delivered[], options?: { label, description? }[], multiSelect?: true, askKey?: { app, name, missing? }, answeredAt?, answer?: { by: 'user' | 'bot', botId?, via?, who?, text, images?: Image[], files?: FileRef[] } }[],   // `files`: what the worker handed over with it. On a `question` report: `question`, what it asks in one line (`text` holds it too); `waiting` or `answered`, neither when the task ended or went on without an answer; `askKey`, the app whose key it asks for; `options`/`multiSelect`, optional structured choices; `answer`, what an `answered` one was answered with, and `answeredAt`, when (both absent when that was not kept, by Bots 0.42 and older): `by` the person (`via` and `who`: the chat app and their name there) or the bot that asked for the work (`botId`)
   threads: { key, kind, label }[],
   runs: { id, trigger, title, start, end, status, tokens, calls, cost }[],   // oldest first
   usage: { tokens, calls, cost },      // all calls made for the task, its memory summary included
@@ -979,6 +990,9 @@ adds to the task:
 Refused, with nothing sent or changed (`{ ok: false, reason }`): a question the task did not ask, one answered already,
 one that no longer waits because the task ended or went on without the answer, and any other type. When the message
 cannot be delivered, the question waits again.
+
+What the message says stays with each question it answers (`answer` in the task's `reports`), wherever it was written:
+here, in a chat, or by the bot that asked for the work with `bot_send_message`. What a hook adds is no answer.
 
 ### The watchdog and restarts
 
@@ -1094,26 +1108,31 @@ NeedRow = {
   id, title, auto?, ref?: 'OPC-12', projectId?, number?, links?,
   status: 'todo' | 'waiting' | 'working' | 'failed' | 'done' | 'stopped',
   done, total, failed?, stalled?, waiting?: string[] /* task ids asking the person */,
+  runningSubtasks?: number,   // once its own tasks have ended: the sub-tasks, however deep, still queued, at work or waiting for an answer
   bots: string[], via?, who?, threadKey?, asked? /* the first message, ≤ 200 */,
   latest?: { status, at, botId, ticket, preview },   // a question waiting for the person first, else the latest report
   after?: { id, title, status, ref? }[], afterStuck?: true, afterError?: string, startWith?,   // a card in To do only
   createdAt, updatedAt, endedAt?, closed?, archivedAt?,
   review?: true, completion?: number,   // present together while the result awaits review
-  finishedAt?: number,   // `done` or `stopped`: `closed.at`, else when its last task ended, else `updatedAt`
+  finishedAt?: number,   // `done` or `stopped`: `closed.at`, else `endedAt` (when its last task ended, or its last sub-task delivered after that), else `updatedAt`
 }
 NeedView = NeedRow & { asks, description?, images?: Image[] /* those whose reference is still known */, files?: FileRef[], tickets: TicketRow[],
-  subtasks: (TicketRow & { parentId: string })[],   // every sub-task handed on from `tickets`, however deep, a parent before what it handed on; `status`, `done` and `total` do not count them. A `parentId` in neither list: that task was pruned
-  results: { at, botId, ticket, text, files?: Delivered[] }[] /* done reports with any handed-over files */ }
+  subtasks: (TicketRow & { parentId: string })[],   // every sub-task handed on from `tickets`, however deep, a parent before what it handed on; `done` and `total` do not count them. A `parentId` in neither list: that task was pruned
+  results: { at, botId, ticket, text, files?: Delivered[] }[] /* done reports with any handed-over files; a sub-task's only when it came after its parent's result or end, as nobody passes it on then */ }
 NeedHistoryItem =
-  | { kind: 'ask', at, text, via?, who? }                                 // the person's words (its `asks`)
+  | { kind: 'ask', at, text, via?, who?, questions?: { at, ticket, botId, text /* ≤ 300 */ }[] }   // the person's words (its `asks`); `questions`: those of its tasks and their sub-tasks they answered
   | { kind: 'task', at /* createdAt */, ticket, botId, title, stage }     // a task counted toward it
   | { kind: 'report', at, ticket, botId, status, text /* ≤ 4000 */, files?: Delivered[], options?: { label, description? }[], multiSelect?: true }   // every report of those tasks
 ```
 
 Status (first match): closed → `done` with `outcome: 'done'`, else `stopped`; `todo` with no task → `todo`; a task in
-`question`, or open with an unanswered `blocked` → `waiting` (one in [Trouble](#trouble)'s `triage` counts as open and working); a task open → `working`; all ended with one `done` →
-`done`; one `failed` → `failed`; else `stopped`. Work handed out (a task counted toward it, a start, or a merge into
-it) takes a card out of To do and makes a closed one live again. `state.needs` counts `waiting` (with `failed`),
+`question`, or open with an unanswered `blocked` → `waiting` (one in [Trouble](#trouble)'s `triage` counts as open and working); a task open → `working`; all ended, none `done` and
+one `failed` → `failed`; a sub-task of theirs, however deep, still queued, at work or waiting for an answer → `working`
+(with `runningSubtasks`; one blocked, failed or stalled holds nothing up); one `done` → `done`; else `stopped`. So a
+completion counts, and cards that wait for this one start, when the last of them has ended. Work handed out (a task
+counted toward it, a start, or a merge into it) takes a card out of To do and makes a closed one live again; so does a
+follow-up or a retry that opens one of its ended tasks or sub-tasks again. One that does not reach the worker leaves the
+task and the card as they were. `state.needs` counts `waiting` (with `failed`),
 `working` and `review` separately.
 
 **To review** holds unarchived `done` cards with a new result. Completion by tasks or the dispatcher counts once
@@ -1127,8 +1146,8 @@ finished, such as its tasks archived or a new title, moves `updatedAt` but not i
 **Archive**: the person may put away a card that is `done` or `stopped` (`archivedAt`). It leaves `GET needs` unless
 asked for (`archived`), keeps its number, tasks, results and the cards that wait for it, and is never pruned. Archiving
 does not touch `updatedAt`. It is back on the board when the person restores it (`updatedAt` is then now), and by
-itself when work is handed out for it again: a task counted toward it, a start, a merge into it, or a follow-up that
-reopens one of its tasks. A start that reaches no one leaves it archived.
+itself when work is handed out for it again: a task counted toward it, a start, a merge into it, or a follow-up or
+retry that reopens one of its tasks or sub-tasks. A start or follow-up that reaches no one leaves it archived.
 
 **Which need a task counts toward**, when the router home opens or adds to one with `bot_send_message`: the one `need`
 names (an id or a card; an unknown one is refused before anything opens: `no card OPC-99 on the board. …`); the need the task already counts toward (a
@@ -1139,7 +1158,7 @@ from any other conversation is ignored. The result's text ends with `It counts t
 ("<title>").` A card in To do is refused unless it came, or was named, in this turn (`need n… is a card the person keeps
 in To do; …`): only the person starts it.
 
-**What the router reads**: `Open needs: n… OPC-12 "<title>" (<status>[, <done>/<total> done]); …` (`openNeedsOf`: open
+**What the router reads**: `Open needs: n… OPC-12 "<title>" (<status>[, <done>/<total> done][, <n> sub-tasks still under way]); …` (`openNeedsOf`: open
 needs and ones changed in the last day, To do left out, ≤ 8), after `[Panel]` in a panel message and as its own text block before
 a chat message's source line.
 
@@ -1153,9 +1172,9 @@ a chat message's source line.
 | POST | `needs/create` | `{ title, description?, projectId? (id or key), assignee? (a bot), start? (default true), after?: (id \| ref)[], images?: string[], files?: string[] }` | `{ ok, ...NeedView, startError? }`: a card that could not be handed out is kept, in To do, and `startError` says why. With `after`: kept in To do, waiting, `assignee` as `startWith`. `images` (attachment ids from `POST images`) and `files` (paths in the card's folder, see [Starting a card](#starting-a-card), or full paths) are checked as a message's are, before anything is filed |
 | POST | `needs/<ref>/start` | `{ assignee? }` | `{ ok, ...NeedView }`; only a card in `todo` or `stopped` (`this card is under way already: …`); starts a waiting card at once. A file of the card that is gone keeps it as it was: `a file of this card was moved or deleted (<name>): put it back, or remove it from the card` |
 | POST | `needs/<id>/viewed` | `{ completion }` from the loaded `NeedView` | `{ ok, review }` with the remaining review flag. Only the matching card id and completion count. A stale receipt cannot acknowledge a later result or a merge target |
-| POST | `needs/<ref>/done` | `{}` | `{ ok, ...NeedView }`: open tasks ended `done` by the user, the card closed with `outcome: 'done'` |
+| POST | `needs/<ref>/done` | `{}` | `{ ok, ...NeedView }`: open tasks and sub-tasks ended `done` by the user, the card closed with `outcome: 'done'` |
 | POST | `needs/<ref>/rename` | `{ title }` | `{ ok, ...NeedView }` |
-| POST | `needs/<ref>/drop` | `{}` | `{ ok, ...NeedView }`: open tasks stopped by the user |
+| POST | `needs/<ref>/drop` | `{}` | `{ ok, ...NeedView }`: open tasks and sub-tasks stopped by the user |
 | POST | `needs/<ref>/merge` | `{ into: id \| ref }` | `{ ok, ...NeedView }` of the card that stays (Bots 0.24): the merged card's tasks and words move to it, and its old id finds it. `no card <into>`, `a card cannot be merged into itself` |
 | POST | `needs/<ref>/save` | `{ title?, description?, projectId? ('' for none), after?: (id \| ref)[] ([] for none), startWith?: bot ('' for the dispatcher), images?: string[], files?: string[] ([] for none: they replace the card's) }` | `{ ok, ...NeedView }`. Another project gives it the next number there, and the tasks it opens from then on work on that project (tasks it has keep theirs). In `files`, the full path of a file the card has keeps it as it is (one moved since can still be taken off); any other is checked as a message's is. Everything is checked before anything changes |
 | POST | `needs/<ref>/archive` | `{}` | `{ ok, ...NeedView }` with `archivedAt`; only a card that is `done` or `stopped` (`only a card that is done or dropped can be archived: …`). One already archived stays as it is |
@@ -1417,8 +1436,8 @@ task Session. Result `{ ok, text, ticket: TicketRow }`.
 ### `bot_need { need, action, title?, into?, project?, after?, start_with? }`
 
 The router home, or a conversation of no bot (it works in the dispatcher's home whether it routes or not). `need` and
-`into` take an id or a card (`OPC-12`). Actions: `rename` (`title`), `merge` (`into`), `drop` (its open tasks stop),
-`done` (open tasks closed, the need closed as done), `file` (`project`: a key; empty for none), `after` (`after`:
+`into` take an id or a card (`OPC-12`). Actions: `rename` (`title`), `merge` (`into`), `drop` (its open tasks and
+sub-tasks stop), `done` (those closed, the need closed as done), `file` (`project`: a key; empty for none), `after` (`after`:
 references or ids, comma-separated, empty for none; `start_with`: `@handle`). Result `{ ok, text, need: NeedRow }`.
 
 ### `bot_schedule { action, bot?, id?, title?, prompt?, kind?, at?, every_minutes?, time?, weekdays?, cron?, time_zone? }`

@@ -298,6 +298,16 @@ test('the person writes to a task with an image: a started task gets it in its c
   assert.match(textIn(last), /Here it is on mobile/);
 });
 
+test('an image alone answers a question of a task, which keeps it (#117)', async () => {
+  const t = api.tickets.list().find((x) => x.botId === forge().id);
+  await h.step(t.sessionId, { calls: [{ name: 'bot_send_message', args: { status: 'question', text: 'How should it look?' } }] });
+  const five = (await upload('five.png')).image;
+  const view = await api.request('POST', `/__dsh_bots/tickets/${t.id}/message`, { text: '', images: [five.id] });
+  const { answer } = view.reports.at(-1);
+  assert.deepEqual([answer.by, answer.text, answer.images.map((i) => [i.id, i.url])], ['user', '', [[five.id, five.url]]]);
+  assert.deepEqual(api.tickets.get(t.id).reports.at(-1).answer, { by: 'user', text: '', images: [five.id] });
+});
+
 test('a chat message\'s images reach the bot like the panel\'s: stored, after its words, shown in the chat, and passed on with the work', async () => {
   const until = async (ok) => {
     for (let i = 0; i < 400 && !ok(); i += 1) await sleep(5);

@@ -24,7 +24,7 @@ handing out work to the phone app and Feishu, one topic per episode, two to thre
   the bot that handed it out first, and to you only when that does not help; a sub-task's trouble stays with the task
   that opened it. What needs your approval waits for you; choose "Always allow" and the bot stops asking about that exact step.
   What a bot asks you in a task stays right above the message box of the task's page, however much it reports afterwards;
-  with several questions you answer one at a time, and see which one before you send.
+  with several questions you answer one at a time, and see which one before you send. Each question keeps the answer it got right under it.
 - **A board.** Every request is a card, numbered within its project (`OPC-12`), and a card can wait for others; drag
   one from To do to In progress and work starts.
 - **The office.** Every bot in one picture: at its desk with what it is doing over its head, in **Waiting for you** when
@@ -36,7 +36,7 @@ handing out work to the phone app and Feishu, one topic per episode, two to thre
   or an answer of your own, which stays put as new messages arrive.
   Send pictures and reference any file on your computer; the files a bot hands you show as
   cards and preview beside the chat (Markdown fills the preview pane width as you resize it). The panel shows an unread count for each bot’s main chat and a divider at the first unread reply;
-  while a bot is working, click its live status row to expand the current turn’s steps and timings in place without opening its Harness session, or **Stop** when it is on the wrong track. The search box in the sidebar finds bots, and what you and they said. The panel follows Harness's light and dark appearance.
+  while a bot is working, its live status row says what it is doing and what it last said about it; click the row to expand the current turn’s steps and timings in place without opening its Harness session, or **Stop** when it is on the wrong track. The search box in the sidebar finds bots, and what you and they said. The panel follows Harness's light and dark appearance.
 - **Memory that builds up.** Four layers of notes (a bot's own, global, squad, project), written after each piece of
   work and tidied every night, all yours to read and edit in the panel; a tidy that got it wrong can be undone.
 - **Each bot on its own model.** The models Harness already has, any OpenAI-, Anthropic- or Gemini-compatible
@@ -123,6 +123,7 @@ language you write in.
 
 Every request is a card. **Waiting for you** holds questions, approvals and work that needs your intervention.
 When the team finishes a request, the card goes to **To review**. The sidebar counts the results you haven’t opened.
+A card is finished once its tasks and the sub-tasks they handed on have all ended; add to a finished card and it goes back to **In progress**.
 Beside **Requests** and **Tasks** there, the red number is what waits for you and the grey one what is in progress.
 Open a card to see the result (newest first with delivered files and the latest unfolded, collapsible original words, a panel beside it with all its tasks and their sub-tasks, as a list or as a tree of who handed work to whom, active ones first or by when they started, as wide as you drag it, and Outputs beside History) — or click **Mark read** on the card itself, or on the final delivery in chat — and it moves to **Done**. Switch off **Show progress** to leave the latest report out of the cards; those waiting for you keep it. Cards you mark done yourself go straight to **Done**. Click **Archive** on a finished card to put it away.
 The mobile app's board also has a **To review** tab and bottom-bar count, and opening a card on your phone syncs its reviewed status both ways with the web panel.

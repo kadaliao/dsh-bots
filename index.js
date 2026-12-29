@@ -51,6 +51,7 @@ import { isLogoName, withLogo } from './lib/logos.mjs';
 import { SECRET_MASK, CHANNEL_LABELS, channelEntry, channelIssue, createChannels, credentialsOf, askKeyHow, threadNote, turnFailedText } from './lib/channels.mjs';
 import { clipLine, createActivity, scrub } from './lib/activity.mjs';
 import { describeTiming, dmBody, dmHeader, isNoReply, NO_REPLY, noWaitReason, personaText, reportsGoDirect, ROUTER_DENY, textOf, timingFrom, timingOfEntry, troubleGoesToRequester } from './lib/prompt.mjs';
+import { isScheduledTraffic, scheduledTasks } from './lib/scheduled.mjs';
 import { MAX_TEAMS, commandsProblem, createSettings, normalizeTeamMeta } from './lib/settings.mjs';
 import { createPriceCatalog, priceOf } from './lib/prices.mjs';
 import { createLedger, promptTokens, report, ticketUsage, todayByBot, usageRow } from './lib/usage.mjs';
@@ -1683,6 +1684,7 @@ export function apply(ctx, config, deps = {}) {
     if (body === '' && !refs.length && !files.length) throw new Error('text must not be empty');
     if (sender && sender.id === target.id) throw new Error('a bot cannot message itself');
     if (sender && !admitPair(sender.id, target.id)) throw pairRefusal(sender, target);
+    const scheduled = Boolean(sender) && scheduledWork(senderSessionId);
     // A teammate's message may answer this bot's own question: only a long quiet starts a new topic here.
     await autoTopic(store.get(target.id) ?? target, sender ? 'dm' : 'user');
     const agent = await agentOf(store.get(target.id) ?? target);
@@ -1698,7 +1700,7 @@ export function apply(ctx, config, deps = {}) {
       mode: homeMode(target),
       key: `dm:${randomUUID()}`,
     });
-    store.log({ from: sender ? sender.id : 'user', to: target.id, text: body, kind: 'dm', ...imageIdsOf(refs), ...filesOf(files) });
+    store.log({ from: sender ? sender.id : 'user', to: target.id, text: body, kind: 'dm', ...(scheduled ? { scheduled: true } : {}), ...imageIdsOf(refs), ...filesOf(files) });
     return agent.session.id;
   }
 
@@ -2179,12 +2181,22 @@ export function apply(ctx, config, deps = {}) {
 
   /**
    * Everything said about a card, oldest first: the person's words (`ask`), each task handed out for it
-   * (`task`) and every report of those tasks (`report`), the last `limit`.
+   * (`task`) and every report of those tasks (`report`), the last `limit`. Words that answered questions of
+   * its tasks (or of their sub-tasks) name them (`questions`).
    */
   function needHistory(n, limit = 300) {
     const order = { ask: 0, task: 1, report: 2 };
+    const answered = [...needTasks(n), ...needSubTasks(n)].flatMap((t) => t.reports.filter((r) => r.answer?.by === 'user').map((r) => ({ t, r })));
+    // appendToTicket gives the words the time of the answer; their delivery key ends with the task's id.
+    const questionsOf = (a) =>
+      answered
+        .filter(({ t, r }) => r.answeredAt === a.at && (!a.id || a.id.endsWith(`:${t.id}`)))
+        .map(({ t, r }) => ({ at: r.at, ticket: t.id, botId: t.botId, text: r.question || clip(String(r.text ?? '').trim(), MAX_QUESTION).text }));
     const items = [
-      ...n.asks.map((a) => ({ kind: 'ask', at: a.at, text: a.text, ...(a.via ? { via: a.via } : {}), ...(a.who ? { who: a.who } : {}) })),
+      ...n.asks.map((a) => {
+        const questions = questionsOf(a);
+        return { kind: 'ask', at: a.at, text: a.text, ...(a.via ? { via: a.via } : {}), ...(a.who ? { who: a.who } : {}), ...(questions.length ? { questions } : {}) };
+      }),
       ...needTasks(n).flatMap((t) => [
         { kind: 'task', at: t.createdAt, ticket: t.id, botId: t.botId, title: t.title, stage: stageOf(t) },
         ...t.reports.map((r) => ({
@@ -2292,7 +2304,7 @@ export function apply(ctx, config, deps = {}) {
     const cur = needs.get(n.id);
     // What it was filed with goes along; a file gone since keeps it where it is, and says which.
     const attached = cardAttachments(cur);
-    const before = { todo: cur.todo, closed: cur.closed, snapshot: cur.snapshot, botId: cur.botId, archivedAt: cur.archivedAt };
+    const before = needStanding(cur);
     const had = cur.tickets.length;
     // The dispatcher of now keeps it (it lists the needs it named), even when the card was filed under another.
     needs.start(n.id, { botId: front.id });
@@ -2720,6 +2732,8 @@ export function apply(ctx, config, deps = {}) {
           ...(r.askKey ? { askKey: r.askKey } : {}),
           // Neither, for a question the task ended without an answer to.
           ...(standing ? { [standing]: true } : {}),
+          // What was answered (#117); a question answered before Bots kept that has only `answered`.
+          ...(r.answer ? { answeredAt: r.answeredAt, answer: { ...r.answer, ...(r.answer.images ? { images: imageViews(r.answer.images) } : {}) } } : {}),
         };
       }),
       threads: t.threads.map(threadView),
@@ -2749,12 +2763,35 @@ export function apply(ctx, config, deps = {}) {
   const needOfTicket = (t) => (t ? needs.byTicket(rootTicketOf(t).id) : undefined);
   const needTasks = (n) => n.tickets.map((id) => tickets.get(id)).filter(Boolean);
   /**
+   * The sub-tasks handed on from a need's tasks, however deep (#80): a parent comes before what it handed on.
+   * One whose parent, a task of the need, was pruned is still found.
+   */
+  function needSubTasks(n) {
+    const ids = [...n.tickets];
+    const seen = new Set(ids);
+    const list = [];
+    for (const id of ids) {
+      for (const c of tickets.children(id)) {
+        if (seen.has(c.id)) continue;
+        seen.add(c.id);
+        ids.push(c.id);
+        list.push(c);
+      }
+    }
+    return list;
+  }
+  /**
    * A task's stage as its card counts it: one whose conversation waits on a question card or a tool
    * approval the person has not answered waits for them, as one that reported a question does (0.27.2).
    */
   // Trouble the bot that asked is dealing with is no news for the person yet (#68): the request goes on.
   const needStageOf = (t) => (!t.ended && askingIn(t.sessionId) ? 'question' : triaging(t) ? 'working' : stageOf(t));
-  const needStatusOf = (n) => needStatus(n, needTasks(n), needStageOf);
+  // Its sub-tasks matter once its own tasks have ended (#114); one in trouble then holds nothing up (#78).
+  function needStatusOf(n) {
+    const list = needTasks(n);
+    const subtasks = n.closed || list.some((t) => !t.ended) ? [] : needSubTasks(n).filter((t) => !['failed', 'stalled'].includes(stageOf(t)));
+    return needStatus(n, list, needStageOf, subtasks);
+  }
   /** The question card or approval a waiting task's conversation shows, as a card's latest word, or undefined. */
   function pendingAskOf(list) {
     for (const t of list) {
@@ -2793,7 +2830,8 @@ export function apply(ctx, config, deps = {}) {
   const needPhrase = (n) => {
     const s = needStatusOf(n);
     const ref = cardRefOf(n);
-    return `${n.id}${ref ? ` ${ref}` : ''} "${n.title}" (${s.status}${s.total > 1 ? `, ${s.done}/${s.total} done` : ''})`;
+    const left = s.runningSubtasks ? `, ${s.runningSubtasks} sub-task${s.runningSubtasks > 1 ? 's' : ''} still under way` : '';
+    return `${n.id}${ref ? ` ${ref}` : ''} "${n.title}" (${s.status}${s.total > 1 ? `, ${s.done}/${s.total} done` : ''}${left})`;
   };
   // --- the board (Bots 0.12, lib/projects.mjs): cards are needs, filed under projects ----------------
   /** The project a need is filed under, if it still exists. */
@@ -3022,6 +3060,7 @@ export function apply(ctx, config, deps = {}) {
       total: s.total,
       ...(s.failed ? { failed: s.failed } : {}),
       ...(s.stalled ? { stalled: s.stalled } : {}),
+      ...(s.runningSubtasks ? { runningSubtasks: s.runningSubtasks } : {}),
       ...(s.waiting.length ? { waiting: s.waiting } : {}),
       bots: [...new Set(list.map((t) => t.botId))],
       ...(n.origin?.via ? { via: n.origin.via } : {}),
@@ -3054,30 +3093,21 @@ export function apply(ctx, config, deps = {}) {
     };
   }
   /**
-   * The sub-tasks handed on from a need's tasks, however deep, each with its `parentId` (#80): a parent comes
-   * before what it handed on. One whose parent, a task of the need, was pruned is still found.
+   * Whether a sub-task's report came after the task it works for gave its result or ended (#114): nobody passes it
+   * on then, so its need's page shows it itself.
    */
-  function needSubtasks(n) {
-    const ids = [...n.tickets];
-    const seen = new Set(ids);
-    const rows = [];
-    for (const id of ids) {
-      for (const c of tickets.children(id)) {
-        if (seen.has(c.id)) continue;
-        seen.add(c.id);
-        ids.push(c.id);
-        rows.push({ ...ticketRow(c), parentId: id });
-      }
-    }
-    return rows;
+  function cameLate(t, r) {
+    const parent = tickets.get(t.parentId);
+    return !parent || r.at >= Math.min(parent.ended?.at ?? Infinity, ...parent.reports.filter((x) => x.status === 'done').map((x) => x.at));
   }
   /** One need in full: the row, the person's words, its tasks and what they delivered. */
   function needView(n) {
     const list = needTasks(n);
-    const results = list
+    const subtasks = needSubTasks(n);
+    const results = [...list, ...subtasks]
       .flatMap((t) =>
         t.reports
-          .filter((r) => r.status === 'done')
+          .filter((r) => r.status === 'done' && (list.includes(t) || cameLate(t, r)))
           .map((r) => ({
             at: r.at,
             botId: t.botId,
@@ -3095,23 +3125,31 @@ export function apply(ctx, config, deps = {}) {
       ...(n.files?.length ? { files: n.files } : {}),
       asks: n.asks,
       tickets: list.map(ticketRow),
-      subtasks: needSubtasks(n),
+      subtasks: subtasks.map((t) => ({ ...ticketRow(t), parentId: t.parentId })),
       results,
     };
   }
+  /** What `needs.restore` puts back. */
+  const needStanding = (n) => ({ todo: n.todo, closed: n.closed, snapshot: n.snapshot, botId: n.botId, archivedAt: n.archivedAt });
   const needOr404 = (id) => {
     const n = needByRef(id);
     if (!n) throw new Error('no such need');
     return n;
   };
-  /** Drop a need: its open tasks stop, and it shows as dropped. */
+  /** A need's tasks and sub-tasks not ended yet. */
+  const needOpenTasks = (n) => [...needTasks(n), ...needSubTasks(n)].filter((t) => !t.ended);
+  /** End them all with their need (#114). A task that ends stops its sub-tasks in trouble itself: they are left as that left them. */
+  function endNeedTasks(n, by, outcome) {
+    for (const t of needOpenTasks(n)) if (!tickets.get(t.id)?.ended) endTicket(t, { by: by === 'user' ? 'user' : 'requester', outcome });
+  }
+  /** Drop a need: its open tasks and sub-tasks stop, and it shows as dropped. */
   function dropNeed(n, by) {
-    for (const t of needTasks(n)) if (!t.ended) endTicket(t, { by: by === 'user' ? 'user' : 'requester', outcome: 'stopped' });
+    endNeedTasks(n, by, 'stopped');
     return needs.close(n.id, { by });
   }
-  /** Mark a need done by hand (Bots 0.12): its open tasks are closed as done, and it shows as done. */
+  /** Mark a need done by hand (Bots 0.12): its open tasks and sub-tasks are closed as done, and it shows as done. */
   function finishNeed(n, by) {
-    for (const t of needTasks(n)) if (!t.ended) endTicket(t, { by: by === 'user' ? 'user' : 'requester', outcome: 'done' });
+    endNeedTasks(n, by, 'done');
     return needs.close(n.id, { by, outcome: 'done' });
   }
   /** Where a need was asked, from the task that serves it. */
@@ -3209,6 +3247,23 @@ export function apply(ctx, config, deps = {}) {
     }
     if (trigger.get(sessionId) === 'schedule') return { origin: { who: 'the user', via: 'schedule' } };
     return originFrom({ threadKey: panelThreadKey(sessionId), kind: 'panel' });
+  }
+
+  /** The tasks scheduled runs opened (lib/scheduled.mjs). */
+  const tasksOfSchedules = () => scheduledTasks(store.messagesWhere(() => true), (id) => tickets.get(id));
+  /**
+   * Whether what `sessionId` hands out now is a scheduled run's work: its task is, or its turn is a scheduled run or
+   * only takes reports on such tasks. A turn the person wrote in is theirs.
+   */
+  function scheduledWork(sessionId) {
+    const own = ticketOf(sessionId);
+    if (own) return tasksOfSchedules().has(own.id);
+    const st = turnState.get(sessionId);
+    if (!st || st.heard?.length) return false;
+    if (st.scheduled) return true;
+    if (st.other || !st.reports.size) return false;
+    const tasks = tasksOfSchedules();
+    return [...st.reports].every((id) => tasks.has(id));
   }
 
   /**
@@ -3457,7 +3512,7 @@ export function apply(ctx, config, deps = {}) {
 
   /**
    * Whether what a task was for is over (#78): its parent task has ended, or its request is done or dropped.
-   * Not for a task taken up again since: a sub-task the person wrote to or retried, a request's task that was reopened.
+   * Not for a task the person took up again since: one they wrote to or retried.
    */
   function isMoot(t) {
     if (isSubTask(t)) {
@@ -3466,7 +3521,9 @@ export function apply(ctx, config, deps = {}) {
     }
     const n = needOfTicket(t);
     if (!n || !['done', 'stopped'].includes(needStatusOf(n).status)) return false;
-    return !n.closed || (Boolean(t.ended) && t.ended.at <= n.closed.at);
+    if (n.closed) return Boolean(t.ended) && t.ended.at <= n.closed.at;
+    // The rest of the request was over before the person wrote to it: its failure is news again (#114).
+    return (t.lastHumanAt ?? 0) < Math.max(0, ...needTasks(n).filter((x) => x.id !== t.id).map((x) => x.ended?.at ?? 0));
   }
 
   /**
@@ -3627,10 +3684,35 @@ export function apply(ctx, config, deps = {}) {
   }
 
   /**
+   * Take a ticket up again (a follow-up, a retry), and its request with it: one marked done, dropped or archived is
+   * live again (#114). `back`: what `tickets.resume` says. `undo()`, for a message that did not reach the worker: a
+   * ticket that had ended, and its request, are as they were, unless other work on them went on meanwhile.
+   */
+  function takeUp(t, { force = false } = {}) {
+    const { id, ended, triage, lastHumanAt, lastRequesterAt } = t;
+    const need = needOfTicket(t);
+    const before = need && needStanding(need);
+    const back = tickets.resume(id, { force });
+    if (back && need) {
+      needs.reopen(need.id);
+      refreshNeed(need);
+    }
+    const undo = () => {
+      const cur = tickets.get(id);
+      if (!ended || !cur || cur.ended || parkedOf(cur).length || agentStatusOf(cur.sessionId) === 'running') return;
+      // The request first, so its ticket ending again is no new completion.
+      if (need && !needOpenTasks(need).some((x) => x.id !== id)) needs.restore(need.id, before);
+      tickets.patch(id, { ended, triage, lastHumanAt, lastRequesterAt });
+      if (slots.release(id)) void pump();
+    };
+    return { back, undo };
+  }
+
+  /**
    * Add a message to a ticket: from its requester (a bot), or from a person (`human`: the panel, or a
    * follow-up on one of its chat Threads, which brings its `header` line and `chat` details for the
-   * timeline, and a delivery `key`). An ended ticket is opened again unless it is archived, or a
-   * person stopped it and this is not a person asking (`force`). A ticket still queued keeps the
+   * timeline, and a delivery `key`). An ended ticket is opened again, and its request with it (`takeUp`),
+   * unless it is archived, or a person stopped it and this is not a person asking (`force`). A ticket still queued keeps the
    * text for its assignment. A started one gets it once it holds a worker slot (a person's message may
    * take the extra one); until then it waits on the ticket. A message whose `key` was delivered (or
    * parked) already changes nothing: a replay after a restart neither reopens nor wakes the ticket.
@@ -3638,7 +3720,8 @@ export function apply(ctx, config, deps = {}) {
    * a question the bot asked still waits for the person, and it takes no extra slot.
    * `answers`: the question a person's message answers (its report's `at`), null for one that only adds to
    * the task. Left out, it answers every question that waits, as a reply in a chat does. One that names a
-   * question nobody waits for any more is refused, and changes nothing.
+   * question nobody waits for any more is refused, and changes nothing. What it says stays with each question
+   * it answers (#117).
    */
   async function appendToTicket(t, text, { sender = null, senderSessionId = '', human = false, from = null, force = false, header = '', context = '', chat = null, key = '', logged = false, answers, images: refs = [], files = [] } = {}) {
     const body = String(text ?? '').trim();
@@ -3655,18 +3738,22 @@ export function apply(ctx, config, deps = {}) {
     }
     let cur = t;
     const asked = Number.isFinite(answers) ? questionAnswered(t, answers) : null;
+    let undo = null;
     if (cur.ended) {
-      const back = tickets.resume(cur.id, { force });
-      if (back === null) throw new Error(`task ${t.id} was stopped by the user; it stays stopped (open a new task if the work is still wanted)`);
-      cur = back ?? cur;
+      const up = takeUp(cur, { force });
+      if (up.back === null) throw new Error(`task ${t.id} was stopped by the user; it stays stopped (open a new task if the work is still wanted)`);
+      cur = up.back ?? cur;
+      undo = up.undo;
     }
     const waited = waitingQuestions(cur).map((r) => r.at);
-    cur = tickets.touch(cur.id, human ? { human: true, answers } : from ? {} : { requester: true }) ?? cur;
-    // The person's own words to a task (a chat follow-up, the panel's task box) join its need (Bots 0.11).
+    const answer = { ...(sender ? { by: 'bot', botId: sender.id } : { by: 'user', via: chat?.kind, who: chat?.who }), text: body, ...imageIdsOf(refs), ...filesOf(files) };
+    cur = tickets.touch(cur.id, human ? { human: true, answers, answer } : from ? {} : { requester: true, answer }) ?? cur;
+    // The person's own words to a task (a chat follow-up, the panel's task box) join its need (Bots 0.11), at the
+    // time of the answer they are: needHistory finds the question by it.
     if ((human || from) && !sender) {
       try {
         const n = needOfTicket(cur);
-        if (n) needs.addAsks(n.id, [{ ...(key ? { id: key } : {}), at: nowMs(), text: body, ...(from ?? {}), ...(chat?.kind ? { via: chat.kind } : {}), ...(chat?.who ? { who: chat.who } : {}) }]);
+        if (n) needs.addAsks(n.id, [{ ...(key ? { id: key } : {}), at: (human && cur.lastHumanAt) || nowMs(), text: body, ...(from ?? {}), ...(chat?.kind ? { via: chat.kind } : {}), ...(chat?.who ? { who: chat.who } : {}) }]);
       } catch {
         // The need is a view; the message goes on.
       }
@@ -3707,8 +3794,9 @@ export function apply(ctx, config, deps = {}) {
     try {
       await toTicket(cur, { content, source: sender && senderSessionId ? { kind: 'agent-message', form: 'relay', senderSessionId } : from ? { kind: 'agent-message', form: 'relay' } : { kind: 'user' }, key: key || `msg:${cur.id}:${randomUUID()}`, human: human && !sender });
     } catch (error) {
-      // The bot never got it: what it asked still waits, for the message sent again.
+      // The bot never got it: what it asked still waits, for the message sent again, and work that was over still is.
       tickets.reask(cur.id, waited);
+      undo?.();
       throw error;
     }
     // A panel message is in the timeline already (logged when it was sent).
@@ -3746,6 +3834,7 @@ export function apply(ctx, config, deps = {}) {
     const parent = ticketOf(senderSessionId);
     const { origin, thread } = originOfTurn(senderSessionId, chosen);
     if (!admitPair(sender.id, target.id)) throw pairRefusal(sender, target);
+    const scheduled = scheduledWork(senderSessionId);
     const t = tickets.create({
       title,
       text: body,
@@ -3758,7 +3847,7 @@ export function apply(ctx, config, deps = {}) {
       images: refs.map((r) => r.attachmentId),
       files,
     });
-    store.log({ from: sender.id, to: target.id, text: body, kind: 'dm', ticket: t.id, ...topicFieldsOf(t), ...imageIdsOf(refs), ...filesOf(files) });
+    store.log({ from: sender.id, to: target.id, text: body, kind: 'dm', ticket: t.id, scheduled, ...topicFieldsOf(t), ...imageIdsOf(refs), ...filesOf(files) });
     if (onCreate) {
       try {
         onCreate(t);
@@ -3929,7 +4018,7 @@ export function apply(ctx, config, deps = {}) {
    * a requester cannot retry a ticket the user stopped.
    */
   async function retryTicket(t, { sender = null, senderSessionId = '' } = {}) {
-    const back = tickets.resume(t.id, { force: !sender });
+    const { back, undo } = takeUp(t, { force: !sender });
     if (back === null && sender && !t.archivedAt) throw new Error(`task ${t.id} was stopped by the user; it stays stopped (open a new task if the work is still wanted)`);
     if (!back) throw new Error(`task ${t.id} is archived; open a new task instead`);
     tickets.touch(back.id, sender ? { requester: true } : { human: true });
@@ -3941,7 +4030,12 @@ export function apply(ctx, config, deps = {}) {
     const note = `[Retry] ${who} asked you to take task ${back.id} up again. Check what is already done before you repeat anything, then go on and report as usual.\n\n${assignmentText(back, cardCtx())}`;
     const source = sender && senderSessionId ? { kind: 'agent-message', form: 'relay', senderSessionId } : { kind: 'user' };
     // A person's retry may take the extra slot; the requester's waits for a free one like new work.
-    await toTicket(back, { content: [{ type: 'text', text: note }], source, key: `retry:${back.id}:${back.updatedAt}`, human: !sender });
+    try {
+      await toTicket(back, { content: [{ type: 'text', text: note }], source, key: `retry:${back.id}:${back.updatedAt}`, human: !sender });
+    } catch (error) {
+      undo();
+      throw error;
+    }
     return tickets.get(back.id) ?? back;
   }
 
@@ -4770,6 +4864,7 @@ export function apply(ctx, config, deps = {}) {
           const st = turnState.get(session.id) ?? { other: false, reports: new Set() };
           if (isReport) for (const t of about) st.reports.add(t.id);
           else if (kind !== 'schedule-notice' && !beside) st.other = true;
+          if (kind === 'schedule') st.scheduled = true;
           const completedRelay = id ? relayedCompletions.get(id) : undefined;
           if (completedRelay) {
             relayedCompletions.delete(id);
@@ -6695,11 +6790,11 @@ export function apply(ctx, config, deps = {}) {
           next = needs.merge(n.id, into.id);
           said = `Merged need ${n.id} into ${next.id} ("${next.title}"): its tasks count toward that one now.`;
         } else if (action === 'drop') {
-          const open = needTasks(n).filter((t) => !t.ended).length;
+          const open = needOpenTasks(n).length;
           next = dropNeed(n, sender ? 'dispatcher' : 'user');
           said = `Dropped need ${n.id} ("${n.title}")${open ? `; stopped its ${open} open task${open > 1 ? 's' : ''}` : ''}.`;
         } else if (action === 'done') {
-          const open = needTasks(n).filter((t) => !t.ended).length;
+          const open = needOpenTasks(n).length;
           const prevCompletion = n.completion ?? 0;
           next = finishNeed(n, sender ? 'dispatcher' : 'user');
           if (sender && sessionId && next && next.completion && next.completion !== prevCompletion && awaitingReview(next, needStatusOf(next).status)) {
@@ -8957,7 +9052,7 @@ export function apply(ctx, config, deps = {}) {
    * GET /messages?bot=&limit=: a bot's chat as it was said, oldest first (Bots 0.10): a reply in a
    * thread is in it too, with the message it quotes (`quote`, like a chat app's quoted reply); and a
    * summary of the thread under each of its messages that has one. With `topic=<rootId>`: that
-   * thread alone, its root first. Without `bot`: everything.
+   * thread alone, its root first. Without `bot`: everything, scheduled runs too (a chat leaves them out).
    */
   function messagesView(url) {
     const bot = url.searchParams.get('bot') ?? '';
@@ -8972,8 +9067,11 @@ export function apply(ctx, config, deps = {}) {
     const unread = bot ? discussions.mainUnread(bot, store.mainReplies().get(bot) ?? []) : [];
     const unreadIds = new Set(unread);
     const from = bot && url.searchParams.get('includeFrom');
+    // A scheduled run's prompt and what bots say about its work stay out of a chat; the full timeline has them.
+    const tasks = bot ? tasksOfSchedules() : null;
+    const scheduled = tasks && ((m) => isScheduledTraffic(m, tasks));
     // `at`: a message the person went to from a search; the chat reaches back to it.
-    const rows = store.messages({ bot, limit, roots: false, includeFrom: [from === 'unread' ? unread[0] : from, bot && url.searchParams.get('at')] });
+    const rows = store.messages({ bot, limit, roots: false, omit: scheduled, includeFrom: [from === 'unread' ? unread[0] : from, bot && url.searchParams.get('at')] });
     const byId = new Map(rows.map((m) => [m.id, m]));
     const roots = new Set(rows.map(rootIdOf).filter(Boolean));
     const replies = store.replies(bot, roots);
@@ -9341,6 +9439,7 @@ export function apply(ctx, config, deps = {}) {
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/delivered`, handler: (req, res) => serveDelivered(req, res) }));
     scope.effect(() => web.register({ kind: 'exact', path: `${R}/referenced`, handler: (req, res) => serveReferenced(req, res) }));
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/logo`, handler: (req, res) => serveLogo(req, res) }));
+    scope.effect(() => web.register({ kind: 'prefix', path: `${R}/office`, handler: (req, res) => serveOffice(req, res) }));
     // The event stream is the phone's only (Harness's server may hold a response back).
     scope.effect(() => mobile.registry.register({ kind: 'exact', path: `${R}/events`, handler: (req, res) => serveEvents(req, res) }));
     scope.effect(() => {
@@ -9560,7 +9659,18 @@ const VERSION = (() => {
 export function serveLogo(req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const m = /^([a-z0-9-]+)\.png$/.exec(decodeURIComponent(url.pathname.slice(`${R}/logo/`.length)));
-  const file = m && isLogoName(m[1]) ? join(LOGO_DIR, `${m[1]}.png`) : '';
+  servePicture(req, res, m && isLogoName(m[1]) ? join(LOGO_DIR, `${m[1]}.png`) : '', 'image/png');
+}
+
+/** `${R}/office/day.webp` and `night.webp`: the pictures the panel draws the office with. */
+export function serveOffice(req, res) {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  const m = /^(day|night)\.webp$/.exec(url.pathname.slice(`${R}/office/`.length));
+  servePicture(req, res, m ? fileURLToPath(new URL(`./office/${m[1]}.webp`, import.meta.url)) : '', 'image/webp');
+}
+
+/** A picture shipped with the plugin; `file` is '' when there is none of that name. */
+function servePicture(req, res, file, type) {
   let size = 0;
   try {
     if (!file) throw new Error('bad name');
@@ -9571,7 +9681,7 @@ export function serveLogo(req, res) {
     return;
   }
   res.statusCode = 200;
-  res.setHeader('content-type', 'image/png');
+  res.setHeader('content-type', type);
   res.setHeader('content-length', String(size));
   res.setHeader('cache-control', 'public, max-age=86400');
   if (req.method === 'HEAD') return void res.end();

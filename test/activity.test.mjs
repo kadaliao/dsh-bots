@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-const { MAX_STEPS, clipLine, createActivity, scrub, summarizeCall } = await import('../lib/activity.mjs');
+const { MAX_STEPS, NOTE_MAX, clipLine, createActivity, remarkOf, scrub, summarizeCall } = await import('../lib/activity.mjs');
 
 test('a tool call reads as what it works on: a command, a file, a search, a page, the bot work goes to', () => {
   assert.deepEqual(summarizeCall('bash', JSON.stringify({ command: 'cd app\nnpm test -- --watch=false' })), { tool: 'bash', detail: 'cd app' });
@@ -15,6 +15,9 @@ test('a tool call reads as what it works on: a command, a file, a search, a page
   assert.deepEqual(summarizeCall('bot_send_message', { to: 'Forge', text: 'Build it' }, { handleOf: (ref) => (ref === 'Forge' ? '@forge' : '') }), { tool: 'bot_send_message', detail: '@forge' });
   assert.deepEqual(summarizeCall('bot_send_message', { to: 'scout', text: 'x' }), { tool: 'bot_send_message', detail: '@scout' });
   assert.deepEqual(summarizeCall('bot_send_message', { status: 'done', text: 'All done' }), { tool: 'bot_send_message' });
+  // A program says what it does; its code stays out.
+  for (const tool of ['run_code', 'cua_run_code']) assert.deepEqual(summarizeCall(tool, { code: 'await tools.bash({})', description: 'Count TODO markers' }), { tool, detail: 'Count TODO markers' });
+  assert.deepEqual(summarizeCall('run_code', { code: 'const secret = 1' }), { tool: 'run_code' });
   // Tools the panel does not know show by name only: their arguments may hold anything.
   assert.deepEqual(summarizeCall('ask_user_question', { questions: [{ question: 'Blue or green?' }] }), { tool: 'ask_user_question' });
   assert.deepEqual(summarizeCall('some_mcp_tool', { password: 'hunter2', text: 'x' }), { tool: 'some_mcp_tool' });
@@ -174,4 +177,133 @@ test('trace records stages, rapid consecutive calls, parallel tools, duplicates,
   // clear() also removes trace.
   a.clear('s2');
   assert.equal(a.trace('s2'), undefined);
+});
+
+/** A Session's events with a clock: `ev(type, data, at?)`. */
+function session(opts = {}) {
+  let now = 1000;
+  const a = createActivity({ now: () => now, ...opts });
+  const ev = (type, data = {}, at = now) => {
+    now = at;
+    return a.note('s1', { type, data });
+  };
+  const items = () => a.trace('s1').items;
+  return { a, ev, items, get: () => a.get('s1') };
+}
+/** The model's message as Harness records it: reasoning, words, then its calls. */
+const says = (text, ...calls) => ({
+  message: { content: [{ type: 'reasoning', text: 'PRIVATE REASONING' }, ...(text ? [{ type: 'text', text }] : []), ...calls.map(([id, name, args]) => ({ type: 'tool-call', id, name, arguments: JSON.stringify(args) }))] },
+});
+const sub = (n, name, args, parent = 'c1') => ({ rootCallId: 'c1', parentCallId: parent, subCallId: `${parent}:ptc:${n}`, name, arguments: args });
+
+test('a program shows the calls it makes: each starts and settles under its own id, side by side, without counting as a step (#115)', () => {
+  const { ev, items, get } = session();
+  ev('turn/start');
+  ev('step/start');
+  ev('assistant/message', says('', ['c1', 'run_code', { code: 'SOURCE CODE', description: 'Check the failing test' }], ['c2', 'read', { file_path: '/r/later.md' }]), 3000);
+  ev('tool/call', { callId: 'c1', name: 'run_code', arguments: '{"code":"SOURCE CODE","description":"Check the failing test"}' });
+  ev('tool/ptc-dispatch-start', sub(1, 'read', { file_path: '/r/app.ts' }), 4000);
+  assert.deepEqual(get(), { kind: 'tool', tool: 'read', detail: 'app.ts', startedAt: 1000, stepAt: 4000, steps: 1 });
+  ev('tool/ptc-dispatch-start', sub(2, 'bash', { command: 'API_KEY=sk-12345678901234567890 npm test' }), 5000);
+  assert.equal(get().detail, 'API_KEY=<redacted> npm test');
+  assert.equal(ev('tool/ptc-dispatch-start', sub(2, 'bash', { command: 'npm test' })), false, 'the same start again is no other call');
+  // The second one settles first; an id nobody started settles nothing.
+  assert.equal(ev('tool/ptc-dispatch', { ...sub(2, 'bash', {}), isError: false, content: [{ type: 'text', text: 'SUB OUTPUT' }] }, 7000), true);
+  assert.equal(ev('tool/ptc-dispatch', sub(9, 'bash', {})), false);
+  assert.equal(ev('tool/ptc-dispatch', sub(2, 'bash', {})), false);
+  assert.equal(get().detail, 'app.ts');
+  ev('tool/ptc-dispatch', sub(1, 'read', {}), 8000);
+  // They stand under their program, before the message's next call.
+  assert.deepEqual(items().filter((x) => x.kind === 'tool').map((x) => [x.tool, x.detail, x.parent, x.startedAt, x.endedAt]), [
+    ['run_code', 'Check the failing test', undefined, 3000, undefined],
+    ['read', 'app.ts', 's2', 4000, 8000],
+    ['bash', 'API_KEY=<redacted> npm test', 's2', 5000, 7000],
+    ['read', 'later.md', undefined, 3000, undefined],
+  ]);
+  assert.equal(get().steps, 1);
+  assert.doesNotMatch(JSON.stringify([get(), items()]), /SUB OUTPUT|SOURCE CODE|PRIVATE REASONING|sk-123/);
+});
+
+test('a program ends with everything it left open, and its own words beat a bare tool name (#115)', () => {
+  const { ev, items, get } = session();
+  ev('turn/start');
+  ev('step/start');
+  ev('tool/call', { callId: 'c1', name: 'cua_run_code', arguments: { code: 'x', description: 'Open the settings window' } }, 2000);
+  ev('tool/ptc-dispatch-start', sub(1, 'cua', { method: 'click' }), 3000);
+  assert.deepEqual([get().tool, get().detail, get().stepAt], ['cua_run_code', 'Open the settings window', 2000]);
+  ev('tool/ptc-dispatch-start', sub(1, 'grep', { pattern: 'deep' }, 'c1:ptc:1'), 3500);
+  ev('tool/result', { message: { toolCallId: 'c1' } }, 4000);
+  assert.equal(get().kind, 'thinking');
+  assert.deepEqual(items().filter((x) => x.kind === 'tool').map((x) => [x.tool, x.endedAt]), [['cua_run_code', 4000], ['cua', 4000], ['grep', 4000]]);
+  // One that says nothing of itself: the call's name is all there is. The model's next step closes both.
+  ev('tool/call', { callId: 'c2', name: 'run_code', arguments: { code: 'x' } }, 5000);
+  ev('tool/ptc-dispatch-start', sub(1, 'some_tool', { password: 'hunter2' }, 'c2'), 5500);
+  assert.deepEqual([get().tool, get().detail], ['some_tool', undefined]);
+  ev('step/start', {}, 6000);
+  assert.deepEqual(items().filter((x) => x.endedAt === undefined).map((x) => x.kind), ['thinking']);
+  assert.doesNotMatch(JSON.stringify(items()), /hunter2/);
+});
+
+test('what a bot says beside its calls is kept as its latest remark and heads the calls it came with (#115)', () => {
+  const { a, ev, items, get } = session();
+  ev('turn/start');
+  ev('step/start');
+  const first = says('Reading the **config** first, then `app.ts`.', ['c1', 'read', { file_path: '/r/config.yml' }]);
+  ev('assistant/message', first, 3000);
+  ev('tool/call', { callId: 'c1', name: 'read', arguments: '{"file_path":"/r/config.yml"}' });
+  assert.deepEqual(get(), { kind: 'tool', tool: 'read', detail: 'config.yml', note: 'Reading the config first, then app.ts.', startedAt: 1000, stepAt: 3000, steps: 1 });
+  ev('tool/result', { message: { toolCallId: 'c1' } }, 4000);
+  assert.equal(ev('assistant/message', first), false, 'the same message again adds nothing');
+  // It stays while the bot thinks, and through a step without words.
+  assert.deepEqual([get().kind, get().note], ['thinking', 'Reading the config first, then app.ts.']);
+  ev('step/start');
+  ev('assistant/message', says('', ['c2', 'read', { file_path: '/r/app.ts' }]), 5000);
+  assert.equal(get().note, 'Reading the config first, then app.ts.');
+  ev('tool/result', { message: { toolCallId: 'c2' } });
+  // A call reported before the message that made it: the words still come first. A no-reply marker is no remark.
+  ev('step/start');
+  ev('tool/call', { callId: 'c3', name: 'bash', arguments: '{"command":"npm test"}' }, 6000);
+  ev('assistant/message', says('Now the tests.', ['c3', 'bash', { command: 'npm test' }]));
+  ev('tool/result', { message: { toolCallId: 'c3' } }, 7000);
+  ev('assistant/message', says('NO_REPLY', ['c4', 'bot_send_message', { status: 'done', text: 'x' }]));
+  assert.deepEqual(items().filter((x) => x.kind !== 'thinking').map((x) => [x.kind, x.note ?? x.detail ?? x.tool]), [
+    ['note', 'Reading the config first, then app.ts.'],
+    ['tool', 'config.yml'],
+    ['tool', 'app.ts'],
+    ['note', 'Now the tests.'],
+    ['tool', 'npm test'],
+    ['tool', 'bot_send_message'],
+  ]);
+  assert.ok(items().every((x) => x.kind !== 'note' || x.endedAt === x.startedAt));
+  assert.doesNotMatch(JSON.stringify([get(), items()]), /PRIVATE REASONING|NO_REPLY/);
+  // Words without a call are the answer: it is a message of its own, not a remark.
+  ev('tool/result', { message: { toolCallId: 'c4' } });
+  ev('assistant/message', says('All done, here is the summary.'), 8000);
+  assert.deepEqual(get(), { kind: 'writing', startedAt: 1000, stepAt: 8000, steps: 3 });
+  assert.doesNotMatch(JSON.stringify(items()), /here is the summary/);
+  ev('turn/end');
+  assert.equal(a.trace('s1'), undefined);
+  ev('turn/start');
+  assert.equal(get().note, undefined, 'the next turn starts without it');
+});
+
+test('remarks are one clipped line without markdown or secrets, and count toward the cap on steps (#115)', () => {
+  assert.equal(remarkOf('## Plan\n\n- read [app.ts](/Users/me/app.ts:12)\n- run `run_code`'), 'Plan • read app.ts • run run_code');
+  assert.equal(remarkOf('Using `API_KEY=abc123` and token: `s3cr3t-value`'), 'Using API_KEY=<redacted> and token: <redacted>');
+  assert.equal(remarkOf('It is `123:MY__CHANNEL__TOKEN`', ['123:MY__CHANNEL__TOKEN']), 'It is <token>');
+  assert.equal(remarkOf(' \n '), '');
+  const long = remarkOf('字'.repeat(NOTE_MAX * 2));
+  assert.equal([...long].length, NOTE_MAX);
+  assert.ok(long.endsWith('…'));
+
+  const { a, ev, items } = session({ maxSteps: 5 });
+  ev('turn/start');
+  ev('step/start');
+  ev('assistant/message', says('First.', ['c1', 'run_code', { code: 'x', description: 'Read everything' }]));
+  for (let n = 1; n <= 9; n += 1) {
+    ev('tool/ptc-dispatch-start', sub(n, 'read', { file_path: `/r/${n}.md` }));
+    ev('tool/ptc-dispatch', sub(n, 'read', {}));
+  }
+  assert.deepEqual(items().map((x) => x.detail), ['Read everything', '6.md', '7.md', '8.md', '9.md'], 'the running program stays, its latest calls after it');
+  assert.equal(a.trace('s1').dropped, 7);
 });

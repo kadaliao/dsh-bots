@@ -3735,13 +3735,30 @@ test('requests: a Host that sends no sub-tasks, a browser that keeps nothing and
   none.v.hooks.runCleanups();
 });
 
+test('requests: one whose own tasks are done says on the board and on its page how many sub-tasks go on (#114)', async (t) => {
+  const i = NEEDS.findIndex((r) => r.id === 'nworking1');
+  const row = NEEDS[i];
+  t.after(() => (NEEDS[i] = row));
+  const running = (root) => findAll(root, (n) => n.props['data-dsh-bots-need-subtasks-running'] !== undefined).map((n) => collect(n).join(''));
+  NEEDS[i] = { ...row, done: 3, failed: undefined, runningSubtasks: 2 };
+  const v = await openView('data-dsh-bots-needs-entry');
+  const [card] = findAll(v.tree, (n) => n.props['data-dsh-bots-need'] === 'nworking1');
+  assert.match(collect(card).join(' '), /3\/3 done/);
+  assert.deepEqual(running(v.tree), ['Sub-tasks still in progress: 2'], 'that card only');
+  assert.equal(running(card).length, 1);
+  click(v.tree, 'data-dsh-bots-need', 'nworking1');
+  await v.rerender();
+  assert.deepEqual(running(findAll(v.tree, (n) => n.props['data-dsh-bots-need-detail'] === 'nworking1')[0]), ['Sub-tasks still in progress: 2']);
+  v.hooks.runCleanups();
+});
+
 test('the words of a request\'s list and tree of tasks: English and Chinese, in the client and in locale/ (#80, #112)', async () => {
   const { exports } = await loadClient();
   const { ctx, seen } = fakeContext();
   exports.apply(ctx);
   const { en, zh } = seen.locale.dict;
   const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
-  for (const k of ['tasksView', 'tasksView_list', 'tasksView_tree', 'tasksTreeHint', 'subtaskOf', 'tasksSort', 'tasksSort_active', 'tasksSort_newest', 'tasksSort_oldest', 'resizeTasks']) {
+  for (const k of ['tasksView', 'tasksView_list', 'tasksView_tree', 'tasksTreeHint', 'subtaskOf', 'tasksSort', 'tasksSort_active', 'tasksSort_newest', 'tasksSort_oldest', 'resizeTasks', 'needSubtasksRunning']) {
     assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
     assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
     assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
@@ -4990,13 +5007,13 @@ test('live words: each kind of tool reads as what it does, in English and Chines
   }
   const enLocale = JSON.parse(readFileSync(join(root, 'locale', 'en.json'), 'utf8'));
   const zhLocale = JSON.parse(readFileSync(join(root, 'locale', 'zh.json'), 'utf8'));
-  for (const k of ['liveStepsShow', 'liveStepsHide', 'liveStepsEmpty', 'liveStepsEnded', 'liveStepsFailed', 'liveStepsTruncated', 'elapsedSubS', 'needAsksShow', 'needAsksHide', 'needTasksClose', 'taskBackToNeed', 'openNeed', 'markDeliveryRead', 'markDeliveryReadHint', 'deliveryMarkedRead', 'jumpToLatest', 'questionChoicesHint']) {
+  for (const k of ['liveStepsShow', 'liveStepsHide', 'liveStepsEmpty', 'liveStepsEnded', 'liveStepsFailed', 'liveStepsTruncated', 'act_code', 'elapsedSubS', 'needAsksShow', 'needAsksHide', 'needTasksClose', 'taskBackToNeed', 'openNeed', 'markDeliveryRead', 'markDeliveryReadHint', 'deliveryMarkedRead', 'jumpToLatest', 'questionChoicesHint']) {
     assert.equal(enLocale[k], en[k], `locale/en.json ${k}`);
     assert.equal(zhLocale[k], zh[k], `locale/zh.json ${k}`);
   }
   // Every kind of tool the client names has its words.
   for (const id of ['run', 'read', 'edit', 'write', 'find', 'search', 'fetch', 'helper', 'skill', 'memory', 'recall']) assert.ok(en[`act_${id}`] && en[`act_${id}_bare`], id);
-  for (const id of ['delegate', 'followup', 'report', 'ask', 'draw', 'remember', 'reply', 'team', 'schedule', 'plan', 'job', 'office', 'tool', 'thinking', 'writing']) assert.ok(en[`act_${id}`], id);
+  for (const id of ['delegate', 'followup', 'report', 'ask', 'draw', 'remember', 'reply', 'team', 'schedule', 'plan', 'job', 'office', 'code', 'tool', 'thinking', 'writing']) assert.ok(en[`act_${id}`], id);
 });
 
 test('task words: every stage, report status and action has English and Chinese', async () => {
@@ -5685,13 +5702,57 @@ test('a task\'s questions: the card that asks for a key goes with its own questi
   assert.deepEqual(p.waiting(), [ASKED_A.at]);
 });
 
+test('a task\'s questions: under each is what it was answered with, by whom and when; one answered before Bots kept that is only marked (#117)', async (t) => {
+  const answered = (r, answer) => ({ ...r, answered: true, answeredAt: r.at + MIN / 2, answer });
+  const third = { at: ASKED_AT - MIN, status: 'question', question: 'Keep the blog?', text: 'Keep the blog?' };
+  const p = await questionPage(t, [WENT_ON, answered(ASKED_B, { by: 'user', text: 'Friday, **not** Monday' }), answered(ASKED_A, { by: 'bot', botId: 'bot-a', text: '**Blue**, as before' }), { ...third, answered: true }]);
+  const under = (at) => findAll(p.v.tree, (n) => n.props['data-dsh-bots-question-answer'] === at)[0];
+  const words = (at) => collect(under(at)).join(' ');
+  assert.equal(findAll(p.v.tree, (n) => n.props['data-dsh-bots-question-answer']).length, 2, 'no update has one, nor a question whose answer was not kept');
+  assert.deepEqual(p.states().map(([, s]) => s), [undefined, 'answered', 'answered', 'answered']);
+  // Yours as you wrote it; the dispatcher's by its name, as Markdown.
+  assert.match(words(ASKED_B.at), /^Your answer .*Friday, \*\*not\*\* Monday$/);
+  assert.equal(under(ASKED_B.at).props['data-by'], 'user');
+  assert.match(words(ASKED_A.at), /Ada’s answer .*Blue .*, as before$/);
+  assert.equal(findAll(under(ASKED_A.at), (n) => n.type === 'strong' && collect(n).join('') === 'Blue').length, 1);
+  assert.equal(findAll(under(ASKED_B.at), (n) => typeof n.props.title === 'string' && /\d/.test(n.props.title)).length, 1, 'when, in full on hover');
+  // It stands with its own question, after what was asked.
+  const [item] = findAll(p.v.tree, (n) => n.props['data-dsh-bots-report-item'] === 'question');
+  assert.match(collect(item).join(' '), /Ship on Friday\? .*The build is green.*Your answer .*Friday, /);
+  // From a chat app: who wrote it, and where; a stand-in for a name is not shown as one.
+  await p.set([answered(ASKED_B, { by: 'user', via: 'telegram', who: 'Kada', text: 'Friday' }), answered(ASKED_A, { by: 'user', via: 'feishu', who: 'user ab12cd', text: 'Blue' })]);
+  assert.match(words(ASKED_B.at), /^Kada’s answer Telegram .*Friday$/);
+  assert.match(words(ASKED_A.at), /^Your answer Feishu .*Blue$/);
+  // Images and files, also without a word; a long answer folds.
+  const image = { id: 'att-000001', url: '/__dsh_bots/image/att-000001', width: 320, height: 200, name: 'logo.png' };
+  await p.set([answered(ASKED_B, { by: 'user', text: '', images: [image], files: [{ path: '/work/docs/plan.md', name: 'docs/plan.md' }] }), answered(ASKED_A, { by: 'user', text: 'Because. '.repeat(200) })]);
+  assert.deepEqual(findAll(under(ASKED_B.at), (n) => n.props['data-dsh-bots-msg-image']).map((n) => n.props['data-dsh-bots-msg-image']), ['att-000001']);
+  assert.deepEqual(findAll(under(ASKED_B.at), (n) => n.props['data-dsh-bots-msg-file']).map((n) => n.props['data-dsh-bots-msg-file']), ['docs/plan.md']);
+  assert.match(words(ASKED_A.at), /Show more$/);
+});
+
+test('a request\'s history: your words quote the questions they answered (#117)', async (t) => {
+  const saved = NEED_HISTORY.nwaiting1;
+  t.after(() => { NEED_HISTORY.nwaiting1 = saved; });
+  const asked = (at, text) => ({ at, ticket: 'tquestion', botId: 'bot-b', text });
+  NEED_HISTORY.nwaiting1 = [...saved, { kind: 'ask', at: Date.now() - MIN, text: 'Blue, on Friday', questions: [asked(1, 'Which logo?'), asked(2, 'Ship on Friday?')] }];
+  const v = await openView('data-dsh-bots-needs-entry');
+  click(v.tree, 'data-dsh-bots-need', 'nwaiting1');
+  await v.rerender();
+  click(v.tree, 'data-dsh-bots-need-history-toggle', 'nwaiting1');
+  await v.rerender();
+  const items = findAll(v.tree, (n) => n.props['data-dsh-bots-need-history-item'] === 'ask');
+  assert.deepEqual(items.map((n) => findAll(n, (x) => x.props['data-dsh-bots-quoted']).map((x) => collect(x).join(''))), [[], [], ['Bob: Which logo?', 'Bob: Ship on Friday?']]);
+  assert.match(collect(items.at(-1)).join(' '), /Which logo\? .*Ship on Friday\? .*Blue, on Friday$/);
+});
+
 test('the words of a task\'s questions: English and Chinese, in the client and in locale/ (#102)', async () => {
   const { exports } = await loadClient();
   const { ctx, seen } = fakeContext();
   exports.apply(ctx);
   const { en, zh } = seen.locale.dict;
   const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
-  for (const k of ['taskAnswer', 'taskAnswering', 'taskAnswerCancel', 'taskAnswerChoose', 'questionAnswered']) {
+  for (const k of ['taskAnswer', 'taskAnswering', 'taskAnswerCancel', 'taskAnswerChoose', 'questionAnswered', 'answerYours', 'answerOf']) {
     assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
     assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
     assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
@@ -5989,9 +6050,9 @@ test('threads: a Host that runs another Bots than this page says to restart Harn
   const stale = await threadsChat({ state: { botsVersion: '0.9.0' } });
   const [banner] = findAll(stale.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined);
   assert.equal(banner?.props['data-dsh-bots-version-stale'], '0.9.0');
-  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.42\.0\. Quit and reopen Harness/);
+  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.43\.0\. Quit and reopen Harness/);
   stale.hooks.runCleanups();
-  for (const state of [{ botsVersion: '0.42.0' }, { version: 7 }, {}]) {
+  for (const state of [{ botsVersion: '0.43.0' }, { version: 7 }, {}]) {
     const v = await threadsChat({ state });
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined).length, 0, JSON.stringify(state));
     v.hooks.runCleanups();
@@ -7535,6 +7596,53 @@ test('WorkingRow: expands and collapses current-turn steps in chat, updates live
     tree = render();
     assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-working-steps']).length, 0);
     hooks.runCleanups();
+  });
+});
+
+test('WorkingRow: what the bot said it is doing stands in for "Thinking", and heads its steps; programs read as what they do (#115)', async () => {
+  const now = Date.now();
+  const note = 'Fields match. Now the tests.';
+  const step = (id, x, start, end) => ({ id, step: 1, ...x, startedAt: now - start, ...(end === undefined ? {} : { endedAt: now - end }) });
+  const items = [
+    step('s1', { kind: 'thinking' }, 40_000, 39_000),
+    step('s2', { kind: 'note', note: 'Reading the change first.' }, 39_000, 39_000),
+    step('s3', { kind: 'tool', tool: 'run_code', detail: 'Read the changed files' }, 39_000, 38_500),
+    step('s4', { kind: 'tool', tool: 'read', detail: 'app.ts', parent: 's3' }, 39_000, 38_800),
+    step('s5', { kind: 'tool', tool: 'cua', parent: 's3' }, 38_800, 38_500),
+    step('s6', { kind: 'thinking' }, 38_500, 16_000),
+    step('s7', { kind: 'tool', tool: 'run_code' }, 16_000, 15_500),
+    step('s8', { kind: 'thinking' }, 15_500, 13_000),
+    step('s9', { kind: 'tool', tool: 'cua_run_code' }, 13_000, 12_000),
+    step('s10', { kind: 'tool', tool: 'some_tool', parent: 's9' }, 13_000, 12_000),
+    step('s11', { kind: 'note', note }, 12_000, 12_000),
+    step('s12', { kind: 'tool', tool: 'bash', detail: 'npm test' }, 12_000, 2_000),
+    step('s13', { kind: 'thinking' }, 2_000),
+  ];
+  const activity = { kind: 'thinking', note, startedAt: now - 40_000, stepAt: now - 2_000, steps: 5 };
+  await withLive({ state: { at: now }, bots: [{ status: 'running', activity }] }, async () => {
+    const v = await openTab('chat', 'bot-a');
+    const baseFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => (String(url).startsWith('/__dsh_bots/activity/steps') ? { ok: true, json: async () => ({ ok: true, at: now, active: true, activity, items }) } : baseFetch(url, init));
+    const [head] = findAll(v.tree, (n) => n.props['data-dsh-bots-live'] === 'working');
+    assert.match(collect(head).join(''), /^Fields match\. Now the tests\. · [23]s$/);
+    assert.equal(head.props.title, note, 'a long one is cut on screen: the whole of it shows on hover');
+    click(v.tree, 'data-dsh-bots-working-toggle', 'bot-a');
+    await v.rerender();
+    await v.rerender();
+    const rows = findAll(v.tree, (n) => n.props['data-dsh-bots-step']);
+    // Left out: a second or two of thinking, a program without words whose calls are listed, a bare tool name under one with words.
+    assert.deepEqual(rows.slice(0, -1).map((r) => [r.props['data-dsh-bots-step'], collect(r).join(''), r.props['data-inner']]), [
+      ['s2', 'Reading the change first.', undefined],
+      ['s3', 'Read the changed files<1s', undefined],
+      ['s4', 'Reading app.ts<1s', 'true'],
+      ['s6', 'Thinking22s', undefined],
+      ['s7', 'Running code<1s', undefined],
+      ['s10', 'Using some_tool1s', undefined],
+      ['s11', note, undefined],
+      ['s12', 'Running npm test10s', undefined],
+    ]);
+    assert.match(collect(rows.at(-1)).join(''), /^Thinking[23]s$/, 'what runs now always shows');
+    v.hooks.runCleanups();
   });
 });
 
@@ -9955,6 +10063,61 @@ test('office: a bot types at its desk, raises its hand for you, rests with a cof
       for (const p of ['desk', 'waiting', 'sleep', 'walk']) assert.ok(source.includes(`.dshb-office-bot[data-pose=${p}]`), `${p} has a look of its own`);
     });
   }
+});
+
+test('office: a picture shows in the window of the helmet, else the bot has a face of its own; without the sheet, avatars (#120)', async (t) => {
+  const plain = { ...BOTS[2], id: 'bot-p', avatar: { kind: 'initials', color: '#16a34a' }, status: 'idle' };
+  const drawn = (node) => findAll(node, (n) => n.props['data-art']).map((n) => n.props['data-art']);
+  await withRoster([BOTS[0], { ...BOTS[1], status: 'idle' }, plain], async () => {
+    const heads = async (what, wants) => {
+      const v = await openView('data-dsh-bots-office-entry');
+      for (const [id, head] of Object.entries(wants)) {
+        const bot = officeOf(v.tree)[id];
+        assert.deepEqual(drawn(bot).filter((n) => /head|eyes|shut/.test(n)), head, `${what}: ${id}`);
+        assert.equal(bot.props.style['--bot'], id === 'bot-b' ? '#3b82f6' : '#16a34a', 'it wears its colour');
+        const shown = findAll(bot, (n) => n.props.src === '/__dsh_bots/avatar/bot-b?v=1');
+        assert.equal(shown.length, id === 'bot-b' ? 1 : 0, `${what}: ${id}`);
+      }
+      return v;
+    };
+    (await heads('idle', { 'bot-b': ['bot-pic-head'], 'bot-p': ['bot-type-head', 'bot-eyes'] })).hooks.runCleanups();
+    plain.status = 'offline';
+    (await heads('offline', { 'bot-p': ['bot-type-head', 'bot-shut'] })).hooks.runCleanups();
+    // Nothing shows until the sheet that fits the appearance is there, both as a picture and as a mask.
+    const sheets = [];
+    for (const [name, value] of [['Image', class { constructor() { sheets.push(this); } }], ['document', { body: { hasAttribute: () => true } }]]) {
+      const was = Object.getOwnPropertyDescriptor(globalThis, name);
+      Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+      t.after(() => (was ? Object.defineProperty(globalThis, name, was) : delete globalThis[name]));
+    }
+    const opened = async (how) => {
+      sheets.length = 0;
+      const v = await openView('data-dsh-bots-office-entry');
+      const hidden = async () => {
+        await v.rerender();
+        return findAll(v.tree, (n) => n.props['data-dsh-bots-office-scene'])[0].props['data-loading'] === true;
+      };
+      assert.deepEqual(sheets.map((x) => x.crossOrigin), [undefined, 'anonymous']);
+      for (const x of sheets) assert.match(x.src, /^\/__dsh_bots\/office\/night\.webp\?v=[0-9a-f]{10}$/);
+      assert.equal(await hidden(), true);
+      sheets[0].onload();
+      assert.equal(await hidden(), true, 'one of the two is not enough');
+      sheets[1][how]();
+      assert.equal(await hidden(), false);
+      return v;
+    };
+    let v = await opened('onload');
+    assert.ok(drawn(v.tree).length > 20);
+    v.hooks.runCleanups();
+    // It does not load, as right after an upgrade.
+    v = await opened('onerror');
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-office-scene'])[0].props['data-plain'], true, 'nothing is left of the furniture');
+    for (const id of ['bot-b', 'bot-p']) {
+      const bot = officeOf(v.tree)[id];
+      assert.deepEqual([drawn(bot).length, findAll(bot, (n) => n.props['data-dsh-bots-avatar']).length], [0, 1], `${id} is still there to see and to click`);
+    }
+    v.hooks.runCleanups();
+  });
 });
 
 test('office: who has work walks to it round the desks, and what stays put is not laid out anew (#110)', async (t) => {

@@ -725,6 +725,33 @@ test('activity/steps serves on-demand current-turn steps with ownership checks, 
   await api.routes.settings.post({ patch: { tickets: { maxWorking: 2 } } });
 });
 
+test('live status in PTC mode: the calls a program makes and what the bot says reach the panel, their results and its reasoning do not (#115)', async () => {
+  await api.routes.settings.post({ patch: { tickets: { maxWorking: 8 } } });
+  const r = await call('bot_send_message', { to: '@scout', text: 'Check the release script.' }, atlasSid);
+  const t = api.tickets.get(r.ticket.id);
+  const ev = (type, data = {}) => h.emit('session/event', { id: t.sessionId }, { type, data });
+  const steps = () => api.request('GET', `/__dsh_bots/activity/steps?ticket=${t.id}`);
+  const program = { code: 'SOURCE CODE', description: 'Run the release checks' };
+  const inner = { rootCallId: 'p1', parentCallId: 'p1', subCallId: 'p1:ptc:1', name: 'bash', arguments: { command: 'GITHUB_TOKEN=ghp_abcdefghijklmnop1234 npm test' } };
+  ev('turn/start', { turn: 1 });
+  ev('step/start', { turn: 1, step: 1 });
+  ev('assistant/message', { message: { content: [{ type: 'reasoning', text: 'PRIVATE REASONING' }, { type: 'text', text: 'Now the checks, with token: `ghp_abcdefghijklmnop1234`.' }, { type: 'tool-call', id: 'p1', name: 'run_code', arguments: JSON.stringify(program) }] } });
+  ev('tool/call', { callId: 'p1', name: 'run_code', arguments: JSON.stringify(program) });
+  assert.equal(api.state().taskActivity[t.id].detail, 'Run the release checks');
+  ev('tool/ptc-dispatch-start', inner);
+  const live = api.routes.activity.get().taskActivity[t.id];
+  assert.deepEqual([live.tool, live.detail, live.note, live.steps], ['bash', 'GITHUB_TOKEN=<redacted> npm test', 'Now the checks, with token: <redacted>', 1]);
+  ev('tool/ptc-dispatch', { ...inner, isError: false, content: [{ type: 'text', text: 'SECRET STDOUT' }] });
+  ev('tool/result', { message: { toolCallId: 'p1', content: [{ type: 'text', text: 'SECRET STDOUT' }] } });
+  const { activity, items } = await steps();
+  assert.deepEqual([activity.kind, activity.note], ['thinking', live.note]);
+  assert.deepEqual(items.map((x) => [x.kind, x.note ?? x.detail, x.parent]), [['thinking', undefined, undefined], ['note', live.note, undefined], ['tool', 'Run the release checks', undefined], ['tool', live.detail, items[2].id], ['thinking', undefined, undefined]]);
+  assert.doesNotMatch(JSON.stringify([api.state(), items]), /PRIVATE REASONING|SOURCE CODE|SECRET STDOUT|ghp_/);
+  ev('turn/end', { turn: 1, reason: { kind: 'completed' } });
+  assert.deepEqual((await steps()).items, []);
+  await api.routes.settings.post({ patch: { tickets: { maxWorking: 2 } } });
+});
+
 test('a status on a message to another bot is ignored, and said so: models that fill in every parameter can still delegate', async () => {
   await api.routes.settings.post({ patch: { tickets: { maxWorking: 10 } } });
   // Every parameter filled in, as such a model sends it.
