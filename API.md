@@ -1001,8 +1001,8 @@ The 5-minute upkeep (`lib/watchdog.mjs`):
   report or message for `stallMinutes`: one status check (`nudgedAt`); still nothing `stallMinutes` after it:
   `stalledAt`, a `[Stalled]` note to the requester, and its slot is freed. A task waiting on a question or an approval
   is left alone;
-- `agent/error` in a task Session: HTTP 408, 429 or 5xx, or a refused, reset or timed-out connection (not quota or
-  billing errors), gets a "continue" after 15, 30 and 60 s (`retries`). When those are used up, or the provider refuses
+- `agent/error` in a task Session: HTTP 408, 429 or 5xx, a refused, reset or timed-out connection, or a crashed
+  inference engine (not quota or billing errors), gets a "continue" after 15, 30 and 60 s (`retries`). When those are used up, or the provider refuses
   the model (quota, balance or key: Harness's `QUOTA`, `ACCOUNT_QUOTA`, `AUTH`, `MISSING_CREDENTIAL`, HTTP 401, 402, 403),
   the task goes on with its bot's `fallbackModel`, if it has one that is not the current model or a coding agent's program:
   2 s later the Session's model is switched, `fallback` is set, `retries` starts at 0 again, and it gets a "continue".

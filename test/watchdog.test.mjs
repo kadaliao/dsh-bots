@@ -23,6 +23,30 @@ test('transient errors: HTTP 408, 429 and 5xx', () => {
   assert.equal(isTransient(bad), false, 'a known status decides on its own');
 });
 
+test('transient errors: the inference engine behind the provider died and is restarting', () => {
+  // A local engine (llama.cpp, Basalt, Strata …) that crashes mid-stream: the
+  // provider restarts it on the next request, so waiting helps. Before this,
+  // every one of these read as permanent and the ticket failed on the first
+  // hit, with no retry.
+  const engineErrors = [
+    'mistral5: mistral5 stream_step: an illegal memory access was encountered',
+    'the engine stopped unexpectedly (exit code 1); the next request restarts it',
+    'the engine stopped while this request waited; it was not sent; the next request restarts it',
+    'the engine exited (code 1) after it reported: CUDA out of memory',
+    // Killed by a signal: a three-digit exit code is no HTTP status.
+    'the engine stopped unexpectedly (exit code 134)',
+    'the engine exited (code 137)',
+    'the engine stopped unexpectedly (exit code 139); the next request restarts it',
+  ];
+  for (const message of engineErrors) {
+    assert.equal(isTransient({ message, code: 'PI_AI_ERROR' }), true, message);
+    assert.equal(isTransient(message), true, `as text: ${message}`);
+  }
+  // Still permanent: no money, and a model that emitted malformed tool JSON.
+  assert.equal(isTransient({ message: 'the engine stopped: insufficient_quota' }), false, 'quota outranks a restart');
+  assert.equal(isTransient({ message: 'Tool call "bash": Unterminated string in JSON at position 682' }), false);
+});
+
 test('transient errors: refused, reset and timed-out connections', () => {
   for (const code of ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET']) {
     assert.equal(isTransient({ code }), true, code);
@@ -61,6 +85,7 @@ test('transient errors: message strings', () => {
     'Rate limit reached for requests',
     'The server is overloaded, please try again',
     'fetch failed',
+    'Premature close',
   ]) assert.equal(isTransient(s), true, s);
   for (const s of [
     '400 Bad Request: invalid timeout parameter',

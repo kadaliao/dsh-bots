@@ -4179,7 +4179,7 @@ export function apply(ctx, config, deps = {}) {
 
   /**
    * A ticket Session's turn failed (`agent/error`). A temporary error (HTTP 408, 429, 5xx, a dropped
-   * connection) gets a "continue" after 15, 30 and 60 s. When those are used up, or the provider
+   * connection, a crashed inference engine) gets a "continue" after 15, 30 and 60 s. When those are used up, or the provider
    * refuses the model (quota, balance, key), the ticket goes on once with the bot's fallback model, if
    * it has one. Else, and for any other error, it fails and its requester hears of it.
    */
