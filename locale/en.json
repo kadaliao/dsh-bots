@@ -86,6 +86,7 @@
   "liveStepsEnded": "This turn has ended.",
   "liveStepsFailed": "Could not load this turn’s steps.",
   "liveStepsTruncated": "Showing the latest {shown} steps ({dropped} earlier hidden)",
+  "act_code": "Running code",
   "elapsedSubS": "<1s",
   "needAsksShow": "Show what you said",
   "needAsksHide": "Hide what you said",

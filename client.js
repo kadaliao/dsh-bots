@@ -43,6 +43,8 @@ window.__ModuleLoader__.load({
     const STATE_POLL_MS = 5000;
     /** While a bot works (or a picture is being drawn), its live status is polled this often (`activity`, a small answer). */
     const LIVE_POLL_MS = 1500;
+    /** Thinking shorter than this between two calls gets no row among a turn's steps. */
+    const THOUGHT_MS = 3000;
     const CHAT_POLL_MS = 3000;
     const SCHEDULE_POLL_MS = 10000;
     const TOOL_NAMES = ['bot_send_message', 'bot_create', 'bot_update', 'bot_delete', 'bot_list', 'bot_schedule'];
@@ -870,6 +872,9 @@ button.dshb-workhead:hover .dshb-workchev{color:${C.muted}}
 .dshb-card .dshb-worksteps{background:${C.layer2};margin:6px 0 2px 40px}
 .dshb-workstep{display:flex;align-items:center;gap:8px;min-width:0;padding:4px 10px;font-size:${SMALL};line-height:1.4;color:${C.muted}}
 .dshb-workstep[data-state=running]{color:${C.primary}}
+.dshb-workstep[data-kind=note]{align-items:baseline;padding-top:7px;color:${C.primary};font-weight:600}
+.dshb-workstep[data-kind=note] .dshb-workstep-body{white-space:normal;overflow-wrap:anywhere}
+.dshb-workstep[data-inner]{padding-left:32px}
 .dshb-workstep-mark{width:14px;flex:none;display:inline-flex;align-items:center;justify-content:center}
 .dshb-workstep-dot{width:5px;height:5px;border-radius:50%;background:${C.faint};opacity:.65}
 .dshb-workstep-body{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -4825,33 +4830,39 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
       [/^(todo|todo_write|todowrite|plan)$/, 'plan'],
       [/^job_/, 'job'],
       [/^office_/, 'office'],
+      [/(^|_)run_code$/, 'code'],
     ];
     /** Kinds of tool whose words name what they work on, when the Host sent it. */
     const ACT_DETAIL = new Set(['run', 'read', 'edit', 'write', 'find', 'search', 'fetch', 'helper', 'skill', 'memory', 'recall']);
-    /** An activity as words: its dictionary key, the detail set off in it, and whether that detail is code. */
+    /**
+     * An activity as words: its dictionary key, the detail set off in it, and whether that detail is code;
+     * or `text`, words of the bot's own: what it last said it is doing (while it thinks), or what its program does.
+     */
     function activityWords(a) {
       if (!a || typeof a !== 'object') return null;
       if (a.kind === 'writing') return { key: 'act_writing', detail: '' };
-      if (a.kind !== 'tool') return { key: 'act_thinking', detail: '' };
+      const note = str(a.note).trim();
+      if (a.kind !== 'tool') return note ? { key: 'act_note', text: note } : { key: 'act_thinking', detail: '' };
       const tool = str(a.tool);
       const short = tool.toLowerCase().split('__').pop();
       const detail = str(a.detail).trim();
       const act = (ACT_TOOLS.find(([re]) => re.test(short)) ?? [null, 'tool'])[1];
       if (act === 'send') return detail.startsWith('@') ? { key: 'act_delegate', detail } : detail.startsWith('#') ? { key: 'act_followup', detail: detail.slice(1) } : { key: 'act_report', detail: '' };
       if (act === 'tool') return { key: 'act_tool', detail: tool.split('__').pop() || tool || '?', code: true };
+      if (act === 'code' && detail) return { key: 'act_code', text: detail };
       if (ACT_DETAIL.has(act)) return detail ? { key: `act_${act}`, detail, code: act === 'run' } : { key: `act_${act}_bare`, detail: '' };
       return { key: `act_${act}`, detail: '' };
     }
     /** The activity in plain words (a title, a row of text). */
     function activityLine(t, a) {
       const w = activityWords(a);
-      return w ? t(w.key, { detail: w.detail }) : '';
+      return w ? w.text || t(w.key, { detail: w.detail }) : '';
     }
     /** The activity in words, its detail set off (a command in code type). */
     function ActivityWords({ t, a }) {
       const w = activityWords(a);
       if (!w) return null;
-      if (!w.detail) return h('span', { 'data-dsh-bots-act': w.key }, t(w.key));
+      if (!w.detail) return h('span', { 'data-dsh-bots-act': w.key }, w.text || t(w.key));
       const [before, after = ''] = t(w.key, { detail: '\u0000' }).split('\u0000');
       return h('span', { 'data-dsh-bots-act': w.key }, before, h('span', { className: w.code ? 'dshb-act-code' : 'dshb-act-detail' }, w.detail), after);
     }
@@ -4909,6 +4920,20 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
       if (target.bot) q.set('bot', target.bot);
       if (target.topic) q.set('topic', target.topic);
       return q.toString() ? `activity/steps?${q.toString()}` : '';
+    }
+    /**
+     * The steps worth a row: not a moment's thinking between two calls; not a program that says nothing of
+     * itself when the calls it makes do; nor, under one that does, calls that are only a tool's name.
+     */
+    function stepsShown(items) {
+      const byId = new Map(items.map((x) => [x.id, x]));
+      const programs = new Set(items.map((x) => x.parent).filter(Boolean));
+      return items.filter((x) => {
+        const w = activityWords(x);
+        if (w?.key === 'act_thinking') return !x.endedAt || x.endedAt - x.startedAt >= THOUGHT_MS;
+        if (w?.key === 'act_code' && !w.text) return !programs.has(x.id);
+        return !(w?.key === 'act_tool' && str(byId.get(x.parent)?.detail));
+      });
     }
     /** Duration of one step in the expanded trace: ticking while running, `<1s` for sub-second completed steps. */
     function fmtStepDuration(t, item, now) {
@@ -5012,7 +5037,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         lastLiveTick.current = liveTick;
         if (open && path) fetchSteps(false);
       }, [open, path, targetKey, liveTick]);
-      const items = Array.isArray(trace?.items) ? trace.items : [];
+      const items = stepsShown(Array.isArray(trace?.items) ? trace.items : []);
       const lastItem = items[items.length - 1];
       useEffect(() => {
         const el = stepsBoxRef.current;
@@ -5055,9 +5080,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
           shown
             ? h(
                 'span',
-                { className: 'dshb-live', 'data-dsh-bots-live': 'working', style: { color: C.primary, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-                h(ActivityWords, { t, a: shown }),
-                h('span', { className: 'dshb-live-time' }, ` · ${fmtElapsed(t, now - (Number(shown.stepAt) || now))}`),
+                { className: 'dshb-live', 'data-dsh-bots-live': 'working', title: activityLine(t, shown), style: { color: C.primary, display: 'flex', alignItems: 'baseline' } },
+                h('span', { className: 'dshb-liveline-words' }, h(ActivityWords, { t, a: shown })),
+                h('span', { className: 'dshb-live-time', style: { whiteSpace: 'pre' } }, ` · ${fmtElapsed(t, now - (Number(shown.stepAt) || now))}`),
               )
             : h('span', { style: { color: C.muted } }, t('workingPlain')),
           h('span', { className: 'dshb-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
@@ -5073,6 +5098,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         stepsPinnedRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
       };
       const stepMark = (item) => {
+        if (item.kind === 'note') return null;
         if (item.endedAt === undefined || item.endedAt === null) return h(StatusDot, { status: 'running', size: 6 });
         if (item.kind === 'tool') return h('span', { style: { color: C.ok, display: 'inline-flex' } }, Icon.check(11));
         return h('span', { className: 'dshb-workstep-dot' });
@@ -5122,10 +5148,11 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
                               'data-dsh-bots-step': item.id,
                               'data-kind': item.kind,
                               'data-state': isRunning ? 'running' : 'done',
+                              'data-inner': items.some((x) => x.id === item.parent) ? 'true' : undefined,
                             },
                             h('span', { className: 'dshb-workstep-mark', 'aria-hidden': 'true' }, stepMark(item)),
                             h('span', { className: 'dshb-workstep-body', title: activityLine(t, item) }, h(ActivityWords, { t, a: item })),
-                            h('span', { className: 'dshb-workstep-time' }, fmtStepDuration(t, item, now)),
+                            item.kind === 'note' ? null : h('span', { className: 'dshb-workstep-time' }, fmtStepDuration(t, item, now)),
                           );
                         }),
             )
@@ -15616,6 +15643,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         act_plan: 'Updating its plan',
         act_job: 'Checking a background job',
         act_office: 'Working on a document',
+        act_code: 'Running code',
         act_tool: 'Using {detail}',
         composer: 'Message @{handle}',
         composerHint: 'Enter to send · Shift+Enter for a new line · paste or drop images',
@@ -17220,6 +17248,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         act_plan: '更新计划',
         act_job: '查看后台任务',
         act_office: '处理文档',
+        act_code: '运行代码',
         act_tool: '使用 {detail}',
         composer: '给 @{handle} 发消息',
         composerHint: 'Enter 发送 · Shift+Enter 换行 · 可粘贴或拖入图片',

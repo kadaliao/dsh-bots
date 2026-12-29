@@ -4891,13 +4891,13 @@ test('live words: each kind of tool reads as what it does, in English and Chines
   }
   const enLocale = JSON.parse(readFileSync(join(root, 'locale', 'en.json'), 'utf8'));
   const zhLocale = JSON.parse(readFileSync(join(root, 'locale', 'zh.json'), 'utf8'));
-  for (const k of ['liveStepsShow', 'liveStepsHide', 'liveStepsEmpty', 'liveStepsEnded', 'liveStepsFailed', 'liveStepsTruncated', 'elapsedSubS', 'needAsksShow', 'needAsksHide', 'needTasksClose', 'taskBackToNeed', 'openNeed', 'markDeliveryRead', 'markDeliveryReadHint', 'deliveryMarkedRead', 'jumpToLatest', 'questionChoicesHint']) {
+  for (const k of ['liveStepsShow', 'liveStepsHide', 'liveStepsEmpty', 'liveStepsEnded', 'liveStepsFailed', 'liveStepsTruncated', 'act_code', 'elapsedSubS', 'needAsksShow', 'needAsksHide', 'needTasksClose', 'taskBackToNeed', 'openNeed', 'markDeliveryRead', 'markDeliveryReadHint', 'deliveryMarkedRead', 'jumpToLatest', 'questionChoicesHint']) {
     assert.equal(enLocale[k], en[k], `locale/en.json ${k}`);
     assert.equal(zhLocale[k], zh[k], `locale/zh.json ${k}`);
   }
   // Every kind of tool the client names has its words.
   for (const id of ['run', 'read', 'edit', 'write', 'find', 'search', 'fetch', 'helper', 'skill', 'memory', 'recall']) assert.ok(en[`act_${id}`] && en[`act_${id}_bare`], id);
-  for (const id of ['delegate', 'followup', 'report', 'ask', 'draw', 'remember', 'reply', 'team', 'schedule', 'plan', 'job', 'office', 'tool', 'thinking', 'writing']) assert.ok(en[`act_${id}`], id);
+  for (const id of ['delegate', 'followup', 'report', 'ask', 'draw', 'remember', 'reply', 'team', 'schedule', 'plan', 'job', 'office', 'code', 'tool', 'thinking', 'writing']) assert.ok(en[`act_${id}`], id);
 });
 
 test('task words: every stage, report status and action has English and Chinese', async () => {
@@ -7434,6 +7434,53 @@ test('WorkingRow: expands and collapses current-turn steps in chat, updates live
     tree = render();
     assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-working-steps']).length, 0);
     hooks.runCleanups();
+  });
+});
+
+test('WorkingRow: what the bot said it is doing stands in for "Thinking", and heads its steps; programs read as what they do (#115)', async () => {
+  const now = Date.now();
+  const note = 'Fields match. Now the tests.';
+  const step = (id, x, start, end) => ({ id, step: 1, ...x, startedAt: now - start, ...(end === undefined ? {} : { endedAt: now - end }) });
+  const items = [
+    step('s1', { kind: 'thinking' }, 40_000, 39_000),
+    step('s2', { kind: 'note', note: 'Reading the change first.' }, 39_000, 39_000),
+    step('s3', { kind: 'tool', tool: 'run_code', detail: 'Read the changed files' }, 39_000, 38_500),
+    step('s4', { kind: 'tool', tool: 'read', detail: 'app.ts', parent: 's3' }, 39_000, 38_800),
+    step('s5', { kind: 'tool', tool: 'cua', parent: 's3' }, 38_800, 38_500),
+    step('s6', { kind: 'thinking' }, 38_500, 16_000),
+    step('s7', { kind: 'tool', tool: 'run_code' }, 16_000, 15_500),
+    step('s8', { kind: 'thinking' }, 15_500, 13_000),
+    step('s9', { kind: 'tool', tool: 'cua_run_code' }, 13_000, 12_000),
+    step('s10', { kind: 'tool', tool: 'some_tool', parent: 's9' }, 13_000, 12_000),
+    step('s11', { kind: 'note', note }, 12_000, 12_000),
+    step('s12', { kind: 'tool', tool: 'bash', detail: 'npm test' }, 12_000, 2_000),
+    step('s13', { kind: 'thinking' }, 2_000),
+  ];
+  const activity = { kind: 'thinking', note, startedAt: now - 40_000, stepAt: now - 2_000, steps: 5 };
+  await withLive({ state: { at: now }, bots: [{ status: 'running', activity }] }, async () => {
+    const v = await openTab('chat', 'bot-a');
+    const baseFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => (String(url).startsWith('/__dsh_bots/activity/steps') ? { ok: true, json: async () => ({ ok: true, at: now, active: true, activity, items }) } : baseFetch(url, init));
+    const [head] = findAll(v.tree, (n) => n.props['data-dsh-bots-live'] === 'working');
+    assert.match(collect(head).join(''), /^Fields match\. Now the tests\. · [23]s$/);
+    assert.equal(head.props.title, note, 'a long one is cut on screen: the whole of it shows on hover');
+    click(v.tree, 'data-dsh-bots-working-toggle', 'bot-a');
+    await v.rerender();
+    await v.rerender();
+    const rows = findAll(v.tree, (n) => n.props['data-dsh-bots-step']);
+    // Left out: a second or two of thinking, a program without words whose calls are listed, a bare tool name under one with words.
+    assert.deepEqual(rows.slice(0, -1).map((r) => [r.props['data-dsh-bots-step'], collect(r).join(''), r.props['data-inner']]), [
+      ['s2', 'Reading the change first.', undefined],
+      ['s3', 'Read the changed files<1s', undefined],
+      ['s4', 'Reading app.ts<1s', 'true'],
+      ['s6', 'Thinking22s', undefined],
+      ['s7', 'Running code<1s', undefined],
+      ['s10', 'Using some_tool1s', undefined],
+      ['s11', note, undefined],
+      ['s12', 'Running npm test10s', undefined],
+    ]);
+    assert.match(collect(rows.at(-1)).join(''), /^Thinking[23]s$/, 'what runs now always shows');
+    v.hooks.runCleanups();
   });
 });
 
