@@ -95,6 +95,7 @@
   "tasksView_tree": "脉络",
   "tasksTreeHint": "连线表示谁把任务分给了谁，不表示执行先后。",
   "subtaskOf": "所属任务：{title}",
+  "needSubtasksRunning": "还有 {n} 个子任务在进行",
   "subtasks": "子任务",
   "setCommands": "快捷指令",
   "setCommandsHint": "在输入框里输入 / 就能选；内容会填进输入框，改好再发送。",

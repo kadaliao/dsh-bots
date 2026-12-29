@@ -2575,7 +2575,7 @@ test('needs: the router names a request once for its parallel tasks; follow-ups 
   env.dispose();
 });
 
-test('needs: a card\'s page gets every sub-task handed on from its tasks, with its parent; its tasks and progress count as before (#80)', async () => {
+test('needs: a card\'s page gets every sub-task handed on from its tasks, with its parent; its progress counts its own tasks only (#80)', async () => {
   const { api, call } = boot();
   api.store.save({ name: 'Forge', bio: 'Engineer' });
   api.store.save({ name: 'Scout', bio: 'Researcher' });
@@ -2596,15 +2596,19 @@ test('needs: a card\'s page gets every sub-task handed on from its tasks, with i
   // Another card's page shows none of them.
   const other = await api.request('POST', '/needs/create', { title: 'Tidy the backlog', start: false });
   assert.deepEqual([other.tickets, other.subtasks], [[], []]);
-  // Delivered: the sub-tasks still at work do not hold the card back.
+  // Delivered: the card waits for the sub-tasks still at work (#114), and its progress counts its own task only.
   await call('bot_send_message', { status: 'done', text: 'The page is live.' }, await sessionOf(top.id));
   v = await view();
-  assert.deepEqual([v.status, v.done, v.total, v.subtasks.length], ['done', 1, 1, 3]);
-  // The card's own task pruned: what it handed on is still listed.
+  assert.deepEqual([v.status, v.done, v.total, v.subtasks.length, v.runningSubtasks], ['working', 1, 1, 3, 3]);
+  // The card's own task pruned: what it handed on is still listed, and waited for.
   api.tickets.archive(top.id);
   api.tickets.prune({ keepEnded: 0 });
   v = await view();
   assert.deepEqual([v.tickets, v.subtasks.map((r) => r.id)], [[], [a.id, b.id, c.id]]);
+  assert.deepEqual([v.status, v.runningSubtasks], ['working', 3]);
+  for (const x of [a, b, c]) await call('bot_send_message', { status: 'done', text: 'Here it is.' }, await sessionOf(x.id));
+  v = await view();
+  assert.deepEqual([v.status, v.done, v.total, v.runningSubtasks], ['done', 1, 1, undefined]);
 });
 
 test('needs: with no `need` the person\'s words name it; work nobody asked for gets none; sub-tasks and other bots never make one', async () => {
@@ -3540,12 +3544,14 @@ test('#78: a task that is done stops the sub-tasks in trouble it leaves behind, 
   await s.report(s.t, 'done', 'Live, on the old server.');
   assert.deepEqual([(await s.row(stuck)).stage, (await s.row(deep)).stage, (await s.row(busy)).stage], ['stopped', 'stopped', 'working']);
   assert.equal(s.api.tickets.get(stuck.id).ended.by, 'system');
-  const card = await s.api.request('GET', `/needs/${s.need}`);
-  assert.deepEqual([card.status, card.completion], ['done', 1]);
+  let card = await s.api.request('GET', `/needs/${s.need}`);
+  assert.deepEqual([card.status, card.runningSubtasks, card.completion], ['working', 1, undefined], 'the request waits for the one at work (#114)');
   assert.deepEqual(s.needsYou(), []);
-  // The one still at work gets stuck later: nobody is left to deal with it, and the next upkeep ends it.
+  // That one gets stuck later: nobody is left to deal with it, the request waits no longer, and the next upkeep ends it.
   await s.report(busy, 'blocked', 'Which notes?');
   assert.deepEqual([(await s.row(busy)).stage, (await s.row(busy)).moot], ['failed', true]);
+  card = await s.api.request('GET', `/needs/${s.need}`);
+  assert.deepEqual([card.status, card.runningSubtasks, card.completion], ['done', undefined, 1]);
   assert.deepEqual(s.needsYou(), []);
   await s.api.ticketUpkeep();
   assert.equal((await s.row(busy)).stage, 'stopped');
@@ -3680,6 +3686,153 @@ test('#78: sub-tasks an older version left blocked are no longer the person\'s, 
   await next.api.ticketUpkeep();
   assert.equal(next.api.tickets.get(child.id).ended.outcome, 'stopped');
   next.dispose();
+});
+
+// --- a request is not done while work for it goes on (#114) -------------------------------------------
+
+const moment = () => new Promise((r) => setTimeout(r, 5));
+/** `withSubTasks`, with the request's card (`card`), what the person does to it (`act`) and to a task (`write`, `retry`). */
+async function requestWithSubTasks(deps) {
+  const s = await withSubTasks(deps);
+  const post = async (path, body = {}) => {
+    const v = await s.api.request('POST', path, body);
+    await settle();
+    await moment();
+    return v;
+  };
+  return {
+    ...s,
+    card: () => s.api.request('GET', `/needs/${s.need}`),
+    act: (action, body) => post(`/needs/${s.need}/${action}`, body),
+    write: (t, text) => post(`/tickets/${t.id}/message`, { text }),
+    retry: (t) => post(`/tickets/${t.id}/retry`),
+    /** The worker reads what it was sent, then reports it is done. */
+    finish: async (t, text) => {
+      await s.h.step(t.sessionId, { calls: [{ name: 'bot_send_message', args: { status: 'done', text } }], answer: 'NO_REPLY' });
+      await settle();
+      await moment();
+    },
+  };
+}
+
+test('#114: a follow-up on a request marked done or dropped, and archived, takes it up again; its new result waits to be read', async () => {
+  for (const [action, status] of [['done', 'done'], ['drop', 'stopped']]) {
+    for (const take of ['write', 'retry']) {
+      const s = await requestWithSubTasks();
+      await s.act(action);
+      await s.act('archive');
+      let card = await s.card();
+      assert.deepEqual([card.status, Boolean(card.closed), card.archivedAt > 0, card.review], [status, true, true, undefined]);
+      await s[take](s.t, 'Add the changelog too.');
+      card = await s.card();
+      assert.deepEqual([(await s.row(s.t)).stage, card.status, card.closed, card.archivedAt], ['working', 'working', undefined, undefined], `${action}, ${take}`);
+      assert.deepEqual(s.api.state().needs, { waiting: 0, working: 1, review: 0 });
+      await s.finish(s.t, 'Live, with the changelog.');
+      card = await s.card();
+      assert.deepEqual([card.status, card.review], ['done', true], `${action}, ${take}`);
+      s.dispose();
+    }
+  }
+});
+
+test('#114: a follow-up on a sub-task alone takes its request up again, however that was over', async () => {
+  for (const over of ['report', 'done', 'archive']) {
+    const s = await requestWithSubTasks();
+    const child = await s.sub('Write the notes.');
+    await s.report(child, 'done', 'Notes written.');
+    await moment();
+    await s.report(s.t, 'done', 'Live.');
+    if (over !== 'report') await s.act(over);
+    assert.equal((await s.card()).status, 'done');
+    await moment();
+    await s.write(child, 'Shorter, please.');
+    let card = await s.card();
+    assert.deepEqual([card.status, card.done, card.total, card.runningSubtasks, card.archivedAt], ['working', 1, 1, 1, undefined], over);
+    await s.finish(child, 'Half as long.');
+    card = await s.card();
+    assert.deepEqual([card.status, card.review], ['done', true], over);
+    assert.deepEqual(card.results.map((r) => r.text), ['Live.', 'Half as long.'], 'what came after its task was done shows on the card; what that task had by then does not');
+    s.dispose();
+  }
+});
+
+test('#114: a request is done only once the sub-tasks still at work have ended, at any depth; a card that waits for it starts then', async () => {
+  const s = await requestWithSubTasks();
+  const child = await s.sub('Write the notes.');
+  const deep = await s.sub('Check the names.', child);
+  const next = await s.api.request('POST', '/needs/create', { title: 'Announce it', assignee: '@scout', after: [s.need] });
+  const waits = async () => (await s.api.request('GET', `/needs/${next.id}`)).status;
+  await s.report(s.t, 'done', 'Live.');
+  await moment();
+  let card = await s.card();
+  assert.deepEqual([card.status, card.done, card.total, card.runningSubtasks, card.endedAt, card.review], ['working', 1, 1, 2, undefined, undefined]);
+  assert.equal(await waits(), 'todo');
+  await s.api.userSend(s.api.store.find('atlas'), 'How is it going?');
+  assert.match(textOfMsg(s.router.deliveries.at(-1).message), /"The site is live" \(working, 2 sub-tasks still under way\)/);
+  // The one in between is done: the one it handed on still counts.
+  await s.report(child, 'done', 'Notes written.');
+  await moment();
+  assert.deepEqual([(await s.card()).status, (await s.card()).runningSubtasks, await waits()], ['working', 1, 'todo']);
+  // It asks the person something: that is theirs to answer, and the request is not done.
+  await s.report(deep, 'question', 'Which spelling?');
+  assert.deepEqual([(await s.card()).status, s.needsYou()], ['working', [deep.id]]);
+  await s.write(deep, 'The first one.');
+  await s.finish(deep, 'Names checked.');
+  card = await s.card();
+  assert.deepEqual([card.status, card.completion, card.review, card.runningSubtasks], ['done', 1, true, undefined]);
+  assert.equal(card.endedAt, s.api.tickets.get(deep.id).ended.at, 'delivered when the last of them was');
+  assert.deepEqual(card.results.map((r) => r.text), ['Live.', 'Notes written.', 'Names checked.']);
+  assert.equal(await waits(), 'working');
+  s.dispose();
+});
+
+test('#114: marking a request done, or dropping it, ends its sub-tasks at work too', async () => {
+  for (const [action, status, stage] of [['done', 'done', 'done'], ['drop', 'stopped', 'stopped']]) {
+    // `delivered`: its own task has given its result already, and only the sub-tasks are left.
+    for (const delivered of [false, true]) {
+      const s = await requestWithSubTasks();
+      const child = await s.sub('Write the notes.');
+      const deep = await s.sub('Check the names.', child);
+      if (delivered) await s.report(s.t, 'done', 'Live.');
+      const cancels = s.h.agentsById.get(deep.sessionId).cancels.length;
+      const said = await s.call('bot_need', { need: s.need, action }, s.sid);
+      assert.match(said.text, new RegExp(`its ${delivered ? 2 : 3} open tasks`));
+      assert.deepEqual([(await s.row(child)).stage, (await s.row(deep)).stage], [stage, stage]);
+      assert.equal(s.h.agentsById.get(deep.sessionId).cancels.length, cancels + 1, 'its work stops');
+      const card = await s.card();
+      assert.deepEqual([card.status, card.runningSubtasks], [status, undefined]);
+      assert.deepEqual(s.needsYou(), []);
+      s.dispose();
+    }
+  }
+});
+
+test('#114: a follow-up or a retry that does not reach the worker leaves the task and its request as they were', async () => {
+  for (const over of ['report', 'done', 'drop']) {
+    for (const take of ['write', 'retry']) {
+      const s = await requestWithSubTasks();
+      if (over === 'report') await s.report(s.t, 'done', 'Live.');
+      else await s.act(over);
+      const { review, completion } = await s.card();
+      if (review) await s.act('viewed', { completion });
+      await s.act('archive');
+      const seen = async () => {
+        const v = await s.card();
+        return [v.status, v.closed, v.archivedAt, v.completion, v.review, v.finishedAt, v.tickets.map((x) => x.stage), s.needsYou(), s.api.slots.count()];
+      };
+      const before = await seen();
+      const worker = s.h.agentsById.get(s.t.sessionId);
+      const { steer } = worker;
+      worker.steer = () => { throw new Error('the conversation is gone'); };
+      await assert.rejects(s[take](s.t, 'Add the changelog too.'), /the conversation is gone/);
+      assert.deepEqual(await seen(), before, `${over}, ${take}`);
+      // Sent again, it arrives.
+      worker.steer = steer;
+      await s[take](s.t, 'Add the changelog too.');
+      assert.equal((await s.card()).status, 'working');
+      s.dispose();
+    }
+  }
 });
 
 test('board: a task whose project folder is gone fails to start and says why', async () => {

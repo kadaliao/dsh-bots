@@ -893,7 +893,8 @@ person. The worker's tool result says where it was shown.
 A `done` report ends the task, except while a person's message to it waits unread (pending in its conversation, or
 parked for a slot): the report is passed on as usual, the task stays open (`addReport(…, { keepOpen: true })`), and
 the worker's tool result says the message comes next and to report again. A report from a task that has ended, or from
-a sub-task whose parent has ended, is only recorded.
+a sub-task whose parent has ended, is only recorded; the page of the need shows such a sub-task's `done` report among
+its results.
 
 ### Trouble
 
@@ -923,10 +924,10 @@ checking its parent). A sub-task's questions and approvals still wait for the pe
 
 Trouble of a task whose purpose is over is nobody's: the row has `moot: true` and is left out in the same places. That
 is a sub-task whose parent task has ended, unless a person wrote to it or retried it since, and a failed task of a need
-that is `done` or `stopped`, unless it was reopened after the need was `closed`. A need `closed` while the requester has
-the trouble also ends that without a post.
+that is `done` or `stopped`, unless a person wrote to it or retried it after the need's other tasks had ended. A need
+`closed` while the requester has the trouble also ends that without a post.
 A task that ends stops its open sub-tasks in trouble (`ended.by: 'system'`), and theirs; the upkeep does so for ones that
-got into trouble later. Those at work, or waiting for the person's answer, go on.
+got into trouble later. Those at work, or waiting for the person's answer, go on, and keep their need `working`.
 
 ### Routes
 
@@ -1094,16 +1095,17 @@ NeedRow = {
   id, title, auto?, ref?: 'OPC-12', projectId?, number?, links?,
   status: 'todo' | 'waiting' | 'working' | 'failed' | 'done' | 'stopped',
   done, total, failed?, stalled?, waiting?: string[] /* task ids asking the person */,
+  runningSubtasks?: number,   // once its own tasks have ended: the sub-tasks, however deep, still queued, at work or waiting for an answer
   bots: string[], via?, who?, threadKey?, asked? /* the first message, ≤ 200 */,
   latest?: { status, at, botId, ticket, preview },   // a question waiting for the person first, else the latest report
   after?: { id, title, status, ref? }[], afterStuck?: true, afterError?: string, startWith?,   // a card in To do only
   createdAt, updatedAt, endedAt?, closed?, archivedAt?,
   review?: true, completion?: number,   // present together while the result awaits review
-  finishedAt?: number,   // `done` or `stopped`: `closed.at`, else when its last task ended, else `updatedAt`
+  finishedAt?: number,   // `done` or `stopped`: `closed.at`, else `endedAt` (when its last task ended, or its last sub-task delivered after that), else `updatedAt`
 }
 NeedView = NeedRow & { asks, description?, images?: Image[] /* those whose reference is still known */, files?: FileRef[], tickets: TicketRow[],
-  subtasks: (TicketRow & { parentId: string })[],   // every sub-task handed on from `tickets`, however deep, a parent before what it handed on; `status`, `done` and `total` do not count them. A `parentId` in neither list: that task was pruned
-  results: { at, botId, ticket, text, files?: Delivered[] }[] /* done reports with any handed-over files */ }
+  subtasks: (TicketRow & { parentId: string })[],   // every sub-task handed on from `tickets`, however deep, a parent before what it handed on; `done` and `total` do not count them. A `parentId` in neither list: that task was pruned
+  results: { at, botId, ticket, text, files?: Delivered[] }[] /* done reports with any handed-over files; a sub-task's only when it came after its parent's result or end, as nobody passes it on then */ }
 NeedHistoryItem =
   | { kind: 'ask', at, text, via?, who? }                                 // the person's words (its `asks`)
   | { kind: 'task', at /* createdAt */, ticket, botId, title, stage }     // a task counted toward it
@@ -1111,9 +1113,13 @@ NeedHistoryItem =
 ```
 
 Status (first match): closed → `done` with `outcome: 'done'`, else `stopped`; `todo` with no task → `todo`; a task in
-`question`, or open with an unanswered `blocked` → `waiting` (one in [Trouble](#trouble)'s `triage` counts as open and working); a task open → `working`; all ended with one `done` →
-`done`; one `failed` → `failed`; else `stopped`. Work handed out (a task counted toward it, a start, or a merge into
-it) takes a card out of To do and makes a closed one live again. `state.needs` counts `waiting` (with `failed`),
+`question`, or open with an unanswered `blocked` → `waiting` (one in [Trouble](#trouble)'s `triage` counts as open and working); a task open → `working`; all ended, none `done` and
+one `failed` → `failed`; a sub-task of theirs, however deep, still queued, at work or waiting for an answer → `working`
+(with `runningSubtasks`; one blocked, failed or stalled holds nothing up); one `done` → `done`; else `stopped`. So a
+completion counts, and cards that wait for this one start, when the last of them has ended. Work handed out (a task
+counted toward it, a start, or a merge into it) takes a card out of To do and makes a closed one live again; so does a
+follow-up or a retry that opens one of its ended tasks or sub-tasks again. One that does not reach the worker leaves the
+task and the card as they were. `state.needs` counts `waiting` (with `failed`),
 `working` and `review` separately.
 
 **To review** holds unarchived `done` cards with a new result. Completion by tasks or the dispatcher counts once
@@ -1127,8 +1133,8 @@ finished, such as its tasks archived or a new title, moves `updatedAt` but not i
 **Archive**: the person may put away a card that is `done` or `stopped` (`archivedAt`). It leaves `GET needs` unless
 asked for (`archived`), keeps its number, tasks, results and the cards that wait for it, and is never pruned. Archiving
 does not touch `updatedAt`. It is back on the board when the person restores it (`updatedAt` is then now), and by
-itself when work is handed out for it again: a task counted toward it, a start, a merge into it, or a follow-up that
-reopens one of its tasks. A start that reaches no one leaves it archived.
+itself when work is handed out for it again: a task counted toward it, a start, a merge into it, or a follow-up or
+retry that reopens one of its tasks or sub-tasks. A start or follow-up that reaches no one leaves it archived.
 
 **Which need a task counts toward**, when the router home opens or adds to one with `bot_send_message`: the one `need`
 names (an id or a card; an unknown one is refused before anything opens: `no card OPC-99 on the board. …`); the need the task already counts toward (a
@@ -1139,7 +1145,7 @@ from any other conversation is ignored. The result's text ends with `It counts t
 ("<title>").` A card in To do is refused unless it came, or was named, in this turn (`need n… is a card the person keeps
 in To do; …`): only the person starts it.
 
-**What the router reads**: `Open needs: n… OPC-12 "<title>" (<status>[, <done>/<total> done]); …` (`openNeedsOf`: open
+**What the router reads**: `Open needs: n… OPC-12 "<title>" (<status>[, <done>/<total> done][, <n> sub-tasks still under way]); …` (`openNeedsOf`: open
 needs and ones changed in the last day, To do left out, ≤ 8), after `[Panel]` in a panel message and as its own text block before
 a chat message's source line.
 
@@ -1153,9 +1159,9 @@ a chat message's source line.
 | POST | `needs/create` | `{ title, description?, projectId? (id or key), assignee? (a bot), start? (default true), after?: (id \| ref)[], images?: string[], files?: string[] }` | `{ ok, ...NeedView, startError? }`: a card that could not be handed out is kept, in To do, and `startError` says why. With `after`: kept in To do, waiting, `assignee` as `startWith`. `images` (attachment ids from `POST images`) and `files` (paths in the card's folder, see [Starting a card](#starting-a-card), or full paths) are checked as a message's are, before anything is filed |
 | POST | `needs/<ref>/start` | `{ assignee? }` | `{ ok, ...NeedView }`; only a card in `todo` or `stopped` (`this card is under way already: …`); starts a waiting card at once. A file of the card that is gone keeps it as it was: `a file of this card was moved or deleted (<name>): put it back, or remove it from the card` |
 | POST | `needs/<id>/viewed` | `{ completion }` from the loaded `NeedView` | `{ ok, review }` with the remaining review flag. Only the matching card id and completion count. A stale receipt cannot acknowledge a later result or a merge target |
-| POST | `needs/<ref>/done` | `{}` | `{ ok, ...NeedView }`: open tasks ended `done` by the user, the card closed with `outcome: 'done'` |
+| POST | `needs/<ref>/done` | `{}` | `{ ok, ...NeedView }`: open tasks and sub-tasks ended `done` by the user, the card closed with `outcome: 'done'` |
 | POST | `needs/<ref>/rename` | `{ title }` | `{ ok, ...NeedView }` |
-| POST | `needs/<ref>/drop` | `{}` | `{ ok, ...NeedView }`: open tasks stopped by the user |
+| POST | `needs/<ref>/drop` | `{}` | `{ ok, ...NeedView }`: open tasks and sub-tasks stopped by the user |
 | POST | `needs/<ref>/merge` | `{ into: id \| ref }` | `{ ok, ...NeedView }` of the card that stays (Bots 0.24): the merged card's tasks and words move to it, and its old id finds it. `no card <into>`, `a card cannot be merged into itself` |
 | POST | `needs/<ref>/save` | `{ title?, description?, projectId? ('' for none), after?: (id \| ref)[] ([] for none), startWith?: bot ('' for the dispatcher), images?: string[], files?: string[] ([] for none: they replace the card's) }` | `{ ok, ...NeedView }`. Another project gives it the next number there, and the tasks it opens from then on work on that project (tasks it has keep theirs). In `files`, the full path of a file the card has keeps it as it is (one moved since can still be taken off); any other is checked as a message's is. Everything is checked before anything changes |
 | POST | `needs/<ref>/archive` | `{}` | `{ ok, ...NeedView }` with `archivedAt`; only a card that is `done` or `stopped` (`only a card that is done or dropped can be archived: …`). One already archived stays as it is |
@@ -1417,8 +1423,8 @@ task Session. Result `{ ok, text, ticket: TicketRow }`.
 ### `bot_need { need, action, title?, into?, project?, after?, start_with? }`
 
 The router home, or a conversation of no bot (it works in the dispatcher's home whether it routes or not). `need` and
-`into` take an id or a card (`OPC-12`). Actions: `rename` (`title`), `merge` (`into`), `drop` (its open tasks stop),
-`done` (open tasks closed, the need closed as done), `file` (`project`: a key; empty for none), `after` (`after`:
+`into` take an id or a card (`OPC-12`). Actions: `rename` (`title`), `merge` (`into`), `drop` (its open tasks and
+sub-tasks stop), `done` (those closed, the need closed as done), `file` (`project`: a key; empty for none), `after` (`after`:
 references or ids, comma-separated, empty for none; `start_with`: `@handle`). Result `{ ok, text, need: NeedRow }`.
 
 ### `bot_schedule { action, bot?, id?, title?, prompt?, kind?, at?, every_minutes?, time?, weekdays?, cron?, time_zone? }`

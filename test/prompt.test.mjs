@@ -100,6 +100,7 @@ test('a ticket session frames the conversation as one task', () => {
   for (const s of ['progress', 'done', 'blocked', 'question']) assert.match(text, new RegExp(`\`${s}\``));
   assert.match(text, /Your plain text reaches no one: only reports do\./);
   assert.match(text, /Asking another bot opens a sub-task/);
+  assert.match(text, /report `done` once it is in: after your `done` no report of a sub-task reaches you/);
   assert.match(text, /`bot_recall` reads this task \(`ticket\/t1a2b3c4d`\)/);
   assert.match(text, /Your plain text does not reach that chat: answer in a report/);
   assert.doesNotMatch(text, /your reply is sent back to that chat/);

@@ -3619,13 +3619,30 @@ test('requests: a Host that sends no sub-tasks, a browser that keeps nothing and
   none.v.hooks.runCleanups();
 });
 
+test('requests: one whose own tasks are done says on the board and on its page how many sub-tasks go on (#114)', async (t) => {
+  const i = NEEDS.findIndex((r) => r.id === 'nworking1');
+  const row = NEEDS[i];
+  t.after(() => (NEEDS[i] = row));
+  const running = (root) => findAll(root, (n) => n.props['data-dsh-bots-need-subtasks-running'] !== undefined).map((n) => collect(n).join(''));
+  NEEDS[i] = { ...row, done: 3, failed: undefined, runningSubtasks: 2 };
+  const v = await openView('data-dsh-bots-needs-entry');
+  const [card] = findAll(v.tree, (n) => n.props['data-dsh-bots-need'] === 'nworking1');
+  assert.match(collect(card).join(' '), /3\/3 done/);
+  assert.deepEqual(running(v.tree), ['Sub-tasks still in progress: 2'], 'that card only');
+  assert.equal(running(card).length, 1);
+  click(v.tree, 'data-dsh-bots-need', 'nworking1');
+  await v.rerender();
+  assert.deepEqual(running(findAll(v.tree, (n) => n.props['data-dsh-bots-need-detail'] === 'nworking1')[0]), ['Sub-tasks still in progress: 2']);
+  v.hooks.runCleanups();
+});
+
 test('the words of a request\'s list and tree of tasks: English and Chinese, in the client and in locale/ (#80)', async () => {
   const { exports } = await loadClient();
   const { ctx, seen } = fakeContext();
   exports.apply(ctx);
   const { en, zh } = seen.locale.dict;
   const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
-  for (const k of ['tasksView', 'tasksView_list', 'tasksView_tree', 'tasksTreeHint', 'subtaskOf']) {
+  for (const k of ['tasksView', 'tasksView_list', 'tasksView_tree', 'tasksTreeHint', 'subtaskOf', 'needSubtasksRunning']) {
     assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
     assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
     assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);

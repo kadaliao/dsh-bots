@@ -40,6 +40,48 @@ test('a need\'s status comes from its tasks: waiting for the person first, then 
   assert.equal(needStatus(need, [], stageOf).status, 'working');
 });
 
+test('a need whose tasks have ended is not done while a sub-task of theirs goes on (#114)', () => {
+  const need = { id: 'n12345678', tickets: ['t1'] };
+  const s = (tasks, subtasks, over = {}) => needStatus({ ...need, ...over }, tasks, stageOf, subtasks);
+  const pick = (x) => [x.status, x.done, x.total, x.runningSubtasks, x.endedAt];
+  const done = task('t1', ended('done', T0 + 5000));
+  assert.deepEqual(pick(s([done], [task('s1'), task('s2', report('question')), task('s3', ended('done'))])), ['working', 1, 1, 2, undefined]);
+  // Over when the last sub-task delivered; one stopped after that delivered nothing.
+  assert.deepEqual(pick(s([done], [task('s1', ended('done', T0 + 9000)), task('s2', ended('stopped', T0 + 12_000))])), ['done', 1, 1, undefined, T0 + 9000]);
+  assert.deepEqual(pick(s([task('t1', ended('stopped'))], [task('s1')])), ['working', 0, 1, 1, undefined]);
+  // Its own tasks say more: one still open, or none that got done, which is the person's to deal with.
+  assert.deepEqual(pick(s([done, task('t2')], [task('s1')])), ['working', 1, 2, undefined, undefined]);
+  assert.equal(s([task('t1', ended('failed'))], [task('s1')]).status, 'failed');
+  // Marked done or dropped, whatever goes on.
+  assert.deepEqual(pick(s([done], [task('s1')], { closed: { at: T0, by: 'user', outcome: 'done' } })), ['done', 1, 1, undefined, T0 + 5000]);
+  // Its tasks pruned meanwhile: held by the sub-task, then as they had ended.
+  const snapshot = { status: 'working', done: 1, total: 1 };
+  assert.deepEqual(pick(s([], [task('s1')], { snapshot })), ['working', 1, 1, 1, undefined]);
+  assert.deepEqual(pick(s([], [], { snapshot })), ['done', 1, 1, undefined, undefined]);
+  assert.equal(s([], [], { snapshot: { ...snapshot, done: 0 } }).status, 'stopped');
+});
+
+test('a need whose task is taken up again is live: no longer marked done, dropped or archived (#114)', () => {
+  const dir = dirOf();
+  let now = T0;
+  const needs = createNeeds(dir, { now: () => now });
+  const n = needs.create({ title: 'Landing page', tickets: ['t1'] });
+  let writes = 0;
+  needs.onChange(() => (writes += 1));
+  assert.equal(needs.reopen(n.id), n);
+  assert.equal(writes, 0, 'one that is live already stays as it is');
+  needs.close(n.id, { by: 'user', outcome: 'done' });
+  needs.archive(n.id);
+  const before = { ...needs.get(n.id) };
+  now += 1000;
+  needs.reopen(n.id);
+  const again = createNeeds(dir).get(n.id);
+  assert.deepEqual([again.closed, again.archivedAt, again.updatedAt], [undefined, undefined, now]);
+  needs.restore(n.id, before);
+  assert.deepEqual([n.closed, n.archivedAt], [before.closed, before.archivedAt], 'put back when the message did not arrive');
+  assert.equal(needs.reopen('nmissing1'), undefined);
+});
+
 test('needs are created, take tasks and the person\'s words, and persist', () => {
   const dir = dirOf();
   let now = T0;

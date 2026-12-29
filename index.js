@@ -2292,7 +2292,7 @@ export function apply(ctx, config, deps = {}) {
     const cur = needs.get(n.id);
     // What it was filed with goes along; a file gone since keeps it where it is, and says which.
     const attached = cardAttachments(cur);
-    const before = { todo: cur.todo, closed: cur.closed, snapshot: cur.snapshot, botId: cur.botId, archivedAt: cur.archivedAt };
+    const before = needStanding(cur);
     const had = cur.tickets.length;
     // The dispatcher of now keeps it (it lists the needs it named), even when the card was filed under another.
     needs.start(n.id, { botId: front.id });
@@ -2749,12 +2749,35 @@ export function apply(ctx, config, deps = {}) {
   const needOfTicket = (t) => (t ? needs.byTicket(rootTicketOf(t).id) : undefined);
   const needTasks = (n) => n.tickets.map((id) => tickets.get(id)).filter(Boolean);
   /**
+   * The sub-tasks handed on from a need's tasks, however deep (#80): a parent comes before what it handed on.
+   * One whose parent, a task of the need, was pruned is still found.
+   */
+  function needSubTasks(n) {
+    const ids = [...n.tickets];
+    const seen = new Set(ids);
+    const list = [];
+    for (const id of ids) {
+      for (const c of tickets.children(id)) {
+        if (seen.has(c.id)) continue;
+        seen.add(c.id);
+        ids.push(c.id);
+        list.push(c);
+      }
+    }
+    return list;
+  }
+  /**
    * A task's stage as its card counts it: one whose conversation waits on a question card or a tool
    * approval the person has not answered waits for them, as one that reported a question does (0.27.2).
    */
   // Trouble the bot that asked is dealing with is no news for the person yet (#68): the request goes on.
   const needStageOf = (t) => (!t.ended && askingIn(t.sessionId) ? 'question' : triaging(t) ? 'working' : stageOf(t));
-  const needStatusOf = (n) => needStatus(n, needTasks(n), needStageOf);
+  // Its sub-tasks matter once its own tasks have ended (#114); one in trouble then holds nothing up (#78).
+  function needStatusOf(n) {
+    const list = needTasks(n);
+    const subtasks = n.closed || list.some((t) => !t.ended) ? [] : needSubTasks(n).filter((t) => !['failed', 'stalled'].includes(stageOf(t)));
+    return needStatus(n, list, needStageOf, subtasks);
+  }
   /** The question card or approval a waiting task's conversation shows, as a card's latest word, or undefined. */
   function pendingAskOf(list) {
     for (const t of list) {
@@ -2793,7 +2816,8 @@ export function apply(ctx, config, deps = {}) {
   const needPhrase = (n) => {
     const s = needStatusOf(n);
     const ref = cardRefOf(n);
-    return `${n.id}${ref ? ` ${ref}` : ''} "${n.title}" (${s.status}${s.total > 1 ? `, ${s.done}/${s.total} done` : ''})`;
+    const left = s.runningSubtasks ? `, ${s.runningSubtasks} sub-task${s.runningSubtasks > 1 ? 's' : ''} still under way` : '';
+    return `${n.id}${ref ? ` ${ref}` : ''} "${n.title}" (${s.status}${s.total > 1 ? `, ${s.done}/${s.total} done` : ''}${left})`;
   };
   // --- the board (Bots 0.12, lib/projects.mjs): cards are needs, filed under projects ----------------
   /** The project a need is filed under, if it still exists. */
@@ -3022,6 +3046,7 @@ export function apply(ctx, config, deps = {}) {
       total: s.total,
       ...(s.failed ? { failed: s.failed } : {}),
       ...(s.stalled ? { stalled: s.stalled } : {}),
+      ...(s.runningSubtasks ? { runningSubtasks: s.runningSubtasks } : {}),
       ...(s.waiting.length ? { waiting: s.waiting } : {}),
       bots: [...new Set(list.map((t) => t.botId))],
       ...(n.origin?.via ? { via: n.origin.via } : {}),
@@ -3054,30 +3079,21 @@ export function apply(ctx, config, deps = {}) {
     };
   }
   /**
-   * The sub-tasks handed on from a need's tasks, however deep, each with its `parentId` (#80): a parent comes
-   * before what it handed on. One whose parent, a task of the need, was pruned is still found.
+   * Whether a sub-task's report came after the task it works for gave its result or ended (#114): nobody passes it
+   * on then, so its need's page shows it itself.
    */
-  function needSubtasks(n) {
-    const ids = [...n.tickets];
-    const seen = new Set(ids);
-    const rows = [];
-    for (const id of ids) {
-      for (const c of tickets.children(id)) {
-        if (seen.has(c.id)) continue;
-        seen.add(c.id);
-        ids.push(c.id);
-        rows.push({ ...ticketRow(c), parentId: id });
-      }
-    }
-    return rows;
+  function cameLate(t, r) {
+    const parent = tickets.get(t.parentId);
+    return !parent || r.at >= Math.min(parent.ended?.at ?? Infinity, ...parent.reports.filter((x) => x.status === 'done').map((x) => x.at));
   }
   /** One need in full: the row, the person's words, its tasks and what they delivered. */
   function needView(n) {
     const list = needTasks(n);
-    const results = list
+    const subtasks = needSubTasks(n);
+    const results = [...list, ...subtasks]
       .flatMap((t) =>
         t.reports
-          .filter((r) => r.status === 'done')
+          .filter((r) => r.status === 'done' && (list.includes(t) || cameLate(t, r)))
           .map((r) => ({
             at: r.at,
             botId: t.botId,
@@ -3095,23 +3111,31 @@ export function apply(ctx, config, deps = {}) {
       ...(n.files?.length ? { files: n.files } : {}),
       asks: n.asks,
       tickets: list.map(ticketRow),
-      subtasks: needSubtasks(n),
+      subtasks: subtasks.map((t) => ({ ...ticketRow(t), parentId: t.parentId })),
       results,
     };
   }
+  /** What `needs.restore` puts back. */
+  const needStanding = (n) => ({ todo: n.todo, closed: n.closed, snapshot: n.snapshot, botId: n.botId, archivedAt: n.archivedAt });
   const needOr404 = (id) => {
     const n = needByRef(id);
     if (!n) throw new Error('no such need');
     return n;
   };
-  /** Drop a need: its open tasks stop, and it shows as dropped. */
+  /** A need's tasks and sub-tasks not ended yet. */
+  const needOpenTasks = (n) => [...needTasks(n), ...needSubTasks(n)].filter((t) => !t.ended);
+  /** End them all with their need (#114). A task that ends stops its sub-tasks in trouble itself: they are left as that left them. */
+  function endNeedTasks(n, by, outcome) {
+    for (const t of needOpenTasks(n)) if (!tickets.get(t.id)?.ended) endTicket(t, { by: by === 'user' ? 'user' : 'requester', outcome });
+  }
+  /** Drop a need: its open tasks and sub-tasks stop, and it shows as dropped. */
   function dropNeed(n, by) {
-    for (const t of needTasks(n)) if (!t.ended) endTicket(t, { by: by === 'user' ? 'user' : 'requester', outcome: 'stopped' });
+    endNeedTasks(n, by, 'stopped');
     return needs.close(n.id, { by });
   }
-  /** Mark a need done by hand (Bots 0.12): its open tasks are closed as done, and it shows as done. */
+  /** Mark a need done by hand (Bots 0.12): its open tasks and sub-tasks are closed as done, and it shows as done. */
   function finishNeed(n, by) {
-    for (const t of needTasks(n)) if (!t.ended) endTicket(t, { by: by === 'user' ? 'user' : 'requester', outcome: 'done' });
+    endNeedTasks(n, by, 'done');
     return needs.close(n.id, { by, outcome: 'done' });
   }
   /** Where a need was asked, from the task that serves it. */
@@ -3457,7 +3481,7 @@ export function apply(ctx, config, deps = {}) {
 
   /**
    * Whether what a task was for is over (#78): its parent task has ended, or its request is done or dropped.
-   * Not for a task taken up again since: a sub-task the person wrote to or retried, a request's task that was reopened.
+   * Not for a task the person took up again since: one they wrote to or retried.
    */
   function isMoot(t) {
     if (isSubTask(t)) {
@@ -3466,7 +3490,9 @@ export function apply(ctx, config, deps = {}) {
     }
     const n = needOfTicket(t);
     if (!n || !['done', 'stopped'].includes(needStatusOf(n).status)) return false;
-    return !n.closed || (Boolean(t.ended) && t.ended.at <= n.closed.at);
+    if (n.closed) return Boolean(t.ended) && t.ended.at <= n.closed.at;
+    // The rest of the request was over before the person wrote to it: its failure is news again (#114).
+    return (t.lastHumanAt ?? 0) < Math.max(0, ...needTasks(n).filter((x) => x.id !== t.id).map((x) => x.ended?.at ?? 0));
   }
 
   /**
@@ -3627,10 +3653,35 @@ export function apply(ctx, config, deps = {}) {
   }
 
   /**
+   * Take a ticket up again (a follow-up, a retry), and its request with it: one marked done, dropped or archived is
+   * live again (#114). `back`: what `tickets.resume` says. `undo()`, for a message that did not reach the worker: a
+   * ticket that had ended, and its request, are as they were, unless other work on them went on meanwhile.
+   */
+  function takeUp(t, { force = false } = {}) {
+    const { id, ended, triage, lastHumanAt, lastRequesterAt } = t;
+    const need = needOfTicket(t);
+    const before = need && needStanding(need);
+    const back = tickets.resume(id, { force });
+    if (back && need) {
+      needs.reopen(need.id);
+      refreshNeed(need);
+    }
+    const undo = () => {
+      const cur = tickets.get(id);
+      if (!ended || !cur || cur.ended || parkedOf(cur).length || agentStatusOf(cur.sessionId) === 'running') return;
+      // The request first, so its ticket ending again is no new completion.
+      if (need && !needOpenTasks(need).some((x) => x.id !== id)) needs.restore(need.id, before);
+      tickets.patch(id, { ended, triage, lastHumanAt, lastRequesterAt });
+      if (slots.release(id)) void pump();
+    };
+    return { back, undo };
+  }
+
+  /**
    * Add a message to a ticket: from its requester (a bot), or from a person (`human`: the panel, or a
    * follow-up on one of its chat Threads, which brings its `header` line and `chat` details for the
-   * timeline, and a delivery `key`). An ended ticket is opened again unless it is archived, or a
-   * person stopped it and this is not a person asking (`force`). A ticket still queued keeps the
+   * timeline, and a delivery `key`). An ended ticket is opened again, and its request with it (`takeUp`),
+   * unless it is archived, or a person stopped it and this is not a person asking (`force`). A ticket still queued keeps the
    * text for its assignment. A started one gets it once it holds a worker slot (a person's message may
    * take the extra one); until then it waits on the ticket. A message whose `key` was delivered (or
    * parked) already changes nothing: a replay after a restart neither reopens nor wakes the ticket.
@@ -3655,10 +3706,12 @@ export function apply(ctx, config, deps = {}) {
     }
     let cur = t;
     const asked = Number.isFinite(answers) ? questionAnswered(t, answers) : null;
+    let undo = null;
     if (cur.ended) {
-      const back = tickets.resume(cur.id, { force });
-      if (back === null) throw new Error(`task ${t.id} was stopped by the user; it stays stopped (open a new task if the work is still wanted)`);
-      cur = back ?? cur;
+      const up = takeUp(cur, { force });
+      if (up.back === null) throw new Error(`task ${t.id} was stopped by the user; it stays stopped (open a new task if the work is still wanted)`);
+      cur = up.back ?? cur;
+      undo = up.undo;
     }
     const waited = waitingQuestions(cur).map((r) => r.at);
     cur = tickets.touch(cur.id, human ? { human: true, answers } : from ? {} : { requester: true }) ?? cur;
@@ -3707,8 +3760,9 @@ export function apply(ctx, config, deps = {}) {
     try {
       await toTicket(cur, { content, source: sender && senderSessionId ? { kind: 'agent-message', form: 'relay', senderSessionId } : from ? { kind: 'agent-message', form: 'relay' } : { kind: 'user' }, key: key || `msg:${cur.id}:${randomUUID()}`, human: human && !sender });
     } catch (error) {
-      // The bot never got it: what it asked still waits, for the message sent again.
+      // The bot never got it: what it asked still waits, for the message sent again, and work that was over still is.
       tickets.reask(cur.id, waited);
+      undo?.();
       throw error;
     }
     // A panel message is in the timeline already (logged when it was sent).
@@ -3929,7 +3983,7 @@ export function apply(ctx, config, deps = {}) {
    * a requester cannot retry a ticket the user stopped.
    */
   async function retryTicket(t, { sender = null, senderSessionId = '' } = {}) {
-    const back = tickets.resume(t.id, { force: !sender });
+    const { back, undo } = takeUp(t, { force: !sender });
     if (back === null && sender && !t.archivedAt) throw new Error(`task ${t.id} was stopped by the user; it stays stopped (open a new task if the work is still wanted)`);
     if (!back) throw new Error(`task ${t.id} is archived; open a new task instead`);
     tickets.touch(back.id, sender ? { requester: true } : { human: true });
@@ -3941,7 +3995,12 @@ export function apply(ctx, config, deps = {}) {
     const note = `[Retry] ${who} asked you to take task ${back.id} up again. Check what is already done before you repeat anything, then go on and report as usual.\n\n${assignmentText(back, cardCtx())}`;
     const source = sender && senderSessionId ? { kind: 'agent-message', form: 'relay', senderSessionId } : { kind: 'user' };
     // A person's retry may take the extra slot; the requester's waits for a free one like new work.
-    await toTicket(back, { content: [{ type: 'text', text: note }], source, key: `retry:${back.id}:${back.updatedAt}`, human: !sender });
+    try {
+      await toTicket(back, { content: [{ type: 'text', text: note }], source, key: `retry:${back.id}:${back.updatedAt}`, human: !sender });
+    } catch (error) {
+      undo();
+      throw error;
+    }
     return tickets.get(back.id) ?? back;
   }
 
@@ -6695,11 +6754,11 @@ export function apply(ctx, config, deps = {}) {
           next = needs.merge(n.id, into.id);
           said = `Merged need ${n.id} into ${next.id} ("${next.title}"): its tasks count toward that one now.`;
         } else if (action === 'drop') {
-          const open = needTasks(n).filter((t) => !t.ended).length;
+          const open = needOpenTasks(n).length;
           next = dropNeed(n, sender ? 'dispatcher' : 'user');
           said = `Dropped need ${n.id} ("${n.title}")${open ? `; stopped its ${open} open task${open > 1 ? 's' : ''}` : ''}.`;
         } else if (action === 'done') {
-          const open = needTasks(n).filter((t) => !t.ended).length;
+          const open = needOpenTasks(n).length;
           const prevCompletion = n.completion ?? 0;
           next = finishNeed(n, sender ? 'dispatcher' : 'user');
           if (sender && sessionId && next && next.completion && next.completion !== prevCompletion && awaitingReview(next, needStatusOf(next).status)) {

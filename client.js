@@ -6163,6 +6163,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
           : null,
         Number(row.failed) > 0 && row.status !== 'failed' ? h('span', { 'data-dsh-bots-need-failed': row.failed, style: { fontSize: TINY, color: C.error } }, t('needSomeFailed', { n: Number(row.failed) })) : null,
         Number(row.stalled) > 0 && row.status === 'working' ? h('span', { 'data-dsh-bots-need-stalled': row.stalled, style: { fontSize: TINY, color: C.warn } }, t('needSomeStalled', { n: Number(row.stalled) })) : null,
+        // Its own tasks have ended, work they handed on goes on (#114): why it is not done yet.
+        Number(row.runningSubtasks) > 0 ? h('span', { 'data-dsh-bots-need-subtasks-running': row.runningSubtasks, style: { fontSize: TINY, color: C.muted } }, t('needSubtasksRunning', { n: Number(row.runningSubtasks) })) : null,
         // A card in To do that waits for others (Bots 0.13): which, and whether it will start by itself.
         afterList(row).length
           ? h(
@@ -7130,6 +7132,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
                 viaBadge(t, v.via, v.who),
                 v.status === 'done' && v.endedAt ? dotSep() : null,
                 v.status === 'done' && v.endedAt ? h('span', { title: fmtDate(toMs(v.endedAt)) }, t('needDelivered', { when: fmtAgo(t, v.endedAt) })) : null,
+                Number(v.runningSubtasks) > 0 ? dotSep() : null,
+                Number(v.runningSubtasks) > 0 ? h('span', { 'data-dsh-bots-need-subtasks-running': v.runningSubtasks }, t('needSubtasksRunning', { n: Number(v.runningSubtasks) })) : null,
               ),
               v.auto ? h('div', { 'data-dsh-bots-need-auto': true, style: { fontSize: TINY, color: C.faint } }, t('needAutoHint')) : null,
             ),
@@ -16384,6 +16388,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         needWorkingOf: '{done}/{total} done',
         needSomeFailed: '{n} of its tasks did not get done',
         needSomeStalled: '{n} of its tasks got stuck',
+        needSubtasksRunning: 'Sub-tasks still in progress: {n}',
         needDelivered: 'delivered {when}',
         needAsked: 'asked {when}',
         needYouSaid: 'You said: {text}',
@@ -16402,7 +16407,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         needTitleLabel: 'Title',
         needDrop: 'Drop it',
         needDropTitle: 'Drop “{title}”?',
-        needDropBody: 'Its unfinished tasks stop, and it shows as dropped.',
+        needDropBody: 'Its unfinished tasks and their sub-tasks stop, and it shows as dropped.',
         needDropped: 'Dropped.',
         // a request's page: its history, and a message about it
         needHistory: 'History',
@@ -16451,7 +16456,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         cardMarkDone: 'Mark done',
         cardMarkedDone: 'Marked done.',
         cardDoneTitle: 'Mark “{title}” done?',
-        cardDoneBody: 'Its tasks still under way are closed as done, and their work stops.',
+        cardDoneBody: 'Its tasks and sub-tasks still under way are closed as done, and their work stops.',
         cardSaved: 'Saved.',
         cardMoved: 'Moved.',
         // the board's filters and its archive
@@ -17976,6 +17981,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         needWorkingOf: '完成 {done}/{total}',
         needSomeFailed: '其中 {n} 项没做成',
         needSomeStalled: '其中 {n} 项卡住了',
+        needSubtasksRunning: '还有 {n} 个子任务在进行',
         needDelivered: '{when}交付',
         needAsked: '{when}提出',
         needYouSaid: '你说的：{text}',
@@ -17994,7 +18000,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         needTitleLabel: '标题',
         needDrop: '不用做了',
         needDropTitle: '不做「{title}」了？',
-        needDropBody: '它下面还没完成的任务会停下，这件事算作已取消。',
+        needDropBody: '它下面还没完成的任务和子任务都会停下，这件事算作已取消。',
         needDropped: '已取消。',
         // a request's page: its history, and a message about it
         needHistory: '往来记录',
@@ -18043,7 +18049,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         cardMarkDone: '标记完成',
         cardMarkedDone: '已标记完成。',
         cardDoneTitle: '把「{title}」标记为完成？',
-        cardDoneBody: '它下面还在进行的任务会按完成关闭，工作随即停止。',
+        cardDoneBody: '它下面还在进行的任务和子任务都会按完成关闭，工作随即停止。',
         cardSaved: '已保存。',
         cardMoved: '已移动。',
         // the board's filters and its archive

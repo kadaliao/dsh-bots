@@ -95,6 +95,7 @@
   "tasksView_tree": "Tree",
   "tasksTreeHint": "Lines show who handed work to whom, not the order it runs in.",
   "subtaskOf": "Sub-task of “{title}”",
+  "needSubtasksRunning": "Sub-tasks still in progress: {n}",
   "subtasks": "Sub-tasks",
   "setCommands": "Quick commands",
   "setCommandsHint": "Type / in a message box to pick one; its text goes into the box, for you to change before sending.",
