@@ -8,6 +8,7 @@ version is out ([Updates](docs/guide.en.md#updates)).
 ## Unreleased
 
 - **A question that waits for you in a task is no longer hidden by an update.** When a bot asked something and then reported progress, the task stopped showing that it needed your answer; and with two questions open, one message counted as the answer to both. Each question now keeps its own answer. Those still open stay right above the message box of the task's page, the question first and its background after it, with its options to click; with several, click **Answer** on one, and the line above the box reads **Answering:** and that question. To only add something, click **×** on that line, and the question goes on waiting. In the list of reports a question is marked **Needs your answer** or **Answered**, and none waits once the task has ended. **After upgrading, a question an update had hidden and nobody ever replied to shows as needing your answer again.** A reply from a chat app or the phone app still counts as the answer to every open question of the task, as before. See [Tasks](docs/guide.en.md#tasks-delegated-work-in-conversations-of-their-own).
+- **Fixed: on macOS the window's buttons no longer cover the notice of a new version.** With Harness's sidebar collapsed, they sat on the title and version numbers of the bar at the top; its text now starts to the right of them, so both lines can be read. With the sidebar open nothing moves.
 
 ## 0.42.0 — 2026-12-29
 

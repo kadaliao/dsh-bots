@@ -218,6 +218,8 @@ test('each plugin asks once about itself when it loads, and opening its view wit
   assert.equal(textOf(action(bar, 'update')), '更新');
   // It is the top row while it shows, so the macOS window moves by it.
   assert.equal(bar.props['data-window-drag'], true);
+  // Its words start clear of the window's buttons, which Harness puts over that corner with its sidebar collapsed.
+  assert.equal(bar.props.style.paddingLeft, 'max(12px, var(--dsh-frame-leading-clearance, 0px))');
   // The bar sits above the plugin's own view, which keeps its props.
   const frame = bots.frame();
   assert.equal(frame.props['data-kadaliao-update-frame'], '@kadaliao/dsh-bots');

@@ -18751,6 +18751,9 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
               flexWrap: 'wrap',
               gap: '6px 10px',
               padding: '8px 12px',
+              // With Harness's sidebar collapsed (or a drawer), the window's traffic lights and the sidebar's controls
+              // sit over this corner; the frame says how far they reach (160px on macOS), and 0 or nothing otherwise.
+              paddingLeft: 'max(12px, var(--dsh-frame-leading-clearance, 0px))',
               background: C.tint,
               borderBottom: `1px solid ${C.border}`,
               color: C.primary,
