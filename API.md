@@ -670,7 +670,7 @@ Message = {
   card?: { id, title, ref? },       // the card a message started
   request?: { id, title, ref? },    // with `ticket`: the request (card) that task counts toward, a sub-task's through its parent; absent when it counts toward none
   review?: { need, completion, title, ref? },   // present on a final delivery reply only while that exact unmerged need & completion round still awaits review
-  answered?: true,                  // on a `question` report with `options` once the task has moved past that question; with `askKey`, once the person wrote there after it
+  answered?: true,                  // on a `question` report with `options` once that question no longer waits (answered, or the task ended or went on without it; an update after it changes nothing); with `askKey`, once the person answered it or it no longer waits
 }
 ```
 
@@ -719,7 +719,7 @@ ends with a line break. Where it goes (`routeInbound` in `lib/threads.mjs`):
 1. A leading `@handle` of another bot goes to that bot's home; the channel owner's own handle goes to its home.
 2. Tasks subscribed to the message's Thread that are not archived and not stopped take it, steered into each task
    Session as a person's message (an ended task opens again), and the owner's home gets a `[follow_up]` note injected
-   without waking it. On a whole-chat Thread (no `rootId`) only a task whose latest report is an unanswered `question`
+   without waking it. On a whole-chat Thread (no `rootId`) only a task in stage `question` ([Stages](#stages-and-slots))
    takes it, and only when it is the one such task: with two or more, the message goes on as if none had.
 3. A message for the router that starts with a card's reference whose card has exactly one live task goes to that task
    ([Cards named](#cards-named)).
@@ -824,7 +824,9 @@ Ticket = {
   projectId?: string, board?: true,    // a project's task; handed out by the person from the board
   images?: string[],                   // what its assignment carries, ≤ 10
   files?: FileRef[],                   // the files its assignment references, ≤ 10
-  reports: { at, status: 'progress' | 'done' | 'blocked' | 'question', text }[],  // newest 200, each ≤ 20 000 characters
+  reports: { at, status: 'progress' | 'done' | 'blocked' | 'question', text,  // newest 200, each ≤ 20 000 characters
+    question?,                         // on a `question`: what it asks, one line, ≤ 300 characters
+    answeredAt?, lapsed?: true }[],    // on a `question`: when it was answered (0: not yet); nobody waits for it any more
   createdAt, updatedAt, startedAt?,
   lastEventAt?,                        // latest event in its Session
   lastHumanAt?, lastRequesterAt?,      // latest message from a person / from the requester
@@ -847,12 +849,16 @@ task's persona adds `## The project`.
 
 ### Stages and slots
 
-Stage (`stageOf`, first match wins; "answered" means `lastHumanAt` or `lastRequesterAt` is later than that report):
+Stage (`stageOf`, first match wins). A `blocked` report is answered once `lastHumanAt` or `lastRequesterAt` is later than
+it. Each `question` report keeps its own answer (`questionState`): it waits until a message answers it, whatever is
+reported after it and whichever other question is answered, or until it lapses unanswered: the task ends, gives a `done`
+report or is opened again. Questions stored by Bots 0.42 and older are settled when they are first read: answered when a
+message came after them.
 
 | Stage | When | Panel |
 |---|---|---|
 | `failed` | `ended.outcome === 'failed'`, or open with an unanswered `blocked` report last | Failed |
-| `question` | open with an unanswered `question` report last | Needs your answer |
+| `question` | open with a `question` report that waits for its answer | Needs your answer |
 | `stalled` | open and `stalledAt` set | Stuck |
 | `queued` | open and never started (`startedAt` unset), or started with messages in `parked` | Queued |
 | `working` | open otherwise | Working |
@@ -926,7 +932,8 @@ got into trouble later. Those at work, or waiting for the person's answer, go on
 
 ```ts
 TicketRow = { id, title, botId, stage, requester: { kind: 'bot', botId } | { kind: 'user' }, via?, board?: true,
-  sessionId? /* its conversation, once it has one */, createdAt, updatedAt, lastReport?: { status, preview /* ≤ 200 characters */ },
+  sessionId? /* its conversation, once it has one */, createdAt, updatedAt,
+  lastReport?: { status, preview /* ≤ 200 characters */ } /* in stage `question`: the latest question that waits, its `question` when it has one */,
   activity?: Activity /* while its Session runs */, asking?: true, askingApproval?: true,
   triage?: true /* the bot that asked, or its parent task, deals with its trouble; not in `attention` */,
   moot?: true /* in trouble, but what it was for is over (Trouble); not in `attention` */,
@@ -934,7 +941,7 @@ TicketRow = { id, title, botId, stage, requester: { kind: 'bot', botId } | { kin
 TicketView = TicketRow & {
   text, parentId?, children: string[], requesterSessionId: string | null, origin,
   startedAt?, ended?, error?, archivedAt?, nudgedAt?, stalledAt?, retries? /* when not 0 */, fallback? /* { at, from?, to, error }: on the bot's fallback model now */,
-  reports: { at, status, text, files?: Delivered[], options?: { label, description? }[], multiSelect?: true, askKey?: { app, name, missing? }, answered?: true }[],   // `files`: what the worker handed over with it; `askKey`: the app whose key it asks for, `answered` once a person wrote to the task after it; `options`/`multiSelect`: optional structured choices on a `question` report
+  reports: { at, status, text, question?, waiting?: true, answered?: true, files?: Delivered[], options?: { label, description? }[], multiSelect?: true, askKey?: { app, name, missing? } }[],   // `files`: what the worker handed over with it. On a `question` report: `question`, what it asks in one line (`text` holds it too); `waiting` or `answered`, neither when the task ended or went on without an answer; `askKey`, the app whose key it asks for; `options`/`multiSelect`, optional structured choices
   threads: { key, kind, label }[],
   runs: { id, trigger, title, start, end, status, tokens, calls, cost }[],   // oldest first
   usage: { tokens, calls, cost },      // all calls made for the task, its memory summary included
@@ -953,11 +960,25 @@ TicketView = TicketRow & {
 | POST | `tickets/<id>/stop` | `{}` | `{ ok, …TicketView }`: ends it as stopped by the user and cancels its running turn |
 | POST | `tickets/<id>/close` | `{}` | `{ ok, …TicketView }`: ends it as done and cancels its running turn |
 | POST | `tickets/<id>/retry` | `{}` | `{ ok, …TicketView }`: opens it again and hands the assignment over afresh (also one the user stopped) |
-| POST | `tickets/<id>/message` | `{ text, images?, files? }` | `{ ok, …TicketView }`: the person's message into its Session; an ended task opens again; a queued one gets it added to its assignment. For a task that counts toward a card (a sub-task through the task that opened it), the dispatcher's chat logs it as `{ from: 'user', to: <bot>, chat: <dispatcher>, kind: 'user', thread, ticket, need }` (`bots:panel:<id>:<ticket>`), in the dispatcher's thread the task came from (`topic`), else its main chat (`panel:<home>`), and the dispatcher gets a `[follow_up]` note injected; where the task's reports are shown does not change. Any other task logs it as a `dm` with `added: true` |
+| POST | `tickets/<id>/message` | `{ text, answers?, images?, files? }` | `{ ok, …TicketView }`: the person's message into its Session; an ended task opens again; a queued one gets it added to its assignment. `answers`: which question it answers ([below](#answering-a-question-of-a-task)). For a task that counts toward a card (a sub-task through the task that opened it), the dispatcher's chat logs it as `{ from: 'user', to: <bot>, chat: <dispatcher>, kind: 'user', thread, ticket, need }` (`bots:panel:<id>:<ticket>`), in the dispatcher's thread the task came from (`topic`), else its main chat (`panel:<home>`), and the dispatcher gets a `[follow_up]` note injected; where the task's reports are shown does not change. Any other task logs it as a `dm` with `added: true` |
 | GET | `threads/<key>` | key URI-encoded | `{ key, label, kind, tickets: TicketRow[], recent: { at, from, to, who?, text }[] }` (the last 10 timeline messages of that Thread, text ≤ 300 characters) |
 
 An unknown id answers `{ ok: false, reason: 'no such task' }`; an archived task cannot be retried or messaged. A
 task's requester hears of a stop or close by the user through an injected `[Stopped]` / `[Closed]` note.
+
+#### Answering a question of a task
+
+`answers` of `tickets/<id>/message` is the `at` of the `question` report the message answers, or `null` when it only
+adds to the task:
+
+- a number: only that question is answered, and the message goes in after `The user answers your question "…":`;
+- `null`: every question goes on waiting, and while one does, the message goes in after a line that says so;
+- left out (older clients, and what is written in a chat): every waiting question counts as answered, and the message
+  goes in as it is.
+
+Refused, with nothing sent or changed (`{ ok: false, reason }`): a question the task did not ask, one answered already,
+one that no longer waits because the task ended or went on without the answer, and any other type. When the message
+cannot be delivered, the question waits again.
 
 ### The watchdog and restarts
 
@@ -980,7 +1001,8 @@ The 5-minute upkeep (`lib/watchdog.mjs`):
 - open sub-tasks in trouble whose parent task has ended are stopped ([Trouble](#trouble));
 - tasks ended `archiveHours` ago: their Session is archived and `archivedAt` set; quiet discussions are archived too.
 
-At start, only tasks that were working take their slots again. 3 s after the plugin starts, one whose Session had to
+At start, only tasks that were working take their slots again, also one that had more to do while a question of its
+waits (it gives the slot back when its Session has nothing to go on with). 3 s after the plugin starts, one whose Session had to
 be made anew gets a `[Recovery]` note and its assignment; one whose stored log holds no message gets its assignment
 again; one whose Session was mid-turn, or holds input it never took, gets the note. The note's id names the latest turn
 that did not end cleanly, so a second restart before it is read sends nothing new, and a recovery turn cut off again
@@ -1272,7 +1294,7 @@ handle, avatar, role }`).
   its open tasks work in conversations of their own and are counted by what those do now
   ([Run state](#run-state)):
   `@forge — Forge [idle in its own conversation, 2 open tasks: 1 running, 1 idle for 12 min]: Engineer`.
-  A task that is `queued`, `stalled`, or whose last report is an unanswered `question` or `blocked` is counted as that
+  A task that is `queued`, `stalled`, waits with a `question` or has an unanswered `blocked` report last is counted as that
   unless it is running.
 - `bot_create { name, handle?, bio?, persona?, initials?, color?, avatar_prompt?, avatar_file?, skills?, team?, model?, capabilities? }` —
   `skills: { name, description?, content? }[]`; `team`: an id or name, as `bot_list` shows them.
@@ -1288,11 +1310,11 @@ handle, avatar, role }`).
 - `bot_delete { bot }` — deletes a bot and its scheduled tasks and archives its conversation; only when the person
   asked.
 
-### `bot_send_message { to?, text, ticket?, status?, title?, thread?, report_to?, need?, project?, images?, options?, multi_select? }`
+### `bot_send_message { to?, text, ticket?, status?, title?, thread?, report_to?, need?, project?, images?, question?, options?, multi_select? }`
 
 | Called from | Arguments | Does | Result |
 |---|---|---|---|
-| a task Session | no `to` (or the requesting bot, or `ticket` = its own id), `text`, `status` (required), `options?`, `multi_select?` | a report: `progress` is only recorded; `done`, `blocked`, `question` reach the person or the requester at once ([Reports](#reports)); `done` ends the task; `options` (≤ 8 `{ label, description? }` choices) and `multi_select` apply to `question` reports only | `{ ok, text, ticket: TicketRow, to, from }` |
+| a task Session | no `to` (or the requesting bot, or `ticket` = its own id), `text`, `status` (required), `question?`, `options?`, `multi_select?` | a report: `progress` is only recorded; `done`, `blocked`, `question` reach the person or the requester at once ([Reports](#reports)); `done` ends the task; `question` (what is asked, one sentence, ≤ 300 characters; it leads the text unless the text holds it already), `options` (≤ 8 `{ label, description? }` choices) and `multi_select` apply to `question` reports only | `{ ok, text, ticket: TicketRow, to, from }` |
 | a task Session | `to`, `text`, `title?` | opens a sub-task (requester: this task) | `{ ok, text, ticket, stage, to, from }` |
 | a bot's home | `to`, `text`, `title?`, `thread?`, `report_to?`, `images?`; the router home also `need?`, `project?` | opens a task; starts at once when a slot is free, else queued | `{ ok, text, ticket, stage, need?, to, from }` |
 | the requester's Session, the requesting bot's current home, or the router home | `ticket`, `text`, `to?` (must be the task's bot) | adds a message to the task; an ended task opens again, except one the user stopped; with every slot taken it waits in `parked` | `{ ok, text, ticket, to, from }` |

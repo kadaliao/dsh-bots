@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **A question that waits for you in a task is no longer hidden by an update.** When a bot asked something and then reported progress, the task stopped showing that it needed your answer; and with two questions open, one message counted as the answer to both. Each question now keeps its own answer. Those still open stay right above the message box of the task's page, the question first and its background after it, with its options to click; with several, click **Answer** on one, and the line above the box reads **Answering:** and that question. To only add something, click **×** on that line, and the question goes on waiting. In the list of reports a question is marked **Needs your answer** or **Answered**, and none waits once the task has ended. **After upgrading, a question an update had hidden and nobody ever replied to shows as needing your answer again.** A reply from a chat app or the phone app still counts as the answer to every open question of the task, as before. See [Tasks](docs/guide.en.md#tasks-delegated-work-in-conversations-of-their-own).
+
 ## 0.42.0 — 2026-12-29
 
 - **A new project gets its folder by itself.** You had to make the folder first, then come back and choose it. Now the folder is filled in from the name and made when you save: next to the project you made last, or in `projects/` of the Bots workspace while no project has a folder. A folder of that name already there is used as it is. You can still choose or type another; the last part of a typed path is made when it is not there yet. Projects you have are unchanged. See [The board](docs/guide.en.md#the-board-every-request-as-a-card-filed-under-projects).

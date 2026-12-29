@@ -446,8 +446,8 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   cannot hold it up; a bot's message to it, the dispatcher's too, waits for a free place, and the task shows as
   **Queued** until then. A task that waits for an answer, is stuck or has failed gives its place back once its
   conversation is idle.
-- **Stages**: **Working**, **Queued**, **Needs your answer** (it asked a question), **Stuck** (see the watchdog
-  below), **Failed** (an error, or a blocked report nobody has answered yet), **Done** and **Stopped**.
+- **Stages**: **Working**, **Queued**, **Needs your answer** (a question it asked is still open, even if it has
+  reported progress since), **Stuck** (see the watchdog below), **Failed** (an error, or a blocked report nobody has answered yet), **Done** and **Stopped**.
 - **Tasks** in the sidebar groups them into **Needs you** (needs your answer, stuck or failed), **In progress**
   (working, queued or Bot on it) and **Recently done** (done or stopped). Task rows and cards across the Tasks view, each bot's Tasks tab,
   threads, a request's task list and chats display the request they belong to and include a button to open their own conversation.
@@ -456,8 +456,16 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   opened, has none.
   A task's page shows the bot doing it, who asked, where the request came from, what was asked, the reports, its parent task
   and the task's usage, with **Back to request** (when it belongs to a request), **Open conversation**, **Retry**, **Mark done**,
-  **Stop** and a box for a message to the task (to answer its question, or pick directly from structured options when offered);
-  **Mark done** and **Stop** both end the task and stop its bot's work on it at once. The newest report comes first
+  **Stop** and a box for a message to the task;
+  **Mark done** and **Stop** both end the task and stop its bot's work on it at once.
+  **Questions that wait for you stay right above the message box**, the question first and its background after it, with
+  its options to click. An update that comes later does not hide one, and answering one leaves the others waiting. With a
+  single question, the box answers it by default; with several, click **Answer** on the one you mean. The line above the
+  box reads **Answering:** and the question, so you know what you answer before you send. To add something that is not an
+  answer, click **×** on that line: the question goes on waiting. A report that comes while you write changes neither the
+  question you chose nor what you wrote. In the list of reports each question is marked **Needs your answer** or
+  **Answered**; once the task has ended none waits any more, and one you never answered is not marked as answered. The
+  phone app's task page does not have this yet. The newest report comes first
   and is the one shown in full; **Show more** opens an older one. A task with sub-tasks has a **Sub-tasks** button
   in the header, which lists them the way **Tasks** does on a request's page. The button beside its parent or a sub-task
   opens that task's conversation. When the task counts toward a card, what you send it from its page is also

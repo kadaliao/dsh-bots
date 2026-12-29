@@ -23,6 +23,8 @@ handing out work to the phone app and Feishu, one topic per episode, two to thre
   asks a quiet task for a report and flags the ones that stall. A task that is blocked, fails or stalls goes to
   the bot that handed it out first, and to you only when that does not help; a sub-task's trouble stays with the task
   that opened it. What needs your approval waits for you; choose "Always allow" and the bot stops asking about that exact step.
+  What a bot asks you in a task stays right above the message box of the task's page, however much it reports afterwards;
+  with several questions you answer one at a time, and see which one before you send.
 - **A board.** Every request is a card, numbered within its project (`OPC-12`), and a card can wait for others; drag
   one from To do to In progress and work starts.
 - **The office.** Every bot in one picture: at its desk with what it is doing over its head, in **Waiting for you** when
