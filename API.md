@@ -826,7 +826,8 @@ Ticket = {
   files?: FileRef[],                   // the files its assignment references, ≤ 10
   reports: { at, status: 'progress' | 'done' | 'blocked' | 'question', text,  // newest 200, each ≤ 20 000 characters
     question?,                         // on a `question`: what it asks, one line, ≤ 300 characters
-    answeredAt?, lapsed?: true }[],    // on a `question`: when it was answered (0: not yet); nobody waits for it any more
+    answeredAt?, lapsed?: true,        // on a `question`: when it was answered (0: not yet); nobody waits for it any more
+    answer?: { by: 'user' | 'bot', botId?, via?, who?, text, images?: string[], files?: FileRef[] } }[],  // what answered it (`text` ≤ 4000 characters, the worker got all of it); absent on one answered in Bots 0.42 or older
   createdAt, updatedAt, startedAt?,
   lastEventAt?,                        // latest event in its Session
   lastHumanAt?, lastRequesterAt?,      // latest message from a person / from the requester
@@ -942,7 +943,7 @@ TicketRow = { id, title, botId, stage, requester: { kind: 'bot', botId } | { kin
 TicketView = TicketRow & {
   text, parentId?, children: string[], requesterSessionId: string | null, origin,
   startedAt?, ended?, error?, archivedAt?, nudgedAt?, stalledAt?, retries? /* when not 0 */, fallback? /* { at, from?, to, error }: on the bot's fallback model now */,
-  reports: { at, status, text, question?, waiting?: true, answered?: true, files?: Delivered[], options?: { label, description? }[], multiSelect?: true, askKey?: { app, name, missing? } }[],   // `files`: what the worker handed over with it. On a `question` report: `question`, what it asks in one line (`text` holds it too); `waiting` or `answered`, neither when the task ended or went on without an answer; `askKey`, the app whose key it asks for; `options`/`multiSelect`, optional structured choices
+  reports: { at, status, text, question?, waiting?: true, answered?: true, files?: Delivered[], options?: { label, description? }[], multiSelect?: true, askKey?: { app, name, missing? }, answeredAt?, answer?: { by: 'user' | 'bot', botId?, via?, who?, text, images?: Image[], files?: FileRef[] } }[],   // `files`: what the worker handed over with it. On a `question` report: `question`, what it asks in one line (`text` holds it too); `waiting` or `answered`, neither when the task ended or went on without an answer; `askKey`, the app whose key it asks for; `options`/`multiSelect`, optional structured choices; `answer`, what an `answered` one was answered with, and `answeredAt`, when (both absent when that was not kept, by Bots 0.42 and older): `by` the person (`via` and `who`: the chat app and their name there) or the bot that asked for the work (`botId`)
   threads: { key, kind, label }[],
   runs: { id, trigger, title, start, end, status, tokens, calls, cost }[],   // oldest first
   usage: { tokens, calls, cost },      // all calls made for the task, its memory summary included
@@ -980,6 +981,9 @@ adds to the task:
 Refused, with nothing sent or changed (`{ ok: false, reason }`): a question the task did not ask, one answered already,
 one that no longer waits because the task ended or went on without the answer, and any other type. When the message
 cannot be delivered, the question waits again.
+
+What the message says stays with each question it answers (`answer` in the task's `reports`), wherever it was written:
+here, in a chat, or by the bot that asked for the work with `bot_send_message`. What a hook adds is no answer.
 
 ### The watchdog and restarts
 
@@ -1107,7 +1111,7 @@ NeedView = NeedRow & { asks, description?, images?: Image[] /* those whose refer
   subtasks: (TicketRow & { parentId: string })[],   // every sub-task handed on from `tickets`, however deep, a parent before what it handed on; `done` and `total` do not count them. A `parentId` in neither list: that task was pruned
   results: { at, botId, ticket, text, files?: Delivered[] }[] /* done reports with any handed-over files; a sub-task's only when it came after its parent's result or end, as nobody passes it on then */ }
 NeedHistoryItem =
-  | { kind: 'ask', at, text, via?, who? }                                 // the person's words (its `asks`)
+  | { kind: 'ask', at, text, via?, who?, questions?: { at, ticket, botId, text /* ≤ 300 */ }[] }   // the person's words (its `asks`); `questions`: those of its tasks and their sub-tasks they answered
   | { kind: 'task', at /* createdAt */, ticket, botId, title, stage }     // a task counted toward it
   | { kind: 'report', at, ticket, botId, status, text /* ≤ 4000 */, files?: Delivered[], options?: { label, description? }[], multiSelect?: true }   // every report of those tasks
 ```

@@ -390,7 +390,8 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   chat the card's message and **Open request**, beside **Open task**, lead back too.
 - **History**: **History** on a card's page opens beside it everything about the request, in time order: each thing
   you said (in the panel, in a chat app or on the card's page), which bot took on which task, and every report of
-  every task with the files it delivered. Click a task, or **Open task**, to go to it; on a narrow window the history
+  every task with the files it delivered. When what you said answered a question of a task (or of a sub-task), its bubble
+  quotes that question first. Click a task, or **Open task**, to go to it; on a narrow window the history
   covers the page, and Esc or the cross closes it.
 - **Add to a card on its page**: the box at the bottom of a card's page works like sending `OPC-12 add…` in the chat.
   While one task works on the card, the message goes straight to that task and the dispatcher gets a note without
@@ -467,8 +468,12 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   box reads **Answering:** and the question, so you know what you answer before you send. To add something that is not an
   answer, click **×** on that line: the question goes on waiting. A report that comes while you write changes neither the
   question you chose nor what you wrote. In the list of reports each question is marked **Needs your answer** or
-  **Answered**; once the task has ended none waits any more, and one you never answered is not marked as answered. The
-  phone app's task page does not have this yet. The newest report comes first
+  **Answered**; once the task has ended none waits any more, and one you never answered is not marked as answered.
+  **Under a question that was answered stands its answer**, with who gave it and when: what you wrote on the task's page
+  or in a chat app, or what the bot that handed out the task answered for you, images and files included. One message
+  that answered several questions stands under each. Of a very long answer the first 4000 characters are kept here; the
+  bot got all of it. A question answered in an older version is only marked **Answered**, as what was said was not kept
+  with it. The phone app's task page does not have any of this yet. The newest report comes first
   and is the one shown in full; **Show more** opens an older one. A task with sub-tasks has a **Sub-tasks** button
   in the header, which lists them the way **Tasks** does on a request's page. The button beside its parent or a sub-task
   opens that task's conversation. When the task counts toward a card, what you send it from its page is also
