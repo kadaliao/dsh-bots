@@ -36,7 +36,7 @@ handing out work to the phone app and Feishu, one topic per episode, two to thre
   or an answer of your own, which stays put as new messages arrive.
   Send pictures and reference any file on your computer; the files a bot hands you show as
   cards and preview beside the chat (Markdown fills the preview pane width as you resize it). The panel shows an unread count for each bot’s main chat and a divider at the first unread reply;
-  while a bot is working, click its live status row to expand the current turn’s steps and timings in place without opening its Harness session, or **Stop** when it is on the wrong track. The search box in the sidebar finds bots, and what you and they said. The panel follows Harness's light and dark appearance.
+  while a bot is working, its live status row says what it is doing and what it last said about it; click the row to expand the current turn’s steps and timings in place without opening its Harness session, or **Stop** when it is on the wrong track. The search box in the sidebar finds bots, and what you and they said. The panel follows Harness's light and dark appearance.
 - **Memory that builds up.** Four layers of notes (a bot's own, global, squad, project), written after each piece of
   work and tidied every night, all yours to read and edit in the panel; a tidy that got it wrong can be undone.
 - **Each bot on its own model.** The models Harness already has, any OpenAI-, Anthropic- or Gemini-compatible

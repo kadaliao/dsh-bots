@@ -482,14 +482,18 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   stage and time; a click opens the task, the icon at the right its request), **Short** (and the first two lines of the message) or **Full** (the whole
   message, with the task's card). The bot's replies to you read like the main conversation, without a box.
 - **Live status**: while a bot works, its chat, open thread, and task detail page show what it is doing right now and
-  for how long ("Running `npm test` · 42s", "Thinking · 8s", then the step and the time since it started); click that
-  working row to expand the current turn's execution steps in place—seeing completed stages, active or parallel tool
-  calls, and each step's duration updating live without opening the Harness conversation. The bot's line in the list,
-  its rows in **Tasks**, and any running hand-off update alongside it every second or two. Expanded steps are kept in
-  memory for the current running turn only (capped at the latest 100 entries per session) and cleared once the turn
-  ends, the task stops, or the session changes; only observable stages and the same scrubbed, clipped tool summaries
-  show (a command's first line, a file's name, the words searched for, with keys and tokens taken out)—never tool
-  return contents or raw internal model reasoning.
+  for how long ("Running `npm test` · 42s", "Thinking · 8s", then the step and the time since it started). What the bot
+  says as it goes ("The fields match, now the tests") shows instead of "Thinking" until it says the next thing; when it
+  calls its tools from a program (Harness's PTC mode), you see the call that runs now, or the program's own description.
+  Click that working row to expand the current turn's execution steps in place—seeing completed stages, active or
+  parallel tool calls, and each step's duration updating live without opening the Harness conversation. What the bot said
+  is a heading over what it did next, a program's calls stand indented under it, and thinking under 3 seconds gets no
+  row. The bot's line in the list, its rows in **Tasks**, and any running hand-off update alongside it every second or
+  two. Expanded steps are kept in memory for the current running turn only (capped at the latest 100 entries per
+  session) and cleared once the turn
+  ends, the task stops, or the session changes; only observable stages, what the bot says as it goes, and tool summaries
+  show (a command's first line, a file's name, the words searched for, a program's description), all clipped and with
+  keys and tokens taken out—never a program's code, tool return contents or raw internal model reasoning.
 - **Progress is looked up before it is told**: a task that shows **Working** is not finished, but its conversation may
   have stopped. When you ask how work is going, or the dispatcher is about to say so itself, it first looks whether
   each task is running right now; for one that stopped without a report, it tells you so and asks its bot for a

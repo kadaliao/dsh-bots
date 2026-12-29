@@ -109,16 +109,23 @@ itself again when Harness closes it within 3 s of `rotatedAt` (Harness closes th
 behind it is archived).
 
 `Activity` is what a Session does right now, while a turn runs: `{ kind: 'thinking' | 'tool' | 'writing', tool?,
-detail?, startedAt, stepAt, steps }`. `tool` is the running tool's name; `detail` a summary of what it works on, ≤ 80
-characters, only for tools the Host knows: a shell command's first line (`bash`, `pwsh`), a file's name (`read`,
+detail?, note?, startedAt, stepAt, steps }`. `tool` is the running tool's name; `detail` a summary of what it works on,
+≤ 80 characters, only for tools the Host knows: a shell command's first line (`bash`, `pwsh`), a file's name (`read`,
 `edit`, `write`), the search words (`web_search`, `…_search`, `grep`), a page's host and path (`web_fetch`), the
-@handle work is handed to (`bot_send_message` with `to`; `#<id>` with `ticket`; none for a report), a skill's name.
+@handle work is handed to (`bot_send_message` with `to`; `#<id>` with `ticket`; none for a report), a skill's name, a
+program's own `description` (`run_code`, `cua_run_code`; never its code). While a program runs, the latest call it makes
+shows in its place (Harness's `tool/ptc-dispatch-start` and `tool/ptc-dispatch` events), unless the program has a
+`detail` and that call has none. `note`: what the bot last said beside its tool calls in this turn, one line without
+markdown, ≤ 160 characters; absent until it says something, and again once it writes its answer.
 Channel tokens and anything shaped or named like a key, token or password are replaced with `<redacted>`; tool
-results are never read. `startedAt`: the turn's start; `stepAt`: the current activity's; `steps`: model calls so far
-in the turn. The panel words it from `tool`, `detail` and its own dictionary.
+results and the model's reasoning are never read. `startedAt`: the turn's start; `stepAt`: the current activity's;
+`steps`: model calls so far in the turn (a program's calls do not count). The panel words it from `tool`, `detail` and
+its own dictionary, and shows `note` in place of "Thinking".
 
-`ActivityStep` is one entry in `GET activity/steps`'s `items`: `{ id, kind: 'thinking' | 'tool' | 'writing', tool?,
-detail?, step, startedAt, endedAt? }`. Entries without `endedAt` are still running (parallel tool calls stay open until
+`ActivityStep` is one entry in `GET activity/steps`'s `items`: `{ id, kind: 'thinking' | 'tool' | 'writing' | 'note',
+tool?, detail?, note?, parent?, step, startedAt, endedAt? }`. A `note` entry is something the bot said (`note`), listed
+ahead of the calls it came with and ended as it starts. `parent`: the `id` of the program that made this call; its calls
+follow it in the list. Entries without `endedAt` are still running (parallel tool calls stay open until
 each call's result arrives). Tool entries reuse the same scrubbed, clipped `tool` and `detail` summaries as `Activity`;
 tool return contents and internal model reasoning text are never stored or returned. Steps live in memory for the
 current running turn only (capped at the latest 100 entries per Session; when older completed entries are evicted,
