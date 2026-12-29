@@ -9400,6 +9400,7 @@ export function apply(ctx, config, deps = {}) {
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/delivered`, handler: (req, res) => serveDelivered(req, res) }));
     scope.effect(() => web.register({ kind: 'exact', path: `${R}/referenced`, handler: (req, res) => serveReferenced(req, res) }));
     scope.effect(() => web.register({ kind: 'prefix', path: `${R}/logo`, handler: (req, res) => serveLogo(req, res) }));
+    scope.effect(() => web.register({ kind: 'prefix', path: `${R}/office`, handler: (req, res) => serveOffice(req, res) }));
     // The event stream is the phone's only (Harness's server may hold a response back).
     scope.effect(() => mobile.registry.register({ kind: 'exact', path: `${R}/events`, handler: (req, res) => serveEvents(req, res) }));
     scope.effect(() => {
@@ -9619,7 +9620,18 @@ const VERSION = (() => {
 export function serveLogo(req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost');
   const m = /^([a-z0-9-]+)\.png$/.exec(decodeURIComponent(url.pathname.slice(`${R}/logo/`.length)));
-  const file = m && isLogoName(m[1]) ? join(LOGO_DIR, `${m[1]}.png`) : '';
+  servePicture(req, res, m && isLogoName(m[1]) ? join(LOGO_DIR, `${m[1]}.png`) : '', 'image/png');
+}
+
+/** `${R}/office/day.webp` and `night.webp`: the pictures the panel draws the office with. */
+export function serveOffice(req, res) {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  const m = /^(day|night)\.webp$/.exec(url.pathname.slice(`${R}/office/`.length));
+  servePicture(req, res, m ? fileURLToPath(new URL(`./office/${m[1]}.webp`, import.meta.url)) : '', 'image/webp');
+}
+
+/** A picture shipped with the plugin; `file` is '' when there is none of that name. */
+function servePicture(req, res, file, type) {
   let size = 0;
   try {
     if (!file) throw new Error('bad name');
@@ -9630,7 +9642,7 @@ export function serveLogo(req, res) {
     return;
   }
   res.statusCode = 200;
-  res.setHeader('content-type', 'image/png');
+  res.setHeader('content-type', type);
   res.setHeader('content-length', String(size));
   res.setHeader('cache-control', 'public, max-age=86400');
   if (req.method === 'HEAD') return void res.end();

@@ -38,7 +38,8 @@ tools do, and what the plugin stores. It describes the current version; what cha
 
 All routes live under `/__dsh_bots/`. GET returns JSON; state-changing calls are `POST` with
 `content-type: application/json` and return `{ ok: true, ... }` or `{ ok: false, reason }`. A body may be up to 4 MB
-(`images`: 40 MB). An unknown path answers `no such route`.
+(`images`: 40 MB). An unknown path answers `no such route`. `GET office/day.webp` and `office/night.webp` are the pictures
+the panel draws the office with (made by `scripts/office-art.py`, which also writes their table, `OFFICE_ART` in `client.js`).
 
 Words: the panel says **task**, **request** and **thread**; the code, routes, tools and files say **ticket**, **need**
 and **discussion** (a thread forked from a conversation) or **Thread** (where a message came from and replies go, see

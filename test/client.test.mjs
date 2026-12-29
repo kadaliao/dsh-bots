@@ -9903,6 +9903,61 @@ test('office: a bot types at its desk, raises its hand for you, rests with a cof
   }
 });
 
+test('office: a picture shows in the window of the helmet, else the bot has a face of its own; without the sheet, avatars (#120)', async (t) => {
+  const plain = { ...BOTS[2], id: 'bot-p', avatar: { kind: 'initials', color: '#16a34a' }, status: 'idle' };
+  const drawn = (node) => findAll(node, (n) => n.props['data-art']).map((n) => n.props['data-art']);
+  await withRoster([BOTS[0], { ...BOTS[1], status: 'idle' }, plain], async () => {
+    const heads = async (what, wants) => {
+      const v = await openView('data-dsh-bots-office-entry');
+      for (const [id, head] of Object.entries(wants)) {
+        const bot = officeOf(v.tree)[id];
+        assert.deepEqual(drawn(bot).filter((n) => /head|eyes|shut/.test(n)), head, `${what}: ${id}`);
+        assert.equal(bot.props.style['--bot'], id === 'bot-b' ? '#3b82f6' : '#16a34a', 'it wears its colour');
+        const shown = findAll(bot, (n) => n.props.src === '/__dsh_bots/avatar/bot-b?v=1');
+        assert.equal(shown.length, id === 'bot-b' ? 1 : 0, `${what}: ${id}`);
+      }
+      return v;
+    };
+    (await heads('idle', { 'bot-b': ['bot-pic-head'], 'bot-p': ['bot-type-head', 'bot-eyes'] })).hooks.runCleanups();
+    plain.status = 'offline';
+    (await heads('offline', { 'bot-p': ['bot-type-head', 'bot-shut'] })).hooks.runCleanups();
+    // Nothing shows until the sheet that fits the appearance is there, both as a picture and as a mask.
+    const sheets = [];
+    for (const [name, value] of [['Image', class { constructor() { sheets.push(this); } }], ['document', { body: { hasAttribute: () => true } }]]) {
+      const was = Object.getOwnPropertyDescriptor(globalThis, name);
+      Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+      t.after(() => (was ? Object.defineProperty(globalThis, name, was) : delete globalThis[name]));
+    }
+    const opened = async (how) => {
+      sheets.length = 0;
+      const v = await openView('data-dsh-bots-office-entry');
+      const hidden = async () => {
+        await v.rerender();
+        return findAll(v.tree, (n) => n.props['data-dsh-bots-office-scene'])[0].props['data-loading'] === true;
+      };
+      assert.deepEqual(sheets.map((x) => x.crossOrigin), [undefined, 'anonymous']);
+      for (const x of sheets) assert.match(x.src, /^\/__dsh_bots\/office\/night\.webp\?v=[0-9a-f]{10}$/);
+      assert.equal(await hidden(), true);
+      sheets[0].onload();
+      assert.equal(await hidden(), true, 'one of the two is not enough');
+      sheets[1][how]();
+      assert.equal(await hidden(), false);
+      return v;
+    };
+    let v = await opened('onload');
+    assert.ok(drawn(v.tree).length > 20);
+    v.hooks.runCleanups();
+    // It does not load, as right after an upgrade.
+    v = await opened('onerror');
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-office-scene'])[0].props['data-plain'], true, 'nothing is left of the furniture');
+    for (const id of ['bot-b', 'bot-p']) {
+      const bot = officeOf(v.tree)[id];
+      assert.deepEqual([drawn(bot).length, findAll(bot, (n) => n.props['data-dsh-bots-avatar']).length], [0, 1], `${id} is still there to see and to click`);
+    }
+    v.hooks.runCleanups();
+  });
+});
+
 test('office: who has work walks to it round the desks, and what stays put is not laid out anew (#110)', async (t) => {
   t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.parse('2026-12-28T12:00:00Z') });
   const open = officeWide(t);
