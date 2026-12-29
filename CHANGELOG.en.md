@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## 0.44.1 — 2026-12-29
+
+- **Fixed: a task failed at once, with no retry, when a local model's inference engine crashed.** Some local model servers start a crashed engine again on the next request, so trying again a little later often works. Such a task is now treated as it is after a dropped connection: it continues 15 seconds later, then after 30, then after 60. If that does not help, it goes on with the bot's fallback model if there is one, and fails if there is none. Other errors, such as a used-up quota, are handled as before. See [The watchdog](docs/guide.en.md#the-watchdog).
+
 ## 0.44.0 — 2026-12-29
 
 - **The tasks on a card's page can be sorted and resized, and the tree opens their conversations too.** Tasks come **Active first**: what waits for you, then what is in progress, then what is over. Choose **Newest first** or **Oldest first** to go by when they started instead. It works in the list and in the tree, and is remembered. The tree is ordered level by level: a sub-task stays under the task that handed it on, and a branch with an active sub-task comes up too. While the list stands beside the page, drag its left edge to resize it; a task's list of sub-tasks does the same. Each task in the tree now has a button beside it that opens its conversation. See [The board](docs/guide.en.md#the-board-every-request-as-a-card-filed-under-projects).
