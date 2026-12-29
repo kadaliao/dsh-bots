@@ -719,9 +719,9 @@ window.__ModuleLoader__.load({
       rail: { min: 224, compact: 760, initial: 264, label: 'resizeRail' },
       thread: { min: 300, compact: 860, initial: 420, label: 'resizeThread' },
       preview: { min: 260, compact: 680, label: 'resizePreview' },
+      // The tasks beside a request's or a task's page (#69): on a page no wider than `compact` they float over it instead.
+      tasks: { min: 260, compact: 859, initial: 320, label: 'resizeTasks' },
     };
-    // The tasks beside a request's or a task's page (#69): their width, and how wide the page must be to hold both.
-    const tasksDock = { width: 320, room: 860 };
     // The chat's centred column (#44): its default and narrowest width, and the padding beside it that holds its edges.
     const chatColumn = { min: 640, initial: 880, gutter: 24, step: 32, label: 'resizeChat' };
     const CHAT_WIDTH = `var(--dshb-chat-width, ${chatColumn.initial}px)`;
@@ -943,9 +943,11 @@ button.dshb-tline:hover{background:${C.hover}}
 .dshb-popover-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 10px 9px 14px;border-bottom:1px solid ${C.border1};font-size:${SMALL};font-weight:650}
 .dshb-popover-body{flex:1;min-height:0;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:2px}
 .dshb-taskwrap{display:flex;flex:1;min-width:0;min-height:0}
-.dshb-taskdock{width:${tasksDock.width}px;flex:none;display:flex;flex-direction:column;min-height:0;border-left:1px solid ${C.border1};background:${C.base}}
-.dshb-tasksview{padding:8px 10px;border-bottom:1px solid ${C.border1}}
-.dshb-tasksview .dshb-seg{display:flex}
+.dshb-taskdock{position:relative;width:var(--dshb-pane-width,${paneSizes.tasks.initial}px);flex:none;display:flex;flex-direction:column;min-height:0;min-width:0;background:${C.base}}
+.dshb-taskdock>.dshb-resizer{border-left:1px solid ${C.border1}}
+.dshb-tasksview{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid ${C.border1}}
+.dshb-tasksview .dshb-seg{display:flex;flex:1}
+.dshb-tasksview>.dshb-input{width:auto;flex:none;height:30px;font-size:${TINY}}
 .dshb-tasksview .dshb-seg button{flex:1;height:24px}
 .dshb-tree{--dshb-step:22px;padding:2px}
 .dshb-tree ul{--dshb-elbow:8px;position:relative;list-style:none;margin:0;padding:0 0 0 var(--dshb-step)}
@@ -958,6 +960,7 @@ button.dshb-tline:hover{background:${C.hover}}
 .dshb-tree li:last-child::before{border-left-width:1px;border-bottom-left-radius:6px}
 .dshb-tree li:not(:last-child)::after{top:0;bottom:0;border-left-width:1px}
 .dshb-tree-node{display:flex;align-items:flex-start;gap:8px;min-width:150px;padding:6px 8px 6px 4px}
+.dshb-tree .dshb-taskopen>.dshb-tree-node{flex:1;min-width:150px}
 .dshb-tree-node>span:first-child{display:inline-flex;justify-content:center;width:20px;flex:none}
 .dshb-btn:is([data-dsh-bots-need-tasks-toggle],[data-dsh-bots-ticket-tasks-toggle]) b{font-size:11px;font-variant-numeric:tabular-nums}
 .dshb-asks-toggle{display:inline-flex;align-items:center;gap:6px;padding:0;border:none;background:transparent;color:inherit;font:inherit;cursor:pointer;text-align:left;min-width:0}
@@ -6039,8 +6042,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         .filter((x) => !stuck || x.status === 'stopped' || x.status === 'failed')
         .map((x) => x.ref || str(x.title))
         .join(', ');
-    /** Cards another card may wait for: not itself, not dropped, not already waited for. */
-    const waitable = (rows, self, taken = []) => rows.filter((r) => r.id !== self && r.status !== 'stopped' && !taken.includes(r.id));
+    /** Cards another card may wait for: not itself, not done (there is nothing to wait for, #112) or dropped, not already waited for. */
+    const waitable = (rows, self, taken = []) => rows.filter((r) => r.id !== self && r.status !== 'done' && r.status !== 'stopped' && !taken.includes(r.id));
     const cardLabel = (r) => `${r.ref ? `${r.ref} · ` : ''}${str(r.title)}`;
     /** A repository's web address: `owner/repo` is on github.com, `host/owner/repo` on a GitHub Enterprise server (0.16). */
     const repoUrl = (repo) => (str(repo).split('/').length === 3 ? `https://${str(repo)}` : `https://github.com/${str(repo)}`);
@@ -6289,7 +6292,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
       const dropper = useImageDrop(att);
       const making = pid === NEW_PROJECT;
       const folder = useNewFolder(making ? newName : '');
-      const afterCard = cards.find((r) => r.id === after) ?? null;
+      const choices = waitable(cards, '');
+      const afterCard = choices.find((r) => r.id === after) ?? null;
       const front = bots.find((b) => b.id === primaryId) ?? null;
       const mates = bots.filter((b) => b.id !== primaryId);
       const { title, description } = cardParts(text);
@@ -6397,7 +6401,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
               h(Input, { value: newName, maxLength: 60, autoFocus: true, 'data-dsh-bots-card-project-name': true, onChange: (e) => setNewName(e.target.value), onKeyDown: startKey }),
             )
           : null,
-        waitable(cards, '').length
+        choices.length
           ? h(
               Field,
               { label: t('cardAfter'), hint: after ? t('cardAfterHint') : '' },
@@ -6405,7 +6409,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
                 'select',
                 { className: 'dshb-input', value: after, onChange: (e) => setAfter(e.target.value), 'data-dsh-bots-card-after': true },
                 h('option', { value: '' }, t('cardAfterNone')),
-                waitable(cards, '').map((r) => h('option', { key: r.id, value: r.id }, cardLabel(r))),
+                choices.map((r) => h('option', { key: r.id, value: r.id }, cardLabel(r))),
               ),
             )
           : null,
@@ -6758,7 +6762,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
           ),
         ),
         h('div', { className: 'dshb-scroll', style: { flex: 1, padding: '16px 24px 28px' } }, body),
-        creating ? h(CardForm, { t, bots, primaryId, projects, project: filter, env, cards: all.filter((r) => r.status !== 'done'), toast, onClose: () => setCreating(false), onCreated: () => (void reload(), void refreshState()), onProject: () => void reloadProjects() }) : null,
+        creating ? h(CardForm, { t, bots, primaryId, projects, project: filter, env, cards: all, toast, onClose: () => setCreating(false), onCreated: () => (void reload(), void refreshState()), onProject: () => void reloadProjects() }) : null,
         managing ? h(ProjectsModal, { t, projects, env, toast, onClose: () => setManaging(false), onChanged: () => (void reloadProjects(), void reload()) }) : null,
         confirm
           ? h(Confirm, {
@@ -6788,7 +6792,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
       const [floating, setFloating] = useState(false);
       const cardRef = useRef(null);
       const btnRef = useRef(null);
-      const wide = room >= tasksDock.room;
+      const wide = room > paneSizes.tasks.compact;
       const open = wide ? beside ?? count > 0 : floating;
       useEffect(() => {
         if (!box || typeof ResizeObserver !== 'function') return undefined;
@@ -6858,7 +6862,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
           count ? h('b', null, count) : null,
         ),
         card: over ? h('div', { ref: cardRef, role: 'dialog', 'aria-label': title, [`data-dsh-bots-${kind}-tasks-popover`]: id, 'data-window-drag-exclude': true, className: 'dshb-popover dshb-fade' }, list()) : null,
-        aside: open && wide ? h('aside', { 'aria-label': title, [`data-dsh-bots-${kind}-tasks-dock`]: id, className: 'dshb-taskdock' }, list()) : null,
+        aside: open && wide ? h(ResizablePane, { kind: 'tasks', t, 'aria-label': title, [`data-dsh-bots-${kind}-tasks-dock`]: id, className: 'dshb-taskdock' }, list()) : null,
       };
     }
 
@@ -6905,13 +6909,42 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
     }
     /** The nodes of a `taskTree` in reading order: each task, then what it handed on. */
     const inOrder = (nodes) => nodes.flatMap((n) => [n, ...inOrder(n.children)]);
-    /** A request's tasks as a tree under it: a line goes from who handed work out to who took it. A task opens from its node. */
-    function TaskTree({ t, need, nodes, onOpen }) {
+    /**
+     * The order of a request's tasks (#112): `active`, what needs you, then what is moving, then what is over, the last
+     * started first in each; or all by when they started. Kept in this browser.
+     */
+    const TASKS_SORTS = ['active', 'newest', 'oldest'];
+    const TASKS_SORT_KEY = 'dsh-bots:need-tasks-sort';
+    function readTasksSort() {
+      try {
+        const v = globalThis.localStorage?.getItem(TASKS_SORT_KEY);
+        return TASKS_SORTS.includes(v) ? v : 'active';
+      } catch {
+        return 'active';
+      }
+    }
+    function writeTasksSort(sort) {
+      try {
+        globalThis.localStorage?.setItem(TASKS_SORT_KEY, sort);
+      } catch {
+        // Not kept: the active ones first again next time.
+      }
+    }
+    const taskRank = (node) => ['needs', 'progress', 'done'].indexOf(groupOf(node.row));
+    /** A branch of the tree is as active as the most active task in it. */
+    const branchRank = (node) => Math.min(taskRank(node), ...node.children.map(branchRank));
+    /** The nodes of a `taskTree` in the order picked; `rank` says how active one is. */
+    const sortTasks = (nodes, sort, rank) =>
+      [...nodes].sort((a, b) => (sort === 'active' ? rank(a) - rank(b) : 0) || (sort === 'oldest' ? 1 : -1) * ((toMs(a.row.createdAt) || 0) - (toMs(b.row.createdAt) || 0)));
+    /** A `taskTree` in that order, level by level: a sub-task stays under the task that handed it on. */
+    const sortTree = (nodes, sort) => sortTasks(nodes, sort, branchRank).map((n) => ({ ...n, children: sortTree(n.children, sort) }));
+    /** A request's tasks as a tree under it: a line goes from who handed work out to who took it. A task opens from its node, its conversation from beside it. */
+    function TaskTree({ t, need, nodes, onOpen, env, toast }) {
       const branch = (list) => h('ul', null, list.map(({ row, children }) =>
         h(
           'li',
           { key: row.id },
-          h(
+          h(WithOpenTask, { t, env, toast, sessionId: row.sessionId, id: row.id }, h(
             'button',
             { type: 'button', className: 'dshb-row dshb-tree-node', 'data-dsh-bots-task-node': row.id, 'data-stage': row.stage, title: taskTitle(t, row), onClick: () => onOpen(row.id) },
             h('span', null, h(BotFace, { id: row.botId, size: 20 })),
@@ -6926,7 +6959,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
                 h(TaskChip, { t, row }),
               ),
             ),
-          ),
+          )),
           children.length ? branch(children) : null,
         )));
       return h(
@@ -6968,6 +7001,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
       // Original words collapse by default once results exist; user can toggle anytime.
       const [asksOpen, setAsksOpen] = useState(null);
       const [tasksView, setTasksView] = useState(readTasksView);
+      const [tasksSort, setTasksSort] = useState(readTasksSort);
       const v = data && typeof data === 'object' && typeof data.id === 'string' ? data : null;
       const detail = useRef(null);
       const historyItems = (Array.isArray(hdata?.items) ? hdata.items : []).filter((x) => x && typeof x === 'object' && ['ask', 'task', 'report'].includes(x.kind));
@@ -6988,17 +7022,24 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
       const allTasks = inOrder(tree);
       const panel = useTasksPanel({
         t, kind: 'need', id: v?.id ?? id, count: allTasks.length, label: t('tasks'), title: t('needTasks', { n: allTasks.length }),
-        tools: h(
-          'div',
-          { className: 'dshb-seg', role: 'radiogroup', 'aria-label': t('tasksView') },
-          TASKS_VIEWS.map((x) =>
-            h('button', { key: x, type: 'button', role: 'radio', 'aria-checked': tasksView === x, 'data-active': tasksView === x, 'data-dsh-bots-tasks-view': x, onClick: () => (setTasksView(x), writeTasksView(x)) }, t(`tasksView_${x}`)),
+        tools: [
+          h(
+            'div',
+            { key: 'view', className: 'dshb-seg', role: 'radiogroup', 'aria-label': t('tasksView') },
+            TASKS_VIEWS.map((x) =>
+              h('button', { key: x, type: 'button', role: 'radio', 'aria-checked': tasksView === x, 'data-active': tasksView === x, 'data-dsh-bots-tasks-view': x, onClick: () => (setTasksView(x), writeTasksView(x)) }, t(`tasksView_${x}`)),
+            ),
           ),
-        ),
+          h(
+            'select',
+            { key: 'sort', className: 'dshb-input', value: tasksSort, 'aria-label': t('tasksSort'), title: t('tasksSort'), 'data-dsh-bots-tasks-sort': true, onChange: (e) => (setTasksSort(e.target.value), writeTasksSort(e.target.value)) },
+            TASKS_SORTS.map((x) => h('option', { key: x, value: x }, t(`tasksSort_${x}`))),
+          ),
+        ],
         body: (opening) =>
           tasksView === 'tree'
-            ? h(TaskTree, { t, need: v, nodes: tree, onOpen: opening(onOpenTask) })
-            : allTasks.map(({ row, parent }) => h(TaskRow, { key: row.id, t, row, parent, onOpen: opening(onOpenTask), env, toast })),
+            ? h(TaskTree, { t, need: v, nodes: sortTree(tree, tasksSort), onOpen: opening(onOpenTask), env, toast })
+            : sortTasks(allTasks, tasksSort, taskRank).map(({ row, parent }) => h(TaskRow, { key: row.id, t, row, parent, onOpen: opening(onOpenTask), env, toast })),
       });
       useReceipt(detail, !failed && v?.review && v.completion, (box, onScreen) => onScreen(box) && {
         id: v.completion, path: `needs/${encodeURIComponent(v.id)}/viewed`, body: { completion: v.completion },
@@ -15538,6 +15579,10 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         tasksView: 'Show the tasks as',
         tasksView_list: 'List',
         tasksView_tree: 'Tree',
+        tasksSort: 'Order of the tasks',
+        tasksSort_active: 'Active first',
+        tasksSort_newest: 'Newest first',
+        tasksSort_oldest: 'Oldest first',
         tasksTreeHint: 'Lines show who handed work to whom, not the order it runs in.',
         subtaskOf: 'Sub-task of “{title}”',
         subtasks: 'Sub-tasks',
@@ -15686,6 +15731,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         resizeRail: 'Resize Bots navigation',
         resizeThread: 'Resize thread',
         resizePreview: 'Resize file preview',
+        resizeTasks: 'Resize the tasks',
         resizeChat: 'Resize the chat',
         resizeChatHint: 'Drag to resize the chat; double-click for the default width',
         threadPaneTitle: 'Thread',
@@ -17141,6 +17187,10 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         tasksView: '任务展示方式',
         tasksView_list: '列表',
         tasksView_tree: '脉络',
+        tasksSort: '任务排序',
+        tasksSort_active: '活动优先',
+        tasksSort_newest: '最新发起',
+        tasksSort_oldest: '最早发起',
         tasksTreeHint: '连线表示谁把任务分给了谁，不表示执行先后。',
         subtaskOf: '所属任务：{title}',
         subtasks: '子任务',
@@ -17289,6 +17339,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         resizeRail: '调整 Bots 导航栏宽度',
         resizeThread: '调整讨论串宽度',
         resizePreview: '调整文件预览宽度',
+        resizeTasks: '调整任务列表宽度',
         resizeChat: '调整对话宽度',
         resizeChatHint: '拖动调整对话宽度，双击恢复默认宽度',
         threadPaneTitle: '讨论串',

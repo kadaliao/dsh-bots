@@ -189,9 +189,9 @@ void main() {
       expect(v.yourWords.map((a) => (a.text, a.via, a.who)), [('Still red after a rerun', 'hook', 'CI')]);
     });
 
-    test('what a card may wait for: not itself, not dropped, not waited for already', () {
+    test('what a card may wait for: not itself, not done or dropped, not waited for already', () {
       final rows = NeedsPage.parse(sampleNeeds())!.items;
-      expect(waitable(rows, 'ntodo0001', ['nwork0001']).map((r) => r.id), isNot(anyOf(contains('ntodo0001'), contains('nstop0001'), contains('nwork0001'))));
+      expect(waitable(rows, 'ntodo0001', ['nwork0001']).map((r) => r.id), isNot(anyOf(contains('ntodo0001'), contains('ndone0001'), contains('nstop0001'), contains('nwork0001'))));
     });
 
     test('periods as the panel counts them; the filter as a path', () {

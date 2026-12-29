@@ -3532,14 +3532,16 @@ test('bots as a file: choose, save, and look at a file before anything is made',
   v.hooks.runCleanups();
 });
 
+/** A task as a request's page lists it, started `minutes` ago. */
+const startedAgo = (id, minutes, extra = {}) => ({ ...TICKETS.find((r) => r.id === id), createdAt: Date.now() - minutes * MIN, ...extra });
 /** The request `nworking1` with two tasks of its own and sub-tasks two levels down, one of them with a parent that is gone. */
 function withSubtasks(t, subtasks = [
-  { ...TICKETS[4], parentId: 'tworking1' },
-  { ...TICKETS[0], parentId: 'tgone0001' },
-  { ...TICKETS[2], parentId: 'tqueued01' },
+  startedAgo('tqueued01', 40, { parentId: 'tworking1' }),
+  startedAgo('tfailed01', 30, { parentId: 'tgone0001' }),
+  startedAgo('tstalled1', 20, { parentId: 'tqueued01' }),
 ]) {
   const old = NEED_DETAIL.nworking1;
-  NEED_DETAIL.nworking1 = { tickets: [TICKETS[3], TICKETS[5]], ...(subtasks ? { subtasks } : {}) };
+  NEED_DETAIL.nworking1 = { tickets: [startedAgo('tworking1', 50), startedAgo('tdone0001', 10)], ...(subtasks ? { subtasks } : {}) };
   t.after(() => (old ? (NEED_DETAIL.nworking1 = old) : delete NEED_DETAIL.nworking1));
 }
 async function openNeedTasks(id) {
@@ -3552,23 +3554,29 @@ async function openNeedTasks(id) {
   return { v, card: () => findAll(v.tree, (n) => n.props['data-dsh-bots-need-tasks-popover'] === id)[0] };
 }
 
-test('requests: the list of tasks shows every sub-task after the task that handed it on, named with it (#80)', async (t) => {
+test('requests: the list of tasks shows every sub-task too, named with the task that handed it on (#80)', async (t) => {
   withStorage(t);
   withSubtasks(t);
   const { v, card } = await openNeedTasks('nworking1');
   assert.match(collect(card()).join(' '), /The tasks behind it \(5\)/);
   assert.match(collect(findAll(v.tree, (n) => n.props['data-dsh-bots-need-tasks-toggle'] === 'nworking1')[0]).join(' '), /Tasks 5/);
   const rows = findAll(card(), (n) => n.props['data-dsh-bots-task']);
-  assert.deepEqual(rows.map((n) => n.props['data-dsh-bots-task']), ['tworking1', 'tqueued01', 'tstalled1', 'tdone0001', 'tfailed01']);
+  assert.deepEqual(rows.map((n) => n.props['data-dsh-bots-task']), ['tstalled1', 'tfailed01', 'tqueued01', 'tworking1', 'tdone0001']);
   assert.deepEqual(
     rows.map((n) => findAll(n, (x) => x.props['data-dsh-bots-task-parent']).map((x) => collect(x).join(''))[0]),
-    [undefined, 'Sub-task of “Fix the login bug”', 'Sub-task of “Translate the docs”', undefined, undefined],
+    ['Sub-task of “Translate the docs”', undefined, 'Sub-task of “Fix the login bug”', undefined, undefined],
   );
   click(v.tree, 'data-dsh-bots-task', 'tstalled1');
   await v.rerender();
   assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-ticket'] === 'tstalled1').length, 1);
   v.hooks.runCleanups();
 });
+
+/** The tree of tasks as nested ids: each node's own, then those under it. */
+function treeOf(tree) {
+  const branch = (ul) => ul.children.map((li) => [findAll(li.children[0], (n) => n.props['data-dsh-bots-task-node'])[0].props['data-dsh-bots-task-node'], ...li.children.slice(1).map(branch)]);
+  return branch(tree.children.find((n) => n.type === 'ul'));
+}
 
 test('requests: the tasks also show as a tree of who handed what to whom, remembered in this browser; a node opens its task (#80)', async (t) => {
   const kept = withStorage(t);
@@ -3584,8 +3592,7 @@ test('requests: the tasks also show as a tree of who handed what to whom, rememb
   // The request on top, each sub-task inside the task that handed it on, one whose parent is gone beside the request's own.
   const [tree] = findAll(card(), (n) => n.props['data-dsh-bots-task-tree'] === 'nworking1');
   assert.match(collect(tree).join(' '), /^OPC-1 · Q3 competitor pricing table .*Lines show who handed work to whom, not the order it runs in\.$/);
-  const branch = (ul) => ul.children.map((li) => [li.children[0].props['data-dsh-bots-task-node'], ...li.children.slice(1).map(branch)]);
-  assert.deepEqual(branch(tree.children.find((n) => n.type === 'ul')), [['tworking1', [['tqueued01', [['tstalled1']]]]], ['tdone0001'], ['tfailed01']]);
+  assert.deepEqual(treeOf(tree), [['tfailed01'], ['tworking1', [['tqueued01', [['tstalled1']]]]], ['tdone0001']]);
   const node = findAll(tree, (n) => n.props['data-dsh-bots-task-node'] === 'tqueued01')[0];
   assert.match(collect(node).join(' '), /Translate the docs .*Queued/);
   // From the card floating over a narrow page, opening a task leaves for its page.
@@ -3604,6 +3611,115 @@ test('requests: the tasks also show as a tree of who handed what to whom, rememb
   v.hooks.runCleanups();
 });
 
+test('requests: the tasks come active first, or by when they started, in the list and level by level in the tree; the order is remembered (#112)', async (t) => {
+  const kept = withStorage(t);
+  // A finished task whose sub-task waits for you, and one at work with a stopped sub-task newer than its queued one.
+  withSubtasks(t, [
+    startedAgo('tqueued01', 40, { parentId: 'tworking1' }),
+    startedAgo('tstopped1', 30, { parentId: 'tworking1' }),
+    startedAgo('tquestion', 20, { parentId: 'tdone0001' }),
+  ]);
+  let { v, card } = await openNeedTasks('nworking1');
+  const picker = () => findAll(card(), (n) => n.props['data-dsh-bots-tasks-sort'])[0];
+  const list = () => findAll(card(), (n) => n.props['data-dsh-bots-task']).map((n) => n.props['data-dsh-bots-task']);
+  const tree = () => treeOf(findAll(card(), (n) => n.props['data-dsh-bots-task-tree'])[0]);
+  const sort = async (value) => (picker().props.onChange({ target: { value } }), v.rerender(1));
+  const view = async (value) => (click(v.tree, 'data-dsh-bots-tasks-view', value), v.rerender(1));
+  assert.equal(picker().props.value, 'active');
+  assert.equal(picker().props['aria-label'], 'Order of the tasks');
+  assert.deepEqual(picker().children.map((o) => [o.props.value, collect(o).join('')]), [['active', 'Active first'], ['newest', 'Newest first'], ['oldest', 'Oldest first']]);
+  assert.deepEqual(list(), ['tquestion', 'tqueued01', 'tworking1', 'tdone0001', 'tstopped1'], 'what needs you, what is moving, what is over; the newest first in each');
+  await view('tree');
+  assert.deepEqual(tree(), [['tdone0001', [['tquestion']]], ['tworking1', [['tqueued01'], ['tstopped1']]]], 'a branch is as active as the most active task in it');
+  await sort('newest');
+  assert.deepEqual(tree(), [['tdone0001', [['tquestion']]], ['tworking1', [['tstopped1'], ['tqueued01']]]]);
+  await view('list');
+  assert.deepEqual(list(), ['tdone0001', 'tquestion', 'tstopped1', 'tqueued01', 'tworking1']);
+  await sort('oldest');
+  assert.deepEqual(list(), ['tworking1', 'tqueued01', 'tstopped1', 'tquestion', 'tdone0001']);
+  await view('tree');
+  assert.deepEqual(tree(), [['tworking1', [['tqueued01'], ['tstopped1']]], ['tdone0001', [['tquestion']]]]);
+  assert.equal(kept.get('dsh-bots:need-tasks-sort'), 'oldest');
+  v.hooks.runCleanups();
+  ({ v, card } = await openNeedTasks('nworking1'));
+  assert.equal(picker().props.value, 'oldest');
+  v.hooks.runCleanups();
+  // Anything else kept there is the default again.
+  kept.set('dsh-bots:need-tasks-sort', 'sideways');
+  ({ v, card } = await openNeedTasks('nworking1'));
+  assert.equal(picker().props.value, 'active');
+  v.hooks.runCleanups();
+});
+
+test('requests: a task in the tree opens its own conversation from beside its node, and the page stays (#112)', async (t) => {
+  withStorage(t).set('dsh-bots:need-tasks-view', 'tree');
+  withSubtasks(t, [startedAgo('tqueued01', 40, { parentId: 'tworking1', sessionId: 'ticket-tqueued01' })]);
+  const { v, card } = await openNeedTasks('nworking1');
+  assert.deepEqual(attrs(card(), 'data-dsh-bots-task-open'), ['tqueued01'], 'a task without a conversation has no button');
+  const beside = findAll(card(), (n) => n.props.className === 'dshb-taskopen')[0];
+  assert.equal(beside.children[0].props['data-dsh-bots-task-node'], 'tqueued01');
+  click(card(), 'data-dsh-bots-task-open', 'tqueued01');
+  await v.rerender(1);
+  assert.deepEqual(v.seen.opened, ['ticket-tqueued01']);
+  assert.ok(card(), 'still on the request');
+  v.hooks.runCleanups();
+});
+
+test('requests and tasks: the list beside the page is resized by its divider, one remembered width for both (#112)', async (t) => {
+  const kept = withStorage(t);
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
+  globalThis.ResizeObserver = class {
+    constructor(measure) { this.measure = measure; }
+    observe(el) { (el.measures ??= []).push(() => this.measure([{ contentRect: { width: el.clientWidth } }])); el.measures.at(-1)(); }
+    disconnect() {}
+  };
+  t.after(() => old ? Object.defineProperty(globalThis, 'ResizeObserver', old) : delete globalThis.ResizeObserver);
+  const openDock = async (entry, row, kind, id) => {
+    const v = await openView(entry);
+    click(v.tree, row, id);
+    await v.rerender();
+    const page = { clientWidth: 1200 };
+    const dock = () => findAll(v.tree, (n) => n.props[`data-dsh-bots-${kind}-tasks-dock`] === id)[0];
+    const divider = () => findAll(v.tree, (n) => n.props['data-dsh-bots-resize'] === 'tasks')[0]?.props;
+    findAll(v.tree, (n) => n.props.className === 'dshb-taskwrap')[0].props.ref(page);
+    await v.rerender();
+    dock().props.ref({ parentElement: page });
+    await v.rerender();
+    const resize = async (width) => {
+      page.clientWidth = width;
+      for (const measure of page.measures) measure();
+      await v.rerender();
+    };
+    return { v, dock, divider, resize };
+  };
+  const { v, dock, divider, resize } = await openDock('data-dsh-bots-needs-entry', 'data-dsh-bots-need', 'need', 'nwaiting1');
+  assert.equal(divider()['aria-label'], 'Resize the tasks');
+  assert.equal(divider()['aria-controls'], dock().props.id);
+  assert.equal(divider()['aria-valuenow'], 320);
+  const pointer = (x) => ({ pointerId: 1, isPrimary: true, button: 0, clientX: x, currentTarget: { setPointerCapture() {} } });
+  divider().onPointerDown(pointer(800));
+  divider().onPointerMove(pointer(600));
+  await v.rerender(1);
+  assert.equal(dock().props.style['--dshb-pane-width'], '520px', 'to the left: wider');
+  divider().onPointerUp(pointer(600));
+  await v.rerender(1);
+  assert.equal(kept.get('dsh-bots:width:tasks'), '520');
+  // The narrowest page that holds both leaves room for it; the width picked comes back with the room.
+  await resize(860);
+  assert.equal(divider()['aria-valuenow'], 500);
+  await resize(859);
+  assert.equal(dock(), undefined);
+  await resize(1200);
+  assert.equal(divider()['aria-valuenow'], 520);
+  v.hooks.runCleanups();
+  const w = await openDock('data-dsh-bots-tasks-entry', 'data-dsh-bots-task', 'ticket', 'tquestion');
+  assert.equal(w.divider()['aria-valuenow'], 520, 'the sub-tasks beside a task are as wide');
+  w.divider().onKeyDown({ key: 'Home', preventDefault() {}, stopPropagation() {} });
+  await w.v.rerender(1);
+  assert.equal(kept.get('dsh-bots:width:tasks'), '260');
+  w.v.hooks.runCleanups();
+});
+
 test('requests: a Host that sends no sub-tasks, a browser that keeps nothing and a request without tasks all still show their tasks (#80)', async (t) => {
   withStorage(t, { broken: true });
   withSubtasks(t, null);
@@ -3619,13 +3735,13 @@ test('requests: a Host that sends no sub-tasks, a browser that keeps nothing and
   none.v.hooks.runCleanups();
 });
 
-test('the words of a request\'s list and tree of tasks: English and Chinese, in the client and in locale/ (#80)', async () => {
+test('the words of a request\'s list and tree of tasks: English and Chinese, in the client and in locale/ (#80, #112)', async () => {
   const { exports } = await loadClient();
   const { ctx, seen } = fakeContext();
   exports.apply(ctx);
   const { en, zh } = seen.locale.dict;
   const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
-  for (const k of ['tasksView', 'tasksView_list', 'tasksView_tree', 'tasksTreeHint', 'subtaskOf']) {
+  for (const k of ['tasksView', 'tasksView_list', 'tasksView_tree', 'tasksTreeHint', 'subtaskOf', 'tasksSort', 'tasksSort_active', 'tasksSort_newest', 'tasksSort_oldest', 'resizeTasks']) {
     assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
     assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
     assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
@@ -6626,7 +6742,9 @@ test('waiting cards: a card in To do says what it waits for; its page adds and r
   click(v.tree, 'data-dsh-bots-need-after-remove', 'nworking1');
   await v.rerender();
   assert.deepEqual(v.posts.filter((p) => p.path.endsWith('/needs/ntodo0001/save')).at(-1).body, { after: [] });
-  findAll(v.tree, (n) => n.props['data-dsh-bots-need-after-add'] === 'ntodo0001')[0].props.onChange({ target: { value: 'nwaiting1' } });
+  const add = findAll(v.tree, (n) => n.props['data-dsh-bots-need-after-add'] === 'ntodo0001')[0];
+  assert.deepEqual(findAll(add, (n) => n.type === 'option').map((o) => o.props.value), ['', 'nwaiting1'], 'nor offered here once done or dropped (#112), nor twice');
+  add.props.onChange({ target: { value: 'nwaiting1' } });
   await v.rerender();
   assert.deepEqual(v.posts.filter((p) => p.path.endsWith('/needs/ntodo0001/save')).at(-1).body, { after: ['nworking1', 'nwaiting1'] });
   findAll(v.tree, (n) => n.props['data-dsh-bots-need-after-who'] === 'ntodo0001')[0].props.onChange({ target: { value: 'bot-b' } });

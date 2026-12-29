@@ -414,9 +414,9 @@ class BoardFilter {
       );
 }
 
-/// Cards another card may wait for: not itself, not dropped, not waited for already.
+/// Cards another card may wait for: not itself, not done (there is nothing to wait for) or dropped, not waited for already.
 List<NeedRow> waitable(List<NeedRow> rows, String self, [List<String> taken = const []]) =>
-    [for (final r in rows) if (r.id != self && r.status != 'stopped' && !taken.contains(r.id)) r];
+    [for (final r in rows) if (r.id != self && r.status != 'done' && r.status != 'stopped' && !taken.contains(r.id)) r];
 
 /// Newest change first.
 int byNewest(NeedRow a, NeedRow b) => b.updatedAt.compareTo(a.updatedAt);

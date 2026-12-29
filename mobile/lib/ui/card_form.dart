@@ -95,7 +95,7 @@ class _NewCardPageState extends ConsumerState<NewCardPage> {
     final s = ref.watch(botsProvider.select((v) => v.shown));
     final projects = ref.watch(projectsProvider).items ?? const <Project>[];
     final rows = ref.watch(boardProvider).items ?? const <NeedRow>[];
-    final cards = waitable([for (final r in rows) if (r.status != 'done') r], '');
+    final cards = waitable(rows, '');
     final front = s?.bot(s.primaryId) ?? s?.bots.where((b) => b.isDispatcher).firstOrNull;
     final mates = [for (final b in s?.bots ?? const <Bot>[]) if (b.id != front?.id) b];
     final afterCard = cards.where((r) => r.id == _after).firstOrNull;
