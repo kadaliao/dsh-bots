@@ -222,6 +222,8 @@
   "taskAnswerCancel": "不是回答，改为补充任务",
   "taskAnswerChoose": "有 {n} 个问题等你回答。点其中一个的「回答」再回复它，直接发送只是给任务补充说明。",
   "questionAnswered": "已回答",
+  "answerYours": "你的回答",
+  "answerOf": "{name} 的回答",
   "office": "办公室",
   "officeHint": "一眼看到每个 Bot 在做什么",
   "officeSub": "{working} 个在忙 · {waiting} 个等你处理 · {resting} 个在休息",

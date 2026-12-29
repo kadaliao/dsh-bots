@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { clampTitle, createSlots, createTickets, goesOn, isLive, MAX_QUESTION, newTicketId, normalizeReportOptions, questionState, sessionIdOf, stageOf, ticketIdOf, titleFrom, TICKET_ID_RE, waitingQuestions } from '../lib/tickets.mjs';
+import { clampTitle, createSlots, createTickets, goesOn, isLive, MAX_ANSWER, MAX_QUESTION, newTicketId, normalizeReportOptions, questionState, sessionIdOf, stageOf, ticketIdOf, titleFrom, TICKET_ID_RE, waitingQuestions } from '../lib/tickets.mjs';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'bots-tickets-'));
 /** A clock the test moves by hand, 1 s per read unless told otherwise. */
@@ -776,4 +776,60 @@ test('questions stored before each kept its own answer are settled once, by the 
   tickets.touch('taaaa0001', { human: true, answers: null });
   assert.deepEqual(states('taaaa0001'), ['answered', 'waiting']);
   assert.deepEqual(states('taaaa0001', createTickets(dir, { now })), ['answered', 'waiting']);
+});
+
+// --- what a question was answered with (#117) -------------------------------------------------------
+
+test('an answer stays with the question it answers, also after a restart; a message that answers none stays with none', () => {
+  const { t, a, b, tickets, dir, now } = askedTwice({ answerA: false });
+  const answers = (from = t) => from.reports.filter((r) => r.status === 'question').map((r) => r.answer);
+  tickets.touch(t.id, { human: true, answers: null, answer: { by: 'user', text: 'Mail the team too' } });
+  assert.deepEqual(answers(), [undefined, undefined]);
+  tickets.touch(t.id, { human: true, answers: b.at, answer: { by: 'user', text: ' Friday ' } });
+  assert.deepEqual(answers(), [undefined, { by: 'user', text: 'Friday' }]);
+  assert.equal(t.reports[1].answeredAt, t.lastHumanAt);
+  // The bot that asked for the work answers the other one; what is answered already keeps its own.
+  tickets.touch(t.id, { requester: true, answer: { by: 'bot', botId: 'bot-a', who: 'x', text: 'Blue' } });
+  assert.deepEqual(answers(), [{ by: 'bot', botId: 'bot-a', text: 'Blue' }, { by: 'user', text: 'Friday' }]);
+  assert.deepEqual(answers(createTickets(dir, { now }).get(t.id)), answers(), 'read back as stored');
+  assert.equal(t.reports.find((r) => r.at === a.at).answeredAt, t.lastRequesterAt);
+});
+
+test('one message that answers every question that waits stays with each, with who wrote it where', () => {
+  const { t, tickets } = askedTwice({ answerA: false });
+  const said = { by: 'user', via: 'telegram', who: 'Kada', text: 'Blue, on Friday' };
+  tickets.touch(t.id, { human: true, answer: said });
+  assert.deepEqual(t.reports.map((r) => r.answer), [said, said, undefined]);
+});
+
+test('an answer may be images or files alone; a long one is cut, and what is no answer is not kept', () => {
+  const { t, b, tickets, dir, now } = askedTwice();
+  const answer = () => t.reports[1].answer;
+  const give = (x) => (tickets.reask(t.id, [b.at]), tickets.touch(t.id, { human: true, answers: b.at, answer: x }), answer());
+  assert.deepEqual(give({ by: 'user', text: '', images: ['att-000001', '../x'] }), { by: 'user', text: '', images: ['att-000001'] });
+  assert.deepEqual(give({ by: 'user', files: [{ path: '/work/plan.md', name: 'plan.md' }, { path: 'plan.md' }] }), { by: 'user', text: '', files: [{ path: '/work/plan.md', name: 'plan.md' }] });
+  assert.deepEqual(createTickets(dir, { now }).get(t.id).reports[1].answer, answer());
+  const long = give({ by: 'user', text: 'x'.repeat(MAX_ANSWER + 50) }).text;
+  assert.equal(long.length, MAX_ANSWER);
+  assert.ok(long.endsWith('x…'));
+  assert.equal(createTickets(dir, { now }).get(t.id).reports[1].answer.text, long);
+  for (const none of [undefined, null, 'Blue', { by: 'user', text: '  ' }]) assert.equal(give(none), undefined);
+  assert.equal(questionState(t, t.reports[1]), 'answered', 'it is answered all the same');
+});
+
+test('an answer that did not reach the worker does not stay with the question', () => {
+  const { t, b, tickets, dir, now } = askedTwice();
+  tickets.touch(t.id, { human: true, answers: b.at, answer: { by: 'user', text: 'Friday' } });
+  tickets.reask(t.id, [b.at]);
+  assert.deepEqual([t.reports[1].answeredAt, 'answer' in t.reports[1]], [0, false]);
+  assert.deepEqual(createTickets(dir, { now }).get(t.id).reports, t.reports);
+});
+
+test('questions answered before answers were kept are answered, with nothing made up; an answer nobody gave is dropped', () => {
+  const dir = tmp();
+  writeFileSync(join(dir, 'tickets.json'), JSON.stringify({ version: 1, tickets: [
+    { ...base, id: 'taaaa0001', title: 'x', text: 'x', startedAt: 2, lastHumanAt: 7, reports: [rep('question', 5), { ...rep('question', 6), answeredAt: 7 }, { ...rep('question', 8), answeredAt: 0, answer: { by: 'user', text: 'Lost' } }, { ...rep('progress', 9), answer: { by: 'user', text: 'Odd' } }] },
+  ] }));
+  const t = createTickets(dir, { now: clock(100_000) }).get('taaaa0001');
+  assert.deepEqual(t.reports.map((r) => [questionState(t, r), r.answer]), [['answered', undefined], ['answered', undefined], ['waiting', undefined], ['', undefined]]);
 });

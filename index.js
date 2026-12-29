@@ -2179,12 +2179,22 @@ export function apply(ctx, config, deps = {}) {
 
   /**
    * Everything said about a card, oldest first: the person's words (`ask`), each task handed out for it
-   * (`task`) and every report of those tasks (`report`), the last `limit`.
+   * (`task`) and every report of those tasks (`report`), the last `limit`. Words that answered questions of
+   * its tasks (or of their sub-tasks) name them (`questions`).
    */
   function needHistory(n, limit = 300) {
     const order = { ask: 0, task: 1, report: 2 };
+    const answered = [...needTasks(n), ...needSubTasks(n)].flatMap((t) => t.reports.filter((r) => r.answer?.by === 'user').map((r) => ({ t, r })));
+    // appendToTicket gives the words the time of the answer; their delivery key ends with the task's id.
+    const questionsOf = (a) =>
+      answered
+        .filter(({ t, r }) => r.answeredAt === a.at && (!a.id || a.id.endsWith(`:${t.id}`)))
+        .map(({ t, r }) => ({ at: r.at, ticket: t.id, botId: t.botId, text: r.question || clip(String(r.text ?? '').trim(), MAX_QUESTION).text }));
     const items = [
-      ...n.asks.map((a) => ({ kind: 'ask', at: a.at, text: a.text, ...(a.via ? { via: a.via } : {}), ...(a.who ? { who: a.who } : {}) })),
+      ...n.asks.map((a) => {
+        const questions = questionsOf(a);
+        return { kind: 'ask', at: a.at, text: a.text, ...(a.via ? { via: a.via } : {}), ...(a.who ? { who: a.who } : {}), ...(questions.length ? { questions } : {}) };
+      }),
       ...needTasks(n).flatMap((t) => [
         { kind: 'task', at: t.createdAt, ticket: t.id, botId: t.botId, title: t.title, stage: stageOf(t) },
         ...t.reports.map((r) => ({
@@ -2720,6 +2730,8 @@ export function apply(ctx, config, deps = {}) {
           ...(r.askKey ? { askKey: r.askKey } : {}),
           // Neither, for a question the task ended without an answer to.
           ...(standing ? { [standing]: true } : {}),
+          // What was answered (#117); a question answered before Bots kept that has only `answered`.
+          ...(r.answer ? { answeredAt: r.answeredAt, answer: { ...r.answer, ...(r.answer.images ? { images: imageViews(r.answer.images) } : {}) } } : {}),
         };
       }),
       threads: t.threads.map(threadView),
@@ -3689,7 +3701,8 @@ export function apply(ctx, config, deps = {}) {
    * a question the bot asked still waits for the person, and it takes no extra slot.
    * `answers`: the question a person's message answers (its report's `at`), null for one that only adds to
    * the task. Left out, it answers every question that waits, as a reply in a chat does. One that names a
-   * question nobody waits for any more is refused, and changes nothing.
+   * question nobody waits for any more is refused, and changes nothing. What it says stays with each question
+   * it answers (#117).
    */
   async function appendToTicket(t, text, { sender = null, senderSessionId = '', human = false, from = null, force = false, header = '', context = '', chat = null, key = '', logged = false, answers, images: refs = [], files = [] } = {}) {
     const body = String(text ?? '').trim();
@@ -3714,12 +3727,14 @@ export function apply(ctx, config, deps = {}) {
       undo = up.undo;
     }
     const waited = waitingQuestions(cur).map((r) => r.at);
-    cur = tickets.touch(cur.id, human ? { human: true, answers } : from ? {} : { requester: true }) ?? cur;
-    // The person's own words to a task (a chat follow-up, the panel's task box) join its need (Bots 0.11).
+    const answer = { ...(sender ? { by: 'bot', botId: sender.id } : { by: 'user', via: chat?.kind, who: chat?.who }), text: body, ...imageIdsOf(refs), ...filesOf(files) };
+    cur = tickets.touch(cur.id, human ? { human: true, answers, answer } : from ? {} : { requester: true, answer }) ?? cur;
+    // The person's own words to a task (a chat follow-up, the panel's task box) join its need (Bots 0.11), at the
+    // time of the answer they are: needHistory finds the question by it.
     if ((human || from) && !sender) {
       try {
         const n = needOfTicket(cur);
-        if (n) needs.addAsks(n.id, [{ ...(key ? { id: key } : {}), at: nowMs(), text: body, ...(from ?? {}), ...(chat?.kind ? { via: chat.kind } : {}), ...(chat?.who ? { who: chat.who } : {}) }]);
+        if (n) needs.addAsks(n.id, [{ ...(key ? { id: key } : {}), at: (human && cur.lastHumanAt) || nowMs(), text: body, ...(from ?? {}), ...(chat?.kind ? { via: chat.kind } : {}), ...(chat?.who ? { who: chat.who } : {}) }]);
       } catch {
         // The need is a view; the message goes on.
       }

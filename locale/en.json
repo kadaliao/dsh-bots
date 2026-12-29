@@ -222,6 +222,8 @@
   "taskAnswerCancel": "Not an answer: add to the task instead",
   "taskAnswerChoose": "{n} questions wait for your answer. Click Answer on one to reply to it; what you send without that only adds to the task.",
   "questionAnswered": "Answered",
+  "answerYours": "Your answer",
+  "answerOf": "{name}’s answer",
   "office": "Office",
   "officeHint": "What every bot is doing, in one picture",
   "officeSub": "{working} working · {waiting} waiting for you · {resting} resting",

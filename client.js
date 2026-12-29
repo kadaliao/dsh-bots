@@ -7431,7 +7431,13 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
             'div',
             { key, 'data-dsh-bots-need-history-item': 'ask', style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 3 } },
             h('span', { style: { fontSize: TINY, color: C.faint, display: 'inline-flex', alignItems: 'center', gap: 6 } }, x.via ? viaBadge(t, x.via, x.via === 'board' ? '' : x.who) : null, when(x.at)),
-            h('div', { style: { maxWidth: '88%', minWidth: 0, padding: '8px 12px', borderRadius: '14px 14px 4px 14px', background: C.label, color: C.onLabel, fontSize: FONT } }, h(Clamp, { t, text: str(x.text), lines: 10, light: true })),
+            h(
+              'div',
+              { style: { maxWidth: '88%', minWidth: 0, padding: '8px 12px', borderRadius: '14px 14px 4px 14px', background: C.label, color: C.onLabel, fontSize: FONT } },
+              // The questions these words answered, as a chat shows what a reply quotes (#117).
+              (Array.isArray(x.questions) ? x.questions : []).map((q) => h('div', { key: `${q.ticket}-${q.at}`, style: { marginBottom: 5 } }, h(QuoteLine, { t, q: { id: q.at, from: q.botId, text: q.text }, light: true }))),
+              h(Clamp, { t, text: str(x.text), lines: 10, light: true }),
+            ),
           );
         }
         if (x.kind === 'task') {
@@ -7527,6 +7533,37 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         rest ? h(Clamp, { t, text: rest, lines: 3, style: asked ? { fontSize: SMALL, color: C.muted } : { fontSize: FONT } }) : null,
         h(QuestionOptions, { t, id: `${id}:${r.at}`, options: r.options, multiSelect: r.multiSelect === true, bare: true, onAnswer }),
         r.askKey ? h(KeyCard, { t, ask: r.askKey, botId, at: r.at, env, onTell: onAnswer }) : null,
+      );
+    }
+
+    /** What answered a question of a task, under it in the list of reports: your words, or those of the bot that asked for the work. */
+    function QuestionAnswer({ t, r }) {
+      const a = r.answer;
+      if (!a || typeof a !== 'object') return null;
+      const bot = a.by === 'bot';
+      const who = bot ? botName(t, a.botId) : isStandIn(a.who) ? '' : str(a.who).trim();
+      const images = imagesOf(a);
+      const files = filesOf(a);
+      return h(
+        'div',
+        { 'data-dsh-bots-question-answer': r.at, 'data-by': bot ? 'bot' : 'user', style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, marginTop: 3 } },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.faint, flexWrap: 'wrap', justifyContent: 'flex-end' } },
+          bot ? h(BotFace, { id: a.botId, size: 16 }) : null,
+          h('span', { style: { fontWeight: 600, color: C.muted } }, who ? t('answerOf', { name: who }) : t('answerYours')),
+          viaBadge(t, a.via, ''),
+          h('span', { title: fmtDate(toMs(r.answeredAt)) }, fmtClock(toMs(r.answeredAt))),
+        ),
+        str(a.text)
+          ? h(
+              'div',
+              { style: { maxWidth: '88%', minWidth: 0, padding: '8px 12px', borderRadius: '14px 14px 4px 14px', fontSize: FONT, ...(bot ? { background: C.layer2, border: `1px solid ${C.border1}` } : { background: C.label, color: C.onLabel }) } },
+              h(Clamp, { t, text: a.text, lines: 10, light: !bot }),
+            )
+          : null,
+        h(MessageImages, { t, images, align: 'flex-end', max: 120 }),
+        h(MessageFiles, { files, align: 'flex-end' }),
       );
     }
 
@@ -7748,6 +7785,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
                                 // The files the worker handed over with it (Bots 0.22).
                                 h(DeliveredFiles, { t, files: r.files, onPreview: outputs.preview }),
                                 outputs.artifact ? artifactLinks(r.text).map((page) => h(ArtifactButton, { key: page.url, page, t, open: outputs.artifact })) : null,
+                                h(QuestionAnswer, { t, r }),
                               ),
                             );
                           }),
@@ -16610,6 +16648,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         taskAnswerCancel: 'Not an answer: add to the task instead',
         taskAnswerChoose: '{n} questions wait for your answer. Click Answer on one to reply to it; what you send without that only adds to the task.',
         questionAnswered: 'Answered',
+        answerYours: 'Your answer',
+        answerOf: '{name}’s answer',
         taskMessageHint: '{name} reads it in the task’s own conversation · Enter to send',
         taskMessageHintCard: '{name} reads it in the task’s own conversation; it is also kept in the dispatcher’s chat · Enter to send',
         taskMessageSent: 'Sent to {name}.',
@@ -18203,6 +18243,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d10
         taskAnswerCancel: '不是回答，改为补充任务',
         taskAnswerChoose: '有 {n} 个问题等你回答。点其中一个的「回答」再回复它，直接发送只是给任务补充说明。',
         questionAnswered: '已回答',
+        answerYours: '你的回答',
+        answerOf: '{name} 的回答',
         taskMessageHint: '{name} 会在这个任务自己的会话里看到 · Enter 发送',
         taskMessageHintCard: '{name} 会在这个任务自己的会话里看到，调度员的聊天里也会记一份 · Enter 发送',
         taskMessageSent: '已发给 {name}。',

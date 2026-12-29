@@ -5028,6 +5028,7 @@ test('0.34: a hook that starts its cards gives them to its bot, which reads that
   assert.match(note, /answers no question you asked the user/);
   assert.match(note, /p95 is 3\.1 s now/);
   assert.equal(api.tickets.get(task.id).lastHumanAt ?? 0, task.lastHumanAt ?? 0);
+  assert.equal((await api.request('GET', `/tickets/${task.id}`)).reports.at(-1).answer, undefined);
   assert.deepEqual((await api.request('GET', `/needs/${made.id}`)).asks.map((a) => [a.via, a.who]), [['hook', 'Monitor'], ['hook', 'Monitor']]);
   // The dispatcher's chat shows both as the hook's.
   assert.ok((await api.request('GET', `/messages?bot=${atlas.id}`)).items.filter((m) => m.kind === 'user').every((m) => m.via === 'hook' && m.who === 'Monitor'));
@@ -5454,4 +5455,82 @@ test('questions of a task: while one waits the task gives up its slot when idle,
   assert.equal(idle.h.agentsById.get(x.sessionId).deliveries.length, 0);
   assert.equal(idle.api.slots.holds(x.id), false);
   idle.dispose();
+});
+
+const answersOf = (view) => view.reports.filter((r) => r.status === 'question').map((r) => r.answer);
+/** The person's words in a card's history, each with the questions they answered. */
+const wordsOf = async (api, need) => (await api.request('GET', `/needs/${need}/history`)).items.filter((x) => x.kind === 'ask').map((x) => [x.text, (x.questions ?? []).map((q) => q.text)]);
+
+test('questions of a task: each shows what it was answered with, and the card\'s history says which question the words answered (#117)', async (t) => {
+  const x = await askedTwice();
+  const view = await x.write({ text: 'Blue', answers: x.a });
+  assert.deepEqual(answersOf(view), [{ by: 'user', text: 'Blue' }, undefined]);
+  assert.equal(view.reports[0].answeredAt, x.api.tickets.get(x.id).lastHumanAt);
+  assert.equal('answeredAt' in view.reports[1], false);
+  await tick();
+  await x.write({ text: 'Also mail the team', answers: null });
+  await tick();
+  const long = `Friday. ${'Because. '.repeat(600)}`.trim();
+  await x.write({ text: long, answers: x.b });
+  const [, friday] = answersOf(await x.page());
+  assert.ok(friday.text.length <= 4000 && friday.text.startsWith('Friday. Because.') && friday.text.endsWith('…'));
+  assert.ok(x.got().at(-1).endsWith(long), 'the worker gets all of it');
+  const words = await wordsOf(x.api, x.card.id);
+  assert.deepEqual(words.map(([text, asked]) => [text.slice(0, 18), asked]), [['Launch the site', []], ['Blue', ['Which logo?']], ['Also mail the team', []], ['Friday. Because. B', ['Ship on Friday?']]]);
+  const { items } = await x.api.request('GET', `/needs/${x.card.id}/history`);
+  assert.deepEqual(items.find((i) => i.text === 'Blue').questions, [{ at: x.a, ticket: x.id, botId: x.api.tickets.get(x.id).botId, text: 'Which logo?' }]);
+  assert.ok(items.filter((i) => i.kind === 'report').every((i) => !('answer' in i)), 'said once in it');
+  // Still there after a restart.
+  x.dispose();
+  const again = boot({ home: x.home });
+  t.after(again.dispose);
+  assert.deepEqual(answersOf(await again.api.request('GET', `/tickets/${x.id}`)), [{ by: 'user', text: 'Blue' }, friday]);
+  assert.deepEqual(await wordsOf(again.api, x.card.id), words);
+});
+
+test('questions of a task: an answer that did not reach the worker is not shown as one (#117)', async (t) => {
+  const x = await askedTwice();
+  t.after(x.dispose);
+  const { steer } = x.worker;
+  x.worker.steer = () => { throw new Error('the conversation is gone'); };
+  await assert.rejects(x.write({ text: 'Green', answers: x.a }), /the conversation is gone/);
+  assert.deepEqual(answersOf(await x.page()), [undefined, undefined]);
+  assert.deepEqual((await wordsOf(x.api, x.card.id)).flatMap(([, asked]) => asked), []);
+  x.worker.steer = steer;
+  await tick();
+  await x.write({ text: 'Blue', answers: x.a });
+  assert.deepEqual(answersOf(await x.page()), [{ by: 'user', text: 'Blue' }, undefined]);
+});
+
+test('questions of a task: an answer in a chat app stays with every question it answers, and the bot that asked for the work may answer (#117)', async (t) => {
+  const s = await withSubTasks();
+  t.after(s.dispose);
+  const ask = async (id, question) => (await s.h.step(s.api.tickets.get(id).sessionId, { calls: [{ name: 'bot_send_message', args: { status: 'question', question, text: question } }] }), await settle(), await tick());
+  await ask(s.t.id, 'Which region?');
+  await ask(s.t.id, 'Which domain?');
+  s.tg.say('42', 11, 'EU, on example.org');
+  await settle();
+  const said = { by: 'user', via: 'telegram', who: 'Kada', text: 'EU, on example.org' };
+  assert.deepEqual(answersOf(await s.row(s.t)), [said, said]);
+  assert.deepEqual((await wordsOf(s.api, s.need)).at(-1), ['EU, on example.org', ['Which region?', 'Which domain?']]);
+  // The dispatcher answers for the person: its words, and none of the person's.
+  await ask(s.t.id, 'Purge the cache?');
+  await s.call('bot_send_message', { ticket: s.t.id, text: 'Yes, purge it.' }, s.sid);
+  assert.deepEqual(answersOf(await s.row(s.t)).at(-1), { by: 'bot', botId: s.api.store.find('atlas').id, text: 'Yes, purge it.' });
+  assert.equal((await wordsOf(s.api, s.need)).at(-1)[0], 'EU, on example.org');
+  // A sub-task's question, answered on its page: the card's history names it, though it lists no report of it.
+  const sub = await s.sub('Check the DNS');
+  await ask(sub.id, 'Which registrar?');
+  await s.api.request('POST', `/tickets/${sub.id}/message`, { text: 'Gandi' });
+  assert.deepEqual(answersOf(await s.row(sub)), [{ by: 'user', text: 'Gandi' }]);
+  assert.deepEqual((await wordsOf(s.api, s.need)).at(-1), ['Gandi', ['Which registrar?']]);
+});
+
+test('questions of a task: a file alone is an answer too (#117)', async (t) => {
+  const { api, h, dirs } = filesBoot(t);
+  const card = await api.request('POST', '/needs/create', { title: 'Plan the launch', assignee: '@forge' });
+  const { id, sessionId } = api.tickets.get(card.tickets[0].id);
+  await h.step(sessionId, { calls: [{ name: 'bot_send_message', args: { status: 'question', text: 'Which plan do we follow?' } }] });
+  const view = await api.request('POST', `/tickets/${id}/message`, { text: '', files: ['docs/plan.md'] });
+  assert.deepEqual(answersOf(view), [{ by: 'user', text: '', files: [{ path: join(dirs.forge, 'docs', 'plan.md'), name: 'docs/plan.md' }] }]);
 });

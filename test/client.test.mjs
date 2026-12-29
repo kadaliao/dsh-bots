@@ -5586,13 +5586,57 @@ test('a task\'s questions: the card that asks for a key goes with its own questi
   assert.deepEqual(p.waiting(), [ASKED_A.at]);
 });
 
+test('a task\'s questions: under each is what it was answered with, by whom and when; one answered before Bots kept that is only marked (#117)', async (t) => {
+  const answered = (r, answer) => ({ ...r, answered: true, answeredAt: r.at + MIN / 2, answer });
+  const third = { at: ASKED_AT - MIN, status: 'question', question: 'Keep the blog?', text: 'Keep the blog?' };
+  const p = await questionPage(t, [WENT_ON, answered(ASKED_B, { by: 'user', text: 'Friday, **not** Monday' }), answered(ASKED_A, { by: 'bot', botId: 'bot-a', text: '**Blue**, as before' }), { ...third, answered: true }]);
+  const under = (at) => findAll(p.v.tree, (n) => n.props['data-dsh-bots-question-answer'] === at)[0];
+  const words = (at) => collect(under(at)).join(' ');
+  assert.equal(findAll(p.v.tree, (n) => n.props['data-dsh-bots-question-answer']).length, 2, 'no update has one, nor a question whose answer was not kept');
+  assert.deepEqual(p.states().map(([, s]) => s), [undefined, 'answered', 'answered', 'answered']);
+  // Yours as you wrote it; the dispatcher's by its name, as Markdown.
+  assert.match(words(ASKED_B.at), /^Your answer .*Friday, \*\*not\*\* Monday$/);
+  assert.equal(under(ASKED_B.at).props['data-by'], 'user');
+  assert.match(words(ASKED_A.at), /Ada’s answer .*Blue .*, as before$/);
+  assert.equal(findAll(under(ASKED_A.at), (n) => n.type === 'strong' && collect(n).join('') === 'Blue').length, 1);
+  assert.equal(findAll(under(ASKED_B.at), (n) => typeof n.props.title === 'string' && /\d/.test(n.props.title)).length, 1, 'when, in full on hover');
+  // It stands with its own question, after what was asked.
+  const [item] = findAll(p.v.tree, (n) => n.props['data-dsh-bots-report-item'] === 'question');
+  assert.match(collect(item).join(' '), /Ship on Friday\? .*The build is green.*Your answer .*Friday, /);
+  // From a chat app: who wrote it, and where; a stand-in for a name is not shown as one.
+  await p.set([answered(ASKED_B, { by: 'user', via: 'telegram', who: 'Kada', text: 'Friday' }), answered(ASKED_A, { by: 'user', via: 'feishu', who: 'user ab12cd', text: 'Blue' })]);
+  assert.match(words(ASKED_B.at), /^Kada’s answer Telegram .*Friday$/);
+  assert.match(words(ASKED_A.at), /^Your answer Feishu .*Blue$/);
+  // Images and files, also without a word; a long answer folds.
+  const image = { id: 'att-000001', url: '/__dsh_bots/image/att-000001', width: 320, height: 200, name: 'logo.png' };
+  await p.set([answered(ASKED_B, { by: 'user', text: '', images: [image], files: [{ path: '/work/docs/plan.md', name: 'docs/plan.md' }] }), answered(ASKED_A, { by: 'user', text: 'Because. '.repeat(200) })]);
+  assert.deepEqual(findAll(under(ASKED_B.at), (n) => n.props['data-dsh-bots-msg-image']).map((n) => n.props['data-dsh-bots-msg-image']), ['att-000001']);
+  assert.deepEqual(findAll(under(ASKED_B.at), (n) => n.props['data-dsh-bots-msg-file']).map((n) => n.props['data-dsh-bots-msg-file']), ['docs/plan.md']);
+  assert.match(words(ASKED_A.at), /Show more$/);
+});
+
+test('a request\'s history: your words quote the questions they answered (#117)', async (t) => {
+  const saved = NEED_HISTORY.nwaiting1;
+  t.after(() => { NEED_HISTORY.nwaiting1 = saved; });
+  const asked = (at, text) => ({ at, ticket: 'tquestion', botId: 'bot-b', text });
+  NEED_HISTORY.nwaiting1 = [...saved, { kind: 'ask', at: Date.now() - MIN, text: 'Blue, on Friday', questions: [asked(1, 'Which logo?'), asked(2, 'Ship on Friday?')] }];
+  const v = await openView('data-dsh-bots-needs-entry');
+  click(v.tree, 'data-dsh-bots-need', 'nwaiting1');
+  await v.rerender();
+  click(v.tree, 'data-dsh-bots-need-history-toggle', 'nwaiting1');
+  await v.rerender();
+  const items = findAll(v.tree, (n) => n.props['data-dsh-bots-need-history-item'] === 'ask');
+  assert.deepEqual(items.map((n) => findAll(n, (x) => x.props['data-dsh-bots-quoted']).map((x) => collect(x).join(''))), [[], [], ['Bob: Which logo?', 'Bob: Ship on Friday?']]);
+  assert.match(collect(items.at(-1)).join(' '), /Which logo\? .*Ship on Friday\? .*Blue, on Friday$/);
+});
+
 test('the words of a task\'s questions: English and Chinese, in the client and in locale/ (#102)', async () => {
   const { exports } = await loadClient();
   const { ctx, seen } = fakeContext();
   exports.apply(ctx);
   const { en, zh } = seen.locale.dict;
   const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
-  for (const k of ['taskAnswer', 'taskAnswering', 'taskAnswerCancel', 'taskAnswerChoose', 'questionAnswered']) {
+  for (const k of ['taskAnswer', 'taskAnswering', 'taskAnswerCancel', 'taskAnswerChoose', 'questionAnswered', 'answerYours', 'answerOf']) {
     assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
     assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
     assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
