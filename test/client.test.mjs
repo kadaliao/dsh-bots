@@ -9752,6 +9752,171 @@ test('office: with the dispatcher alone it offers to hire a team (#101)', async 
   });
 });
 
+/** The page the office is on, `width` px wide. */
+const officeWide = (t) => {
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'ResizeObserver');
+  globalThis.ResizeObserver = class {
+    constructor(measure) { this.measure = measure; }
+    observe(el) { this.measure([{ contentRect: { width: el.width } }]); }
+    disconnect() {}
+  };
+  t.after(() => old ? Object.defineProperty(globalThis, 'ResizeObserver', old) : delete globalThis.ResizeObserver);
+  return async (width) => {
+    const v = await openView('data-dsh-bots-office-entry');
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-office-scene']).length, 0, 'laid out once the width is known');
+    findAll(v.tree, (n) => /dshb-office-sky/.test(n.props.className))[0].props.ref({ width });
+    await v.rerender();
+    return v;
+  };
+};
+const officeScene = (tree) => findAll(tree, (n) => n.props['data-dsh-bots-office-scene'])[0].props.style;
+const movedTo = (transform) => /translate\((-?[\d.]+)px, ?(-?[\d.]+)px\)/.exec(transform).slice(1).map(Number);
+/** Where on the floor something stands that is seen at (x, y). */
+const onFloor = ([x, y]) => [(y / 0.45 + x / 0.9) / 2, (y / 0.45 - x / 0.9) / 2];
+const officeCrew = (n, per = 9) => Array.from({ length: n }, (_, i) => ({ ...BOTS[2], id: `bot-${i}`, handle: `b${i}`, name: `Bot ${i}`, status: 'idle', team: `t${Math.floor(i / per)}` }));
+const withTeams = async (n, fn) => {
+  const saved = STATE.teams;
+  STATE.teams = Array.from({ length: n }, (_, i) => ({ id: `t${i}`, name: { en: `Team ${i}`, zh: `团队 ${i}` }, color: '#7c5cff' }));
+  try {
+    await fn();
+  } finally {
+    if (saved === undefined) delete STATE.teams;
+    else STATE.teams = saved;
+  }
+};
+
+test('office: whatever the page and the crew, nobody stands on anybody, and all of it fits the width (#110)', async (t) => {
+  const open = officeWide(t);
+  const heights = {};
+  for (const n of [1, 5, 36]) {
+    const crew = officeCrew(n);
+    const doing = { rest: ['idle', []], desk: ['running', []], waiting: ['idle', crew.map((b, i) => ticketRow(`tstuck${i}`, b.id, 'stalled', `Work ${i}`))] };
+    await withTeams(4, () => withRoster([BOTS[0], ...crew], async () => {
+      for (const [area, [status, attention]] of Object.entries(doing)) {
+        for (const b of crew) b.status = status;
+        await withLive({ state: { attention } }, async () => {
+          for (const width of [400, 640, 960, 1600]) {
+            const what = `${n} bots, ${area}, ${width} px`;
+            const v = await open(width);
+            const bots = officeOf(v.tree);
+            assert.deepEqual(new Set(crew.map((b) => bots[b.id].props['data-area'])), new Set([area]), what);
+            const scene = officeScene(v.tree);
+            assert.ok(scene.width <= width, `${what}: ${scene.width} wide`);
+            heights[what] = scene.height;
+            const [left, top] = ['left', 'top'].map((side) => findAll(v.tree, (x) => x.props.className === 'dshb-office-floor')[0].props.style[side]);
+            const at = Object.values(bots).map((b) => movedTo(b.props.style.transform));
+            for (const [x, y] of at) assert.ok(x + left > 20 && x + left < scene.width - 20 && y + top > 60 && y + top < scene.height, `${what}: one stands outside, at ${x},${y}`);
+            // Seen from where you are, a figure is 46 px wide: beside each other they are clear, behind each other their heads are.
+            at.forEach(([x, y], i) => at.slice(0, i).forEach(([a, b]) => assert.ok(Math.abs(x - a) >= 46 || Math.abs(y - b) >= 28, `${what}: ${x},${y} on ${a},${b}`)));
+            v.hooks.runCleanups();
+          }
+        });
+      }
+    }));
+  }
+  assert.ok(heights['36 bots, rest, 400 px'] > heights['36 bots, rest, 1600 px'], 'a narrow page is longer instead');
+});
+
+test('office: a bot types at its desk, raises its hand for you, rests with a coffee, and sleeps while it is off (#110)', async () => {
+  const cases = [
+    ['desk', { bots: [null, { status: 'running', activity: RUNNING() }] }],
+    ['waiting', { state: { asks: [{ ...DB_ASK, botId: 'bot-b', sessionId: 'sess-b' }] } }],
+    ['rest', { bots: [null, { status: 'idle' }] }],
+    ['sleep', { bots: [null, { status: 'offline' }] }],
+    // A task of it runs in a session of its own: it is at work, whatever its chat is.
+    ['desk', { state: { taskActivity: { tworking1: RUNNING({ botId: 'bot-b' }) } }, bots: [null, { status: 'offline' }] }],
+  ];
+  for (const [pose, patch] of cases) {
+    await withLive(patch, async () => {
+      const v = await openView('data-dsh-bots-office-entry');
+      const bob = officeOf(v.tree)['bot-b'];
+      const has = (cls) => findAll(bob, (n) => n.props.className === cls).length;
+      assert.equal(bob.props['data-pose'], pose);
+      assert.deepEqual([has('dshb-office-beam'), has('dshb-bot-cup'), has('dshb-bot-zz')], [pose === 'waiting', pose === 'rest', pose === 'sleep'].map(Number), pose);
+      v.hooks.runCleanups();
+      for (const p of ['desk', 'waiting', 'sleep', 'walk']) assert.ok(source.includes(`.dshb-office-bot[data-pose=${p}]`), `${p} has a look of its own`);
+    });
+  }
+});
+
+test('office: who has work walks to it round the desks, and what stays put is not laid out anew (#110)', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: Date.parse('2026-12-28T12:00:00Z') });
+  const open = officeWide(t);
+  const lead = { ...BOTS[0], status: 'idle' };
+  const crew = officeCrew(12, 6);
+  const polled = async (v) => {
+    t.mock.timers.tick(5_000);
+    await flush();
+    await v.rerender();
+  };
+  const walks = {};
+  const stand = (tree) => {
+    for (const [id, bot] of Object.entries(officeOf(tree))) {
+      const walk = (part) => (frames, timing) => {
+        const a = { frames, timing, cancel() { a.cancelled = true; } };
+        (walks[id] ??= []).push(a);
+        return a;
+      };
+      bot.props.ref.current ??= { animate: walk() };
+      findAll(bot, (n) => n.props.className === 'dshb-bot')[0].props.ref.current ??= { animate: walk() };
+    }
+  };
+  const posed = (v) => Object.fromEntries(Object.entries(officeOf(v.tree)).map(([id, b]) => [id, b.props['data-pose']]));
+  const signs = (v) => findAll(v.tree, (n) => n.props['data-dsh-bots-office-area']).map((n) => n.props.style.transform);
+  await withTeams(2, () => withRoster([lead, ...crew], async () => {
+    for (const width of [400, 960]) {
+      for (const b of [lead, ...crew]) b.status = 'idle';
+      const v = await open(width);
+      stand(v.tree);
+      const before = { signs: signs(v), at: Object.fromEntries(Object.entries(officeOf(v.tree)).map(([id, b]) => [id, movedTo(b.props.style.transform)])) };
+      const desks = findAll(v.tree, (n) => n.props['data-piece'] === 'desk').map((n) => onFloor([n.props.style.left, n.props.style.top]));
+      assert.equal(desks.length, 13);
+      // One begins to wait for you, all others but one get work.
+      for (const b of [lead, ...crew.slice(1, 11)]) b.status = 'running';
+      await withLive({ state: { attention: [ticketRow('tstuck', 'bot-0', 'stalled', 'Work')] } }, async () => {
+        await polled(v);
+        assert.deepEqual(signs(v), before.signs, 'the areas stay where they are');
+        const poses = posed(v);
+        assert.equal(poses['bot-11'], 'rest');
+        assert.equal(walks['bot-11'], undefined, 'who has nothing to do stays seated');
+        for (const b of crew.slice(0, 11)) {
+          assert.equal(poses[b.id], 'walk', b.id);
+          const [{ frames, timing }] = walks[b.id];
+          const way = frames.map((f) => movedTo(f.transform));
+          assert.deepEqual(way[0], before.at[b.id], 'from its seat');
+          assert.deepEqual(way.at(-1), movedTo(officeOf(v.tree)[b.id].props.style.transform), 'to its place');
+          assert.ok(timing.duration <= 4200, 'and soon there');
+          const floor = way.map(onFloor);
+          for (let i = 1; i < floor.length; i += 1) {
+            for (let k = 0; k <= 20; k += 1) {
+              const [u, w] = [0, 1].map((n) => floor[i - 1][n] + ((floor[i][n] - floor[i - 1][n]) * k) / 20);
+              for (const [du, dv] of desks) assert.ok(Math.abs(u - du) > 48 || Math.abs(w - dv) > 18, `${b.id} walks through a desk at ${width} px`);
+            }
+          }
+        }
+        // There, it sits down to work and says so.
+        for (const list of Object.values(walks)) list[0].onfinish();
+        await v.rerender();
+        assert.deepEqual(Object.values(posed(v)), ['desk', 'waiting', ...Array(10).fill('desk'), 'rest']);
+        assert.ok(Object.values(walks).flat().every((a) => a.cancelled), 'nothing of the walk is left');
+      });
+      v.hooks.runCleanups();
+      for (const id of Object.keys(walks)) delete walks[id];
+    }
+    // With less motion asked for, they are simply there.
+    for (const b of [lead, ...crew]) b.status = 'idle';
+    const v = await open(960);
+    stand(v.tree);
+    window.matchMedia = () => ({ matches: true });
+    crew[0].status = 'running';
+    await polled(v);
+    assert.equal(posed(v)['bot-0'], 'desk');
+    assert.deepEqual(walks, {});
+    v.hooks.runCleanups();
+  }));
+  assert.match(source, /@media \(prefers-reduced-motion:reduce\)\{\.dshb-office,\.dshb-office \*\{animation:none!important/);
+});
+
 test('the words of the office: English and Chinese, in the client and in locale/ (#101)', async () => {
   const { exports } = await loadClient();
   const { ctx, seen } = fakeContext();

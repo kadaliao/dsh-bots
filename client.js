@@ -1072,47 +1072,160 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
 .dshb-lightbox-bar{position:absolute;left:0;right:0;bottom:18px;display:flex;justify-content:center;align-items:center;gap:12px;color:#fff;font-size:12.5px}
 .dshb-lightbox-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:none;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}
 .dshb-lightbox-btn:hover{background:rgba(255,255,255,.26)}
+.dshb-office-sky{--office-keep:100%;--office-dusk:#1c2147;--office-shade:#553a68;--office-light:#fff7e0;--office-wall:#f6ead6;--office-dado:#7fb3a6;--office-trim:#fffaf0;--office-sky:#c4e6f5;--office-city:#a3cfe2;--office-lamp:0;--office-floor:#ecca9a;--office-board:#d6ad74;--office-plank:#e4bd87;--office-slab:#a86f45;--office-sun:rgba(255,246,205,.62);--office-cast:rgba(92,52,74,.2);--office-screen:#2c3459;background:linear-gradient(180deg,#d6ebf5 0%,#eef5f4 85%)}
+body[data-ds-dark-theme] .dshb-office-sky{--office-keep:56%;--office-shade:#0d1030;--office-light:#aab4ff;--office-wall:#41406f;--office-dado:#2f5468;--office-trim:#6d6fa6;--office-sky:#182152;--office-city:#26316b;--office-lamp:1;--office-floor:#6b5160;--office-board:#553f52;--office-plank:#624a5a;--office-slab:#3d2d47;--office-sun:rgba(150,175,255,.13);--office-cast:rgba(8,8,30,.38);--office-screen:#141938;background:radial-gradient(120% 90% at 50% 20%,#262a56 0%,#171a38 55%,#12142b 100%)}
 .dshb-office{position:relative;flex:none;margin:auto;isolation:isolate}
-.dshb-office-room{position:absolute;inset:0;overflow:visible}
-.dshb-office-shadow{fill:#000;opacity:.16;filter:blur(14px);transform:translateY(20px)}
-.dshb-office-piece{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
-.dshb-office-sign{position:absolute;left:0;top:0;transform-origin:0 0;display:flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:6px;background:${C.base};border:1px solid ${C.border};font-size:${TINY};color:${C.muted};white-space:nowrap;pointer-events:none}
-.dshb-office-sign b{min-width:0;font-weight:650;color:${C.primary};overflow:hidden;text-overflow:ellipsis}
-.dshb-office-bot{position:absolute;left:0;top:0;width:0;height:0;transition:transform 1.1s cubic-bezier(.45,.05,.3,1)}
-.dshb-office-who{position:absolute;left:-28px;top:-78px;width:56px;height:84px;padding:0;border:none;background:none;color:${C.primary};font:inherit;cursor:pointer;border-radius:12px}
+.dshb-office-floor{position:absolute;width:0;height:0}
+.dshb-office-room{position:absolute;overflow:visible;pointer-events:none}
+.dshb-office-piece{position:absolute;overflow:visible;pointer-events:none;transform-origin:0 0}
+.dshb-office-floor svg{--tone:color-mix(in srgb,var(--m) var(--office-keep),var(--office-dusk));stroke-linejoin:round}
+.dshb-office-floor g{--tone:color-mix(in srgb,var(--m) var(--office-keep),var(--office-dusk))}
+.dshb-office-piece .t{fill:color-mix(in srgb,var(--tone) 86%,var(--office-light))}
+.dshb-office-piece .l{fill:color-mix(in srgb,var(--tone) 92%,var(--office-shade))}
+.dshb-office-piece .r{fill:color-mix(in srgb,var(--tone) 72%,var(--office-shade))}
+.dshb-office-piece .soft .t{stroke:color-mix(in srgb,var(--tone) 86%,var(--office-light))}
+.dshb-office-piece .soft .l{stroke:color-mix(in srgb,var(--tone) 92%,var(--office-shade))}
+.dshb-office-piece .soft .r{stroke:color-mix(in srgb,var(--tone) 72%,var(--office-shade))}
+.dshb-office-piece .slats polyline{stroke:var(--office-shade);stroke-opacity:.28;stroke-width:1.2;fill:none}
+.dshb-office-piece .stem{stroke:color-mix(in srgb,#3b4263 var(--office-keep),var(--office-dusk));stroke-width:2;fill:none}
+.dshb-office-piece .foot{fill:color-mix(in srgb,#3b4263 var(--office-keep),var(--office-dusk))}
+.dshb-office-piece .coffee{fill:#7a4a2f}
+.dshb-office-piece .hollow{fill:var(--office-shade);fill-opacity:.55}
+.dshb-office-piece .glass{fill:var(--office-screen)}
+.dshb-office-piece .screen[data-on] .glass{fill:#1d2f63}
+.dshb-office-code polyline{fill:none;stroke-width:1.5;stroke-linecap:round;stroke:#7de3ff}
+.dshb-office-code .c1{stroke:#ffd27a}
+.dshb-office-code .c2{stroke:#8ef0b0}
+.dshb-office-piece .mark{fill:#8f9ab5}
+.dshb-office-piece .mark[data-on]{fill:#fff;filter:drop-shadow(0 0 3px #8fe3ff)}
+.dshb-office-piece .glow{fill:url(#dshb-office-glow);opacity:calc(.22 + var(--office-lamp)*.78)}
+.dshb-office-code{animation:dshb-office-flicker 3.7s linear infinite}
+.dshb-office-sway{animation:dshb-office-sway 6.5s ease-in-out infinite}
+.dshb-office-steam{animation:dshb-office-steam 3.4s ease-out infinite}
+.dshb-office-steam path{fill:none;stroke:#fff;stroke-width:1.8;stroke-linecap:round;opacity:.7}
+.dshb-office-room .under{fill:#2a1c3f;opacity:.24;filter:blur(16px);transform:translate(10px,30px)}
+.dshb-office-room .floor{fill:var(--office-floor)}
+.dshb-office-room .plank{fill:var(--office-plank)}
+.dshb-office-room .board{fill:none;stroke:var(--office-board);stroke-width:.8;stroke-opacity:.7}
+.dshb-office-room .slab.l{fill:color-mix(in srgb,var(--office-slab) 90%,var(--office-shade))}
+.dshb-office-room .slab.r{fill:color-mix(in srgb,var(--office-slab) 66%,var(--office-shade))}
+.dshb-office-room .edge.l{fill:color-mix(in srgb,var(--office-floor) 84%,var(--office-shade))}
+.dshb-office-room .edge.r{fill:color-mix(in srgb,var(--office-floor) 66%,var(--office-shade))}
+.dshb-office-room .rug .pile{--pile:color-mix(in srgb,var(--tone) 31%,var(--office-floor));fill:var(--pile);stroke:var(--pile);stroke-width:6}
+.dshb-office-room .rug .hem{fill:none;stroke:color-mix(in srgb,var(--tone) 62%,var(--office-floor));stroke-width:1.6}
+.dshb-office-room .ring{fill:none;stroke:#fff;stroke-opacity:calc(.6 - var(--office-lamp)*.35);stroke-width:2;stroke-dasharray:7 6}
+.dshb-office-piece .rope{fill:none;stroke:color-mix(in srgb,#b23a48 var(--office-keep),var(--office-dusk));stroke-width:3.2;stroke-linecap:round}
+.dshb-office-room .sun{fill:var(--office-sun)}
+.dshb-office-room .shadow{fill:var(--office-cast)}
+.dshb-office-room .shade{fill:var(--office-cast);opacity:.5}
+.dshb-office-room .wall.l{fill:var(--office-wall)}
+.dshb-office-room .wall.r{fill:color-mix(in srgb,var(--office-wall) 86%,var(--office-shade))}
+.dshb-office-room .dado.l{fill:var(--office-dado)}
+.dshb-office-room .dado.r{fill:color-mix(in srgb,var(--office-dado) 82%,var(--office-shade))}
+.dshb-office-room .groove{fill:none;stroke:var(--office-shade);stroke-opacity:.16;stroke-width:1}
+.dshb-office-room .rail.l,.dshb-office-room .trim,.dshb-office-room .cap{fill:var(--office-trim)}
+.dshb-office-room .rail.r{fill:color-mix(in srgb,var(--office-trim) 84%,var(--office-shade))}
+.dshb-office-room .sill{fill:color-mix(in srgb,var(--office-trim) 88%,var(--office-shade))}
+.dshb-office-room .cut.l{fill:color-mix(in srgb,var(--office-trim) 82%,var(--office-shade))}
+.dshb-office-room .cut.r{fill:color-mix(in srgb,var(--office-trim) 66%,var(--office-shade))}
+.dshb-office-room .sky{fill:var(--office-sky)}
+.dshb-office-room .city{fill:var(--office-city)}
+.dshb-office-room .lamp{fill:#ffd37d;opacity:var(--office-lamp)}
+.dshb-office-room .glare{fill:#fff;opacity:calc(.42 - var(--office-lamp)*.34)}
+.dshb-office-sign{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
+.dshb-office-sign::before{content:'';position:absolute;left:-1.5px;top:0;width:3px;height:calc(var(--high) + 1px);border-radius:0 0 2px 2px;background:color-mix(in srgb,#8a5a3a var(--office-keep),var(--office-dusk))}
+.dshb-office-sign>span{position:absolute;left:0;top:-10px;display:flex;align-items:center;gap:6px;height:22px;max-width:128px;box-sizing:border-box;padding:0 9px;border-radius:6px;background:color-mix(in srgb,var(--m) 62%,#241a3d);color:#fff;font-size:${TINY};white-space:nowrap;box-shadow:0 2px 0 rgba(36,26,61,.35)}
+.dshb-office-sign[data-needs]>span{background:#ffb92e;color:#38220a}
+.dshb-office[data-small] .dshb-office-sign>span{max-width:114px;padding:0 7px}
+.dshb-office-sign b{min-width:0;font-weight:650;overflow:hidden;text-overflow:ellipsis}
+.dshb-office-sign b+span{opacity:.8;font-variant-numeric:tabular-nums}
+.dshb-office-bot{position:absolute;left:0;top:0;width:0;height:0;--head:80px;--shell:color-mix(in srgb,var(--bot) 88%,#fff);--shade:color-mix(in srgb,var(--bot) 66%,#2a1c4a)}
+.dshb-office-bot[data-pose=desk]{--head:76px}
+.dshb-office-bot[data-pose=rest]{--head:80px}
+.dshb-office-bot[data-pose=sleep]{--head:64px}
+.dshb-office-bot:is(:hover,:focus-within){z-index:99999!important}
+.dshb-office-who{position:absolute;left:-28px;bottom:-8px;width:56px;height:calc(var(--head) + 8px);padding:0;border:none;background:none;color:${C.primary};font:inherit;cursor:pointer;border-radius:16px}
 .dshb-office-who:focus-visible{outline:2px solid ${C.label};outline-offset:2px}
-.dshb-office-figure{position:absolute;left:0;top:8px;width:56px;height:70px;transform-origin:50% 100%;transition:transform .5s}
-.dshb-office-body{position:absolute;left:0;top:0;overflow:visible}
-.dshb-office-under{fill:#000;opacity:.14}
-.dshb-office-face{position:absolute;left:10px;top:9px;display:inline-flex}
-.dshb-office-arm{transform-box:fill-box;transform-origin:50% 10%}
-.dshb-office-bot[data-area=desk] .dshb-office-figure{transform:translateY(-10px)}
-.dshb-office-bot[data-area=desk] .dshb-office-body{clip-path:polygon(0 0,100% 0,100% 61px,0 53px)}
-.dshb-office-bot[data-area=rest] .dshb-office-figure{transform:translateY(-10px) scale(.86)}
-.dshb-office-bot[data-area=waiting] .dshb-office-arm{transform:translate(5px,-1px) rotate(-138deg)}
-.dshb-office-bot[data-status=offline] .dshb-office-figure{filter:grayscale(1);opacity:.72}
-.dshb-office-laptop{position:absolute;left:11px;top:47px;width:34px;height:21px;border-radius:3px 3px 1px 1px;background:color-mix(in srgb, #475569 70%, ${C.layer1});border-bottom:2px solid color-mix(in srgb, #1e293b 70%, ${C.layer1});transform:skewY(9deg);animation:dshb-in .2s .8s ease-out both}
-.dshb-office-laptop::after{content:'';position:absolute;left:14px;top:7px;width:6px;height:6px;border-radius:50%;background:${C.faint}}
-.dshb-office-name{position:absolute;left:50%;top:86px;transform:translateX(-50%);display:flex;align-items:center;gap:3px;max-width:var(--dshb-office-each);height:17px;padding:0 6px;border-radius:999px;background:${C.base};border:1px solid ${C.border};font-size:11px;font-weight:600;white-space:nowrap}
-.dshb-office-bot[data-area=rest] .dshb-office-name{top:82px}
-.dshb-office-name>span:last-child{overflow:hidden;text-overflow:ellipsis}
-.dshb-office-who:hover .dshb-office-name{border-color:${C.label}}
-.dshb-office-bubble{position:absolute;left:0;bottom:80px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;width:max-content;max-width:min(230px,var(--dshb-office-each));height:23px;padding:0 8px;border-radius:9px;background:${C.base};border:1px solid ${C.border};color:${C.primary};font:inherit;font-size:${TINY};white-space:nowrap;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.1)}
-.dshb-office-bot[data-area=waiting] .dshb-office-bubble{bottom:72px}
-.dshb-office-bubble::after{content:'';position:absolute;left:50%;bottom:-4.5px;width:7px;height:7px;margin-left:-4px;transform:rotate(45deg);background:inherit;border:solid ${C.border};border-width:0 1px 1px 0}
-.dshb-office-bubble>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.dshb-office-bubble b{flex:none;font-weight:650}
-.dshb-office[data-small] .dshb-office-bubble{padding:0 6px}
+.dshb-bot{position:absolute;left:28px;bottom:8px;width:0;height:0}
+.dshb-bot i{position:absolute;display:block;font-style:normal}
+.dshb-bot-upper{position:absolute;left:0;top:0;width:0;height:0;transition:transform .35s cubic-bezier(.3,1.4,.5,1)}
+.dshb-bot-leg{left:-11px;top:-14px;width:10px;height:15px;border-radius:4px 4px 5px 5px;background:var(--shade);transform-origin:50% 0;transition:transform .3s}
+.dshb-bot-leg[data-right]{left:1px;background:color-mix(in srgb,var(--shade) 82%,#1c1238)}
+.dshb-bot-torso{position:absolute;left:-15px;top:-36px;width:30px;height:27px;border-radius:11px 11px 10px 10px;background:linear-gradient(105deg,color-mix(in srgb,var(--shell) 78%,#fff) 0%,var(--shell) 38%,var(--shade) 100%);color:#fff;font-size:9.5px;font-weight:700;line-height:32px;text-align:center;text-indent:-4px;letter-spacing:.02em}
+.dshb-bot-arm{left:-19px;top:-33px;width:9px;height:19px;border-radius:5px;background:linear-gradient(105deg,color-mix(in srgb,var(--shell) 84%,#fff),color-mix(in srgb,var(--shell) 76%,var(--shade)));transform-origin:50% 4px;transition:transform .3s}
+.dshb-bot-arm[data-right]{left:10px;background:var(--shade)}
+.dshb-bot-head{position:absolute;left:-22px;top:-73px;width:44px;height:39px;border-radius:18px 18px 16px 16px;background:radial-gradient(circle at 30% 18%,color-mix(in srgb,var(--shell) 55%,#fff) 0%,var(--shell) 34%,color-mix(in srgb,var(--shell) 48%,var(--shade)) 100%);transform-origin:50% 92%;transition:transform .35s}
+.dshb-bot-ear{right:-4px;top:14px;width:8px;height:13px;border-radius:4px;background:var(--shade)}
+.dshb-bot-aerial{right:-1px;top:4px;width:2px;height:12px;background:var(--shade)}
+.dshb-bot-aerial::after{content:'';position:absolute;left:-2.5px;top:-5px;width:7px;height:7px;border-radius:50%;background:#c3c9d8}
+.dshb-bot-visor{position:absolute;left:3px;top:9px;width:33px;height:23px;border-radius:11px;background:linear-gradient(160deg,#39426f,#161a35 70%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.16),0 1px 0 rgba(255,255,255,.35)}
+.dshb-bot-eyes{left:0;top:0;width:100%;height:100%;transform-origin:50% 52%;animation:dshb-office-blink 5.2s infinite}
+.dshb-bot-eyes::before,.dshb-bot-eyes::after{content:'';position:absolute;top:7px;width:5px;height:9px;border-radius:3px;background:#9ff1ff;box-shadow:0 0 5px rgba(130,232,255,.75)}
+.dshb-bot-eyes::before{left:8px}
+.dshb-bot-eyes::after{left:19px}
+.dshb-bot-window{position:absolute;left:3px;top:4px;display:flex;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.7)}
+.dshb-office-bot[data-status=running] .dshb-bot-aerial::after{background:#4ade80;box-shadow:0 0 6px #4ade80}
+.dshb-office-bot[data-area=waiting] .dshb-bot-aerial::after{background:#ffb020;box-shadow:0 0 8px 1px #ffb020}
+.dshb-office-bot[data-pose=desk] .dshb-bot-upper{transform:translateY(-1px)}
+.dshb-office-bot[data-pose=desk] .dshb-bot-leg{transform:translate(-5px,-4px) rotate(24deg)}
+.dshb-office-bot[data-pose=desk] .dshb-bot-arm{transform:rotate(48deg)}
+.dshb-office-bot[data-pose=desk] .dshb-bot-arm[data-right]{transform:translate(-4px,2px) rotate(62deg)}
+.dshb-office-bot[data-pose=desk][data-busy] .dshb-bot-arm{animation:dshb-office-type .42s ease-in-out infinite alternate}
+.dshb-office-bot[data-pose=desk][data-busy] .dshb-bot-arm[data-right]{animation:dshb-office-type-right .36s ease-in-out infinite alternate}
+.dshb-office-bot[data-pose=desk][data-busy] .dshb-bot-head{animation:dshb-office-nod 2.6s ease-in-out infinite}
+.dshb-office-bot[data-pose=waiting] .dshb-bot-arm[data-right]{animation:dshb-office-wave 1.5s ease-in-out infinite;transform:translate(3px,-1px) rotate(-150deg)}
+.dshb-office-bot[data-pose=waiting] .dshb-bot-arm{transform:rotate(14deg)}
+.dshb-office-bot[data-pose=waiting] .dshb-bot-upper{animation:dshb-office-hop 1.5s ease-in-out infinite}
+.dshb-office-bot[data-pose=rest] .dshb-bot-upper{transform:translateY(-6px)}
+.dshb-office-bot[data-pose=rest] .dshb-bot-leg{transform:translate(-5px,-8px) rotate(38deg)}
+.dshb-office-bot[data-pose=rest] .dshb-bot-arm{transform:rotate(58deg)}
+.dshb-office-bot[data-pose=rest] .dshb-bot-arm[data-right]{transform:rotate(-8deg)}
+.dshb-office-bot[data-pose=rest] .dshb-bot-head{animation:dshb-office-ease 5s ease-in-out infinite}
+.dshb-bot-cup{left:0;top:15px;width:9px;height:8px;border-radius:2px 2px 4px 4px;background:#fff7ea;transform:rotate(-58deg);box-shadow:inset 0 2px 0 #8a5636}
+.dshb-office-bot[data-pose=sleep] .dshb-bot{filter:grayscale(.82) brightness(.96)}
+.dshb-office-bot[data-pose=sleep] .dshb-bot-upper{transform:translateY(-1px)}
+.dshb-office-bot[data-pose=sleep] .dshb-bot-leg{transform:translate(-5px,-6px) rotate(38deg)}
+.dshb-office-bot[data-pose=sleep] .dshb-bot-head{transform:translate(-4px,5px) rotate(-15deg)}
+.dshb-office-bot[data-pose=sleep] .dshb-bot-eyes{animation:none}
+.dshb-office-bot[data-pose=sleep] .dshb-bot-eyes::before,.dshb-office-bot[data-pose=sleep] .dshb-bot-eyes::after{top:12px;width:7px;height:2px;background:#8f97b3;box-shadow:none}
+.dshb-office-bot[data-pose=sleep] .dshb-bot-eyes::before{left:6px}
+.dshb-bot-zz i{color:${C.muted};font-size:11px;font-weight:700;left:24px;top:-46px;opacity:0;animation:dshb-office-zz 3.2s ease-out infinite}
+.dshb-bot-zz i+i{font-size:14px;animation-delay:1.6s}
+.dshb-office-bot[data-pose=walk] .dshb-bot-upper{animation:dshb-office-bob .3s ease-in-out infinite alternate}
+.dshb-office-bot[data-pose=walk] .dshb-bot-leg{animation:dshb-office-step .3s ease-in-out infinite alternate}
+.dshb-office-bot[data-pose=walk] .dshb-bot-leg[data-right]{animation-delay:-.3s}
+.dshb-office-bot[data-pose=walk] .dshb-bot-torso{color:transparent}
+.dshb-office-beam{position:absolute;left:-34px;top:-16px;width:68px;height:34px;border-radius:50%;background:radial-gradient(closest-side,${tint('#ffb020', 20)} 55%,${tint('#ffb020', 75)} 84%,transparent 100%);animation:dshb-office-ring 1.5s ease-in-out infinite}
+.dshb-office-name{position:absolute;left:50%;bottom:calc(100% - 2px);transform:translateX(-50%);display:flex;align-items:center;gap:4px;box-sizing:border-box;max-width:min(150px,var(--dshb-office-each));height:18px;padding:0 7px 0 6px;border-radius:999px;background:${C.base};box-shadow:0 1px 3px rgba(36,26,61,.22);font-size:11px;font-weight:600;white-space:nowrap}
+.dshb-office-name>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dshb-office-name [data-dsh-bots-status]{animation:none!important}
+.dshb-office-who:hover .dshb-office-name{box-shadow:0 0 0 1.5px ${C.label}}
+.dshb-office-bubble{position:absolute;left:0;bottom:calc(var(--head) + 22px);transform:translateX(-50%);display:flex;align-items:center;gap:5px;box-sizing:border-box;width:max-content;max-width:var(--dshb-office-each);height:24px;padding:0 9px;border:none;border-radius:8px;background:${C.base};color:${C.primary};font:inherit;font-size:${TINY};white-space:nowrap;cursor:pointer;box-shadow:0 2px 8px rgba(36,26,61,.2);transition:opacity .25s,scale .25s cubic-bezier(.3,1.6,.5,1);transform-origin:0 100%}
+.dshb-office-bot[data-pose=walk] .dshb-office-bubble{opacity:0;scale:.7;pointer-events:none}
+.dshb-office-bubble::after{content:'';position:absolute;left:50%;bottom:-3px;width:8px;height:8px;margin-left:-4px;transform:rotate(45deg);background:inherit;border-radius:0 0 2px 0}
+.dshb-office-bubble>*{position:relative;z-index:1;flex:none}
+.dshb-office-bubble>span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dshb-office-bubble b{font-weight:700}
+.dshb-office[data-small] .dshb-office-bubble{padding:0 7px}
 .dshb-office[data-small] .dshb-office-bubble>svg{display:none}
-.dshb-office-bubble[data-needs]{border-color:${tint(C.warn, 70)};background:color-mix(in srgb, ${C.warn} 14%, ${C.base})}
-.dshb-office-bubble:hover{border-color:${C.label}}
-.dshb-office-tasks{position:absolute;left:14px;bottom:54px;display:flex;align-items:center;gap:3px;height:18px;padding:0 6px;border-radius:999px;border:2px solid ${C.base};box-sizing:content-box;background:${C.label};color:${C.onLabel};font:inherit;font-size:11px;font-weight:700;line-height:18px;cursor:pointer}
+.dshb-office-bubble[data-needs]{background:#ffb92e;color:#38220a;box-shadow:0 3px 12px rgba(196,112,0,.38)}
+.dshb-office-bubble:hover{box-shadow:0 0 0 1.5px ${C.label}}
+.dshb-office-tasks{position:absolute;left:16px;bottom:calc(var(--head) - 24px);display:flex;align-items:center;gap:3px;height:18px;padding:0 6px;border-radius:999px;border:2px solid ${C.base};box-sizing:content-box;background:${C.label};color:${C.onLabel};font:inherit;font-size:11px;font-weight:700;line-height:18px;cursor:pointer}
 :is(.dshb-office-bubble,.dshb-office-tasks):focus-visible{outline:2px solid ${C.label};outline-offset:2px}
-.dshb-office-bot[data-busy][data-area=desk] :is(.dshb-office-body,.dshb-office-face){animation:dshb-office-bob 1.2s ease-in-out infinite}
-.dshb-office-bot[data-busy] .dshb-office-laptop::after{background:#4ade80;box-shadow:0 0 7px 2px rgba(74,222,128,.7)}
-.dshb-office-bot[data-area=waiting] .dshb-office-arm{animation:dshb-office-wave 1.6s ease-in-out infinite}
-@keyframes dshb-office-bob{50%{transform:translateY(-1.5px)}}
-@keyframes dshb-office-wave{0%,60%,100%{transform:translate(5px,-1px) rotate(-138deg)}30%{transform:translate(5px,-1px) rotate(-108deg)}}
+@keyframes dshb-office-blink{0%,94%,100%{transform:none}97%{transform:scaleY(.1)}}
+@keyframes dshb-office-type{from{transform:rotate(44deg)}to{transform:rotate(54deg)}}
+@keyframes dshb-office-type-right{from{transform:translate(-4px,2px) rotate(68deg)}to{transform:translate(-4px,2px) rotate(57deg)}}
+@keyframes dshb-office-nod{0%,100%{transform:none}50%{transform:translateY(1px) rotate(-2deg)}}
+@keyframes dshb-office-ease{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(3deg)}}
+@keyframes dshb-office-wave{0%,60%,100%{transform:translate(3px,-1px) rotate(-150deg)}15%,45%{transform:translate(3px,-1px) rotate(-118deg)}30%{transform:translate(3px,-1px) rotate(-160deg)}}
+@keyframes dshb-office-hop{0%,60%,100%{transform:none}20%{transform:translateY(-4px)}40%{transform:translateY(0)}}
+@keyframes dshb-office-bob{to{transform:translateY(-3px)}}
+@keyframes dshb-office-step{from{transform:rotate(26deg)}to{transform:rotate(-26deg) translateY(-2px)}}
+@keyframes dshb-office-zz{0%{opacity:0;transform:translate(0,6px)}25%{opacity:.9}100%{opacity:0;transform:translate(22px,-24px)}}
+@keyframes dshb-office-flicker{0%,46%,54%,100%{opacity:1}50%{opacity:.55}78%{opacity:.9}81%{opacity:.6}84%{opacity:1}}
+@keyframes dshb-office-sway{0%,100%{rotate:-1.6deg}50%{rotate:1.8deg}}
+@keyframes dshb-office-steam{0%{opacity:0;translate:0 5px}30%{opacity:1}100%{opacity:0;translate:0 -7px}}
+@keyframes dshb-office-ring{50%{transform:scale(1.12);opacity:.65}}
 @media (prefers-reduced-motion:reduce){.dshb-office,.dshb-office *{animation:none!important;transition:none!important}}
 @keyframes dshb-blink{0%,100%{opacity:.25}50%{opacity:1}}
 @keyframes dshb-spin{to{transform:rotate(360deg)}}
@@ -5258,229 +5371,578 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
     /** Where a bot is drawn, given where it was (`{area, at}`, `at`: when it last belonged there): it goes to rest only after a while with nothing to do. */
     const officeStay = (was, area, now) => (area === 'rest' && was && was.area !== 'rest' && now - was.at < OFFICE_STAY_MS ? was : { area, at: now });
 
-    // The room is drawn at an angle: `u` runs along the back wall, `v` towards you (leaning left by `lean`), `z` up.
-    const ISO = { rise: 0.16, depth: 0.6 };
-    const isoOf = (lean) => (u, v, z = 0) => [u - lean * v, u * ISO.rise + v * ISO.depth - z];
-    /** Sizes on the floor: `first` and `row` leave room above a bot for its bubble, `front` for its name and the desk before it. */
-    const DESKS = { first: 204, row: 214, front: 62 };
-    const SEATS = { cell: 84, first: 146, row: 152, front: 36 };
+    // The scene is a model seen from its near corner, lit from the left: `u` runs down to the right along the back
+    // wall, `v` down to the left along the left one, `z` up. Everything in it is placed in these three.
+    const iso = (u, v, z = 0) => [Math.round((u - v) * 9) / 10, Math.round(((u + v) * 4.5 - z * 10)) / 10];
+    /** The order things are drawn in: what stands nearer to you comes over what is behind it. */
+    const nearness = (u, v) => Math.round((u + v) * 4.5) + 1000;
+    /** What a bot takes on the floor, by kind of area: its width (and the least of it), the depth of the row, and how far from the back it is. In the break area every other one sits `near` you, and the coffee `bar` comes first. */
+    const OFFICE_ROOMS = {
+      front: { cell: 170, least: 142, d: 178, back: 46 },
+      desk: { cell: 126, least: 104, d: 178, back: 46 },
+      waiting: { cell: 130, least: 92, d: 206, back: 82 },
+      rest: { cell: 72, least: 62, d: 226, back: 46, near: 146, bar: 104 },
+    };
+    /** The way at the left end of every row, the middle of the one along its front, and the space round an area. */
+    const OFFICE_HALL = 36;
+    const OFFICE_AISLE = 18;
+    const OFFICE_PAD = 12;
+    const OFFICE_WALL = 112;
+    /** How many groups of places it takes for `n` bots to wait for you; there is always one. */
+    const officeGroups = (n, group) => Math.max(1, Math.ceil(n / group));
     /**
-     * The floor plan for a page `width` px wide: the areas in rows, as many to a row as fit, each with the spots
-     * bots take in it. Every bot has its own desk and its own seat, and the waiting area keeps its width and
-     * gets another row when it is full, so what moves is the bots.
+     * The floor plan for a page `width` px wide: rows of areas, in the shape that takes the least height. Seen from
+     * its corner a room is as wide as its two sides together, so once the rows are deeper than the page is wide,
+     * each further one starts more to the right, like stairs: the page gets longer, never wider. Every bot has its
+     * own desk and its own seat, and the waiting area grows by whole groups, so what moves is the bots.
      */
     function officePlan({ teams, waiting, seats, width }) {
       const small = width < 560;
-      const cell = small ? 126 : 148;
-      const margin = small ? 12 : 26;
-      const pad = small ? 10 : 18;
-      const gap = 12;
-      const slant = Math.min(170, width * 0.16);
-      const room = Math.max(2 * cell, Math.min(1240, width - slant - 2 * margin) - 2 * pad);
-      const area = (id, n, most, size, extra) => {
-        const rows = Math.ceil(n / Math.max(1, Math.min(n, most)));
-        const cols = Math.ceil(n / rows);
-        return { id, cols, size, w: cols * size.cell, d: size.first + (rows - 1) * size.row + size.front, ...extra };
+      const margin = small ? 8 : 20;
+      const span = Math.max(380, Math.floor((width - 2 * margin) / 0.9));
+      // The waiting area has room for a few more than wait now, so that it does not change with every one of them.
+      const group = !small ? 3 : span - OFFICE_ROOMS.waiting.d - OFFICE_HALL - 2 * OFFICE_PAD < 2 * OFFICE_ROOMS.waiting.least ? 1 : 2;
+      const area = (id, kind, n, extra) => {
+        const size = OFFICE_ROOMS[kind];
+        const pair = kind === 'rest' ? 2 : 1;
+        // On a narrow page they stand closer, when that lets two go beside each other. (The seats before a sofa stand half a place on.)
+        const room = span - size.d - OFFICE_HALL - 2 * OFFICE_PAD;
+        const two = Math.floor(room / (2 + (pair - 1) / 2));
+        const cell = Math.min(size.cell, two >= size.least ? two : Math.max(size.least, Math.floor(room / (1 + (pair - 1) / 2))));
+        return { id, kind, n, pair, cell, d: size.d, side: 2 * OFFICE_PAD + (pair - 1) * (cell / 2) + (small ? 0 : (size.bar ?? 0)), cols: Math.ceil(n / pair), ...extra };
       };
-      const desks = { ...DESKS, cell };
-      const most = Math.floor(room / cell);
-      const front = teams.filter((g) => g.id === 'desk').map((g) => area('desk', g.bots.length, most, desks, { team: g }));
-      const left = room - front.reduce((n, a) => n + a.w + gap, 0);
-      const beside = left - 2 * cell - gap;
-      // The seats go beside the front desk when two rows of them hold everyone, else after the desks of the teams.
-      const near = Math.floor(beside / SEATS.cell) * 2 >= seats;
-      const space = near ? 2 * cell : left >= 2 * cell ? left : room;
-      const wait = area('waiting', Math.max(2, waiting), Math.floor(space / cell), desks, { w: space });
-      const rest = area('rest', seats, Math.floor((near ? beside : room) / SEATS.cell), SEATS);
-      const pods = teams.filter((g) => g.id !== 'desk').map((g) => area(`team:${g.id}`, g.bots.length, most, desks, { team: g }));
-      const lines = [];
-      for (const a of [...front, wait, ...(near ? [rest, ...pods] : [...pods, rest])]) {
-        const line = lines[lines.length - 1];
-        if (line && line.w + gap + a.w <= room) {
-          line.areas.push(a);
-          line.w += gap + a.w;
-        } else lines.push({ areas: [a], w: a.w });
-      }
-      const inner = Math.max(...lines.map((l) => l.w));
-      let v = pad;
-      for (const l of lines) {
-        const d = Math.max(...l.areas.map((a) => a.d));
-        let u = pad;
-        for (const a of l.areas) {
-          Object.assign(a, { u, v, w: a.w + (inner - l.w) / l.areas.length, d });
-          a.each = Math.floor(a.w / a.cols) - 6; // what one bot's name and bubble may take
-          u += a.w + gap;
+      const groups = officeGroups(waiting, group);
+      const front = teams.filter((g) => g.id === 'desk').map((g) => area('desk', 'front', g.bots.length, { team: g }));
+      const wait = area('waiting', 'waiting', groups * group);
+      const rest = area('rest', 'rest', seats);
+      const pods = teams.filter((g) => g.id !== 'desk').map((g) => area(`team:${g.id}`, 'desk', g.bots.length, { team: g }));
+      const all = [...front, wait, rest, ...pods];
+      const lay = (order, w) => {
+        const rows = [];
+        for (const a of order) {
+          // The deeper a row, the shorter it is, to be as wide as the others on the page.
+          const most = Math.max(1, Math.floor((Math.min(w, span - a.d) - OFFICE_HALL - a.side) / a.cell));
+          const parts = Math.ceil(a.cols / most);
+          let after = 0;
+          for (let p = 0, from = 0; p < parts; p += 1) {
+            const cols = Math.ceil((a.cols - from) / (parts - p));
+            const part = { area: a, first: p === 0, from: from * a.pair, n: Math.min(a.n - from * a.pair, cols * a.pair), w: a.side + cols * a.cell };
+            let row = rows.find((r, i) => i >= after && r.used + part.w <= Math.min(w, span - Math.max(r.d, a.d)));
+            if (!row) rows.push((row = { used: OFFICE_HALL, d: 0, parts: [] }));
+            part.off = row.used;
+            row.parts.push(part);
+            row.used += part.w;
+            row.d = Math.max(row.d, a.d);
+            after = rows.indexOf(row); // The rest of it comes further down, not back up.
+            from += cols;
+          }
         }
-        v += d + gap;
+        let v = 0;
+        let u = 0;
+        const left = Math.max(span - w, rows[0].d);
+        for (const r of rows) {
+          u = Math.max(u, v + r.d - left);
+          Object.assign(r, { u, v });
+          v += r.d;
+        }
+        for (const r of rows) r.end = r.u + Math.max(r.used, Math.min(w, span - r.d));
+        const [before, last] = rows.slice(-2);
+        // The last row ends where its things do, in line with the one before it if it comes near that.
+        if (last) {
+          last.end = Math.min(last.end, last.u + last.used + 104);
+          if (Math.abs(last.end - before.end) < 60 && before.end >= last.u + last.used) last.end = before.end;
+        }
+        const deep = Math.max(...rows.map((r) => r.end + r.v + r.d));
+        return { rows, deep, cost: deep + u / 4 };
+      };
+      const least = OFFICE_HALL + Math.max(...all.map((a) => a.side + a.cell));
+      const widest = Math.max(least, span - OFFICE_ROOMS.desk.d);
+      let best = null;
+      for (let w = widest; w >= least; w -= 14) {
+        for (const order of [all, [...front, wait, ...pods, rest]]) {
+          const plan = lay(order, w);
+          if (!best || plan.cost < best.cost) best = plan;
+        }
       }
-      const w = inner + 2 * pad;
-      const d = v - gap + pad;
-      const lean = Math.min(0.42, slant / d);
-      const wall = small ? 64 : 88;
-      const iso = isoOf(lean);
-      const origin = [margin + lean * d, wall + 14];
-      const at = (...p) => iso(...p).map((n, i) => Math.round((n + origin[i]) * 10) / 10);
-      const areas = lines.flatMap((l) => l.areas);
-      const spot = (a, i) => at(a.u + ((i % a.cols) + 0.5) * (a.w / a.cols), a.v + a.size.first + Math.floor(i / a.cols) * a.size.row);
-      return { w, d, wall, small, areas, at, iso, spot, width: Math.ceil(w + lean * d + 2 * margin), height: Math.ceil(origin[1] + w * ISO.rise + d * ISO.depth + 34) };
+      const { rows, deep } = best;
+      const spots = new Map();
+      rows.forEach((r, row) => {
+        r.aisle = r.v + r.d - OFFICE_AISLE;
+        for (const p of r.parts) {
+          const { id, kind, cell, side, team } = p.area;
+          const size = OFFICE_ROOMS[kind];
+          p.u = r.u + p.off;
+          p.bar = kind === 'rest' && p.first && side > 2 * OFFICE_PAD + cell / 2 ? size.bar : 0;
+          p.spots = Array.from({ length: p.n }, (_, i) => {
+            const near = kind === 'rest' && i % 2 === 1;
+            const u = p.u + OFFICE_PAD + p.bar + (Math.floor(i / p.area.pair) + (near ? 1 : 0.5)) * cell;
+            const v = r.v + (near ? size.near : size.back);
+            // From behind a desk the way out leads past its side; everything else is open towards the aisle.
+            const out = kind === 'desk' || kind === 'front' ? [[u - cell / 2, v], [u - cell / 2, r.aisle]] : [[u, r.aisle]];
+            const spot = { u, v, row, near, out, each: Math.min(240, Math.floor(2 * (cell * 0.9 - (kind === 'rest' ? 18 : 24)))) };
+            const who = team ? team.bots[p.from + i]?.id : p.from + i;
+            spots.set(`${kind === 'front' ? 'desk' : kind}:${who}`, spot);
+            return spot;
+          });
+          if (p.first) Object.assign(p.area, { sign: [p.u - 6, r.v + 104], lean: { waiting: 58, rest: 50 }[kind] ?? 84, high: p.off > OFFICE_HALL ? 40 : 54 });
+        }
+      });
+      const left = Math.max(...rows.map((r) => r.v + r.d - r.u)) * 0.9;
+      const right = Math.max(...rows.map((r) => r.end - r.v)) * 0.9;
+      return { small, group, groups, rows, areas: all, spots, origin: [Math.round(left + margin), OFFICE_WALL + 14], width: Math.ceil(left + right + 2 * margin), height: Math.ceil(deep * 0.45 + OFFICE_WALL + 14 + 40) };
+    }
+    /** The way from one spot to another: out to the aisle before it, through the halls between the rows, and in again. */
+    function officeWay(plan, from, to) {
+      const way = [[from.u, from.v], ...from.out];
+      for (let r = from.row; r !== to.row; r += Math.sign(to.row - from.row)) {
+        const next = r + Math.sign(to.row - from.row);
+        const u = plan.rows[Math.max(r, next)].u + OFFICE_HALL / 2;
+        way.push([u, plan.rows[r].aisle], [u, plan.rows[next].aisle]);
+      }
+      way.push(...[...to.out].reverse(), [to.u, to.v]);
+      return way.filter((p, i) => i === 0 || p[0] !== way[i - 1][0] || p[1] !== way[i - 1][1]);
     }
 
-    const shade = (color, pct) => `color-mix(in srgb, ${color} ${100 - pct}%, #000)`;
-    /** A material: its own colour, taken towards the theme's surface, so the room is light or dark with Harness. */
-    const stuff = (color, pct) => `color-mix(in srgb, ${color} ${pct}%, ${C.layer1})`;
-    const WOOD = stuff('#c8935a', 58);
-    const FLOOR = stuff('#cf9f68', 26);
-    const GREY = stuff('#64748b', 46);
-    const points = (...list) => list.map((p) => p.join(',')).join(' ');
-    const face = (key, fill, ...list) => h('polygon', { key, points: points(...list), style: { fill } });
+    const memo = typeof React.memo === 'function' ? React.memo : (component) => component;
+    const points = (list) => list.map((p) => p.join(',')).join(' ');
+    const shape = (cls, ...list) => h('polygon', { className: cls, points: points(list) });
+    const line = (cls, ...list) => h('polyline', { className: cls, points: points(list) });
+    /** Shapes of one material: its colour `m`, which the style sheet turns into a lit top, a side and a shaded side. */
+    const made = (m, ...children) => h('g', { style: { '--m': m } }, ...children);
     /** The three sides of a box you see: `[u, v, z]` is its far lower corner, `[w, d, t]` its size. */
-    const box = (iso, key, [u, v, z], [w, d, t], color) => [
-      face(`${key}t`, color, iso(u, v, z + t), iso(u + w, v, z + t), iso(u + w, v + d, z + t), iso(u, v + d, z + t)),
-      face(`${key}f`, shade(color, 9), iso(u, v + d, z + t), iso(u + w, v + d, z + t), iso(u + w, v + d, z), iso(u, v + d, z)),
-      face(`${key}s`, shade(color, 20), iso(u + w, v, z + t), iso(u + w, v + d, z + t), iso(u + w, v + d, z), iso(u + w, v, z)),
+    const sides = ([u, v, z], [w, d, t]) => [
+      shape('l', iso(u, v + d, z + t), iso(u + w, v + d, z + t), iso(u + w, v + d, z), iso(u, v + d, z)),
+      shape('r', iso(u + w, v, z + t), iso(u + w, v + d, z + t), iso(u + w, v + d, z), iso(u + w, v, z)),
+      shape('t', iso(u, v, z + t), iso(u + w, v, z + t), iso(u + w, v + d, z + t), iso(u, v + d, z + t)),
     ];
-    const leaves = (x, y, size) =>
-      [[-0.62, -0.5, -38], [0.62, -0.5, 38], [-0.3, -0.95, -14], [0.34, -0.9, 18], [0, -0.55, 0]].map(([dx, dy, turn], i) =>
-        h('ellipse', { key: `l${i}`, cx: x + dx * size, cy: y + dy * size, rx: size * 0.34, ry: size * 0.72, transform: `rotate(${turn} ${x + dx * size} ${y + dy * size})`, style: { fill: stuff(i % 2 ? '#3f9d6a' : '#2f8557', 82) } }),
-      );
-    /** A piece of furniture around the spot `at` it stands on; what stands nearer to you is drawn over it. */
-    const Piece = ({ at: [x, y], over = 0, children }) =>
-      h('svg', { className: 'dshb-office-piece', 'aria-hidden': 'true', width: 1, height: 1, style: { transform: `translate(${x}px,${y}px)`, zIndex: Math.round(y) + over } }, children);
-    const Plant = ({ at, iso }) => h(Piece, { at }, box(iso, 'pot', [-8, -8, 0], [16, 16, 14], stuff('#b5654a', 78)), leaves(0, -14, 17));
-    /** A desk with its chair behind it; something different stands on each. */
-    function Desk({ at, iso, i, front, color }) {
-      const w = front ? 116 : 92;
-      const top = front ? stuff(color, 42) : WOOD;
-      const thing = [
-        () => [h('ellipse', { key: 'm', cx: 0, cy: 0, rx: 5, ry: 3, style: { fill: stuff('#e2574c', 80) } }), h('path', { key: 'n', d: 'M-5 0v-8h10v8a5 3 0 0 1-10 0z', style: { fill: stuff('#e2574c', 80) } }), h('ellipse', { key: 'o', cx: 0, cy: -8, rx: 5, ry: 2.6, style: { fill: shade(stuff('#e2574c', 80), 35) } })],
-        () => [box(iso, 'pot', [-5, -5, 0], [10, 10, 8], stuff('#e6e0d6', 80)), leaves(0, -8, 9)],
-        () => [box(iso, 'b1', [-9, -6, 0], [20, 13, 4], stuff('#3b82f6', 62)), box(iso, 'b2', [-7, -5, 4], [18, 12, 4], stuff('#f59e0b', 66))],
-      ][i % 3];
-      const [x, y] = iso(w / 2 - 18, 34, 30);
+    const box = (m, at, size) => made(m, ...sides(at, size));
+    /** The same, its edges rounded off: cushions, cups, pots. */
+    const soft = (m, at, size, round = 5) => h('g', { className: 'soft', style: { '--m': m, strokeWidth: round } }, ...sides(at, size));
+    const blob = (m, u, v, z, rx, ry = rx) => {
+      const [cx, cy] = iso(u, v, z);
+      return h('g', { style: { '--m': m } }, h('ellipse', { className: 'l', cx, cy, rx, ry }), h('ellipse', { className: 't', cx: cx - rx * 0.22, cy: cy - ry * 0.26, rx: rx * 0.66, ry: ry * 0.62 }));
+    };
+    /** The light of a lamp: bright at night, faint by day. */
+    const glow = (u, v, z, rx, ry = rx / 2) => {
+      const [cx, cy] = iso(u, v, z);
+      return h('ellipse', { className: 'glow', cx, cy, rx, ry });
+    };
+    /** A cup standing on something at (u, v, z). */
+    const cup = (m, u, v, z) => {
+      const [x, y] = iso(u, v, z);
+      return h('g', { style: { '--m': m }, transform: `translate(${x} ${y})` }, h('path', { className: 'r', d: 'M3-6.5a3 2.6 0 0 1 0 5' }), h('path', { className: 'l', d: 'M-4-7.5h8v7.2a4 2 0 0 1-8 0z' }), h('ellipse', { className: 't', cx: 0, cy: -7.5, rx: 4, ry: 2 }), h('ellipse', { className: 'coffee', cx: 0, cy: -7.3, rx: 2.9, ry: 1.3 }));
+    };
+    const leaf = (x, y, size, turn, light) => h('path', { className: light ? 't' : 'l', transform: `translate(${x} ${y}) rotate(${turn}) scale(${size})`, d: 'M0 0C-7-6-7-17 0-25 7-17 7-6 0 0z' });
+    const leaves = (x, y, size) => made('#4da06c', ...[[-62, 0.8], [58, 0.82], [-34, 0.98], [32, 1, 1], [-8, 1.12, 1], [12, 0.8]].map(([turn, k, light]) => leaf(x, y, size * k, turn, light)));
+    /** A team's colour as cloth. */
+    const felt = (color) => `color-mix(in srgb, ${color} 76%, #f3dcc8)`;
+    const OAK = '#d99f5f';
+    const WHITE = '#f6efe3';
+    const STEEL = '#c3cbdc';
+    const DARK = '#3b4263';
+    /**
+     * A piece of furniture standing at (u, v); its children are drawn round that point. `moves` is what in it moves
+     * all the time: a picture of its own, so that nothing else is painted again with it.
+     */
+    const Piece = ({ u, v, z = 0, over = 0, name, moves, children }) => {
+      const [x, y] = iso(u, v, z);
+      return h('svg', { className: `dshb-office-piece${moves ? ` dshb-office-${moves}` : ''}`, 'aria-hidden': 'true', 'data-piece': name, width: 1, height: 1, style: { left: x, top: y, zIndex: nearness(u, v) + over } }, children);
+    };
+    const Steam = ({ u, v, z, over }) => h(Piece, { u, v, z, over, moves: 'steam' }, h('path', { d: 'M0 0c-3.5-4.5 3.5-7 0-12' }));
+    const Plant = ({ u, v }) => [
+      h(Piece, { key: 'pot', u, v, name: 'plant' }, soft('#c96f4a', [-7, -7, 0], [14, 14, 16], 4)),
+      h(Piece, { key: 'leaves', u, v, z: 15, over: 1, moves: 'sway' }, leaves(0, 0, 1.35)),
+    ];
+    /** What stands on a desk besides the computer: every third one the same. */
+    const DESK_THINGS = [
+      () => [cup('#e2574c', 21, 6, 31)],
+      () => [soft(WHITE, [19, 5, 32], [8, 8, 6], 2), leaves(...iso(23, 9, 39), 0.55)],
+      () => [box('#3f7fd0', [17, -3, 31], [16, 12, 4]), box('#f2b33d', [18, -2, 35], [14, 11, 4]), box('#e2574c', [17, -1, 39], [13, 9, 3])],
+    ];
+    /** A desk and its chair. `on`: someone works at it, so its screens and its lamp are lit. */
+    const Desk = memo(function Desk({ u, v, i, front, color, on }) {
+      const w = front ? 132 : 98;
+      const r = w / 2;
+      const code = [[12, 2, 0], [8, -8, 1], [13, 4, 2], [6, -9, 0], [12, -2, 1]];
+      const screen = (y, z) => iso(4.2 - r, y, z);
       return [
-        h(Piece, { key: 'chair', at }, box(iso, 'back', [-19, -12, 14], [38, 6, 34], GREY)),
+        h(Piece, { key: 'chair', u, v, over: -8, name: 'chair' }, box(DARK, [-3, -3, 0], [6, 6, 10]), soft(front ? '#b8503f' : '#56628c', [-14, -13, 10], [28, 26, 4], 4), soft(front ? '#c95a47' : '#64729f', [-14, -18, 16], [28, 4, 30], 5)),
         h(
           Piece,
-          { key: 'desk', at, over: 2 },
-          h('polygon', { key: 'shadow', points: points(iso(-w / 2 - 4, 14), iso(w / 2 + 8, 14), iso(w / 2 + 8, 62), iso(-w / 2 - 4, 62)), style: { fill: '#000', opacity: 0.08 } }),
-          front ? box(iso, 'desk', [-w / 2, 12, 0], [w, 42, 30], top) : [box(iso, 'leg', [-w / 2 + 3, 15, 0], [w - 6, 34, 26], shade(top, 14)), box(iso, 'top', [-w / 2, 12, 26], [w, 42, 4], top)],
-          h('g', { key: 'thing', transform: `translate(${x} ${y})` }, thing()),
+          { key: 'desk', u, v: v + 42, name: 'desk' },
+          box(WHITE, [-r + 2, -18, 0], [4, 36, 27]),
+          front ? null : box(WHITE, [r - 26, -17, 0], [22, 34, 27]),
+          box(front ? '#a8693d' : felt(color), [-r + 4, 14, front ? 0 : 7], [w - 8, 4, front ? 33 : 20]),
+          front ? h('g', { className: 'slats' }, ...[...Array(11).keys()].map((k) => line('', iso(-r + 12 + k * 11, 18, 3), iso(-r + 12 + k * 11, 18, 31)))) : null,
+          box(front ? '#c98a50' : OAK, [-r, -20, 27], [w, 41, 4]),
+          front ? box(WHITE, [-r + 2, 12, 34], [w - 4, 10, 4]) : null,
+          // The screen at the left end, its face to the bot and to you.
+          box(DARK, [-r + 1, -8, 31], [6, 16, 1.5]),
+          box(DARK, [-r + 1, -3, 32], [2, 6, 5]),
+          box(DARK, [-r + 1, -17, 36], [3, 34, 25]),
+          h('g', { className: 'screen', 'data-on': on || undefined }, shape('glass', screen(-15, 59), screen(15, 59), screen(15, 38), screen(-15, 38))),
+          // The laptop it types on, its back to you.
+          box(STEEL, [-15, -15, 31], [30, 17, 1.6]),
+          made(STEEL, shape('l', iso(-15, 2, 32), iso(15, 2, 32), iso(15, 8, 51), iso(-15, 8, 51)), shape('t', iso(-15, 8, 51), iso(15, 8, 51), iso(15, 6.5, 52), iso(-15, 6.5, 52))),
+          h('ellipse', { className: 'mark', 'data-on': on || undefined, cx: iso(0, 5, 42)[0], cy: iso(0, 5, 42)[1], rx: 2.8, ry: 3 }),
+          // The lamp, small, at the end where it hides nobody.
+          h('g', { style: { '--m': front ? '#f2b33d' : '#ef8a5f' }, transform: `translate(${iso(r - 10, 4, 31)})` }, h('ellipse', { className: 'foot', cx: 0, cy: 0, rx: 5, ry: 2.5 }), h('path', { className: 'stem', d: 'M0 0v-9' }), h('path', { className: 'l', d: 'M-9-9c0-7 4-10.5 9-10.5S9-16 9-9a9 3.6 0 0 1-18 0z' }), h('path', { className: 't', d: 'M-7-10c0-5 3-7.6 6-8-1 2-2 5-2 9z' })),
+          on ? glow(r - 12, 4, 33, 44, 22) : null,
+          ...DESK_THINGS[front ? 1 : i % 3](),
         ),
+        on ? h(Piece, { key: 'code', u, v: v + 42, over: 1, moves: 'code' }, ...code.map(([a, b, tone], n) => line(`c${tone}`, screen(a, 55 - n * 3.6), screen(b, 55 - n * 3.6)))) : null,
+        on && !front && i % 3 === 0 ? h(Steam, { key: 'steam', u: u + 21, v: v + 48, z: 42, over: 40 }) : null,
       ];
-    }
-    const Armchair = ({ at, iso, color }) =>
+    });
+    const SOFAS = ['#e58a5b', '#3f8f8a', '#e0b04a', '#7c78c9'];
+    /** One seat of a sofa: they stand side by side, two or three to a colour. */
+    const Sofa = ({ u, v, color, first, last }) =>
       h(
         Piece,
-        { at },
-        box(iso, 'back', [-25, -14, 0], [50, 9, 34], color),
-        box(iso, 'left', [-25, -8, 0], [8, 28, 21], color),
-        box(iso, 'seat', [-17, -8, 0], [34, 26, 12], `color-mix(in srgb, ${color} 82%, #fff)`),
-        box(iso, 'right', [17, -8, 0], [8, 28, 21], color),
+        { u, v, over: -9, name: 'sofa' },
+        box('#8a5a3a', [-36, -18, 0], [72, 36, 5]),
+        soft(color, [-34, -20, 6], [68, 9, 34], 5),
+        soft(color, [-34, -10, 6], [68, 26, 11], 5),
+        first ? soft(color, [-34, -18, 6], [6, 35, 20], 5) : null,
+        last ? soft(color, [28, -18, 6], [6, 35, 20], 5) : null,
       );
-    /** The floor, the two walls behind it with their windows, and the carpet of each area. */
-    function Room({ plan }) {
-      const { at, w, d, wall } = plan;
-      const paint = stuff('#94a3b8', 17);
-      const sky = stuff('#7dbdf0', 52);
-      const frame = stuff('#ffffff', 40);
+    const BAG = 'M-27 7C-30-8-19-20-2-20S29-11 28 5C27 17 14 22 0 22S-25 18-27 7z';
+    const Beanbag = ({ u, v, color }) => {
+      const [x, y] = iso(0, 0, 12);
+      return h(Piece, { u, v, over: -9, name: 'beanbag' }, h('g', { style: { '--m': color }, transform: `translate(${x} ${y})` }, h('path', { className: 'r', d: BAG }), h('path', { className: 'l', d: BAG, transform: 'translate(-3 -1.2) scale(.88 .93)' }), h('ellipse', { className: 't', cx: -3, cy: -5, rx: 18, ry: 9.5 })));
+    };
+    /** The coffee corner of the break area. */
+    const CoffeeBar = ({ u, v }) => [
+      h(
+        Piece,
+        { key: 'bar', u, v, name: 'bar' },
+        box('#3f8f8a', [-40, -14, 0], [80, 28, 32]),
+        h('g', { className: 'slats' }, ...[-24, -8, 8, 24].map((k) => line('', iso(k, 14, 4), iso(k, 14, 28)))),
+        box(WHITE, [-42, -16, 32], [84, 32, 4]),
+        box('#c8483d', [-34, -10, 36], [26, 20, 24]),
+        box(DARK, [-31, 10, 42], [20, 0.5, 12]),
+        box(STEEL, [-34, -10, 60], [26, 20, 3]),
+        cup(WHITE, -21, 13, 36),
+        cup('#f2b33d', 6, 0, 36),
+        cup('#e2574c', 17, 0, 36),
+        cup('#3f7fd0', 28, 0, 36),
+        glow(-8, 0, 37, 46, 22),
+      ),
+      h(Steam, { key: 'steam', u: u - 21, v: v + 13, z: 47, over: 60 }),
+    ];
+    const BOOKS = ['#e2574c', '#f2b33d', '#3f8f8a', '#3f7fd0', '#f6efe3', '#7c78c9', '#e58a5b'];
+    const Shelf = ({ u, v }) =>
+      h(
+        Piece,
+        { u, v, name: 'shelf' },
+        box('#a8693d', [-32, -8, 0], [64, 16, 74]),
+        ...[5, 28, 51].flatMap((z, row) => [
+          h('polygon', { className: 'hollow', points: points([iso(-29, 8, z), iso(29, 8, z), iso(29, 8, z + 19), iso(-29, 8, z + 19)]) }),
+          ...[...Array(8).keys()].map((k) => ((k * 5 + row * 3) % 7 === 0 ? null : box(BOOKS[(k * 3 + row * 2) % BOOKS.length], [-28 + k * 7, 5, z], [5.5, 3, 11 + ((k * 7 + row * 5) % 7)]))),
+        ]),
+        leaves(...iso(-14, 0, 74), 0.6),
+        soft('#f2b33d', [12, -4, 74], [8, 8, 8], 3),
+      );
+    const Cooler = ({ u, v }) => h(Piece, { u, v, name: 'cooler' }, box(WHITE, [-10, -10, 0], [20, 20, 34]), box(DARK, [-6, 10, 18], [12, 0.5, 9]), soft('#8fd3f0', [-7, -7, 37], [14, 14, 18], 5));
+    const MeetingTable = ({ u, v }) => {
+      const disc = (m, du, dv, z, rx, thick) => {
+        const [x, y] = iso(du, dv, z);
+        return h('g', { style: { '--m': m }, transform: `translate(${x} ${y})` }, h('path', { className: 'r', d: `M${-rx} 0v${thick}a${rx} ${rx / 2} 0 0 0 ${2 * rx} 0V0z` }), h('ellipse', { className: 't', cx: 0, cy: 0, rx, ry: rx / 2 }));
+      };
+      const stool = (du, dv, m) => [disc(DARK, du, dv, 1, 5, 1), box(DARK, [du - 1, dv - 1, 1], [2, 2, 14]), disc(m, du, dv, 18, 11, 4)];
+      return h(Piece, { u, v, name: 'table' }, ...stool(-46, 0, SOFAS[1]), ...stool(0, -46, SOFAS[2]), disc(DARK, 0, 0, 1, 16, 2), box(DARK, [-2.5, -2.5, 1], [5, 5, 26]), disc(OAK, 0, 0, 31, 38, 4), box(WHITE, [-14, -6, 31], [17, 12, 1]), box('#7c78c9', [-10, 8, 31], [12, 9, 2]), cup('#e2574c', 14, -8, 31), ...stool(46, 0, SOFAS[0]), ...stool(0, 46, SOFAS[3]));
+    };
+    /** The low screen behind a team's desks, in its colour; behind the break area it is a box of plants. */
+    const Divider = ({ u, v, w, color, green }) =>
+      h(Piece, { u, v, over: 60, name: 'divider' }, ...(green ? [box('#a8693d', [-w / 2, -5, 0], [w, 10, 17]), ...[...Array(Math.max(1, Math.round(w / 15))).keys()].map((k) => blob('#4da06c', -w / 2 + 8 + k * 15, 0, 20 + (k % 2) * 4, 11, 9))] : [box(felt(color), [-w / 2, -2.5, 4], [w, 5, 30]), box(OAK, [-w / 2, -3.5, 34], [w, 7, 2.5])]));
+    /** A post of the rope behind those who wait for you; the rope reaches `to` along the row. */
+    const Post = ({ u, v, to }) => {
+      const [x, y] = iso(to, 0, 29);
+      return h(Piece, { u, v, over: to ? 60 : 0, name: 'post' }, to ? h('path', { className: 'rope', d: `M0-29Q${x / 2} ${(y - 29) / 2 + 24} ${x} ${y}` }) : null, box('#c98a50', [-5, -5, 0], [10, 10, 3]), box('#e0b04a', [-1.8, -1.8, 3], [3.6, 3.6, 28]), blob('#eabf5c', 0, 0, 34, 4.4));
+    };
+
+    /** Floor, walls and windows, the carpets, and the shadows of all that stands on them. */
+    function Room({ plan, colors, shadows }) {
+      const { rows, origin, width, height } = plan;
+      const [first] = rows;
+      const last = rows[rows.length - 1];
+      const H = OFFICE_WALL;
+      // How far the left wall goes: to where the rows begin to step to the right.
+      const straight = rows.filter((r) => r.u === 0).reduce((n, r) => n + r.d, 0);
+      const outline = [...rows.flatMap((r) => [[r.end, r.v], [r.end, r.v + r.d]]), ...[...rows].reverse().flatMap((r) => [[r.u, r.v + r.d], [r.u, r.v]])].map((p) => iso(...p));
       const boards = [];
-      for (let v = 34; v < d; v += 34) boards.push(`M${at(0, v)}L${at(w, v)}`);
-      const pane = (key, a, b) => [
-        face(`${key}f`, frame, a(-3, 23), b(3, 23), b(3, wall - 13), a(-3, wall - 13)),
-        face(`${key}g`, sky, a(0, 26), b(0, 26), b(0, wall - 16), a(0, wall - 16)),
-        h('path', { key: `${key}l`, d: `M${a(0, 26 + (wall - 42) * 0.55)}L${b(0, 26 + (wall - 42) * 0.55)}`, style: { stroke: frame, strokeWidth: 2 } }),
+      const planks = [];
+      const quad = (u0, v0, u1, v1) => `M${iso(u0, v0)}L${iso(u1, v0)}L${iso(u1, v1)}L${iso(u0, v1)}z`;
+      for (const r of rows) {
+        for (let v = 0, k = 0; v < r.d; v += 22, k += 1) {
+          const end = Math.min(v + 22, r.d);
+          boards.push(`M${iso(r.u, r.v + v)}L${iso(r.end, r.v + v)}`);
+          for (let u = r.u + ((k * 67) % 130) + 20, n = 0; u < r.end; u += 130, n += 1) {
+            boards.push(`M${iso(u, r.v + v)}L${iso(u, r.v + end)}`);
+            if ((k * 3 + n * 5) % 4 === 0) planks.push(quad(u, r.v + v, Math.min(u + 130, r.end), r.v + end));
+          }
+        }
+      }
+      // A window on either wall: `p(s, z)` is the point `s` along the wall.
+      const pane = (p, a, b, k) => {
+        const rect = (cls, s0, z0, s1, z1) => shape(cls, p(s0, z0), p(s1, z0), p(s1, z1), p(s0, z1));
+        const w = b - a;
+        const towers = [[0.02, 0.2, 14], [0.22, 0.38, 25], [0.4, 0.62, 10], [0.6, 0.76, 30], [0.78, 0.98, 18]].map(([s, e, t], i) => [a + s * w, a + e * w, 39 + t + ((k * 7 + i * 5) % 9)]);
+        return [
+          rect('trim', a - 4, 34, b + 4, 98),
+          rect('sky', a, 38, b, 94),
+          ...towers.map(([s, e, z]) => rect('city', s, 38, e, z)),
+          ...towers.flatMap(([s, e, z], i) => (e - s > 9 && z > 48 ? [rect('lamp', s + 3, z - 6, s + 5.5, z - 3), (i + k) % 2 ? rect('lamp', e - 5.5, z - 12, e - 3, z - 9) : null] : [])),
+          shape('glare', p(a + w * 0.12, 94), p(a + w * 0.3, 94), p(a + w * 0.08 + 1, 38), p(a, 38), p(a, 60)),
+          rect('trim', a + w / 2 - 1.2, 38, a + w / 2 + 1.2, 94),
+          rect('trim', a, 72, b, 74),
+          rect('sill', a - 6, 31, b + 6, 34.5),
+        ];
+      };
+      const back = (s, z) => iso(s, 0, z);
+      const side = (s, z) => iso(0, s, z);
+      const wall = (p, to, cls) => [
+        shape(`wall ${cls}`, p(0, 0), p(to, 0), p(to, H), p(0, H)),
+        shape(`dado ${cls}`, p(0, 0), p(to, 0), p(to, 25), p(0, 25)),
+        h('path', { className: `groove ${cls}`, d: Array.from({ length: Math.floor(to / 14) }, (_, i) => `M${p((i + 1) * 14, 5)}L${p((i + 1) * 14, 23)}`).join('') }),
+        shape(`rail ${cls}`, p(0, 25), p(to, 25), p(to, 28), p(0, 28)),
+        shape(`rail ${cls}`, p(0, 0), p(to, 0), p(to, 4), p(0, 4)),
       ];
       const windows = [];
-      for (let u = 40; u + 96 < w; u += 142) windows.push(...pane(`b${u}`, (o, z) => at(u + o, 0, z), (o, z) => at(u + 96 + o, 0, z)));
-      for (let v = 46; v + 100 < d; v += 156) windows.push(...pane(`l${v}`, (o, z) => at(0, v + 100 - o, z), (o, z) => at(0, v - o, z)));
+      const sun = [];
+      const many = Math.max(1, Math.floor((first.end - 30) / 128));
+      for (let i = 0; i < many; i += 1) {
+        const mid = ((i + 0.5) * first.end) / many;
+        windows.push(...pane(back, mid - 42, mid + 42, i));
+      }
+      const tall = Math.max(1, Math.floor((straight - 20) / 118));
+      for (let i = 0; i < tall; i += 1) {
+        const mid = ((i + 0.5) * straight) / tall;
+        windows.push(...pane(side, mid - 36, mid + 36, i + 3));
+        // The sun comes through it and lies on the floor.
+        for (const [a, b] of [[-34, -2], [2, 34]]) sun.push(`M${iso(38, mid + a + 12)}L${iso(118, mid + a + 34)}L${iso(118, mid + b + 34)}L${iso(38, mid + b + 12)}z`);
+      }
+      const T = 9;
+      const D = 15;
       return h(
         'svg',
-        { className: 'dshb-office-room', 'aria-hidden': 'true', width: plan.width, height: plan.height },
-        h('polygon', { key: 'shadow', className: 'dshb-office-shadow', points: points(at(0, 0), at(w, 0), at(w, d), at(0, d)) }),
-        face('back', paint, at(0, 0), at(w, 0), at(w, 0, wall), at(0, 0, wall)),
-        face('left', shade(paint, 7), at(0, 0), at(0, d), at(0, d, wall), at(0, 0, wall)),
-        windows,
-        face('floor', FLOOR, at(0, 0), at(w, 0), at(w, d), at(0, d)),
-        h('path', { key: 'boards', d: boards.join(''), style: { stroke: shade(FLOOR, 8), strokeWidth: 1 } }),
-        plan.areas.map((a) =>
-          h('polygon', { key: a.id, points: points(at(a.u, a.v), at(a.u + a.w, a.v), at(a.u + a.w, a.v + a.d), at(a.u, a.v + a.d)), style: { fill: `color-mix(in srgb, ${a.color} 15%, ${FLOOR})`, stroke: `color-mix(in srgb, ${a.color} 34%, ${FLOOR})`, strokeWidth: 1.5 } }),
-        ),
-        // Where those who wait for you stand.
-        plan.areas.filter((a) => a.id === 'waiting').map((a) =>
-          Array.from({ length: Math.max(a.cols, a.n) }, (_, i) => {
-            const [cx, cy] = plan.spot(a, i);
-            return h('ellipse', { key: `spot${i}`, cx, cy, rx: 27, ry: 10, style: { fill: `color-mix(in srgb, ${a.color} 26%, ${FLOOR})`, stroke: `color-mix(in srgb, ${a.color} 62%, ${FLOOR})`, strokeWidth: 1.5 } });
+        { className: 'dshb-office-room', 'aria-hidden': 'true', width, height, viewBox: `${-origin[0]} ${-origin[1]} ${width} ${height}`, style: { left: -origin[0], top: -origin[1] } },
+        h('defs', null, h('radialGradient', { id: 'dshb-office-glow' }, h('stop', { offset: '0%', stopColor: '#ffdf9a', stopOpacity: 0.85 }), h('stop', { offset: '55%', stopColor: '#ffc46b', stopOpacity: 0.28 }), h('stop', { offset: '100%', stopColor: '#ffb45a', stopOpacity: 0 }))),
+        h('polygon', { className: 'under', points: points(outline) }),
+        // What the floor lies on, seen along its near edges.
+        ...rows.flatMap((r, i) => {
+          const next = rows[i + 1];
+          const v = r.v + r.d;
+          const open = next ? [[r.u, next.u], [next.end, r.end]].filter(([a, b]) => b > a) : [[r.u, r.end]];
+          return [['slab', D], ['edge', 4]].flatMap(([cls, deep]) => [
+            shape(`${cls} r`, iso(r.end, r.v), iso(r.end, v), iso(r.end, v, -deep), iso(r.end, r.v, -deep)),
+            ...open.map(([a, b]) => shape(`${cls} l`, iso(a, v), iso(b, v), iso(b, v, -deep), iso(a, v, -deep))),
+          ]);
+        }),
+        h('polygon', { className: 'floor', points: points(outline) }),
+        h('path', { className: 'plank', d: planks.join('') }),
+        h('path', { className: 'board', d: boards.join('') }),
+        ...rows.flatMap((r) =>
+          r.parts.map((p) => {
+            const [u0, v0, u1, v1] = [p.u + 6, r.v + 12, p.u + p.w - 6, r.v + r.d - 38];
+            const at = (n) => [iso(u0 + n, v0 + n), iso(u1 - n, v0 + n), iso(u1 - n, v1 - n), iso(u0 + n, v1 - n)];
+            return h('g', { key: `${p.area.id}:${p.from}`, className: 'rug', style: { '--m': colors[p.area.id] } }, shape('pile', ...at(0)), shape('hem', ...at(6)));
           }),
         ),
-        face('edgef', shade(WOOD, 16), at(0, d), at(w, d), at(w, d, -9), at(0, d, -9)),
-        face('edges', shade(WOOD, 30), at(w, 0), at(w, d), at(w, d, -9), at(w, 0, -9)),
-        h('path', { key: 'rim', d: `M${at(0, d, wall)}L${at(0, 0, wall)}L${at(w, 0, wall)}`, style: { fill: 'none', stroke: WOOD, strokeWidth: 4, strokeLinejoin: 'round' } }),
+        // Where those who wait for you stand.
+        ...rows.flatMap((r) => r.parts.filter((p) => p.area.kind === 'waiting').flatMap((p) => p.spots.map((s) => h('ellipse', { className: 'ring', cx: iso(s.u, s.v)[0], cy: iso(s.u, s.v)[1], rx: 33, ry: 16.5 })))),
+        h('path', { className: 'sun', d: sun.join('') }),
+        h('path', { className: 'shadow', d: shadows.join('') }),
+        // Along the foot of the walls it is a little darker.
+        shape('shade', iso(0, 0), iso(first.end, 0), iso(first.end, 14), iso(14, 14), iso(14, straight), iso(0, straight)),
+        ...wall(back, first.end, 'l'),
+        ...wall(side, straight, 'r'),
+        ...windows,
+        shape('cap', iso(-T, -T, H), iso(first.end, -T, H), iso(first.end, 0, H), iso(0, 0, H), iso(0, straight, H), iso(-T, straight, H)),
+        shape('cut r', iso(first.end, -T, H), iso(first.end, 0, H), iso(first.end, 0, -D), iso(first.end, -T, -D)),
+        shape('cut l', iso(-T, straight, H), iso(0, straight, H), iso(0, straight, last.u ? 0 : -D), iso(-T, straight, last.u ? 0 : -D)),
       );
     }
-    /** A bot in the room: its avatar on a small body, its name, and over it what it does or what it wants from you. */
-    function OfficeBot({ t, at: [x, y], each, area, item }) {
-      const { bot, live, waiting, tasks, work, busy } = item;
-      const name = bot.name || `@${bot.handle}`;
-      const color = str(bot.avatar?.color) || COLORS[0];
-      const shell = `color-mix(in srgb, ${color} 58%, #eef1f6)`;
-      const [need] = waiting;
-      const status = busy ? 'running' : (live.status ?? 'offline');
-      const open = () => (need?.ticket ? openTicket(need.ticket) : navigate(bot.id, 'chat'));
-      const says = need ? [t(need.word), need.title].filter(Boolean).join(' · ') : work ? activityLine(t, work) : busy ? t('workingPlain') : t(`status_${status}`);
-      // A task's bubble is a way into the task; any other one goes where its bot goes.
-      const task = !need && work?.ticket ? work : null;
-      // What runs besides what the bubble tells of.
-      const more = tasks > (task ? 1 : 0) ? t('officeTasks', { n: tasks }) : '';
-      const label = t('quoteWho', { name }) + [says, more].filter(Boolean).join(' · ');
-      const part = (px, py, w, height, rx, extra) => h('rect', { x: px, y: py, width: w, height, rx, style: { fill: shell }, ...extra });
-      const words = need ? [h('b', { key: 'w' }, t(need.word)), need.title ? h('span', { key: 't' }, need.title) : null, waiting.length > 1 ? h(NeedsBadge, { key: 'n', n: waiting.length, label: t('tasksNeedYou', { n: waiting.length }), attr: 'data-dsh-bots-office-needs' }) : null] : work ? h(LiveLine, { t, a: work, attr: bot.id }) : t('workingPlain');
-      return h(
-        'div',
-        { className: 'dshb-office-bot', 'data-dsh-bots-office-bot': bot.id, 'data-area': area, 'data-busy': busy || undefined, 'data-status': status, style: { transform: `translate(${x}px,${y}px)`, zIndex: Math.round(y) + 4, '--dshb-office-each': `${each}px` } },
-        h(
-          'button',
-          { type: 'button', className: 'dshb-office-who', 'data-dsh-bots-office-open': bot.id, 'aria-label': label, title: label, onClick: open },
+    /** What a box standing on the floor keeps from the light: a patch reaching away from the windows. */
+    const castOf = (u, v, w, d, tall) => {
+      const [a, b] = [tall * 0.55, tall * 0.16];
+      return `M${[iso(u, v), iso(u + w, v), iso(u + w + a, v + b), iso(u + w + a, v + d + b), iso(u + a, v + d + b), iso(u, v + d)].join('L')}z`;
+    };
+    /** Everything in the office that stays where it is. Drawn again only when the plan or a colour changes. */
+    const Furnished = memo(function Furnished({ plan, colors }) {
+      const pieces = [];
+      const shadows = [];
+      const put = (kind, key, props, ...casts) => {
+        pieces.push(h(kind, { key, ...props }));
+        for (const [w, d, tall] of casts) shadows.push(castOf(props.u - w / 2, props.v - d / 2, w, d, tall));
+      };
+      plan.rows.forEach((r, row) => {
+        for (const p of r.parts) {
+          const { id, kind } = p.area;
+          const key = `${id}:${p.from}`;
+          const from = p.u + 8;
+          const long = p.w - 16;
+          // Behind it, in short lengths, so that who walks past is in front of one and behind the next.
+          const lengths = row && kind !== 'waiting' ? Math.max(1, Math.round(long / 60)) : 0;
+          for (let i = 0; i < lengths; i += 1) put(Divider, `${key}:back${i}`, { u: from + ((i + 0.5) * long) / lengths, v: r.v + 7, w: long / lengths, color: colors[id], green: kind === 'rest' }, [long / lengths, 6, kind === 'rest' ? 24 : 34]);
+          if (kind === 'desk' || kind === 'front') p.spots.forEach((s) => shadows.push(castOf(s.u - (kind === 'front' ? 66 : 49), s.v + 22, kind === 'front' ? 132 : 98, 41, 30), castOf(s.u - 14, s.v - 16, 28, 26, 30)));
+          if (kind === 'waiting') {
+            const n = p.spots.length;
+            for (let i = 0; i <= n; i += 1) put(Post, `${key}:post${i}`, { u: p.u + 16 + (i * (p.w - 32)) / n, v: r.v + 36, to: i < n ? (p.w - 32) / n : 0 }, [6, 6, 34]);
+          }
+          if (kind === 'rest') {
+            if (p.bar) put(CoffeeBar, `${key}:bar`, { u: p.u + OFFICE_PAD + 44, v: r.v + 40 }, [84, 32, 36]);
+            const backs = p.spots.filter((s) => !s.near);
+            backs.forEach((s, i) => {
+              const set = Math.floor(i / 3);
+              put(Sofa, `${key}:sofa${i}`, { u: s.u, v: s.v, color: SOFAS[(set + p.from) % SOFAS.length], first: i % 3 === 0, last: i % 3 === 2 || i === backs.length - 1 }, [72, 38, 28]);
+            });
+            p.spots.filter((s) => s.near).forEach((s, i) => put(Beanbag, `${key}:bag${i}`, { u: s.u, v: s.v, color: SOFAS[(i * 3 + 2 + p.from) % SOFAS.length] }, [40, 34, 16]));
+          }
+        }
+        // What is left of a row gets things nobody has to sit at: a table to meet at where there is room for it.
+        const free = r.end - r.u - r.used;
+        const from = r.u + r.used;
+        const back = r.v + (row ? 24 : 18);
+        if (free > 180) put(MeetingTable, `table${row}`, { u: from + 92, v: r.v + 92 }, [70, 70, 14]);
+        else if (free > 86) put(Shelf, `shelf${row}`, { u: from + 46, v: back }, [64, 16, 60]);
+        else if (free > 42) put(Cooler, `cooler${row}`, { u: from + 24, v: back }, [20, 20, 30]);
+        if (free > 280) put(Shelf, `shelf${row}`, { u: from + 226, v: back }, [64, 16, 60]);
+        if (free > 126 && (free < 280 || free > 330)) put(row % 2 ? Cooler : Plant, `end${row}`, { u: r.end - 22, v: back + 4 }, [16, 16, 28]);
+        if (free > 60 && row === plan.rows.length - 1) put(Plant, 'corner', { u: r.end - 20, v: r.aisle - 40 }, [16, 16, 26]);
+        // A low wall where a row begins further to the right than the one behind it.
+        const before = plan.rows[row - 1];
+        const step = before ? r.end - before.end : 0;
+        if (r.u) for (let i = 0, n = Math.round(r.d / 56); i < n; i += 1) pieces.push(h(Curb, { key: `side${row}:${i}`, u: r.u, v: r.v + ((i + 0.5) * r.d) / n, w: 6, d: r.d / n }));
+        if (step > 8) for (let i = 0, n = Math.max(1, Math.round(step / 56)); i < n; i += 1) pieces.push(h(Curb, { key: `step${row}:${i}`, u: r.end - step + ((i + 0.5) * step) / n, v: r.v, w: step / n, d: 6 }));
+      });
+      put(Plant, 'plant0', { u: 18, v: 26 }, [16, 16, 26]);
+      return [h(Room, { key: 'room', plan, colors, shadows }), ...pieces];
+    });
+    const Curb = ({ u, v, w, d }) => h(Piece, { u, v, over: w > d ? -60 : 0, name: 'curb' }, box('#6fa69b', [-w / 2, -d / 2, 0], [w, d, 20]), box(WHITE, [-w / 2 - 1, -d / 2 - 1, 20], [w + 2, d + 2, 3]));
+    /** A bot's head: its picture behind the glass of its helmet, else a face of its own in its colour. */
+    const BotHead = ({ avatar, name, pending }) =>
+      h(
+        'span',
+        { className: 'dshb-bot-head' },
+        h('i', { className: 'dshb-bot-aerial' }),
+        h('i', { className: 'dshb-bot-ear' }),
+        avatar?.kind === 'image' && avatar.url
+          ? h('span', { className: 'dshb-bot-window' }, h(Avatar, { avatar, name, size: 31, pending }))
+          : h('span', { className: 'dshb-bot-visor' }, h('i', { className: 'dshb-bot-eyes' }), pending ? h('i', { className: 'dshb-avring dshb-avring-pending' }) : null),
+      );
+    const stillness = () => {
+      try {
+        return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      } catch {
+        return false;
+      }
+    };
+    /** Walk an element along `way`: where it is, what it passes behind, and which way its body faces. */
+    function officeWalk(el, body, way) {
+      const at = way.map(([u, v]) => iso(u, v));
+      const far = way.map((p, i) => (i ? Math.hypot(at[i][0] - at[i - 1][0], (at[i][1] - at[i - 1][1]) * 1.6) : 0));
+      const total = far.reduce((n, d) => n + d, 0) || 1;
+      let gone = 0;
+      const offsets = far.map((d) => Math.min(1, (gone += d) / total));
+      const timing = { duration: Math.min(4200, Math.max(500, total * 5.2)), fill: 'forwards' };
+      const turned = (i) => (at[Math.min(i + 1, at.length - 1)][0] > at[Math.min(i, at.length - 2)][0] ? -1 : 1);
+      return [
+        el.animate(at.map(([x, y], i) => ({ transform: `translate(${x}px,${y}px)`, offset: offsets[i] })), timing),
+        el.animate(way.map((p, i) => ({ zIndex: String(nearness(...p) + 3), offset: offsets[i] })), timing),
+        body.animate(at.map((p, i) => ({ transform: `scaleX(${i === at.length - 1 ? 1 : turned(i)})`, offset: offsets[i], easing: 'step-end' })), timing),
+      ];
+    }
+    const useLayout = React.useLayoutEffect ?? useEffect;
+    /** A bot in the room: its figure, its name over it, and above that what it does or what it wants from you. */
+    const OfficeBot = memo(
+      function OfficeBot({ t, plan, spot, area, item }) {
+        const { bot, live, waiting, tasks, work, busy } = item;
+        const el = useRef(null);
+        const body = useRef(null);
+        const stands = useRef(null);
+        const steps = useRef([]);
+        const [walking, setWalking] = useState(false);
+        useLayout(() => {
+          const from = stands.current;
+          const rest = () => steps.current.splice(0).forEach((a) => a.cancel());
+          if (from && from.plan !== plan) {
+            // The office itself was laid out anew: it is there already.
+            rest();
+            stands.current = { plan, spot };
+            if (walking) setWalking(false);
+            return;
+          }
+          if (walking) return; // Sent elsewhere on its way: it goes on from where this walk ends.
+          stands.current = { plan, spot };
+          if (!from || from.spot === spot || typeof el.current?.animate !== 'function' || stillness()) return void rest();
+          const next = officeWalk(el.current, body.current, officeWay(plan, from.spot, spot));
+          rest();
+          steps.current = next;
+          next[0].onfinish = () => setWalking(false);
+          setWalking(true);
+        }, [plan, spot, walking]);
+        useEffect(() => () => steps.current.splice(0).forEach((a) => a.cancel()), []);
+        const name = bot.name || `@${bot.handle}`;
+        const color = str(bot.avatar?.color) || COLORS[0];
+        const [need] = waiting;
+        const status = busy ? 'running' : (live.status ?? 'offline');
+        const open = () => (need?.ticket ? openTicket(need.ticket) : navigate(bot.id, 'chat'));
+        const says = need ? [t(need.word), need.title].filter(Boolean).join(' · ') : work ? activityLine(t, work) : busy ? t('workingPlain') : t(`status_${status}`);
+        // A task's bubble is a way into the task; any other one goes where its bot goes.
+        const task = !need && work?.ticket ? work : null;
+        // What runs besides what the bubble tells of.
+        const more = tasks > (task ? 1 : 0) ? t('officeTasks', { n: tasks }) : '';
+        const label = t('quoteWho', { name }) + [says, more].filter(Boolean).join(' · ');
+        const words = need ? [h('b', { key: 'w' }, t(need.word)), need.title ? h('span', { key: 't' }, need.title) : null, waiting.length > 1 ? h(NeedsBadge, { key: 'n', n: waiting.length, label: t('tasksNeedYou', { n: waiting.length }), attr: 'data-dsh-bots-office-needs' }) : null] : work ? h(LiveLine, { t, a: work, attr: bot.id }) : t('workingPlain');
+        const pose = walking ? 'walk' : area === 'rest' && status === 'offline' ? 'sleep' : area;
+        const [x, y] = iso(spot.u, spot.v);
+        return h(
+          'div',
+          { ref: el, className: 'dshb-office-bot', 'data-dsh-bots-office-bot': bot.id, 'data-area': area, 'data-pose': pose, 'data-busy': busy || undefined, 'data-status': status, style: { transform: `translate(${x}px,${y}px)`, zIndex: nearness(spot.u, spot.v) + 3, '--dshb-office-each': `${spot.each}px`, '--bot': color } },
+          area === 'waiting' && !walking ? h('i', { className: 'dshb-office-beam', 'aria-hidden': 'true' }) : null,
           h(
-            'span',
-            { className: 'dshb-office-figure' },
+            'button',
+            { type: 'button', className: 'dshb-office-who', 'data-dsh-bots-office-open': bot.id, 'aria-label': label, title: label, onClick: open },
             h(
-              'svg',
-              { 'aria-hidden': 'true', width: 56, height: 76, viewBox: '-28 -70 56 76', className: 'dshb-office-body' },
-              h('ellipse', { className: 'dshb-office-under', cx: 0, cy: 0, rx: 17, ry: 6 }),
-              h('path', { d: 'M0-60v-6', style: { stroke: shell, strokeWidth: 2 } }),
-              h('circle', { cx: 0, cy: -67, r: 2.6, style: { fill: color } }),
-              part(-22, -50, 6, 14, 2.5),
-              part(16, -50, 6, 14, 2.5),
-              part(-9, -10, 7, 11, 3, { style: { fill: shade(shell, 22) } }),
-              part(2, -10, 7, 11, 3, { style: { fill: shade(shell, 22) } }),
-              part(-17, -26, 6, 15, 3, { style: { fill: shade(shell, 12) } }),
-              part(11, -26, 6, 15, 3, { className: 'dshb-office-arm', style: { fill: shade(shell, 12) } }),
-              part(-12, -29, 24, 22, 8),
-              h('circle', { cx: 0, cy: -16, r: 2.6, style: { fill: color } }),
+              'span',
+              { ref: body, className: 'dshb-bot', 'aria-hidden': 'true' },
+              h('i', { className: 'dshb-bot-leg' }),
+              h('i', { className: 'dshb-bot-leg', 'data-right': true }),
+              h(
+                'span',
+                { className: 'dshb-bot-upper' },
+                h('i', { className: 'dshb-bot-arm', 'data-right': true }),
+                h('span', { className: 'dshb-bot-torso' }, avatarLetters(bot.avatar, name)),
+                h(BotHead, { avatar: bot.avatar, name, pending: live.avatarPending }),
+                h('i', { className: 'dshb-bot-arm' }, pose === 'rest' ? h('i', { className: 'dshb-bot-cup' }) : null),
+              ),
+              pose === 'sleep' ? h('span', { className: 'dshb-bot-zz' }, h('i', null, 'z'), h('i', null, 'z')) : null,
             ),
-            h('span', { className: 'dshb-office-face' }, h(Avatar, { avatar: bot.avatar, name, size: 36, status, pending: live.avatarPending })),
-            area === 'desk' ? h('span', { className: 'dshb-office-laptop' }) : null,
+            h('span', { className: 'dshb-office-name' }, h(StatusDot, { status, size: 7 }), bot.role === 'primary' ? h('span', { style: { color: '#f5b301', display: 'inline-flex', flex: 'none' } }, Icon.crown(10)) : null, h('span', null, name)),
           ),
-          h('span', { className: 'dshb-office-name' }, bot.role === 'primary' ? h('span', { style: { color: '#f5b301', display: 'inline-flex', flex: 'none' } }, Icon.crown(10)) : null, h('span', null, name)),
-        ),
-        need || busy
-          ? task
-            ? h('button', { type: 'button', className: 'dshb-office-bubble', 'data-dsh-bots-office-task': task.ticket, title: str(task.title), 'aria-label': `${t('openTask')}: ${str(task.title)}`, onClick: () => openTicket(task.ticket) }, Icon.tasks(11), words)
-            : h('span', { className: 'dshb-office-bubble', 'data-dsh-bots-office-says': bot.id, 'data-needs': need ? true : undefined, 'aria-hidden': 'true', title: says, onClick: open }, words)
-          : null,
-        more ? h('button', { type: 'button', className: 'dshb-office-tasks', 'data-dsh-bots-office-tasks': tasks, title: more, 'aria-label': t('quoteWho', { name }) + more, onClick: () => navigate(bot.id, 'tasks') }, Icon.tasks(10), tasks > 99 ? '99+' : tasks) : null,
-      );
-    }
+          need || busy
+            ? task
+              ? h('button', { type: 'button', className: 'dshb-office-bubble', 'data-dsh-bots-office-task': task.ticket, title: str(task.title), 'aria-label': `${t('openTask')}: ${str(task.title)}`, onClick: () => openTicket(task.ticket) }, Icon.tasks(11), words)
+              : h('span', { className: 'dshb-office-bubble', 'data-dsh-bots-office-says': bot.id, 'data-needs': need ? true : undefined, 'aria-hidden': 'true', title: says, onClick: open }, words)
+            : null,
+          more ? h('button', { type: 'button', className: 'dshb-office-tasks', 'data-dsh-bots-office-tasks': tasks, title: more, 'aria-label': t('quoteWho', { name }) + more, onClick: () => navigate(bot.id, 'tasks') }, Icon.tasks(10), tasks > 99 ? '99+' : tasks) : null,
+        );
+      },
+      (a, b) => a.look === b.look && a.plan === b.plan && a.spot === b.spot && a.area === b.area,
+    );
     /** The office: every bot where its work has it now. It only shows what the store polls anyway. */
     function OfficeView({ t, bots, primaryId, onTeams }) {
       const lang = langOf(t);
       const places = useRef(new Map());
+      const drawn = useRef(null);
       const [box, setBox] = useState(null);
       const [room, setRoom] = useState(0);
       const measured = typeof ResizeObserver === 'function';
       useEffect(() => {
         if (!box || !measured) return undefined;
-        const observer = new ResizeObserver(([entry]) => setRoom(Math.floor(entry.contentRect.width)));
+        // In steps, so that dragging the page wider does not lay the office out anew for every pixel.
+        const observer = new ResizeObserver(([entry]) => setRoom(Math.floor(entry.contentRect.width / 8) * 8));
         observer.observe(box);
         return () => observer.disconnect();
       }, [box]);
@@ -5499,45 +5961,40 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
       let scene = null;
       if (staffed && width) {
         const teams = (groupByTeam(t, lang, bots) ?? [{ id: 'desk', bots: bots.filter((b) => b.id === primaryId) }, { id: '', label: t('officeDesks'), bots: bots.filter((b) => b.id !== primaryId) }]).filter((g) => g.bots.length);
-        const plan = officePlan({ teams, waiting: waiting.length, seats: bots.length, width });
-        const { spot, iso, at } = plan;
-        const look = {
-          desk: { label: t('officeFront'), color: '#f5b301' },
-          waiting: { label: t('officeWaiting'), color: C.warn, n: waiting.length },
-          rest: { label: t('officeRest'), color: '#14b8a6', n: inArea('rest').length },
-        };
-        plan.areas.forEach((a, i) => Object.assign(a, look[a.id] ?? { label: a.team.label, color: a.team.color || COLORS[i % COLORS.length], n: a.team.bots.length }));
-        const areaOf = (id) => plan.areas.find((a) => a.id === id);
-        const spots = new Map();
-        const take = (area, id, a, i) => spots.set(`${area}:${id}`, { at: spot(a, i), each: a.each });
-        bots.forEach((b, i) => take('rest', b.id, areaOf('rest'), i));
-        waiting.forEach((x, i) => take('waiting', x.bot.id, areaOf('waiting'), i));
-        const furniture = [];
-        for (const a of plan.areas) {
-          (a.team?.bots ?? []).forEach((b, i) => {
-            take('desk', b.id, a, i);
-            furniture.push(h(Desk, { key: `desk:${b.id}`, at: spot(a, i), iso, i, front: a.id === 'desk', color: a.color }));
-          });
-          if (a.id === 'rest') bots.forEach((b, i) => furniture.push(h(Armchair, { key: `rest:${b.id}`, at: spot(a, i), iso, color: stuff(['#5b8def', '#e08a4f', '#4fae93', '#a57be0'][i % 4], 52) })));
+        // The plan and the furniture stay the same things until something about them changes, so a poll only touches bots.
+        const key = JSON.stringify([width, bots.map((b) => b.id), teams.map((g) => [g.id, g.color, g.bots.map((b) => b.id)])]);
+        const kept = drawn.current?.key === key ? drawn.current.plan : null;
+        if (!kept || kept.groups !== officeGroups(waiting.length, kept.group)) {
+          const plan = officePlan({ teams, waiting: waiting.length, seats: bots.length, width });
+          const colors = { waiting: C.warn, rest: '#14b8a6', ...Object.fromEntries(teams.map((g, i) => [g.id === 'desk' ? 'desk' : `team:${g.id}`, g.id === 'desk' ? '#f5b301' : g.color || COLORS[(i + 1) % COLORS.length]])) };
+          drawn.current = { key, plan, colors };
         }
+        const { plan, colors } = drawn.current;
+        const words = { desk: [t('officeFront')], waiting: [t('officeWaiting'), waiting.length || t('officeClear')], rest: [t('officeRest'), inArea('rest').length] };
+        const spotOf = (area, id) => plan.spots.get(area === 'desk' ? `desk:${id}` : `${area}:${(area === 'rest' ? bots : waiting.map((x) => x.bot)).findIndex((b) => b.id === id)}`);
+        const working = new Set(items.filter((x) => x.at === 'desk' && x.busy).map((x) => x.bot.id));
         scene = h(
           'div',
           { className: 'dshb-office', role: 'group', 'aria-label': t('office'), 'data-dsh-bots-office-scene': true, 'data-small': plan.small || undefined, style: { width: plan.width, height: plan.height } },
-          h(Room, { plan }),
-          h(Plant, { at: at(plan.w - 18, 16), iso }),
-          h(Plant, { at: at(plan.w - 18, plan.d - 16), iso }),
-          furniture,
-          plan.areas.map((a) => {
-            const [x, y] = at(a.u + 7, a.v + 6, 9);
-            return h(
-              'div',
-              { key: `sign:${a.id}`, className: 'dshb-office-sign', 'data-dsh-bots-office-area': a.id, style: { transform: `translate(${x}px,${y}px) skewY(${(Math.atan(ISO.rise) * 180) / Math.PI}deg)`, zIndex: Math.round(y), maxWidth: Math.floor(a.w - 14) } },
-              h('span', { style: { width: 7, height: 7, borderRadius: '50%', background: a.color, flex: 'none' } }),
-              h('b', null, a.label),
-              a.n === undefined ? null : h('span', null, a.id === 'waiting' && !a.n ? t('officeClear') : a.n),
-            );
-          }),
-          items.map((x) => h(OfficeBot, { key: x.bot.id, t, ...spots.get(`${x.at}:${x.bot.id}`), area: x.at, item: x })),
+          h(
+            'div',
+            { className: 'dshb-office-floor', style: { left: plan.origin[0], top: plan.origin[1] } },
+            h(Furnished, { plan, colors }),
+            plan.areas.flatMap((a) => (a.team?.bots ?? []).map((b, i) => {
+              const { u, v } = plan.spots.get(`desk:${b.id}`);
+              return h(Desk, { key: `desk:${b.id}`, u, v, i, front: a.kind === 'front', color: colors[a.id], on: working.has(b.id) });
+            })),
+            plan.areas.map((a) => {
+              const [x, y] = iso(...a.sign, a.high);
+              const [label, n] = words[a.id] ?? [a.team.label, a.team.bots.length];
+              return h(
+                'div',
+                { key: `sign:${a.id}`, className: 'dshb-office-sign', 'data-dsh-bots-office-area': a.id, 'data-needs': (a.id === 'waiting' && waiting.length > 0) || undefined, style: { transform: `translate(${x}px,${y}px)`, zIndex: nearness(...a.sign) + 300, '--m': colors[a.id], '--high': `${a.high}px` } },
+                h('span', { style: { transform: `translateX(-${a.lean}%)` } }, h('b', null, label), n === undefined ? null : h('span', null, n)),
+              );
+            }),
+            items.map((x) => h(OfficeBot, { key: x.bot.id, t, plan, spot: spotOf(x.at, x.bot.id), area: x.at, item: x, look: JSON.stringify([lang, x.bot.name, x.bot.handle, x.bot.role, x.bot.avatar, x.live.status, x.live.avatarPending, x.waiting, x.tasks, x.work, x.busy]) })),
+          ),
         );
       }
       return h(
@@ -5551,7 +6008,7 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         ),
         h(
           'div',
-          { className: 'dshb-scroll', ref: setBox, style: { flex: 1, display: 'flex', scrollbarGutter: 'stable' } },
+          { className: `dshb-scroll${staffed ? ' dshb-office-sky' : ''}`, ref: setBox, style: { flex: 1, display: 'flex', scrollbarGutter: 'stable' } },
           staffed ? scene : h('div', { style: { margin: 'auto' } }, h(Empty, { icon: Icon.office(28), title: t('officeEmptyTitle'), body: t('officeEmptyBody'), action: h(Btn, { kind: 'primary', icon: Icon.team(14), onClick: onTeams, 'data-dsh-bots-office-hire': true }, t('officeHire')) })),
         ),
       );
