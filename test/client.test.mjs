@@ -62,8 +62,13 @@ function fakeReact() {
       const parentSlots = slots;
       const parent = component;
       const last = slots[index];
-      if (last?.type !== type || last.key !== props?.key) slots[index] = { type, key: props?.key, slots: [] };
+      if (last?.type !== type || last.key !== props?.key) {
+        // As in React, a keyed one keeps its state when siblings before it come and go.
+        const moved = props?.key === undefined ? undefined : slots.keyed?.get(props.key);
+        slots[index] = moved?.type === type ? moved : { type, key: props?.key, slots: [] };
+      }
       slots = slots[index].slots;
+      slots.keyed = new Map(slots.filter((s) => s?.key !== undefined && Array.isArray(s?.slots)).map((s) => [s.key, s]));
       cursor = 0;
       component = type.name;
       try {
@@ -324,7 +329,7 @@ const TICKET_DETAIL = {
     parentId: 'tworking1',
     children: ['tqueued01'],
     reports: [
-      { at: Date.now() - 2 * MIN, status: 'question', text: '**Blue** or green?' },
+      { at: Date.now() - 2 * MIN, status: 'question', text: '**Blue** or green?', waiting: true },
       { at: Date.now() - 30 * MIN, status: 'progress', text: 'Drafted two options.' },
     ],
     runs: [{ id: 'r1', tokens: 12_000, cost: { USD: 0.02 } }, { id: 'r2', tokens: 3_000, cost: { USD: 0.005 } }],
@@ -3096,7 +3101,8 @@ test('tasks: the detail shows who, where from, the reports and usage; each actio
   assert.match(text, /Draw two logo options/);
   // Reports newest first, rendered like bot replies (Markdown).
   assert.deepEqual(findAll(tree, (n) => n.props['data-dsh-bots-report-item']).map((n) => n.props['data-dsh-bots-report-item']), ['question', 'progress']);
-  assert.ok(findAll(tree, (n) => n.type === 'strong' && collect(n).join('') === 'Blue').length === 1);
+  // The question that waits is above the message box too.
+  assert.ok(findAll(tree, (n) => n.type === 'strong' && collect(n).join('') === 'Blue').length === 2);
   // Usage: the Host's totals, and the number of runs.
   const tile = (attr) => collect(findAll(tree, (n) => n.props['data-dsh-bots-tile'] === attr)[0]).join(' ');
   assert.match(tile('ticket-tokens'), /Tokens 16K/);
@@ -3145,7 +3151,7 @@ test('tasks: the detail shows who, where from, the reports and usage; each actio
   findAll(tree, (n) => n.props['data-dsh-bots-ticket-composer'] === 'tquestion')[0].props.onKeyDown({ key: 'Enter', shiftKey: false, preventDefault: () => (prevented = true) });
   await rerender();
   assert.equal(prevented, true);
-  assert.deepEqual(posts.find((p) => p.path === '/__dsh_bots/tickets/tquestion/message').body, { text: 'Blue, please' });
+  assert.deepEqual(posts.find((p) => p.path === '/__dsh_bots/tickets/tquestion/message').body, { text: 'Blue, please', answers: TICKET_DETAIL.tquestion.reports[0].at });
   // A file is referenced from the folder the task works in: the picker asks for the task's files.
   const gets = [];
   const plain = globalThis.fetch;
@@ -3161,7 +3167,7 @@ test('tasks: the detail shows who, where from, the reports and usage; each actio
   await rerender(1);
   click(tree, 'data-dsh-bots-ticket-send', 'tquestion');
   await rerender();
-  assert.deepEqual(posts.filter((p) => p.path === '/__dsh_bots/tickets/tquestion/message').at(-1).body, { text: '', files: ['docs/plan.md'] });
+  assert.deepEqual(posts.filter((p) => p.path === '/__dsh_bots/tickets/tquestion/message').at(-1).body, { text: '', answers: TICKET_DETAIL.tquestion.reports[0].at, files: ['docs/plan.md'] });
   assert.equal(findAll(tree, (n) => n.props['data-dsh-bots-file-ref']).length, 0, 'sent: the composer is clear');
   globalThis.fetch = plain;
 
@@ -5417,8 +5423,165 @@ test('a task keeps the draft until the host accepts the message', async () => {
   globalThis.fetch = base;
   send().onClick();
   await v.rerender();
-  assert.deepEqual(v.posts.find((p) => p.path.endsWith('/message')).body, { text: '选蓝色' });
+  assert.deepEqual(v.posts.find((p) => p.path.endsWith('/message')).body, { text: '选蓝色', answers: TICKET_DETAIL.tquestion.reports[0].at });
   assert.equal(box().value, '');
+});
+
+/** The page of task `tquestion` with these reports; `set(reports)` is what the Host says at the next poll. */
+async function questionPage(t, reports, services) {
+  const saved = TICKET_DETAIL.tquestion.reports;
+  const polls = [];
+  t.mock.method(globalThis, 'setInterval', (fn, ms) => polls.push({ fn, ms }));
+  t.mock.method(globalThis, 'clearInterval', () => {});
+  t.after(() => { TICKET_DETAIL.tquestion.reports = saved; });
+  TICKET_DETAIL.tquestion.reports = reports;
+  const v = await openView('data-dsh-bots-tasks-entry', services);
+  click(v.tree, 'data-dsh-bots-task', 'tquestion');
+  await v.rerender();
+  const quote = () => findAll(v.tree, (n) => n.props['data-dsh-bots-ticket-quote'])[0];
+  return {
+    v,
+    box: () => findAll(v.tree, (n) => n.props['data-dsh-bots-ticket-composer'])[0].props,
+    /** The question the message box answers, as its line above it reads, or null. */
+    answering: () => (quote() ? collect(quote()).join(' ') : null),
+    waiting: () => findAll(v.tree, (n) => n.props['data-dsh-bots-waiting-question']).map((n) => n.props['data-dsh-bots-waiting-question']),
+    states: () => findAll(v.tree, (n) => n.props['data-dsh-bots-report-item']).map((n) => [n.props['data-dsh-bots-report-item'], findAll(n, (x) => x.props['data-dsh-bots-question-state'])[0]?.props['data-dsh-bots-question-state']]),
+    sent: () => v.posts.filter((p) => p.path.endsWith('/tquestion/message')).map((p) => p.body),
+    async click(attr, value) {
+      click(v.tree, attr, value);
+      await v.rerender();
+    },
+    async type(text) {
+      findAll(v.tree, (n) => n.props['data-dsh-bots-ticket-composer'])[0].props.onChange({ target: { value: text } });
+      await v.rerender(1);
+    },
+    async send() {
+      click(v.tree, 'data-dsh-bots-ticket-send', 'tquestion');
+      await v.rerender();
+    },
+    async set(next) {
+      TICKET_DETAIL.tquestion.reports = next;
+      polls.filter((p) => p.ms === 5000).forEach((p) => p.fn());
+      await v.rerender();
+    },
+  };
+}
+const ASKED_AT = Date.now() - 20 * MIN;
+const ASKED_A = { at: ASKED_AT, status: 'question', question: 'Which logo?', text: 'Which logo?\n\nBoth are drafted.' };
+const ASKED_B = { at: ASKED_AT + MIN, status: 'question', question: 'Ship on Friday?', text: 'Ship on Friday?\n\nThe build is green, **QA** has a day left.', options: [{ label: 'Friday' }, { label: 'Monday' }] };
+const WENT_ON = { at: ASKED_AT + 2 * MIN, status: 'progress', text: 'Wrote the notes meanwhile.' };
+
+test('a task\'s questions: the one that waits stands above the message box after later progress, and the box says what it answers (#102)', async (t) => {
+  const p = await questionPage(t, [WENT_ON, { ...ASKED_B, waiting: true }, { ...ASKED_A, answered: true }]);
+  // Only B waits: what is asked first, its background after it.
+  assert.deepEqual(p.waiting(), [ASKED_B.at]);
+  const [card] = findAll(p.v.tree, (n) => n.props['data-dsh-bots-waiting-question'] === ASKED_B.at);
+  assert.match(collect(card).join(' '), /Needs your answer .*Ship on Friday\? .*The build is green/);
+  assert.equal(collect(card).join(' ').match(/Ship on Friday\?/g).length, 1, 'the question is not said twice');
+  assert.equal(collect(findAll(card, (n) => n.props['data-dsh-bots-question-asked'])[0]).join(''), 'Ship on Friday?');
+  // Every report stays in the list, a question with where it stands.
+  assert.deepEqual(p.states(), [['progress', undefined], ['question', 'waiting'], ['question', 'answered']]);
+  // The only one that waits is what you answer; the box says so before you send.
+  assert.match(p.answering(), /Answering: .*Ship on Friday\?/);
+  assert.equal(p.box().placeholder, 'Answer Bob…');
+  assert.equal(findAll(p.v.tree, (n) => n.props['data-dsh-bots-question-choose']).length, 0);
+  await p.type('Friday it is');
+  assert.match(p.answering(), /Ship on Friday\?/, 'still there while you write');
+  await p.send();
+  assert.deepEqual(p.sent(), [{ text: 'Friday it is', answers: ASKED_B.at }]);
+  // Answered: nothing waits, and the box adds to the task.
+  await p.set([WENT_ON, { ...ASKED_B, answered: true }, { ...ASKED_A, answered: true }]);
+  assert.deepEqual(p.waiting(), []);
+  assert.equal(p.answering(), null);
+  assert.deepEqual(p.states().map(([, s]) => s), [undefined, 'answered', 'answered']);
+  await p.type('Also mail the team');
+  await p.send();
+  assert.deepEqual(p.sent().at(-1), { text: 'Also mail the team', answers: null });
+});
+
+test('a task\'s questions: you may add to the task instead, and take the question up again (#102)', async (t) => {
+  const p = await questionPage(t, [{ ...ASKED_B, waiting: true }]);
+  await p.click('data-dsh-bots-ticket-quote-cancel', ASKED_B.at);
+  assert.equal(p.answering(), null);
+  assert.deepEqual(p.waiting(), [ASKED_B.at], 'the question still stands');
+  assert.equal(p.box().placeholder, 'Add to this task…');
+  await p.type('The repo moved');
+  await p.send();
+  assert.deepEqual(p.sent(), [{ text: 'The repo moved', answers: null }]);
+  assert.equal(p.answering(), null, 'it does not turn back by itself');
+  await p.click('data-dsh-bots-question-pick', ASKED_B.at);
+  assert.match(p.answering(), /Ship on Friday\?/);
+  assert.equal(findAll(p.v.tree, (n) => n.props['data-dsh-bots-question-pick'] === ASKED_B.at)[0].props['aria-pressed'], true);
+});
+
+test('a task\'s questions: of several you choose one, an option answers its own, and a new report moves neither the choice nor the draft (#102)', async (t) => {
+  const p = await questionPage(t, [{ ...ASKED_B, waiting: true }, { ...ASKED_A, waiting: true }]);
+  // Oldest first; none is taken for you.
+  assert.deepEqual(p.waiting(), [ASKED_A.at, ASKED_B.at]);
+  assert.equal(p.answering(), null);
+  assert.match(collect(findAll(p.v.tree, (n) => n.props['data-dsh-bots-question-choose'])[0]).join(''), /^2 questions wait/);
+  await p.click('data-dsh-bots-question-pick', ASKED_A.at);
+  assert.match(p.answering(), /Which logo\?/);
+  assert.equal(findAll(p.v.tree, (n) => n.props['data-dsh-bots-question-choose']).length, 0);
+  await p.type('The blue');
+  // Progress and one more question come while you write.
+  const third = { at: ASKED_AT + 5 * MIN, status: 'question', text: 'And the font?', waiting: true };
+  await p.set([third, WENT_ON, { ...ASKED_B, waiting: true }, { ...ASKED_A, waiting: true }]);
+  assert.deepEqual(p.waiting(), [ASKED_A.at, ASKED_B.at, third.at]);
+  assert.match(p.answering(), /Which logo\?/);
+  assert.equal(p.box().value, 'The blue');
+  // B's own option answers B at once; what you write stays, for A.
+  const [b] = findAll(p.v.tree, (n) => n.props['data-dsh-bots-waiting-question'] === ASKED_B.at);
+  const [options] = findAll(b, (n) => n.props['data-dsh-bots-question-options']);
+  const friday = findAll(options, (n) => n.type === 'button' && /^Friday/.test(collect(n).join('')))[0];
+  friday.props.onClick();
+  await p.v.rerender();
+  assert.deepEqual(p.sent(), [{ text: 'Friday', answers: ASKED_B.at }]);
+  assert.equal(p.box().value, 'The blue');
+  assert.match(p.answering(), /Which logo\?/);
+  await p.send();
+  assert.deepEqual(p.sent().at(-1), { text: 'The blue', answers: ASKED_A.at });
+});
+
+test('a task\'s questions: none is asked of you once the task has ended, and one never answered is not called answered (#102)', async (t) => {
+  const p = await questionPage(t, [{ at: ASKED_AT + 3 * MIN, status: 'done', text: 'Shipped.' }, { ...ASKED_B }, { ...ASKED_A, answered: true }]);
+  assert.deepEqual(p.waiting(), []);
+  assert.equal(p.answering(), null);
+  assert.deepEqual(p.states(), [['done', undefined], ['question', undefined], ['question', 'answered']]);
+  assert.equal(findAll(p.v.tree, (n) => n.props['data-dsh-bots-question-options']).length, 0, 'no option to click any more');
+});
+
+test('a task\'s questions: the card that asks for a key goes with its own question (#102)', async (t) => {
+  const savedApps = STATE.apps;
+  t.after(() => { STATE.apps = savedApps; });
+  STATE.apps = savedApps.map((a) => (a.id === 'app2' ? { ...a, issue: '', values: { TAVILY_API_KEY: '••••••••' }, changedAt: Date.now() } : a));
+  const key ={ at: ASKED_AT + 4 * MIN, status: 'question', text: 'I need the key.', askKey: { app: 'app2', name: 'Tavily Search' }, waiting: true };
+  const p = await questionPage(t, [WENT_ON, key, { ...ASKED_A, waiting: true }]);
+  const cards = () => findAll(p.v.tree, (n) => n.props['data-dsh-bots-ask-key'] === 'app2');
+  assert.equal(cards().length, 1);
+  const [asked] = findAll(p.v.tree, (n) => n.props['data-dsh-bots-waiting-question'] === key.at);
+  assert.equal(findAll(asked, (n) => n.props['data-dsh-bots-ask-key'] === 'app2').length, 1);
+  await p.click('data-dsh-bots-ask-key-tell', 'app2');
+  assert.equal(p.sent().length, 1);
+  assert.equal(p.sent()[0].answers, key.at);
+  await p.set([WENT_ON, { ...key, waiting: undefined, answered: true }, { ...ASKED_A, waiting: true }]);
+  assert.equal(cards().length, 0);
+  assert.deepEqual(p.waiting(), [ASKED_A.at]);
+});
+
+test('the words of a task\'s questions: English and Chinese, in the client and in locale/ (#102)', async () => {
+  const { exports } = await loadClient();
+  const { ctx, seen } = fakeContext();
+  exports.apply(ctx);
+  const { en, zh } = seen.locale.dict;
+  const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
+  for (const k of ['taskAnswer', 'taskAnswering', 'taskAnswerCancel', 'taskAnswerChoose', 'questionAnswered']) {
+    assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
+    assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
+    assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
+  }
+  assert.equal(zh.stage_question, '等你回答');
+  assert.equal(zh.taskAnswering, '正在回复：');
 });
 
 test('threads: the chat lists a reply where it was said, quoting what it answers unless that is just above; a message with a thread gets a link', async () => {

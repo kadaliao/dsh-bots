@@ -5,6 +5,7 @@ import {
   ASSIGNMENT_CHARS,
   PAGE_CHARS,
   REPORT_CHARS,
+  answerNoteText,
   assignmentText,
   clip,
   failedNoticeText,
@@ -201,6 +202,14 @@ test('the assignment a worker reads: task, who asked, where from, how to report'
   assert.match(big, /\[1500 of 3004 characters shown\. Read the rest with bot_recall \{"ref":"ticket\/t0000big1\/text"\}\.\]/);
   const bodyLine = big.split('\n').find((l) => l.startsWith('b'));
   assert.ok(bodyLine.length <= ASSIGNMENT_CHARS);
+});
+
+test('a message on a task\'s page says which question it answers, or that it answers none', () => {
+  assert.equal(answerNoteText({ question: 'Which logo?', text: 'Which logo?\n\nBoth are drafted.' }), 'The user answers your question "Which logo?":');
+  const long = answerNoteText({ text: `Which\none? ${'x'.repeat(500)}` });
+  assert.match(long, /^The user answers your question "Which one\? x+…":$/);
+  assert.ok(long.length < 250);
+  assert.match(answerNoteText(null), /answers none of your questions/);
 });
 
 test('the follow-up notice tells the router it needs no reply', () => {

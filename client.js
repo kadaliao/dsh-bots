@@ -3651,8 +3651,8 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
       );
     }
 
-    /** Clickable single-select, multi-select and custom-answer controls for a structured `question` report. */
-    function QuestionOptions({ t, id, options, multiSelect = false, onAnswer }) {
+    /** Clickable single-select, multi-select and custom-answer controls for a structured `question` report. `bare`: inside a card of its own already. */
+    function QuestionOptions({ t, id, options, multiSelect = false, bare = false, onAnswer }) {
       const [pick, setPick] = useState(NO_PICK);
       const [busy, setBusy] = useState(false);
       const [done, setDone] = useState(false);
@@ -3683,8 +3683,8 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
       const complete = pick.selected.length > 0 || pick.custom.trim() !== '';
       return h(
         'div',
-        { className: 'dshb-card dshb-fade', 'data-dsh-bots-question-options': id ?? true, style: { borderColor: tint(C.warn, 45), display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4, padding: '9px 11px' } },
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 5, fontSize: TINY, fontWeight: 600, color: C.warn } }, Icon.question(12), t('questionChoicesHint')),
+        { className: bare ? undefined : 'dshb-card dshb-fade', 'data-dsh-bots-question-options': id ?? true, style: { display: 'flex', flexDirection: 'column', gap: 6, ...(bare ? {} : { borderColor: tint(C.warn, 45), marginTop: 4, padding: '9px 11px' }) } },
+        bare ? null : h('div', { style: { display: 'flex', alignItems: 'center', gap: 5, fontSize: TINY, fontWeight: 600, color: C.warn } }, Icon.question(12), t('questionChoicesHint')),
         h(ChoiceList, {
           t,
           options: list,
@@ -3866,16 +3866,17 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
       const extra = local.filter((m) => !ids.has(m.id));
       return extra.length ? [...items, ...extra] : items;
     }
-    /** The line above a composer naming the message a reply answers, with a way to drop it. */
+    /** The line above a composer naming the message a reply answers, with a way to drop it. `m.label` / `m.cancel`: other words for the two. */
     function QuoteBar({ t, m, onCancel, attr = 'data-dsh-bots-quote' }) {
       const who = party(t, m.from);
+      const cancel = m.cancel ?? t('cancelReply');
       return h(
         'div',
         { [attr]: m.id, className: 'dshb-quote' },
         h('span', { style: { color: C.label, display: 'inline-flex', flex: 'none' } }, Icon.back(12)),
-        h('span', { style: { fontWeight: 600, flex: 'none' } }, t('replyingTo', { name: who.name })),
+        h('span', { style: { fontWeight: 600, flex: 'none' } }, m.label ?? t('replyingTo', { name: who.name })),
         h('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: C.muted } }, excerpt(m.text, 80)),
-        h('button', { type: 'button', className: 'dshb-link', [`${attr}-cancel`]: m.id, title: t('cancelReply'), 'aria-label': t('cancelReply'), onClick: onCancel, style: { display: 'inline-flex', color: C.muted, flex: 'none' } }, Icon.close(12)),
+        h('button', { type: 'button', className: 'dshb-link', [`${attr}-cancel`]: m.id, title: cancel, 'aria-label': cancel, onClick: onCancel, style: { display: 'inline-flex', color: C.muted, flex: 'none' } }, Icon.close(12)),
       );
     }
 
@@ -7038,6 +7039,36 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
       );
     }
 
+    /** A report as what it asks (`asked`, '' unless its bot named the question) and the rest of its text. */
+    const questionParts = (r) => {
+      const asked = str(r.question).trim();
+      const text = str(r.text).trim();
+      return { asked, rest: asked && text.startsWith(asked) ? text.slice(asked.length).trim() : text };
+    };
+    /**
+     * A question of a task that waits for you, above its message box: what is asked, the background after it, and the
+     * ways to answer. `on`: the message box answers this one (`onPick` makes it so); `onAnswer` sends an answer at once.
+     */
+    function WaitingQuestion({ t, id, r, botId, env, on, onPick, onAnswer }) {
+      const { asked, rest } = questionParts(r);
+      return h(
+        'div',
+        { className: 'dshb-card', 'data-dsh-bots-waiting-question': r.at, style: { display: 'flex', flexDirection: 'column', gap: 6, padding: '9px 11px', borderColor: tint(C.warn, on ? 80 : 45) } },
+        h(
+          'div',
+          { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.faint } },
+          h(Badge, { color: C.warn }, Icon.question(11), t('stage_question')),
+          h('span', { title: fmtDate(toMs(r.at)) }, fmtClock(toMs(r.at))),
+          h('span', { style: { flex: 1 } }),
+          h(Btn, { kind: on ? 'default' : 'primary', size: 'sm', 'aria-pressed': on, onClick: onPick, 'data-dsh-bots-question-pick': r.at }, t('taskAnswer')),
+        ),
+        asked ? h('div', { 'data-dsh-bots-question-asked': true, style: { fontSize: FONT, fontWeight: 600, lineHeight: 1.5, overflowWrap: 'anywhere' } }, asked) : null,
+        rest ? h(Clamp, { t, text: rest, lines: 3, style: asked ? { fontSize: SMALL, color: C.muted } : { fontSize: FONT } }) : null,
+        h(QuestionOptions, { t, id: `${id}:${r.at}`, options: r.options, multiSelect: r.multiSelect === true, bare: true, onAnswer }),
+        r.askKey ? h(KeyCard, { t, ask: r.askKey, botId, at: r.at, env, onTell: onAnswer }) : null,
+      );
+    }
+
     /** One task: who does it and for whom, where it came from, the reports, its usage, and what you can do with it. */
     function TicketDetail({ t, id, env, toast, onBack }) {
       const { data, failed, reload } = useJson(`tickets/${encodeURIComponent(id)}`, STATE_POLL_MS);
@@ -7049,6 +7080,19 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
       const reports = (Array.isArray(v?.reports) ? v.reports : []).filter((r) => r && typeof r === 'object').sort((a, b) => (toMs(b.at) || 0) - (toMs(a.at) || 0));
       const outputs = useWorkspace(env, reports,
         v?.sessionId, v?.archived || v?.archivedAt ? null : workspaceDraft, 'ticket');
+      // The questions that wait for you, oldest first, and the one the message box answers (its `at`; null: you only add to the
+      // task; undefined: not settled yet). The only one is taken by itself, of several you choose. Once taken it stays while
+      // you write, whatever is reported meanwhile; one answered elsewhere leaves the box to the task, not to the next question.
+      const box = useRef(null);
+      const [answering, setAnswering] = useState(undefined);
+      const waiting = reports.filter((r) => r.waiting === true).reverse();
+      const only = waiting.length === 1 ? waiting[0].at : undefined;
+      const target = waiting.find((r) => r.at === (answering === undefined ? only : answering)) ?? null;
+      const over = answering === null ? waiting.length === 0 : answering !== undefined && !target;
+      useEffect(() => {
+        if (answering === undefined && only !== undefined) setAnswering(only);
+        else if (over && !readDraft(`ticket:${id}`)) setAnswering(undefined);
+      }, [answering, only, over, sending]);
       const children = (Array.isArray(v?.children) ? v.children : []).map((c) => (typeof c === 'string' ? c : c?.id)).filter((c) => typeof c === 'string');
       const panel = useTasksPanel({
         t, kind: 'ticket', id, count: children.length, label: t('subtasks'), title: t('taskChildren', { n: children.length }),
@@ -7087,12 +7131,16 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
           .then((r) => void after(r, t(`taskDid_${action}`)))
           .finally(() => setBusy(''));
       };
-      const send = (body, imgs, files, clear) => {
+      // `answers`: the question it answers (its `at`), or null when it only adds to the task.
+      const send = (body, imgs, files, clear, answers) => {
         setSending(true);
-        return postJson(`tickets/${encodeURIComponent(id)}/message`, { text: body, ...(imgs.length ? { images: imgs.map((i) => i.id) } : {}), ...(files.length ? { files } : {}) })
+        return postJson(`tickets/${encodeURIComponent(id)}/message`, { text: body, answers, ...(imgs.length ? { images: imgs.map((i) => i.id) } : {}), ...(files.length ? { files } : {}) })
           .then((r) => {
             const ok = after(r, t('taskMessageSent', { name }));
-            if (ok) clear();
+            if (ok) {
+              clear();
+              if (answers !== null) setAnswering((at) => (at === answers ? undefined : at));
+            }
             return ok;
           })
           .finally(() => setSending(false));
@@ -7206,8 +7254,9 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
                       : h(
                           'div',
                           { 'data-dsh-bots-reports': reports.length, style: { display: 'flex', flexDirection: 'column' } },
-                          reports.map((r, i) =>
-                            h(
+                          reports.map((r, i) => {
+                            const { asked, rest } = questionParts(r);
+                            return h(
                               'div',
                               // Keyed oldest first, so a new report on top leaves the others as they were.
                               { key: `${r.at}-${reports.length - i}`, 'data-dsh-bots-report-item': r.status, 'data-latest': i === 0 ? 'true' : undefined, style: { display: 'flex', gap: 10 } },
@@ -7220,19 +7269,27 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
                               h(
                                 'div',
                                 { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 5, paddingBottom: i < reports.length - 1 ? 14 : 0 } },
-                                h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.faint } }, h(ReportChip, { t, status: r.status }), h('span', { title: fmtDate(toMs(r.at)) }, fmtClock(toMs(r.at)))),
+                                h(
+                                  'div',
+                                  { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: TINY, color: C.faint } },
+                                  h(ReportChip, { t, status: r.status }),
+                                  // A question left without an answer when the task ended has neither.
+                                  r.waiting ? h(Badge, { color: C.warn, 'data-dsh-bots-question-state': 'waiting' }, t('stage_question')) : r.answered ? h(Badge, { color: C.ok, 'data-dsh-bots-question-state': 'answered' }, t('questionAnswered')) : null,
+                                  h('span', { title: fmtDate(toMs(r.at)) }, fmtClock(toMs(r.at))),
+                                ),
                                 // The latest one is read in full; older ones fold (it folds again once a newer one comes).
-                                h('div', { style: { padding: '8px 12px', borderRadius: '4px 14px 14px 14px', background: C.layer2, border: `1px solid ${C.border1}`, fontSize: FONT, minWidth: 0 } }, h(Clamp, { key: i === 0 ? 'latest' : 'older', t, text: r.text, lines: 14, defaultOpen: i === 0 })),
+                                h(
+                                  'div',
+                                  { style: { padding: '8px 12px', borderRadius: '4px 14px 14px 14px', background: C.layer2, border: `1px solid ${r.waiting ? tint(C.warn, 45) : C.border1}`, fontSize: FONT, minWidth: 0 } },
+                                  asked ? h('div', { style: { fontWeight: 600, lineHeight: 1.5, overflowWrap: 'anywhere', marginBottom: rest ? 4 : 0 } }, asked) : null,
+                                  rest || !asked ? h(Clamp, { key: i === 0 ? 'latest' : 'older', t, text: rest, lines: 14, defaultOpen: i === 0 }) : null,
+                                ),
                                 // The files the worker handed over with it (Bots 0.22).
                                 h(DeliveredFiles, { t, files: r.files, onPreview: outputs.preview }),
                                 outputs.artifact ? artifactLinks(r.text).map((page) => h(ArtifactButton, { key: page.url, page, t, open: outputs.artifact })) : null,
-                                !archived && i === 0 && stage === 'question' && r.status === 'question' && Array.isArray(r.options) && r.options.length > 0
-                                  ? h(QuestionOptions, { t, id: `${id}:${r.at}`, options: r.options, multiSelect: r.multiSelect === true, onAnswer: (text) => send(text, [], [], () => {}) })
-                                  : null,
-                                !archived && i === 0 && stage === 'question' && r.askKey ? h(KeyCard, { t, ask: r.askKey, botId: v.botId, at: r.at, answered: r.answered === true, env, onTell: (text) => send(text, [], [], () => {}) }) : null,
                               ),
-                            ),
-                          ),
+                            );
+                          }),
                         ),
                   ),
                   parentId
@@ -7266,9 +7323,28 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
                       'div',
                       { style: { maxWidth: 820 } },
                       h(AskCards, { t, sessionId: v.sessionId, env, onAnswered: () => void reload() }),
+                      waiting.length
+                        ? h(
+                            'div',
+                            { className: 'dshb-scroll', 'data-dsh-bots-waiting-questions': waiting.length, style: { display: 'flex', flexDirection: 'column', gap: 8, maxHeight: '40vh', marginBottom: 8 } },
+                            waiting.map((r) =>
+                              h(WaitingQuestion, {
+                                key: r.at, t, id, r, botId: v.botId, env, on: r === target,
+                                onPick: () => {
+                                  setAnswering(r.at);
+                                  box.current?.focus?.();
+                                },
+                                onAnswer: (text) => send(text, [], [], () => {}, r.at),
+                              }),
+                            ),
+                          )
+                        : null,
+                      waiting.length > 1 && !target ? h('div', { 'data-dsh-bots-question-choose': true, style: { marginBottom: 6, fontSize: TINY, color: C.muted } }, t('taskAnswerChoose', { n: waiting.length })) : null,
                       h(MessageComposer, {
-                        key: `ticket:${id}`, keep: `ticket:${id}`, t, env, toast, workspaceDraft, kind: 'ticket', id, scope: `ticket=${encodeURIComponent(id)}`,
-                        placeholder: stage === 'question' ? t('taskAnswerPlaceholder', { name }) : t('taskMessagePlaceholder'), sending, onSend: send,
+                        key: `ticket:${id}`, keep: `ticket:${id}`, t, env, toast, workspaceDraft, kind: 'ticket', id, scope: `ticket=${encodeURIComponent(id)}`, input: box,
+                        quote: target ? { id: target.at, from: v.botId, text: target.question || target.text, label: t('taskAnswering'), cancel: t('taskAnswerCancel') } : null, onCancelQuote: () => setAnswering(null),
+                        placeholder: target ? t('taskAnswerPlaceholder', { name }) : t('taskMessagePlaceholder'), sending,
+                        onSend: (body, imgs, files, clear) => send(body, imgs, files, clear, target?.at ?? null),
                       }),
                       // A task for a card: the message is kept in the dispatcher's chat too.
                       h('div', { style: { marginTop: 7, fontSize: TINY, color: C.faint } }, t(v.need && typeof v.need === 'object' ? 'taskMessageHintCard' : 'taskMessageHint', { name })),
@@ -16067,6 +16143,11 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         taskMessageLabel: 'Message to this task',
         taskMessagePlaceholder: 'Add to this task…',
         taskAnswerPlaceholder: 'Answer {name}…',
+        taskAnswer: 'Answer',
+        taskAnswering: 'Answering:',
+        taskAnswerCancel: 'Not an answer: add to the task instead',
+        taskAnswerChoose: '{n} questions wait for your answer. Click Answer on one to reply to it; what you send without that only adds to the task.',
+        questionAnswered: 'Answered',
         taskMessageHint: '{name} reads it in the task’s own conversation · Enter to send',
         taskMessageHintCard: '{name} reads it in the task’s own conversation; it is also kept in the dispatcher’s chat · Enter to send',
         taskMessageSent: 'Sent to {name}.',
@@ -17654,6 +17735,11 @@ ${['dshb-found', 'dshb-found-again'].map((k) => `@keyframes ${k}{0%,45%{backgrou
         taskMessageLabel: '给这个任务发消息',
         taskMessagePlaceholder: '补充点什么…',
         taskAnswerPlaceholder: '回答 {name}…',
+        taskAnswer: '回答',
+        taskAnswering: '正在回复：',
+        taskAnswerCancel: '不是回答，改为补充任务',
+        taskAnswerChoose: '有 {n} 个问题等你回答。点其中一个的「回答」再回复它，直接发送只是给任务补充说明。',
+        questionAnswered: '已回答',
         taskMessageHint: '{name} 会在这个任务自己的会话里看到 · Enter 发送',
         taskMessageHintCard: '{name} 会在这个任务自己的会话里看到，调度员的聊天里也会记一份 · Enter 发送',
         taskMessageSent: '已发给 {name}。',

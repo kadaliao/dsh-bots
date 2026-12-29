@@ -5161,3 +5161,144 @@ test('0.39: asked from a chat app in the main conversation, the words go to that
     env.dispose();
   }
 });
+
+/** A task of Forge's that asked A, then B, and went on; `page` is its view, `write` the person's message on that page. */
+async function askedTwice(env = boardBoot()) {
+  const { h, api } = env;
+  const atlas = api.store.find('atlas');
+  await api.userSend(atlas, 'Launch it');
+  const card = await api.request('POST', '/needs/create', { title: 'Launch the site', assignee: '@forge' });
+  const id = card.tickets[0].id;
+  const sessionId = api.tickets.get(id).sessionId;
+  const report = async (args) => (await h.step(sessionId, { calls: [{ name: 'bot_send_message', args }] }), await new Promise((r) => setTimeout(r, 2)));
+  await report({ status: 'question', question: 'Which logo?', text: 'Both are drafted.', options: [{ label: 'Blue' }, { label: 'Green' }] });
+  await report({ status: 'question', question: 'Ship on Friday?', text: 'Ship on Friday? The build is green.', options: [{ label: 'Friday' }, { label: 'Monday' }] });
+  await report({ status: 'progress', text: 'Wrote the notes meanwhile.' });
+  const worker = h.agentsById.get(sessionId);
+  const page = () => api.request('GET', `/tickets/${id}`);
+  const [a, b] = (await page()).reports;
+  return {
+    ...env, atlas, card, id, sessionId, worker, page, report, a: a.at, b: b.at,
+    write: (body) => api.request('POST', `/tickets/${id}/message`, body),
+    states: async () => (await page()).reports.filter((r) => r.status === 'question').map((r) => (r.waiting ? 'waiting' : r.answered ? 'answered' : '')),
+    /** What the worker was handed since the last look. */
+    got: () => worker.inbox.nextStep.splice(0).map(textOfMsg),
+  };
+}
+
+test('questions of a task: an update after them hides none, and each is answered by itself on the task page (#102)', async (t) => {
+  const x = await askedTwice();
+  t.after(x.dispose);
+  const { api, atlas, card, a, b } = x;
+  const view = await x.page();
+  assert.equal(view.stage, 'question');
+  assert.deepEqual(view.reports.map((r) => [r.status, r.question, r.text, r.waiting, r.answered]), [
+    ['question', 'Which logo?', 'Which logo?\n\nBoth are drafted.', true, undefined],
+    ['question', 'Ship on Friday?', 'Ship on Friday? The build is green.', true, undefined],
+    ['progress', undefined, 'Wrote the notes meanwhile.', undefined, undefined],
+  ]);
+  assert.deepEqual(view.lastReport, { status: 'question', preview: 'Ship on Friday?' }, 'a row says what it waits with');
+  assert.equal((await api.request('GET', `/needs/${card.id}`)).status, 'waiting');
+  const asked = async () => (await api.request('GET', `/messages?bot=${atlas.id}`)).items.filter((m) => m.ticket === x.id && m.status === 'question').sort((m, n) => m.at - n.at);
+  assert.deepEqual((await asked()).map((m) => [m.text.split(/\n|\? /)[0].replace(/\?$/, ''), m.answered]), [['Which logo', undefined], ['Ship on Friday', undefined]], 'the options in the chat can be clicked still');
+  x.got();
+
+  // A is answered: B waits on, and the worker knows which one it was.
+  const after = await x.write({ text: 'Blue', answers: a });
+  assert.equal(after.stage, 'question');
+  assert.deepEqual(await x.states(), ['answered', 'waiting']);
+  assert.deepEqual(x.got(), ['The user answers your question "Which logo?":\nBlue']);
+  assert.deepEqual((await asked()).map((m) => m.answered), [true, undefined]);
+  // More to do, and no answer.
+  await x.write({ text: 'Also mail the team', answers: null });
+  assert.deepEqual(await x.states(), ['answered', 'waiting']);
+  assert.deepEqual(x.got(), ['The user adds this to the task. It answers none of your questions: they still wait.\nAlso mail the team']);
+  // What cannot be answered is refused, and nothing is sent.
+  await assert.rejects(x.write({ text: 'Green', answers: a }), /this question was answered already/);
+  await assert.rejects(x.write({ text: 'Green', answers: 12345 }), /asked no such question/);
+  await assert.rejects(x.write({ text: 'Green', answers: view.reports[2].at }), /asked no such question/, 'an update is no question');
+  await assert.rejects(x.write({ text: 'Green', answers: 'b' }), /answers is the time/);
+  assert.deepEqual(x.got(), []);
+  assert.deepEqual(await x.states(), ['answered', 'waiting']);
+  const done = await x.write({ text: 'Friday', answers: b });
+  assert.equal(done.stage, 'working');
+  assert.deepEqual(await x.states(), ['answered', 'answered']);
+  // With nothing asked, a message goes as it is.
+  x.got();
+  await x.write({ text: 'Thanks', answers: null });
+  assert.deepEqual(x.got(), ['Thanks']);
+});
+
+test('questions of a task: a message that does not say what it answers answers them all, as before (#102)', async (t) => {
+  const x = await askedTwice();
+  t.after(x.dispose);
+  x.got();
+  const after = await x.write({ text: 'Blue, on Friday' });
+  assert.equal(after.stage, 'working');
+  assert.deepEqual(await x.states(), ['answered', 'answered']);
+  assert.deepEqual(x.got(), ['Blue, on Friday']);
+});
+
+test('questions of a task: an answer that did not reach the worker leaves its question waiting (#102)', async (t) => {
+  const x = await askedTwice();
+  t.after(x.dispose);
+  const { steer } = x.worker;
+  x.worker.steer = () => { throw new Error('the conversation is gone'); };
+  await assert.rejects(x.write({ text: 'Blue', answers: x.a }), /the conversation is gone/);
+  assert.deepEqual(await x.states(), ['waiting', 'waiting']);
+  x.worker.steer = steer;
+  await x.write({ text: 'Blue', answers: x.a });
+  assert.deepEqual(await x.states(), ['answered', 'waiting']);
+});
+
+test('questions of a task: once it has ended none waits, and an answer to one is refused without opening it again (#102)', async (t) => {
+  const x = await askedTwice();
+  t.after(x.dispose);
+  await x.write({ text: 'Blue', answers: x.a });
+  await x.report({ status: 'done', text: 'Shipped.' });
+  const view = await x.page();
+  assert.equal(view.stage, 'done');
+  assert.deepEqual(await x.states(), ['answered', ''], 'never answered is not called answered');
+  assert.equal(view.lastReport.preview, 'Shipped.');
+  x.got();
+  await assert.rejects(x.write({ text: 'Friday', answers: x.b }), /has ended: this question no longer waits/);
+  assert.equal((await x.page()).stage, 'done');
+  assert.deepEqual(x.got(), []);
+  // Adding to it opens it again, as ever; the old question does not come back.
+  await x.write({ text: 'Now the docs', answers: null });
+  assert.equal((await x.page()).stage, 'working');
+  assert.deepEqual(await x.states(), ['answered', '']);
+  assert.deepEqual(x.got(), ['Now the docs']);
+  await assert.rejects(x.write({ text: 'Friday', answers: x.b }), /went on without an answer/);
+});
+
+test('questions of a task: while one waits the task gives up its slot when idle, is not nudged, and goes on after a restart only if it had more to do (#102)', async () => {
+  const x = await askedTwice();
+  assert.equal(x.api.slots.holds(x.id), false, 'idle with a question open');
+  const before = x.worker.deliveries.length;
+  await x.api.watch(Date.now() + 3 * 3_600_000);
+  assert.equal(x.worker.deliveries.length, before, 'no status check');
+  assert.equal(x.api.tickets.get(x.id).stalledAt, undefined);
+  // The answer to one takes a slot again, for the work that goes on with it.
+  await x.write({ text: 'Blue', answers: x.a });
+  assert.equal(x.api.slots.holds(x.id), true);
+  x.dispose();
+
+  const restart = (log) => boot({ home: x.home, history: async (id) => (id === x.sessionId ? log : []), pre: (h) => h.addAgent(x.sessionId) });
+  const start = [{ seq: 0, type: 'turn/start' }, { seq: 1, type: 'user/message', data: { id: `bots:assign:${x.id}`, content: [] } }];
+  // Cut off while it worked on: it is told to go on, with B still waiting.
+  const cut = restart(start);
+  assert.equal(cut.api.slots.holds(x.id), true);
+  await cut.api.startup();
+  await cut.api.recoverTickets();
+  assert.equal(cut.h.agentsById.get(x.sessionId).deliveries.filter((d) => /^\[Recovery\]/.test(textOfMsg(d.message))).length, 1);
+  assert.equal((await cut.api.request('GET', `/tickets/${x.id}`)).stage, 'question');
+  cut.dispose();
+  // Its turn was over, and it waited for the answer: nothing to go on with, so the slot is free.
+  const idle = restart([...start, { seq: 2, type: 'turn/end', data: { reason: { kind: 'completed' } } }]);
+  await idle.api.startup();
+  await idle.api.recoverTickets();
+  assert.equal(idle.h.agentsById.get(x.sessionId).deliveries.length, 0);
+  assert.equal(idle.api.slots.holds(x.id), false);
+  idle.dispose();
+});

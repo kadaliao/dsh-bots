@@ -198,8 +198,11 @@ test('on a whole chat, a bare reply goes to the one task waiting for an answer; 
   // One of them answered already: the other takes it again.
   const answered = { ...asked('t00000003', 6), lastHumanAt: 7 };
   assert.deepEqual(routeInbound({ text: 'x', threadKey: WHOLE }, { subscribers: [asked('t00000001', 5), answered], owner: atlas, roster }).tickets.map((t) => t.id), ['t00000001']);
+  // An update after the question leaves it waiting (#102).
+  const wentOn = ticket('t00000004', [WHOLE], { reports: [{ at: 5, status: 'question', text: 'which one?' }, { at: 8, status: 'progress', text: 'meanwhile' }] });
+  assert.deepEqual(routeInbound({ text: 'the second', threadKey: WHOLE }, { subscribers: [wentOn, ticket('t00000002', [WHOLE])], owner: atlas, roster }).tickets?.map((t) => t.id), ['t00000004']);
   // Inside a thread (with a root) every live subscriber still takes it.
-  const both = routeInbound({ text: 'x', threadKey: T }, { subscribers: [ticket('t00000001', [T]), ticket('t00000002', [T])], owner: atlas, roster });
+  const both =routeInbound({ text: 'x', threadKey: T }, { subscribers: [ticket('t00000001', [T]), ticket('t00000002', [T])], owner: atlas, roster });
   assert.deepEqual(both.tickets.map((t) => t.id), ['t00000001', 't00000002']);
 });
 

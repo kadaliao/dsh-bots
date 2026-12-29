@@ -54,11 +54,11 @@ import { describeTiming, dmBody, dmHeader, isNoReply, NO_REPLY, noWaitReason, pe
 import { MAX_TEAMS, commandsProblem, createSettings, normalizeTeamMeta } from './lib/settings.mjs';
 import { createPriceCatalog, priceOf } from './lib/prices.mjs';
 import { createLedger, promptTokens, report, ticketUsage, todayByBot, usageRow } from './lib/usage.mjs';
-import { createSlots, createTickets, normalizeReportOptions, MAX_TRIAGE, parkedOf, REPORT_STATUSES, sessionIdOf, stageOf, triaging } from './lib/tickets.mjs';
+import { createSlots, createTickets, goesOn, normalizeReportOptions, MAX_QUESTION, MAX_TRIAGE, parkedOf, questionState, REPORT_STATUSES, sessionIdOf, stageOf, triaging, waitingQuestions } from './lib/tickets.mjs';
 import { clampNeedTitle, createNeeds, MAX_AFTER, MAX_DESCRIPTION, NEED_ID_RE, needStatus } from './lib/needs.mjs';
 import { handlesFor, packBots, readPack, renameMentions } from './lib/portable.mjs';
 import { CARD_REF_RE, createProjects, PROJECT_ID_RE } from './lib/projects.mjs';
-import { assignmentText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
+import { answerNoteText, assignmentText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
 import { checkTickets, FALLBACK_DELAY_MS, isEmptyResponse, isModelRefusal, isTransient, requesterReminders, retryDelay } from './lib/watchdog.mjs';
 import { addressedBot, isLiveSubscriber, isPanelThread, isTopicThread, panelThreadKey, panelTopicOf, parseThreadKey, threadLabel, toThreadKey } from './lib/threads.mjs';
 import { searchMessages } from './lib/chat-search.mjs';
@@ -2019,28 +2019,22 @@ export function apply(ctx, config, deps = {}) {
     }
     // Optional structured quick-reply choices on a `question` message; older messages without them stay unchanged.
     let rest = withReview;
-    // A card for an app's key (`bot_ask_key`): over once its task moved on, or the person wrote there after it.
+    // Its question on the task, and how that stands there (`questionState`).
+    const asking = m.status === 'question' && m.ticket ? tickets.get(m.ticket) : undefined;
+    const asked = asking?.reports.find((r) => r.status === 'question' && r.at === reportAt);
+    const standing = asked ? questionState(asking, asked) : '';
+    // A card for an app's key (`bot_ask_key`): over once it is answered on its task, or the person wrote there after it.
+    // A bot's answer brings no key: the card stays while nothing came after it.
     if (askKey) {
-      const t = m.ticket ? tickets.get(m.ticket) : undefined;
       const over = m.ticket
-        ? !t || Boolean(t.ended || t.archivedAt) || t.reports?.at(-1)?.at !== reportAt || (t.lastHumanAt ?? 0) > reportAt
+        ? standing === '' || (standing === 'answered' && (asking.reports.at(-1) !== asked || (asking.lastHumanAt ?? 0) > reportAt))
         : Boolean(store.findMessage((x) => x.from === 'user' && x.kind === 'user' && x.at > m.at && x.chat === m.chat && !x.ticket && (x.topic ?? '') === (m.topic ?? '')));
       rest = { ...rest, askKey, ...(over ? { answered: true } : {}) };
     }
     if (m.status === 'question') {
       const options = normalizeReportOptions(rawOptions);
       if (options.length) {
-        const t = m.ticket ? tickets.get(m.ticket) : undefined;
-        const last = t?.reports?.at(-1);
-        const answered = Boolean(
-          m.ticket &&
-            (!t ||
-              t.ended ||
-              t.archivedAt ||
-              stageOf(t) !== 'question' ||
-              last?.status !== 'question' ||
-              (Number.isFinite(reportAt) && last.at !== reportAt)),
-        );
+        const answered = Boolean(m.ticket) && standing !== 'waiting';
         rest = { ...rest, options, ...(rawMulti === true ? { multiSelect: true } : {}), ...(answered ? { answered: true } : {}) };
       }
     }
@@ -2091,16 +2085,17 @@ export function apply(ctx, config, deps = {}) {
    * not take it (the dispatcher does then).
    * From the task's own page (`page`) it is the person's message to that task: one they stopped opens
    * again, its answers stay where they were shown, the chat logs it in the dispatcher's thread `topic`
-   * when the task came from one, and a task that does not take it throws.
+   * when the task came from one, and a task that does not take it throws. `answers`: see appendToTicket.
    * `from` (`{via: 'hook', who}`): a hook wrote it, not the person (Bots 0.34).
    */
-  async function cardFollowUp(bot, body, { need, ticket }, { key, topic = '', page = false, chat = null, from = null, messageKey = '', images: refs = [], files = [] } = {}) {
+  async function cardFollowUp(bot, body, { need, ticket }, { key, topic = '', page = false, chat = null, from = null, messageKey = '', answers, images: refs = [], files = [] } = {}) {
     const id = chat ? '' : newPanelId();
     if (!chat) store.log({ id, from: 'user', to: ticket.botId, chat: bot.id, kind: 'user', text: body, thread: key, ...(from ?? {}), ...(topic ? { topic } : {}), ticket: ticket.id, need: need.id, ...imageIdsOf(refs), ...filesOf(files) });
     let next;
     try {
       next = await appendToTicket(tickets.get(ticket.id) ?? ticket, body, {
         ...(from ? { from } : { human: true }),
+        answers,
         images: refs,
         files,
         ...(page ? { force: true } : {}),
@@ -2132,18 +2127,19 @@ export function apply(ctx, config, deps = {}) {
    * The person writes on a task's page. A task that counts toward a card takes it as a follow-up on the
    * card from that page: the dispatcher's chat keeps it (in the dispatcher's thread the task came from,
    * else its main chat), naming the task, and the dispatcher hears of it without waking. Any other task
-   * just takes it. Returns the task.
+   * just takes it. `answers`: the question it answers, see appendToTicket. Returns the task.
    */
-  async function taskPageSend(t, text, { images: refs = [], files = [] } = {}) {
+  async function taskPageSend(t, text, { answers, images: refs = [], files = [] } = {}) {
+    if (answers !== undefined && answers !== null && !Number.isFinite(answers)) throw new Error('answers is the time (`at`) of the question answered, or null for none');
     const need = needOfTicket(t);
     const front = need ? store.primary() : undefined;
-    if (!front || front.id === t.botId) return appendToTicket(t, text, { human: true, force: true, images: refs, files });
+    if (!front || front.id === t.botId) return appendToTicket(t, text, { human: true, force: true, answers, images: refs, files });
     const body = String(text ?? '').trim();
     if (body === '' && !refs.length && !files.length) throw new Error('text must not be empty');
     const shown = topicFieldsOf(t);
     const topic = shown.chat === front.id ? shown.topic : '';
     const key = topic ? shown.thread : panelThreadKey((await agentOf(front)).session.id);
-    await cardFollowUp(front, body, { need, ticket: t }, { key, topic, page: true, images: refs, files });
+    await cardFollowUp(front, body, { need, ticket: t }, { key, topic, page: true, answers, images: refs, files });
     return tickets.get(t.id) ?? t;
   }
 
@@ -2655,13 +2651,15 @@ export function apply(ctx, config, deps = {}) {
 
   /** A ticket as the panel lists it (PLAN-0.8 §6.3 `TicketRow`). */
   function ticketRow(t) {
-    const last = t.reports.at(-1);
+    const stage = stageOf(t);
+    // The question it waits with, whatever updates came since; else its latest report.
+    const last = (stage === 'question' ? waitingQuestions(t).at(-1) : undefined) ?? t.reports.at(-1);
     const covered = troubleCover(t);
     return {
       id: t.id,
       title: t.title,
       botId: t.botId,
-      stage: stageOf(t),
+      stage,
       requester: t.requester?.kind === 'session' && t.requester.botId ? { kind: 'bot', botId: t.requester.botId } : { kind: 'user' },
       ...(t.origin?.via ? { via: t.origin.via } : {}),
       // The person handed a card to this bot themselves (Bots 0.12): the dispatcher only carries it.
@@ -2678,7 +2676,7 @@ export function apply(ctx, config, deps = {}) {
       ...(t.sessionId ? { sessionId: t.sessionId } : {}),
       createdAt: t.createdAt,
       updatedAt: t.updatedAt,
-      ...(last ? { lastReport: { status: last.status, preview: clip(String(last.text ?? '').trim(), PREVIEW_CHARS).text } } : {}),
+      ...(last ? { lastReport: { status: last.status, preview: clip(String(last.question || last.text || '').trim(), PREVIEW_CHARS).text } } : {}),
       ...cardOfTicketView(t),
     };
   }
@@ -2710,14 +2708,20 @@ export function apply(ctx, config, deps = {}) {
       ...(t.stalledAt ? { stalledAt: t.stalledAt } : {}),
       ...(t.retries ? { retries: t.retries } : {}),
       ...(t.fallback && !t.fallback.over ? { fallback: t.fallback } : {}),
-      reports: t.reports.map((r) => ({
-        at: r.at,
-        status: r.status,
-        text: r.text,
-        ...(r.files?.length ? { files: r.files.map((f) => deliveredView(f)) } : {}),
-        ...(r.options?.length ? { options: r.options, ...(r.multiSelect ? { multiSelect: true } : {}) } : {}),
-        ...(r.askKey ? { askKey: r.askKey, ...((t.lastHumanAt ?? 0) > r.at ? { answered: true } : {}) } : {}),
-      })),
+      reports: t.reports.map((r) => {
+        const standing = questionState(t, r);
+        return {
+          at: r.at,
+          status: r.status,
+          text: r.text,
+          ...(r.question ? { question: r.question } : {}),
+          ...(r.files?.length ? { files: r.files.map((f) => deliveredView(f)) } : {}),
+          ...(r.options?.length ? { options: r.options, ...(r.multiSelect ? { multiSelect: true } : {}) } : {}),
+          ...(r.askKey ? { askKey: r.askKey } : {}),
+          // Neither, for a question the task ended without an answer to.
+          ...(standing ? { [standing]: true } : {}),
+        };
+      }),
       threads: t.threads.map(threadView),
       runs: use.runs,
       usage: { tokens: use.tokens, calls: use.calls, cost: use.cost },
@@ -2990,7 +2994,7 @@ export function apply(ctx, config, deps = {}) {
   /** The latest word from a need's tasks (`s`: how far it got): a question waiting for the person first. */
   function latestOf(list, s) {
     const reports = list.flatMap((t) => t.reports.map((r) => ({ ...r, botId: t.botId, ticket: t.id }))).sort((a, b) => a.at - b.at);
-    const asked = s.waiting.length ? reports.filter((r) => s.waiting.includes(r.ticket) && (r.status === 'question' || r.status === 'blocked')).at(-1) : undefined;
+    const asked = s.waiting.length ? reports.filter((r) => s.waiting.includes(r.ticket) && (r.status === 'blocked' || questionState(tickets.get(r.ticket), r) === 'waiting')).at(-1) : undefined;
     // A question card or an approval waits in the task's conversation, not in a report (0.27.2).
     const pending = s.waiting.length ? pendingAskOf(list.filter((t) => s.waiting.includes(t.id))) : undefined;
     return (pending && (!asked || pending.at > asked.at) ? pending : asked) ?? reports.at(-1);
@@ -3612,6 +3616,16 @@ export function apply(ctx, config, deps = {}) {
     return Boolean(sender) && isRouterHome(sender, sessionId);
   }
 
+  /** The waiting question of a ticket whose report is from `at`; throws when nobody waits for its answer (any more). */
+  function questionAnswered(t, at) {
+    const r = t.reports.find((x) => x.status === 'question' && x.at === at);
+    if (!r) throw new Error(`task ${t.id} asked no such question`);
+    const standing = questionState(t, r);
+    if (standing === 'answered') throw new Error('this question was answered already; what you write now adds to the task');
+    if (standing !== 'waiting') throw new Error(`${t.ended ? `task ${t.id} has ended` : `task ${t.id} went on without an answer`}: this question no longer waits; what you write now adds to the task`);
+    return r;
+  }
+
   /**
    * Add a message to a ticket: from its requester (a bot), or from a person (`human`: the panel, or a
    * follow-up on one of its chat Threads, which brings its `header` line and `chat` details for the
@@ -3622,8 +3636,11 @@ export function apply(ctx, config, deps = {}) {
    * parked) already changes nothing: a replay after a restart neither reopens nor wakes the ticket.
    * `from` (`{via: 'hook', who}`): the hook that filed its card wrote it (Bots 0.34). It is nobody's answer:
    * a question the bot asked still waits for the person, and it takes no extra slot.
+   * `answers`: the question a person's message answers (its report's `at`), null for one that only adds to
+   * the task. Left out, it answers every question that waits, as a reply in a chat does. One that names a
+   * question nobody waits for any more is refused, and changes nothing.
    */
-  async function appendToTicket(t, text, { sender = null, senderSessionId = '', human = false, from = null, force = false, header = '', context = '', chat = null, key = '', logged = false, images: refs = [], files = [] } = {}) {
+  async function appendToTicket(t, text, { sender = null, senderSessionId = '', human = false, from = null, force = false, header = '', context = '', chat = null, key = '', logged = false, answers, images: refs = [], files = [] } = {}) {
     const body = String(text ?? '').trim();
     if (body === '' && !refs.length && !files.length) throw new Error('text must not be empty');
     if (t.archivedAt) throw new Error(`task ${t.id} is archived; open a new task instead`);
@@ -3637,12 +3654,14 @@ export function apply(ctx, config, deps = {}) {
       if (target && !admitPair(sender.id, target.id)) throw pairRefusal(sender, target);
     }
     let cur = t;
+    const asked = Number.isFinite(answers) ? questionAnswered(t, answers) : null;
     if (cur.ended) {
       const back = tickets.resume(cur.id, { force });
       if (back === null) throw new Error(`task ${t.id} was stopped by the user; it stays stopped (open a new task if the work is still wanted)`);
       cur = back ?? cur;
     }
-    cur = tickets.touch(cur.id, human ? { human: true } : from ? {} : { requester: true }) ?? cur;
+    const waited = waitingQuestions(cur).map((r) => r.at);
+    cur = tickets.touch(cur.id, human ? { human: true, answers } : from ? {} : { requester: true }) ?? cur;
     // The person's own words to a task (a chat follow-up, the panel's task box) join its need (Bots 0.11).
     if ((human || from) && !sender) {
       try {
@@ -3662,6 +3681,8 @@ export function apply(ctx, config, deps = {}) {
       void pump();
       return cur;
     }
+    // Written on the task's page: which of its questions it answers, or that it answers none.
+    const above = [header, answers !== undefined && waited.length ? answerNoteText(asked) : ''].filter(Boolean).join('\n');
     const content = [
       ...(from ? [{ type: 'text', text: `${capital(who)} added this to task ${cur.id}. ${HOOK_NOTE}` }] : []),
       ...(sender
@@ -3669,9 +3690,9 @@ export function apply(ctx, config, deps = {}) {
             { type: 'text', text: `Bot message from ${who} about task ${cur.id}:` },
             { type: 'text', text: `${body || wordless(refs)}\n\n(Answer in a report: bot_send_message with a status, without "to".)` },
           ]
-        : header
+        : above
           ? [
-              { type: 'text', text: header },
+              { type: 'text', text: above },
               ...(body ? [{ type: 'text', text: body }] : []),
               // What the person answers or the topic they write in, read from the chat app.
               ...(context ? [{ type: 'text', text: context }] : []),
@@ -3683,7 +3704,13 @@ export function apply(ctx, config, deps = {}) {
       ...imageBlocks(refs),
     ];
     // A person's follow-up may take the extra slot (new work cannot crowd it out); a bot's may not.
-    await toTicket(cur, { content, source: sender && senderSessionId ? { kind: 'agent-message', form: 'relay', senderSessionId } : from ? { kind: 'agent-message', form: 'relay' } : { kind: 'user' }, key: key || `msg:${cur.id}:${randomUUID()}`, human: human && !sender });
+    try {
+      await toTicket(cur, { content, source: sender && senderSessionId ? { kind: 'agent-message', form: 'relay', senderSessionId } : from ? { kind: 'agent-message', form: 'relay' } : { kind: 'user' }, key: key || `msg:${cur.id}:${randomUUID()}`, human: human && !sender });
+    } catch (error) {
+      // The bot never got it: what it asked still waits, for the message sent again.
+      tickets.reask(cur.id, waited);
+      throw error;
+    }
     // A panel message is in the timeline already (logged when it was sent).
     if (logged) return tickets.get(cur.id) ?? cur;
     // `added`: this adds to a task opened earlier, so the chat shows its own words, not the task again.
@@ -3764,10 +3791,15 @@ export function apply(ctx, config, deps = {}) {
       ? options.map((o, i) => `${i + 1}. ${o.label}${o.description ? ` — ${o.description}` : ''}`).join('\n')
       : '';
 
-  /** A worker reports on its ticket. `progress` is only recorded; the rest reach the requester. */
-  async function reportTicket(t, status, text, { options, multiSelect = false, askKey } = {}) {
+  /**
+   * A worker reports on its ticket. `progress` is only recorded; the rest reach the requester. `question`: what a
+   * `question` report asks, in one sentence. It leads the text, which a chat app and the bot that asked read alone.
+   */
+  async function reportTicket(t, status, text, { question, options, multiSelect = false, askKey } = {}) {
     if (!REPORT_STATUSES.includes(status)) throw new Error('a report to whoever asked needs a status: progress, done, blocked or question');
-    const body = String(text ?? '').trim();
+    const asks = status === 'question' ? String(question ?? '').replace(/\s+/g, ' ').trim() : '';
+    const said = String(text ?? '').trim();
+    const body = asks && !said.includes(asks) ? [asks, said].filter(Boolean).join('\n\n') : said;
     if (body === '') throw new Error('text must not be empty');
     if (t.archivedAt) throw new Error(`task ${t.id} is archived; nobody reads reports on it`);
     const wasOpen = !t.ended;
@@ -3780,7 +3812,7 @@ export function apply(ctx, config, deps = {}) {
     // The files its worker handed over since its last report go with this one (Bots 0.22); an update only keeps them waiting.
     const files = status === 'progress' ? [] : ticketFiles.get(t.id) ?? [];
     if (files.length) ticketFiles.delete(t.id);
-    const next = tickets.addReport(t.id, { status, text: body, files, options, multiSelect, askKey }, { keepOpen: waits });
+    const next = tickets.addReport(t.id, { status, text: body, question: asks, files, options, multiSelect, askKey }, { keepOpen: waits });
     const index = next.reports.length - 1;
     const report = next.reports[index];
     const doneNeed = prevNeed ? needOfTicket(next) : undefined;
@@ -3950,7 +3982,7 @@ export function apply(ctx, config, deps = {}) {
   }
 
   /** Sub-tasks of a ticket still working (or waiting for a slot): it waits for their reports. */
-  const childrenAtWork = (t) => tickets.children(t.id).filter((c) => ['working', 'queued'].includes(stageOf(c))).length;
+  const childrenAtWork = (t) => tickets.children(t.id).filter((c) => goesOn(c) || stageOf(c) === 'queued').length;
 
   /**
    * What an open ticket's conversation does right now (`RunState` in lib/cards.mjs), for the bots that
@@ -4172,13 +4204,13 @@ export function apply(ctx, config, deps = {}) {
     if (!service(ctx, 'sessionController')) return;
     for (const id of workingAtStartup) {
       const t = tickets.get(id);
-      if (!t?.sessionId || stageOf(t) !== 'working') continue;
+      if (!t?.sessionId || !goesOn(t)) continue;
       try {
         const events = await readHistory(t.sessionId);
         const info = {};
         const agent = await ticketAgent(t, info);
         const cur = tickets.get(t.id);
-        if (!cur || stageOf(cur) !== 'working') continue;
+        if (!cur || !goesOn(cur)) continue;
         const pending = pendingOf(agent).length > 0;
         // The first event of the latest turn that did not end cleanly: one the log ends inside, or one
         // Harness closed as `interrupted` with no turn after it (none: the log ends after a clean turn).
@@ -4208,6 +4240,9 @@ export function apply(ctx, config, deps = {}) {
         } else if (interrupted !== null || pending) {
           const mark = interrupted !== null ? `t${interrupted}` : `p${lastEnd}`;
           await sendTo(agent, { content: [{ type: 'text', text: recoveryNoteText(cur) }], source: sourceFrom(cur.requester), mode: 'steer', key: `recover:${cur.id}:${mark}` });
+        } else if (agentStatusOf(cur.sessionId) !== 'running') {
+          // It had stopped to wait for an answer: it needs no slot until that comes.
+          ticketIdle(cur);
         }
       } catch (error) {
         ctx.logger?.warn?.(`bots: recovering task ${t.id}: ${error?.message ?? error}`);
@@ -4258,8 +4293,9 @@ export function apply(ctx, config, deps = {}) {
     await pump();
   }
 
-  // Only tickets already working at startup need recovery. New work can arrive before the timer fires.
-  const workingAtStartup = tickets.open().filter((t) => stageOf(t) === 'working').map((t) => t.id);
+  // Only tickets already working at startup need recovery (also one that went on while a question of it waits).
+  // New work can arrive before the timer fires.
+  const workingAtStartup = tickets.open().filter(goesOn).map((t) => t.id);
   for (const id of workingAtStartup) slots.acquire(id);
   // Trouble a bot was dealing with when Harness went down: that turn is gone, so the person hears of it (#68).
   const triagedAtStartup = tickets.list({ archived: false }).filter(triaging).map((t) => t.id);
@@ -6206,7 +6242,7 @@ export function apply(ctx, config, deps = {}) {
         '- When the dispatcher only routes, a message to it opens no task: it goes into its own conversation, and it passes on to the person what they should know. Work goes to the teammate who does it.',
         '- A task from a topic or chat answers the person there itself; pass `report_to: "me"` to get its reports back instead (to combine several results).',
         '- To add to an open task you asked for (an answer to its question, a change, a message of the person\'s that continues it): `ticket` (its id) and `text`.',
-        '- In a task conversation, to report to whoever asked: leave out `to`, give `text` and a `status` (progress, done, blocked, question). For a `question` report with clear choices, you may also pass `options` (and `multi_select: true`) so the person can click to reply.',
+        '- In a task conversation, to report to whoever asked: leave out `to`, give `text` and a `status` (progress, done, blocked, question). For a `question` report, put what you ask in `question` (one sentence, one question a report: each is answered on its own) and the background in `text`; with clear choices, you may also pass `options` (and `multi_select: true`) so the person can click to reply.',
         '- The dispatcher names the person\'s request a task serves with `need`: a short restatement for a new request, or the id of a need already open; and, for a new request that belongs to one of the projects, that project with `project`.',
         '- Images: a new task or message carries the images that came with this turn (or with the task this conversation works on) by itself. To send other images you were sent, or only some, name their ids in `images`; `images: []` sends none.',
         '- Files: the files the person referenced in this turn (or that came with the task this conversation works on) go along with a new task or message by themselves, as full paths.',
@@ -6222,6 +6258,7 @@ export function apply(ctx, config, deps = {}) {
         need: { type: 'string', description: 'Dispatcher only: the person\'s request this task serves. For a new request, restate it for the person in one short line in their language, saying what they get (not who does it); tasks for the same request pass the same line or the need id the first call returned. For more work on an open need ("Open needs: …"), its id (n…) or its card (OPC-12).' },
         project: { type: 'string', description: 'Dispatcher only: the key of the project a new request belongs to (as "## Projects" lists them, e.g. OPC). Its tasks then work in the project\'s folder. Leave it out when no project clearly fits.' },
         images: { type: 'array', items: { type: 'string' }, description: 'Ids of images you were sent (as the line after them names them) that the other bot should see. Left out: the images of this turn go along by themselves. [] sends none. Not for reports.' },
+        question: { type: 'string', description: `Only for a "question" report: the one thing you need answered, as a single sentence of at most ${MAX_QUESTION} characters in the person's language. It is shown first, above \`text\`, so do not repeat it there. Leave it out of other statuses.` },
         options: {
           type: 'array',
           items: {
@@ -6252,7 +6289,7 @@ export function apply(ctx, config, deps = {}) {
           const isReport = wantTicket ? wantTicket === mine.id : !named || (named.id === requesterBot && named.id !== sender.id);
           if (isReport) {
             if (!status) throw new Error(`a report on task ${mine.id} needs a status: progress (an update), done (with the result), blocked or question`);
-            const { ticket, relayed, unread, parent, shown, waits } = await reportTicket(mine, status, args.text, { options: args.options, multiSelect: args.multi_select === true });
+            const { ticket, relayed, unread, parent, shown, waits } = await reportTicket(mine, status, args.text, { question: args.question, options: args.options, multiSelect: args.multi_select === true });
             const to = requesterBot ? store.get(requesterBot) : null;
             const said =
               waits
@@ -9190,7 +9227,7 @@ export function apply(ctx, config, deps = {}) {
           case 'retry':
             return { ok: true, ...ticketView(await retryTicket(t)) };
           case 'message':
-            return { ok: true, ...ticketView(await taskPageSend(t, body.text, { images: imageRefs(body.images), files: resolveFiles(ticketFolder(t), body.files) })) };
+            return { ok: true, ...ticketView(await taskPageSend(t, body.text, { answers: body.answers, images: imageRefs(body.images), files: resolveFiles(ticketFolder(t), body.files) })) };
           default:
             throw new Error('no such route');
         }

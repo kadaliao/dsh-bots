@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { clampTitle, createSlots, createTickets, isLive, newTicketId, normalizeReportOptions, sessionIdOf, stageOf, ticketIdOf, titleFrom, TICKET_ID_RE } from '../lib/tickets.mjs';
+import { clampTitle, createSlots, createTickets, goesOn, isLive, MAX_QUESTION, newTicketId, normalizeReportOptions, questionState, sessionIdOf, stageOf, ticketIdOf, titleFrom, TICKET_ID_RE, waitingQuestions } from '../lib/tickets.mjs';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'bots-tickets-'));
 /** A clock the test moves by hand, 1 s per read unless told otherwise. */
@@ -636,4 +636,144 @@ test('question reports keep optional structured options and multiSelect, ignorin
   const reloaded = createTickets(dir, { now });
   assert.deepEqual(reloaded.get(t.id).reports[0].options, t.reports[0].options);
   assert.equal(reloaded.get(t.id).reports[0].multiSelect, true);
+});
+
+// --- the questions of a ticket (#102) --------------------------------------------------------------
+
+/** A started ticket that asked A, had its answer, asked B and went on; `at` gives a question its report. */
+function askedTwice({ answerA = true } = {}) {
+  const f = fresh();
+  const t = f.tickets.create({ text: 'Launch it', botId: 'bot-b' });
+  f.tickets.start(t.id);
+  f.tickets.addReport(t.id, { status: 'question', question: 'Which logo?', text: 'Both are drafted.' });
+  if (answerA) f.tickets.touch(t.id, { human: true });
+  f.tickets.addReport(t.id, { status: 'question', question: 'Ship on Friday?', text: 'The build is green.' });
+  f.tickets.addReport(t.id, { status: 'progress', text: 'Wrote the notes meanwhile.' });
+  const states = () => t.reports.filter((r) => r.status === 'question').map((r) => questionState(t, r));
+  return { ...f, t, a: t.reports[0], b: t.reports[1], states };
+}
+
+test('a question waits for its own answer: neither an update after it nor the answer to an earlier one clears it', () => {
+  const { t, b, states, tickets } = askedTwice();
+  assert.deepEqual(states(), ['answered', 'waiting']);
+  assert.equal(stageOf(t), 'question', 'the update after it leaves it waiting');
+  assert.deepEqual(waitingQuestions(t).map((r) => r.at), [b.at]);
+  tickets.touch(t.id);
+  tickets.addReport(t.id, { status: 'progress', text: 'And the changelog.' });
+  assert.equal(stageOf(t), 'question');
+  tickets.touch(t.id, { human: true, answers: b.at });
+  assert.deepEqual(states(), ['answered', 'answered']);
+  assert.equal(stageOf(t), 'working');
+});
+
+test('two questions are answered one by one; a message that answers none leaves both, one that does not say answers all', () => {
+  const { t, a, b, states, tickets } = askedTwice({ answerA: false });
+  assert.deepEqual(waitingQuestions(t).map((r) => r.at), [a.at, b.at], 'oldest first');
+  tickets.touch(t.id, { human: true, answers: null });
+  assert.deepEqual(states(), ['waiting', 'waiting']);
+  assert.ok(t.lastHumanAt > b.at, 'the person did write');
+  tickets.touch(t.id, { human: true, answers: b.at });
+  assert.deepEqual(states(), ['waiting', 'answered']);
+  assert.equal(stageOf(t), 'question');
+  tickets.touch(t.id, { human: true, answers: a.at });
+  assert.deepEqual(states(), ['answered', 'answered']);
+  for (const who of [{ human: true }, { requester: true }]) {
+    const all = askedTwice({ answerA: false });
+    all.tickets.touch(all.t.id, who);
+    assert.deepEqual(all.states(), ['answered', 'answered']);
+    assert.equal(stageOf(all.t), 'working');
+  }
+});
+
+test('a message that did not reach the worker leaves its question waiting again', () => {
+  const { t, b, states, tickets, dir, now } = askedTwice();
+  tickets.touch(t.id, { human: true, answers: b.at });
+  tickets.reask(t.id, [b.at]);
+  assert.deepEqual(states(), ['answered', 'waiting']);
+  assert.deepEqual(waitingQuestions(createTickets(dir, { now }).get(t.id)).map((r) => r.at), [b.at], 'and so it is stored');
+});
+
+test('nobody is asked any more once a task has ended, gave its result or was opened again; never answered is not answered', () => {
+  for (const end of [(x) => x.tickets.addReport(x.t.id, { status: 'done', text: 'Shipped.' }), (x) => x.tickets.end(x.t.id, { by: 'user', outcome: 'stopped' })]) {
+    const x = askedTwice();
+    end(x);
+    assert.deepEqual(x.states(), ['answered', '']);
+    assert.deepEqual(waitingQuestions(x.t), []);
+    x.tickets.resume(x.t.id, { force: true });
+    assert.equal(stageOf(x.t), 'working', 'opened again, it does not ask the old question');
+    assert.deepEqual(x.states(), ['answered', '']);
+  }
+  // A result while a message of the person’s waits keeps the ticket open, and the question is over all the same.
+  const kept = askedTwice();
+  kept.tickets.addReport(kept.t.id, { status: 'done', text: 'Shipped.' }, { keepOpen: true });
+  assert.equal(kept.t.ended, undefined);
+  assert.equal(stageOf(kept.t), 'working');
+  // What it asks from then on waits as ever.
+  kept.tickets.addReport(kept.t.id, { status: 'question', text: 'Announce it?' });
+  assert.deepEqual(kept.states(), ['answered', '', 'waiting']);
+});
+
+test('an unanswered blocked report still comes before a question that waits', () => {
+  const { t, b, tickets } = askedTwice();
+  tickets.addReport(t.id, { status: 'blocked', text: 'No access.' });
+  assert.equal(stageOf(t), 'failed');
+  tickets.touch(t.id, { human: true, answers: null });
+  assert.equal(stageOf(t), 'question');
+  tickets.touch(t.id, { human: true, answers: b.at });
+  assert.equal(stageOf(t), 'working');
+});
+
+test('goesOn: a ticket has something to go on with unless its latest word is a question nobody wrote after', () => {
+  const { t, a, tickets } = askedTwice();
+  assert.equal(goesOn(t), true, 'an update came after the question');
+  tickets.addReport(t.id, { status: 'question', text: 'Announce it?' });
+  assert.equal(goesOn(t), false);
+  tickets.touch(t.id, { human: true, answers: null });
+  assert.equal(stageOf(t), 'question');
+  assert.equal(goesOn(t), true, 'it was given more to do');
+  tickets.touch(t.id, { human: true });
+  assert.equal(goesOn(t), true, 'working');
+  tickets.end(t.id, { by: 'user', outcome: 'done' });
+  assert.equal(goesOn(t), false);
+  assert.ok(a.at);
+});
+
+test('a question report names what it asks, on one line and cut; other reports do not, and two asked at once stay apart', () => {
+  const dir = tmp();
+  const tickets = createTickets(dir, { now: () => 5000 });
+  const t = tickets.create({ text: 'x', botId: 'bot-b' });
+  tickets.start(t.id);
+  tickets.addReport(t.id, { status: 'progress', question: 'Ignored?', text: 'Working' });
+  tickets.addReport(t.id, { status: 'question', question: '  Which\n logo? ', text: 'Both are drafted.' });
+  tickets.addReport(t.id, { status: 'question', question: 'x'.repeat(MAX_QUESTION + 50), text: 'Long.' });
+  const [progress, first, second] = t.reports;
+  assert.equal(progress.question, undefined);
+  assert.equal(progress.answeredAt, undefined);
+  assert.equal(first.question, 'Which logo?');
+  assert.equal(second.question.length, MAX_QUESTION);
+  assert.notEqual(first.at, second.at);
+  tickets.touch(t.id, { human: true, answers: second.at });
+  assert.deepEqual(waitingQuestions(t).map((r) => r.at), [first.at]);
+  assert.deepEqual(createTickets(dir, { now: () => 6000 }).get(t.id).reports, t.reports, 'read back as stored');
+});
+
+test('questions stored before each kept its own answer are settled once, by the rule of their time', () => {
+  const dir = tmp();
+  const now = clock(100_000);
+  const stored = (id, extra) => ({ ...base, id, title: id, text: 'x', startedAt: 2, ...extra });
+  writeFileSync(join(dir, 'tickets.json'), JSON.stringify({ version: 1, tickets: [
+    stored('taaaa0001', { reports: [rep('question', 5), rep('question', 9), rep('progress', 12)], lastHumanAt: 7 }),
+    stored('taaaa0002', { reports: [rep('question', 5), rep('done', 9), rep('progress', 12)] }),
+    stored('taaaa0003', { reports: [rep('question', 5)], ended: { at: 9, by: 'user', outcome: 'done' } }),
+  ] }));
+  const tickets = createTickets(dir, { now });
+  const states = (id, from = tickets) => from.get(id).reports.filter((r) => r.status === 'question').map((r) => questionState(from.get(id), r));
+  assert.deepEqual(states('taaaa0001'), ['answered', 'waiting']);
+  assert.equal(stageOf(tickets.get('taaaa0001')), 'question', 'one an update had hidden shows again');
+  assert.deepEqual(states('taaaa0002'), [''], 'its result came after');
+  assert.deepEqual(states('taaaa0003'), ['']);
+  // Settled for good: a message that answers none does not pass for an answer, now or after a restart.
+  tickets.touch('taaaa0001', { human: true, answers: null });
+  assert.deepEqual(states('taaaa0001'), ['answered', 'waiting']);
+  assert.deepEqual(states('taaaa0001', createTickets(dir, { now })), ['answered', 'waiting']);
 });
