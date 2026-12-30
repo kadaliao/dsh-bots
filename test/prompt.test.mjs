@@ -19,6 +19,20 @@ const ticket = {
   reports: [],
 };
 
+test('task models (#131): read under the teammate that lists them, with how to use them; else the text is as before', () => {
+  const taskModels = [{ provider: 'deepseek', model: 'flash', when: 'small fixes' }, { provider: 'magpie', model: 'auto/deep', reasoningEffort: 'high', when: '' }];
+  const lists = { ...coder, team: 'dev', taskModels };
+  const extra = { dispatcher: 'router', teamNames: { dev: 'Software squad' } };
+  const text = personaText(atlas, [atlas, lists], extra);
+  assert.ok(text.includes('- Software squad:\n  - @coder — Coder: Writes code\n    Task models: `deepseek::flash` (small fixes); `magpie::auto/deep`, high reasoning\n'));
+  assert.match(text, /pass `model` when one of them plainly fits the work, or when the user names one\. When you are not sure, leave `model` out/);
+  const plain = personaText(atlas, [atlas, { ...lists, taskModels: undefined }], extra);
+  assert.doesNotMatch(plain, /[Tt]ask models|`model`/);
+  // Not its own, nor the dispatcher's (it takes no tasks), nor those of a bot a program of this computer runs.
+  assert.equal(personaText(lists, [atlas, lists], extra), personaText(lists, [{ ...atlas, taskModels }, { ...lists, taskModels: undefined }], extra));
+  assert.equal(personaText(atlas, [atlas, { ...lists, model: { provider: 'claude-code', model: 'opus' } }], extra), plain);
+});
+
 test('hands-on stays the default and keeps the 0.7 dispatcher text', () => {
   const plain = personaText(atlas, roster);
   assert.equal(personaText(atlas, roster, { dispatcher: 'hands-on' }), plain);

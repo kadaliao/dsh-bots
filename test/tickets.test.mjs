@@ -23,6 +23,16 @@ const onDisk = (dir) => JSON.parse(readFileSync(join(dir, 'tickets.json'), 'utf8
 const base = { id: 'tabcd1234', botId: 'bot-a', reports: [], createdAt: 1, updatedAt: 1 };
 const rep = (status, at) => ({ at, status, text: status });
 
+test('the model chosen for a ticket is kept as it is and read back; what is none is dropped (#131)', () => {
+  const { dir, tickets } = fresh();
+  const model = { provider: 'deepseek', model: 'flash', reasoningEffort: 'low' };
+  const t = tickets.create({ text: 'Fix it', botId: 'bot-a', model: { ...model, when: 'small fixes' } });
+  assert.deepEqual(t.model, model);
+  assert.equal('model' in tickets.create({ text: 'Fix it', botId: 'bot-a', model: null }), false);
+  tickets.patch(tickets.create({ text: 'Odd', botId: 'bot-a' }).id, { model: 'flash' });
+  assert.deepEqual(createTickets(dir).list().map((x) => x.model), [undefined, undefined, model]);
+});
+
 // --- ids and titles ------------------------------------------------------------------------------
 
 test('ticket ids are t + 8 lowercase letters and digits; Sessions map both ways', () => {

@@ -2169,6 +2169,177 @@ test('fallback model: none set, the same model, a coding agent, or an error no m
   }
 });
 
+const FLASH = { provider: 'deepseek', model: 'flash', when: 'small fixes' };
+const HUGE = { provider: 'openai', model: 'huge', reasoningEffort: 'high', when: 'design work' };
+/** Has a conversation note the models it is put on (`picked`), starting from `model`. */
+function notesModels(agent, model) {
+  agent.picked = [];
+  agent.model = { select: (m) => (agent.picked.push(m.model), (model = m)), current: () => model };
+  return agent;
+}
+/** A dispatcher and @forge, which lists models for its tasks (#131). `hand` opens a task for it; `run`: the model errors of its Session. */
+async function taskModelTeam(bot = {}, deps = {}) {
+  const timers = [];
+  const env = boot({ setTimeout: (fn, ms) => (timers.push({ fn, ms }), timers.length), clearTimeout: () => {}, ...deps, pre: (h) => (h.hooks.onAgent = (agent) => void notesModels(agent)) });
+  const { h, api, call } = env;
+  const forge = api.store.save({ name: 'Forge', model: { provider: 'openai', model: 'big' }, taskModels: [FLASH, HUGE], ...bot });
+  const sid = await api.userSend(api.store.find('atlas'), 'Fix a few things');
+  await h.step(sid);
+  const hand = async (args = {}) => {
+    const r = await call('bot_send_message', { to: '@forge', text: 'Fix the login bug.', ...args }, sid);
+    const t = () => api.tickets.get(r.ticket.id);
+    return { r, t, agent: h.agentsById.get(t().sessionId), view: () => api.ticketView(t()), retry: (body) => api.request('POST', `/__dsh_bots/tickets/${r.ticket.id}/retry`, body) };
+  };
+  const fail = async (agent, error = NO_QUOTA) => {
+    timers.length = 0;
+    h.emit('agent/error', { agent, turn: 1, step: 1, error });
+    await settle();
+    const next = timers.filter((x) => x.ms === 2_000 || x.ms >= 15_000);
+    for (const x of next) x.fn();
+    await settle();
+    return next.map((x) => x.ms);
+  };
+  return { ...env, forge, sid, hand, fail };
+}
+
+test('task models (#131): a new task takes the one it is given, else its bot\'s own; any other is refused with the choices', async () => {
+  const x = await taskModelTeam({ taskModels: [FLASH, HUGE, { ...FLASH, when: 'again' }, { provider: 'claude-code', model: 'opus', when: 'all' }, { provider: 'openai' }] });
+  const { api, call, sid } = x;
+  assert.deepEqual(api.store.get(x.forge.id).taskModels, [FLASH, HUGE], 'each once, no program of this computer');
+  assert.match((await call('bot_list', {}, sid)).text, /task models: `deepseek::flash` \(small fixes\); `openai::huge`, high reasoning \(design work\)/);
+
+  const plain = await x.hand();
+  assert.deepEqual([plain.agent.picked, plain.t().model, plain.view().runsOn], [['big'], undefined, { provider: 'openai', model: 'big' }]);
+  assert.doesNotMatch(plain.r.text, / on openai/);
+  const own = await x.hand({ model: 'openai::big' });
+  assert.deepEqual([own.agent.picked, own.t().model], [['big'], undefined]);
+  const huge = await x.hand({ model: 'openai::huge' });
+  assert.match(huge.r.text, /^Opened task \w+ for @forge on openai::huge \(working\)/);
+  assert.deepEqual(huge.agent.picked, ['huge']);
+  assert.deepEqual(huge.view().runsOn, { provider: 'openai', model: 'huge', reasoningEffort: 'high' });
+  assert.deepEqual([huge.view().model, huge.view().taskModels], [huge.view().runsOn, [FLASH, HUGE]]);
+
+  const before = api.tickets.list().length;
+  await assert.rejects(x.hand({ model: 'openai::gpt-9' }), /"openai::gpt-9" is not a model for tasks of @forge\. Choose one of deepseek::flash, openai::huge, or leave `model` out for its own \(openai::big\)/);
+  assert.equal(api.tickets.list().length, before, 'nothing opened');
+  // Only a new task is given a model.
+  const added = await call('bot_send_message', { ticket: plain.t().id, text: 'And the logout.', model: 'deepseek::flash' }, sid);
+  assert.match(added.text, /`model` was ignored: only a new task is given one\./);
+  assert.deepEqual([plain.agent.picked, plain.t().model], [['big'], undefined]);
+
+  // Another model for the bot moves the tasks on its own, not the one a model was chosen for.
+  api.routes.save.post({ bot: { id: x.forge.id, model: { provider: 'openai', model: 'other' } } });
+  assert.deepEqual([plain.agent.picked, huge.agent.picked], [['big', 'other'], ['huge']]);
+  x.dispose();
+});
+
+test('task models (#131): none listed, a bot a program of this computer runs, and the dispatcher have none', async () => {
+  const none = await taskModelTeam({ taskModels: [] });
+  assert.equal('taskModels' in none.forge, false);
+  assert.doesNotMatch((await none.call('bot_list', {}, none.sid)).text, /task models/);
+  await assert.rejects(none.hand({ model: 'deepseek::flash' }), /not a model for tasks of @forge\. Leave `model` out for its own \(openai::big\)/);
+  const t = await none.hand({ model: '' });
+  assert.deepEqual([t.agent.picked, 'taskModels' in t.view()], [['big'], false]);
+  none.dispose();
+
+  const cli = await taskModelTeam({ model: { provider: 'claude-code', model: 'opus' } });
+  assert.deepEqual(cli.api.store.get(cli.forge.id).taskModels, [FLASH, HUGE], 'kept for when it runs on a model again');
+  await assert.rejects(cli.hand({ model: 'deepseek::flash' }), /Leave `model` out/);
+  cli.api.store.save({ id: cli.api.store.find('atlas').id, taskModels: [FLASH] });
+  assert.doesNotMatch((await cli.call('bot_list', {}, cli.sid)).text, /task models/);
+  cli.dispose();
+});
+
+test('task models (#131): the fallback still stands in, and a retry starts on the task\'s model again, or on one the person picks', async () => {
+  const x = await taskModelTeam({ fallbackModel: { provider: 'magpie', model: 'spare' } });
+  const { t, agent, view, retry } = await x.hand({ model: 'deepseek::flash' });
+  assert.deepEqual(await x.fail(agent), [2_000]);
+  assert.deepEqual([agent.picked, view().fallback.from.model, view().runsOn.model, view().model.model], [['flash', 'spare'], 'flash', 'spare', 'flash']);
+  assert.deepEqual(await x.fail(agent), []);
+  assert.equal(t().ended.outcome, 'failed');
+
+  // One it cannot have changes nothing.
+  await assert.rejects(async () => retry({ model: 'openai::gpt-9' }), /not a model for tasks/);
+  assert.deepEqual([t().ended.outcome, agent.picked.length], ['failed', 2]);
+  assert.equal((await retry({})).runsOn.model, 'flash');
+  assert.equal(t().fallback, undefined);
+  // The person's pick comes before the dispatcher's.
+  const next = await retry({ model: 'openai::huge' });
+  assert.deepEqual([next.runsOn.model, next.model.model, t().modelDue], ['huge', 'huge', undefined]);
+  // Back to the bot's own: the task follows the bot again.
+  assert.equal((await retry({ model: '' })).runsOn.model, 'big');
+  assert.equal(t().model, undefined);
+  x.api.routes.save.post({ bot: { id: x.forge.id, model: { provider: 'openai', model: 'other' } } });
+  assert.deepEqual(agent.picked, ['flash', 'spare', 'flash', 'huge', 'big', 'other']);
+
+  // The fallback is the very model that failed: there is nothing to go on with.
+  x.api.store.save({ id: x.forge.id, fallbackModel: FLASH });
+  const same = await x.hand({ model: 'deepseek::flash' });
+  assert.deepEqual(await x.fail(same.agent), []);
+  assert.equal(same.t().ended.outcome, 'failed');
+  x.dispose();
+});
+
+test('task models (#131): the bot\'s own model is Harness\'s default when it has none, and one that cannot be selected gives way to it', async () => {
+  const x = await taskModelTeam({ model: null }, { services: { agentDefaultModel: { currentSelection: () => ({ provider: 'deepseek', model: 'house' }) } } });
+  const a = await x.hand({ model: 'deepseek::flash' });
+  assert.equal((await a.retry({ model: '' })).runsOn.model, 'house');
+  x.api.store.save({ id: x.forge.id, model: { provider: 'openai', model: 'big' } });
+  x.h.hooks.onAgent = (agent) => {
+    const { select } = notesModels(agent).model;
+    agent.model.select = (m) => {
+      if (m.model === 'flash') throw new Error('no such model');
+      return select(m);
+    };
+  };
+  const b = await x.hand({ model: 'deepseek::flash' });
+  assert.deepEqual([b.agent.picked, b.t().model, b.t().ended], [['big'], undefined, undefined]);
+  x.dispose();
+});
+
+test('task models (#131): a task in the queue and a retry that waits keep their model over a restart', async () => {
+  const first = await taskModelTeam();
+  await first.api.routes.settings.post({ patch: { tickets: { maxWorking: 1 } } });
+  const a = await first.hand({ model: 'openai::huge' });
+  const b = await first.hand({ model: 'deepseek::flash' });
+  assert.deepEqual([b.t().sessionId, b.view().runsOn.model], [null, 'flash']);
+  // Picked for a while its Session is not at hand.
+  first.api.tickets.patch(a.t().id, { model: { provider: 'deepseek', model: 'flash' }, modelDue: true });
+  const [ta, tb] = [a.t(), b.t()];
+  first.dispose();
+
+  const again = boot({ home: first.home, pre: (h) => {
+    h.hooks.onAgent = (agent) => void notesModels(agent);
+    h.addAgent(first.sid);
+    // Harness loads a conversation on the model it had.
+    notesModels(h.addAgent(ta.sessionId), HUGE);
+  } });
+  await again.api.startup();
+  await again.api.request('POST', `/__dsh_bots/tickets/${ta.id}/message`, { text: 'Go on.' });
+  const worker = again.h.agentsById.get(ta.sessionId);
+  assert.deepEqual([worker.picked, again.api.tickets.get(ta.id).modelDue], [['flash'], undefined]);
+  await again.h.step(ta.sessionId, { calls: [{ name: 'bot_send_message', args: { status: 'done', text: 'Done.' } }] });
+  await again.api.pump();
+  assert.deepEqual(again.h.agentsById.get(again.api.tickets.get(tb.id).sessionId).picked, ['flash']);
+  again.dispose();
+});
+
+test('task models (#131): bots as a file take them along; those this Harness lacks are left out and named', async () => {
+  const llm = { listProviders: () => [{ id: 'openai' }], listModels: async () => [{ id: 'big' }, { id: 'huge' }] };
+  const a = await taskModelTeam({ taskModels: [{ ...FLASH, when: 'as @atlas says' }, { ...HUGE, when: 'what @forge plans' }] });
+  const b = boot({ services: { llm } });
+  try {
+    const { file } = await a.api.request('POST', '/__dsh_bots/bots/export', { bots: [a.forge.id] });
+    b.api.store.save({ name: 'Forge' });
+    const done = await b.api.request('POST', '/__dsh_bots/bots/import', { file: JSON.stringify(file) });
+    assert.deepEqual(done.skipped, [{ bot: 'forge-2', kind: 'taskModel', name: 'flash' }]);
+    assert.deepEqual(b.api.store.find('forge-2').taskModels, [{ ...HUGE, when: 'what @forge-2 plans' }]);
+  } finally {
+    a.dispose();
+    b.dispose();
+  }
+});
+
 test('a bot set to approve tools automatically (#20): only from the panel, its home and its tasks are allowed without asking, other bots still ask', async () => {
   const env = boot();
   const { h, api } = env;

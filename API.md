@@ -172,6 +172,7 @@ Bot = {
   model: { provider, model, reasoningEffort? } | null, // null = Harness's default
   approvalRules?: Rule[],       // calls allowed for good; see Questions and approvals
   fallbackModel?: { provider, model, reasoningEffort? }, // what a task goes on with when `model` fails; set in the panel only (`save`; null clears it)
+  taskModels?: { provider, model, reasoningEffort?, when }[], // models its tasks may be given instead of `model`; set in the panel only (`save`; [] clears them); see Task models
   sessionId: string | null,     // the bot's home Session
   team?: string,                // a team id (a hired template's, or one of your own)
   lead?: true,                  // leads its team; only with `team`, never the dispatcher, one per team
@@ -249,7 +250,7 @@ and answers once.
 |---|---|---|---|
 | GET | `teams` | – | `TeamTemplate[]`, the template gallery |
 | POST | `bots/export` | `{ bots: [id], notes?: true, lang? }` | `{ ok, file, removed, left }`: the bots as one JSON document (`format: 'dsh-bots'`, `version: 1`; lib/portable.mjs says what is in it). `removed`: keys taken out of its words; `left`: scheduled tasks that could not be read |
-| POST | `bots/import` | `{ file, preview?: true, pick?: [index] }` | With `preview`, `{ ok, bots }`: what the file (its text or the object) holds and the handles its bots would get; nothing is made. Else `{ ok, bots, schedules, skipped }`: the bots made, how many scheduled tasks were added (switched off), and what was left out or is left to do (`kind`: `app`, `skill`, `skillFiles`, `model`, `schedule`, `team`). Always new bots, never the dispatcher, no app connected |
+| POST | `bots/import` | `{ file, preview?: true, pick?: [index] }` | With `preview`, `{ ok, bots }`: what the file (its text or the object) holds and the handles its bots would get; nothing is made. Else `{ ok, bots, schedules, skipped }`: the bots made, how many scheduled tasks were added (switched off), and what was left out or is left to do (`kind`: `app`, `skill`, `skillFiles`, `model`, `taskModel`, `schedule`, `team`). Always new bots, never the dispatcher, no app connected |
 | POST | `teams/hire` | `{ id, lang: 'zh' \| 'en', name?, tagline? \| description?, color? }` | `{ ok, team, bots: Bot[], dispatcherId, kickoff: string, skipped: { bot, kind: 'skill' \| 'app' \| 'schedule', name, reason? }[], moved, teamView? }` (10–30 s: skills are imported from GitHub). `bots`: the members, after the dispatcher when the hire made one; `teamView` when a name, tagline or colour was given |
 
 ```ts
@@ -856,6 +857,8 @@ Ticket = {
   projectId?: string, board?: true,    // a project's task; handed out by the person from the board
   images?: string[],                   // what its assignment carries, ≤ 10
   files?: FileRef[],                   // the files its assignment references, ≤ 10
+  model?: { provider, model, reasoningEffort? },  // the model chosen for it (Task models); absent: its bot's own
+  modelDue?: true,                     // the person picked another with a retry, and its Session does not have it yet
   reports: { at, status: 'progress' | 'done' | 'blocked' | 'question', text,  // newest 200, each ≤ 20 000 characters
     question?,                         // on a `question`: what it asks, one line, ≤ 300 characters
     answeredAt?, lapsed?: true,        // on a `question`: when it was answered (0: not yet); nobody waits for it any more
@@ -911,6 +914,27 @@ workspace of that folder; `cwd` when Harness has no registry); a project whose f
 start: the folder of project OPC, …, is gone; set another one on the board`). For a task without a project, the target
 bot's handle picks an existing folder from the plugin config `bots.config.workdirs`; new homes use the same setting. Both fall
 back to the shared `workdir` when the handle has no usable folder, as does a project with no folder.
+
+### Task models
+
+`Bot.taskModels` lists the models a bot's tasks may be given instead of the bot's own: at most 8, each model once,
+`when` (what it is for) ≤ 200 characters. A coding agent's program is dropped from it, and the list has no effect for the
+dispatcher or while such a program runs the bot. A provider that is removed takes its models off the lists.
+
+- Offered: `bot_list` and the roster in the persona show them under each bot that has some
+  (``Task models: `deepseek::deepseek-flash` (small fixes); …``), with the advice to leave `model` out when unsure. While
+  no bot has any, both read as they did before.
+- Chosen: `bot_send_message` `model` (`provider::model`) as it opens a task, or `tickets/<id>/retry` `model`. The bot's own
+  model counts as none chosen. Any other is refused with the choices, before anything opens: `"x" is not a model for tasks
+  of @forge. Choose one of …, or leave model out for its own (…)`. On a message that opens no task `model` is ignored,
+  and `text` says so.
+- Kept: a chosen model is stored as `Ticket.model` and stays through a restart, a follow-up, a retry without `model` and a
+  change of the bot's model or list. The bot's `fallbackModel` still stands in for it
+  ([The watchdog](#the-watchdog-and-restarts)). One Harness cannot select is dropped with a warning in the log, and the
+  task works on the bot's own.
+
+A task has one model at a time and no steps with models of their own: work whose steps suit different models is
+opened as several tasks.
 
 ### Reports
 
@@ -975,6 +999,8 @@ TicketRow = { id, title, botId, stage, requester: { kind: 'bot', botId } | { kin
 TicketView = TicketRow & {
   text, parentId?, children: string[], requesterSessionId: string | null, origin,
   startedAt?, ended?, error?, archivedAt?, nudgedAt?, stalledAt?, retries? /* when not 0 */, fallback? /* { at, from?, to, error }: on the bot's fallback model now */,
+  runsOn?: { provider, model, reasoningEffort? } /* the model it works on now, or is to start on; absent when only Harness knows */,
+  model? /* the one chosen for it */, taskModels? /* its bot's, for a retry to choose from; absent when there are none */,
   reports: { at, status, text, question?, waiting?: true, answered?: true, files?: Delivered[], options?: { label, description? }[], multiSelect?: true, askKey?: { app, name, missing? }, answeredAt?, answer?: { by: 'user' | 'bot', botId?, via?, who?, text, images?: Image[], files?: FileRef[] } }[],   // `files`: what the worker handed over with it. On a `question` report: `question`, what it asks in one line (`text` holds it too); `waiting` or `answered`, neither when the task ended or went on without an answer; `askKey`, the app whose key it asks for; `options`/`multiSelect`, optional structured choices; `answer`, what an `answered` one was answered with, and `answeredAt`, when (both absent when that was not kept, by Bots 0.42 and older): `by` the person (`via` and `who`: the chat app and their name there) or the bot that asked for the work (`botId`)
   threads: { key, kind, label }[],
   runs: { id, trigger, title, start, end, status, tokens, calls, cost }[],   // oldest first
@@ -993,7 +1019,7 @@ TicketView = TicketRow & {
 | GET | `tickets/<id>` | – | `TicketView` |
 | POST | `tickets/<id>/stop` | `{}` | `{ ok, …TicketView }`: ends it as stopped by the user and cancels its running turn |
 | POST | `tickets/<id>/close` | `{}` | `{ ok, …TicketView }`: ends it as done and cancels its running turn |
-| POST | `tickets/<id>/retry` | `{}` | `{ ok, …TicketView }`: opens it again and hands the assignment over afresh (also one the user stopped) |
+| POST | `tickets/<id>/retry` | `{ model? }` | `{ ok, …TicketView }`: opens it again and hands the assignment over afresh (also one the user stopped). `model`: `provider::model`, one of its bot's [task models](#task-models), or `''` or null for the bot's own; left out, it keeps the one it had. Any other is refused and changes nothing |
 | POST | `tickets/<id>/message` | `{ text, answers?, images?, files? }` | `{ ok, …TicketView }`: the person's message into its Session; an ended task opens again; a queued one gets it added to its assignment. `answers`: which question it answers ([below](#answering-a-question-of-a-task)). For a task that counts toward a card (a sub-task through the task that opened it), the dispatcher's chat logs it as `{ from: 'user', to: <bot>, chat: <dispatcher>, kind: 'user', thread, ticket, need }` (`bots:panel:<id>:<ticket>`), in the dispatcher's thread the task came from (`topic`), else its main chat (`panel:<home>`), and the dispatcher gets a `[follow_up]` note injected; where the task's reports are shown does not change. Any other task logs it as a `dm` with `added: true` |
 | GET | `threads/<key>` | key URI-encoded | `{ key, label, kind, tickets: TicketRow[], recent: { at, from, to, who?, text }[] }` (the last 10 timeline messages of that Thread, text ≤ 300 characters) |
 
@@ -1029,7 +1055,7 @@ The 5-minute upkeep (`lib/watchdog.mjs`):
   the model (quota, balance or key: Harness's `QUOTA`, `ACCOUNT_QUOTA`, `AUTH`, `MISSING_CREDENTIAL`, HTTP 401, 402, 403),
   the task goes on with its bot's `fallbackModel`, if it has one that is not the current model or a coding agent's program:
   2 s later the Session's model is switched, `fallback` is set, `retries` starts at 0 again, and it gets a "continue".
-  Once per round: opening the task again (`retry`, a follow-up) puts the bot's own model back. Then, or for any other
+  Once per round: opening the task again (`retry`, a follow-up) puts its own model back: the one chosen for it ([Task models](#task-models)), else its bot's. Then, or for any other
   error, the task ends as `failed` and the requester gets a `[Failed]` note. A completed turn resets `retries`;
 - a requester Session that is idle, whose unarchived tasks have all settled (`done`, `failed`, `stopped`, `stalled`)
   and that said nothing since (a home: a timeline `reply` not marked `notSent` and no error notice; a task Session: a
@@ -1332,7 +1358,7 @@ handle, avatar, role }`).
 ### Bots
 
 - `bot_list {}` — the bots: handle, name, role, team (`, team <id> (<name>)[, lead]`), status, open tasks, bio,
-  skills, apps and scheduled tasks. The status (`running`, `idle`, `offline`) is that of the bot's own conversation;
+  skills, apps, scheduled tasks and [task models](#task-models). The status (`running`, `idle`, `offline`) is that of the bot's own conversation;
   its open tasks work in conversations of their own and are counted by what those do now
   ([Run state](#run-state)):
   `@forge — Forge [idle in its own conversation, 2 open tasks: 1 running, 1 idle for 12 min]: Engineer`.
@@ -1352,13 +1378,13 @@ handle, avatar, role }`).
 - `bot_delete { bot }` — deletes a bot and its scheduled tasks and archives its conversation; only when the person
   asked.
 
-### `bot_send_message { to?, text, ticket?, status?, title?, thread?, report_to?, need?, project?, images?, question?, options?, multi_select? }`
+### `bot_send_message { to?, text, ticket?, status?, title?, model?, thread?, report_to?, need?, project?, images?, question?, options?, multi_select? }`
 
 | Called from | Arguments | Does | Result |
 |---|---|---|---|
 | a task Session | no `to` (or the requesting bot, or `ticket` = its own id), `text`, `status` (required), `question?`, `options?`, `multi_select?` | a report: `progress` is only recorded; `done`, `blocked`, `question` reach the person or the requester at once ([Reports](#reports)); `done` ends the task; `question` (what is asked, one sentence, ≤ 300 characters; it leads the text unless the text holds it already), `options` (≤ 8 `{ label, description? }` choices) and `multi_select` apply to `question` reports only | `{ ok, text, ticket: TicketRow, to, from }` |
-| a task Session | `to`, `text`, `title?` | opens a sub-task (requester: this task) | `{ ok, text, ticket, stage, to, from }` |
-| a bot's home | `to`, `text`, `title?`, `thread?`, `report_to?`, `images?`; the router home also `need?`, `project?` | opens a task; starts at once when a slot is free, else queued | `{ ok, text, ticket, stage, need?, to, from }` |
+| a task Session | `to`, `text`, `title?`, `model?` | opens a sub-task (requester: this task) | `{ ok, text, ticket, stage, to, from }` |
+| a bot's home | `to`, `text`, `title?`, `model?`, `thread?`, `report_to?`, `images?`; the router home also `need?`, `project?` | opens a task; starts at once when a slot is free, else queued | `{ ok, text, ticket, stage, need?, to, from }` |
 | the requester's Session, the requesting bot's current home, or the router home | `ticket`, `text`, `to?` (must be the task's bot) | adds a message to the task; an ended task opens again, except one the user stopped; with every slot taken it waits in `parked` | `{ ok, text, ticket, to, from }` |
 | a bot's home or a task Session | `to` the dispatcher | a DM into the dispatcher's home, which takes no tasks; one from a task names it, so an answer goes to that task | `{ ok, text, to, from }` |
 | a conversation of no bot | `to`, `text` | into the other bot's home | `{ ok, text, to, from }` |
@@ -1367,6 +1393,7 @@ handle, avatar, role }`).
   ignored, `text` says so and the result has `statusIgnored: true` (some models fill in every parameter); but from a task
   Session `done`, `blocked` and `question` are refused there, as they may be a report sent to the wrong bot. Outside a
   task Session a `status` with neither `to` nor `ticket` is refused.
+- `model`: the model a new task works on, see [Task models](#task-models).
 - `thread`: only when the turn has several places ([Where replies go](#where-replies-go)): one of the turn's Threads (a
   key, a panel thread's `p…` id) or `panel`; refused with the choices when left out then. A sub-task takes no Thread.
 - `report_to: 'me'` has the task's reports come to the asking bot instead of the person (`Ticket.relay`).

@@ -784,9 +784,29 @@ model's thinking levels when it has them.
 **Fallback model** below it is off by default. With one picked, a task of this bot whose model is out of quota or
 balance, whose key is refused, or that still fails after three retries goes on with that model in the same conversation;
 the task's page says which one took over. That happens once per round: new tasks, retries and ended tasks taken up again
-start on the model picked above. Only tasks switch, not chats with the bot, threads or scheduled messages sent to its own
-conversation. Programs on this computer (Claude Code, Antigravity) cannot be the fallback. Pick one from another
-provider: when a provider's quota is used up, another model of the same provider does not help.
+start on the model picked above (or the one chosen for them, below). Only tasks switch, not chats with the bot, threads
+or scheduled messages sent to its own conversation. Programs on this computer (Claude Code, Antigravity) cannot be the
+fallback. Pick one from another provider: when a provider's quota is used up, another model of the same provider does
+not help.
+
+**Models for tasks**, below that, lets tasks of the same bot run on different models: a cheap one for small fixes, say, and
+a stronger one for hard work. It is empty by default, and every task runs on the bot's own model.
+
+- **Setting it up**: choose one under **Add a model…** and say what it is for ("small fixes, looking things up"), with a
+  thinking level when the model has them. Up to 8, each model once; the bot's own model can be listed too, to use it at
+  another thinking level.
+- **Who picks**: whoever hands out the task, usually the dispatcher, goes by what you wrote, and leaves it at the bot's own
+  model when none clearly fits; the more specific your words, the better the pick. You can also name one in your message
+  ("use deepseek-flash for this"). Only models on that bot's list can be picked. A task you hand to a bot from the board
+  runs on the bot's own model.
+- **Seeing and changing it**: **Model** on the task's page says which one it really runs on. When a task has failed,
+  stalled or been stopped, you can pick another to the left of **Retry**; otherwise the retry keeps the one it had.
+- **A task keeps its model to the end**, through restarts and follow-ups, and when you change the bot's model or this list
+  later; the fallback model still steps in on errors. To design, code and test on different models, have the dispatcher
+  split the work into several tasks, each with a model of its own. Each has its own conversation and does not see how the
+  others went, so a later task needs to be told what the earlier one concluded and where its files are.
+- **Not available** for programs on this computer (Claude Code, Antigravity), which cannot be listed, for the bots they run,
+  and for the dispatcher, which takes no tasks.
 
 Besides the models Harness already has, **Model sources** adds:
 

@@ -2046,6 +2046,97 @@ test('profile: a fallback model is picked from the same list, without the main o
   v.hooks.runCleanups();
 });
 
+test('profile: models for tasks are listed with what each is for, and saved with the bot; not for the dispatcher (#131)', async () => {
+  const saved = CATALOG.models;
+  CATALOG.models = [...saved, { provider: 'q', model: 'flash', name: 'Flash', group: 'Q', efforts: [{ id: 'low', name: 'Low' }] }, { provider: 'claude-code', model: 'opus', name: 'Opus', source: 'agent' }];
+  try {
+    const v = await openTab('profile', 'bot-b'); // Bob runs on p::m
+    const one = (attr) => findAll(v.tree, (n) => n.props[attr] !== undefined)[0];
+    const offered = () => findAll(one('data-dsh-bots-task-model-add'), (n) => n.type === 'option').map((o) => o.props.value);
+    assert.equal(one('data-dsh-bots-task-models').props['data-dsh-bots-task-models'], 0);
+    assert.deepEqual(offered(), ['', 'q::flash'], 'neither its own model nor a program of this computer');
+    one('data-dsh-bots-task-model-add').props.onChange({ target: { value: 'q::flash' } });
+    await v.rerender(1);
+    assert.deepEqual(offered(), ['']);
+    one('data-dsh-bots-task-model-when').props.onChange({ target: { value: 'small fixes' } });
+    await v.rerender(1);
+    one('data-dsh-bots-task-model-effort').props.onChange({ target: { value: 'low' } });
+    await v.rerender(1);
+    findAll(v.tree, (n) => n.props['data-dsh-bots-save'])[0].props.onClick();
+    await flush();
+    assert.deepEqual(v.posts.find((p) => p.path.endsWith('/save')).body.bot.taskModels, [{ provider: 'q', model: 'flash', reasoningEffort: 'low', when: 'small fixes' }]);
+    one('data-dsh-bots-task-model-remove').props.onClick();
+    await v.rerender(1);
+    assert.equal(one('data-dsh-bots-task-models').props['data-dsh-bots-task-models'], 0);
+    v.hooks.runCleanups();
+    const w = await openTab('profile', 'bot-a');
+    assert.equal(findAll(w.tree, (n) => n.props['data-dsh-bots-task-models'] !== undefined).length, 0);
+    w.hooks.runCleanups();
+  } finally {
+    CATALOG.models = saved;
+  }
+});
+
+test('tasks: the page says which model a task works on, and a retry may take another (#131)', async () => {
+  const saved = { ...TICKET_DETAIL.tfailed01 };
+  const flash = { provider: 'q', model: 'flash' };
+  Object.assign(TICKET_DETAIL.tfailed01, { runsOn: flash, model: flash, taskModels: [{ ...flash, when: 'small fixes' }, { provider: 'p', model: 'huge', when: 'design' }] });
+  try {
+    const { exports, hooks } = await loadClient();
+    const { ctx, seen } = fakeContext();
+    exports.apply(ctx);
+    const posts = mockFetch();
+    const panel = seen.slots.find((s) => s.options.name === 'main').component;
+    let tree = await renderSettled(panel, {}, hooks);
+    const rerender = async (n = 3) => {
+      for (let i = 0; i < n; i += 1) {
+        hooks.rewind();
+        tree = panel({});
+        await flush();
+      }
+      hooks.rewind();
+      tree = panel({});
+    };
+    click(tree, 'data-dsh-bots-tasks-entry');
+    await rerender();
+    click(tree, 'data-dsh-bots-task', 'tfailed01');
+    await rerender();
+    assert.equal(collect(findAll(tree, (n) => n.props['data-dsh-bots-ticket-fact'] === 'model')[0]).join(' '), 'Model flash, chosen for this task');
+    const picker = () => findAll(tree, (n) => n.props['data-dsh-bots-ticket-retry-model'] === 'tfailed01')[0];
+    assert.deepEqual([picker().props.value, findAll(picker(), (n) => n.type === 'option').map((o) => o.props.value)], ['q::flash', ['', 'q::flash', 'p::huge']]);
+    const retry = async (...picks) => {
+      for (const value of picks) {
+        picker().props.onChange({ target: { value } });
+        await rerender(1);
+      }
+      posts.length = 0;
+      click(tree, 'data-dsh-bots-ticket-retry', 'tfailed01');
+      await rerender();
+      return posts.find((p) => p.path.endsWith('/tfailed01/retry')).body;
+    };
+    assert.deepEqual(await retry(), {}, 'left alone, the task keeps its model');
+    assert.deepEqual(await retry('p::huge'), { model: 'p::huge' });
+    assert.deepEqual(await retry('p::huge', 'q::flash'), {}, 'back to what it was');
+    assert.deepEqual(await retry(''), { model: '' }, 'the bot\'s own');
+    hooks.runCleanups();
+  } finally {
+    TICKET_DETAIL.tfailed01 = saved;
+  }
+});
+
+test('the words of the models for tasks: English and Chinese, in the client and in locale/ (#131)', async () => {
+  const { exports } = await loadClient();
+  const { ctx, seen } = fakeContext();
+  exports.apply(ctx);
+  const { en, zh } = seen.locale.dict;
+  const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
+  for (const k of ['taskModels', 'taskModelsHint', 'taskModelAdd', 'taskModelWhen', 'taskModelRemove', 'taskModelOwn', 'taskModelRetry', 'taskModelChosen', 'importLeft_taskModel']) {
+    assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
+    assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
+    assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
+  }
+});
+
 test('apps: MCP servers from other agents import into the team by from/name; taken ones are disabled', async () => {
   const v = await openApps();
   assert.match(collect(v.tree).join(' '), /Found 3 MCP servers \(Codex, Claude Code\)/);
