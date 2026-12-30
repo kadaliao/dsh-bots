@@ -728,6 +728,14 @@ A bot works in ordinary Harness conversations, so everything Harness can do, a b
   - **Import from your other agents**: MCP servers you already configured in Codex, Claude Code,
     Claude Desktop, Cursor, Windsurf, Gemini CLI or opencode are found automatically; tick them to add
     them to the team's apps, keys included;
+  - **Started when used**: an app that runs on this computer (all in the table below but the chat apps, GitHub
+    Issues, Stripe, GitHub, Exa, Keenable and custom remote servers) is a process each.
+    Opening a conversation, a restart or an update does not start it; the first call of one of its tools does, so
+    that call takes a few seconds more. It stops after 10 minutes without a call, or when its task ends, and the
+    next call starts it again. At most 2 start at a time; the others queue. Playwright and custom
+    local servers may hold pages or connections open, so they stop only after an hour without a call; the open pages are gone
+    then. None stops while its bot is at work. When an app is first connected, when its settings change, and after an
+    update from 0.45.0 or earlier, Bots starts it once to note which tools it has, then stops it;
   - **the gallery**:
 
 | Category | Apps (🔑 = needs a key) |
@@ -1309,8 +1317,10 @@ takes no more; send a new one.
 - When it runs, the bot's persona and the team roster join its system prompt; its own skills, ability
   limits and the apps it is connected to apply to its conversations only. In a task's conversation the prompt also says which
   task it is, who asked, and how to report, and for a task of a project, the project's brief and folder. The
-  dispatcher's prompt lists the projects. Edits apply at once; a change to an app or a connection applies the next
-  time the conversation starts.
+  dispatcher's prompt lists the projects. Edits apply at once, and so does a change to an app or a connection: a
+  process still running with the old settings stops, and the next call starts one with the new. The processes of local
+  apps are started by Harness's MCP client, one per conversation; the conversation itself holds tools of the same names
+  that pass each call on, so ability limits and approvals apply to them as to any tool.
 - `bot_send_message` from a bot's own conversation opens a task and returns at once; from a task's
   conversation it reports to whoever asked (with a status) or opens a sub-task. A status on
   handed-out work is ignored and the work goes out; only from a task's conversation are `done`, `blocked` and
@@ -1401,7 +1411,7 @@ Connections tab turns it back on.
   kept 400 days), `topics.json`, `discussions.json` (threads, where each message sits in its conversation, threads
   you have read), `needs.json` (your requests: the cards on the board, with your words and descriptions) and
   `projects.json` (projects, with their folders and briefs), both readable by your user only, `settings.json`
-  (with your own teams' names), `images.json` (which images messages and tasks carry, by id), `price-catalog.json`, and for phones `mobile.json`
+  (with your own teams' names), `app-tools.json` (which tools each local app has, without keys), `images.json` (which images messages and tasks carry, by id), `price-catalog.json`, and for phones `mobile.json`
   (the phone port and its token, removed when Harness quits), `devices.json` (phones paired for LAN or Tailscale direct,
   as hashes of their tokens), `hooks.json` ([hooks](#hand-work-out-from-scripts-and-other-tools) and their settings, tokens as hashes), `mobile-cert.pem` and `mobile-key.pem` (the self-signed TLS certificate and key for LAN
   direct), `push.json` (the phones that get notifications: their push addresses and encryption keys)
