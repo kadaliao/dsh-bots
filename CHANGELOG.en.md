@@ -5,7 +5,7 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
-## Unreleased
+## 0.47.0 — 2026-12-30
 
 - **Local apps start when they are used, and stop when idle.** Every app a bot is connected to used to start as soon as a conversation was loaded, one set for its home, each task and each thread, and never stopped when idle; updating Bots started them all again at once, which took a lot of memory with many bots and apps. Now opening a conversation, a restart and an update start no local app: the first call of one of its tools does (that call takes a few seconds more), at most 2 at a time. It stops after 10 minutes without a call, or when its task ends; Playwright and custom local servers stop only after an hour without a call, because the open pages are gone then. An update waits for the old processes to end before it loads the new version. **The first run after updating starts each local app once**, to note which tools it has, then stops it; so do connecting an app for the first time and changing its settings. Remote apps such as Stripe and GitHub have no process here and work as before. See [Built on what Harness already does](docs/guide.en.md#built-on-what-harness-already-does).
 
