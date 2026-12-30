@@ -46,4 +46,8 @@ Harness 放在反向代理的子路径下时怎么用 Bots，见[安装](docs/gu
 
 本机应用在 bot 第一次调用时才启动，闲置后自动停掉，见[能力、技能、应用、定时任务](docs/guide.md#充分利用-harness-已有的能力)。
 
+「长期记忆」应用给每个 bot 单独存一个文件，文件夹自动建好，写不进去时面板会写明原因，见[能力、技能、应用、定时任务](docs/guide.md#充分利用-harness-已有的能力)。
+
+给 bot 列几个任务可选模型，派任务时按任务挑一个，重试时能换，见[每个 bot 用自己的模型](docs/guide.md#每个-bot-用自己的模型)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).

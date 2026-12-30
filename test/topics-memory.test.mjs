@@ -512,7 +512,10 @@ test('custom endpoints are saved as Harness provider routes with their key in th
   assert.equal(h.secrets.get('BOTS_LOCAL_LLM_API_KEY'), 'secret-key');
   assert.equal(h.piSettings.providers['bots-local-llm'].models.length, 2);
   route('save', { bot: { id: atlas().id, model: { provider: 'bots-local-llm', model: 'llama' } } });
+  const worker = api.store.save({ name: 'Endpoint worker', model: { provider: 'openai', model: 'big' }, taskModels: [{ provider: 'bots-local-llm', model: 'qwen-coder' }, { provider: 'openai', model: 'small' }] });
   await route('models/custom/delete', { route: 'bots-local-llm' });
+  assert.deepEqual([api.store.get(worker.id).model.model, api.store.get(worker.id).taskModels.map((m) => m.model)], ['big', ['small']], 'nor is it offered for tasks (#131)');
+  api.store.remove(worker.id);
   assert.equal(h.piSettings.providers['bots-local-llm'], undefined);
   assert.equal(h.secrets.has('BOTS_LOCAL_LLM_API_KEY'), false);
   assert.equal(atlas().model, null, 'a bot on a removed endpoint goes back to the default');

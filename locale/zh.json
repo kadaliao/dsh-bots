@@ -255,6 +255,15 @@
   "priceWindowNoDays": "{name}：至少选一天。",
   "priceWindowOverlap": "{name} 和 {other} 重叠了。",
   "priceZoneBad": "请填写时区，比如 Asia/Shanghai。",
+  "taskModels": "任务可选模型",
+  "taskModelsHint": "派任务给这个 Bot 时，派任务的一方（通常是调度员）会按你写的说明从这里挑一个；没有明显合适的，就用上面的模型。你也可以在消息里点名用哪个。一个任务从头到尾用同一个模型。",
+  "taskModelAdd": "添加模型…",
+  "taskModelWhen": "什么任务用它，比如：小改动、查资料",
+  "taskModelRemove": "移除 {model}",
+  "taskModelOwn": "Bot 自己的模型",
+  "taskModelRetry": "重试用的模型",
+  "taskModelChosen": "{model}，为这个任务选的",
+  "importLeft_taskModel": "任务可选模型里的 {name} 这里没有，没有导入",
   "apps": {
     "keenable": {
       "name": "Keenable 搜索",

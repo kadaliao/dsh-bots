@@ -41,13 +41,14 @@ handing out work to the phone app and Feishu, one topic per episode, two to thre
   work and tidied every night, all yours to read and edit in the panel; a tidy that got it wrong can be undone.
 - **Each bot on its own model.** The models Harness already has, any OpenAI-, Anthropic- or Gemini-compatible
   endpoint, the Codex CLI's sign-in, or Claude Code and the Antigravity CLI running a bot themselves. Set a fallback
-  model and a task carries on with it when the first one runs out of quota.
+  model and a task carries on with it when the first one runs out of quota. List a few models for a bot's tasks, and
+  each task is handed out on the one that suits it; a retry can use another.
 - **Connected to the tools you use.** The library has about thirty apps (GitHub, Stripe, Feishu, Notion,
   Sentry…) and takes any MCP server, with each key entered once for the whole team; a bot that lacks a key
-  gives you a card to fill it in. Local apps start when they are used and stop when idle. Skills come from the ones
-  installed in Harness or from GitHub. Label a GitHub issue and the team picks it up; scripts and tools on
-  your computer hand out work and follow it through a hook, added on a bot's Connections tab. With the Images
-  plugin, bots draw pictures, and avatars from their persona (a PNG is kept at 256×256, so it takes little room).
+  gives you a card to fill it in. Local apps start when they are used and stop when idle; the Memory app keeps
+  a file per bot. Skills come from the ones installed in Harness or from GitHub. Label a GitHub issue and the team
+  picks it up; scripts and tools on your computer hand out work and follow it through a hook, added on a bot's
+  Connections tab. With the Images plugin, bots draw pictures, and avatars from their persona (a PNG is kept at 256×256, so it takes little room).
 - **Usage you can read.** Tokens and estimated cost by bot, model, task and day, with prices by time of day for models
   that have peak and off-peak hours.
 - **Easy to back up and move.** Export one bot, a few or all of them to a file and import it on another computer, with
