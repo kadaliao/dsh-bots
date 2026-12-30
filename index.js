@@ -111,6 +111,8 @@ async function harnessModule(name) {
 
 const toolsModule = await harnessModule('@deepseek-ai/dsh-tools');
 const llmModule = await harnessModule('@deepseek-ai/dsh-llm');
+/** Harness's registry whose tools the model calls one by one (since 0.2.3), for a conversation that must not run programs. */
+const NativeToolRegistry = (await harnessModule('@deepseek-ai/dsh-tools/pipeline'))?.NativeToolRegistry;
 /** The MCP client plugin, mounted per bot for its apps; absent outside a Harness. */
 const mcpClient = (await harnessModule('@deepseek-ai/dsh-mcp-client')) ?? null;
 const scopeOf = (await harnessModule('@deepseek-ai/dsh-scope'))?.scopeOf ?? (() => undefined);
@@ -553,6 +555,22 @@ export function apply(ctx, config, deps = {}) {
     const names = typeof tools?.names === 'function' ? tools.names(scope) : undefined;
     return names?.restrictable instanceof Set ? names.restrictable : undefined;
   }
+  /**
+   * Take a conversation off PTC mode, the default for new conversations since Harness 0.4.1. There `run_code` is the only
+   * tool the model calls, and its programs call the others. A program also has Node itself: it can start a shell and
+   * write files whatever the bot is denied, and `run_code` cannot be denied without taking every tool along. So the
+   * conversation gets the registry whose tools are called one by one, where each limit holds. It keeps that registry
+   * until its next topic, also when the limit is lifted: Harness cannot give back the one of its mode. An older
+   * Harness, which cannot do it, is left as it is.
+   */
+  function callDirectly(tools, scope, bot) {
+    if (typeof tools?.setRoot !== 'function' || !tools.get?.('run_code', scope)) return;
+    try {
+      tools.setRoot(deps.directTools ? deps.directTools() : new NativeToolRegistry());
+    } catch (error) {
+      ctx.logger?.warn?.(`bots: direct tool calls for @${bot.handle}: ${error?.message ?? error}`);
+    }
+  }
   /** Note the definitions `scope` sees; returns their names. */
   function noteTools(scope) {
     const names = [];
@@ -587,9 +605,11 @@ export function apply(ctx, config, deps = {}) {
   /** A team (more than one bot): the dispatcher's helpers are its teammates, so Harness's own sub-agents are off for it (the other bots keep theirs). */
   const inTeam = () => store.list().length > 1;
   const noSubagents = (bot) => bot?.role === 'primary' && inTeam();
+  const SHELLS = ['bash', 'pwsh'];
+  const NO_PROGRAMS = 'Refused: this bot may not run commands, and a program could run them. Use your other tools, or tell the person what you cannot do.';
   const SUBAGENT_TOOLS = ABILITIES.find((a) => a.id === 'delegate')?.tools ?? [];
   const signatureOf = (bot, sessionId) =>
-    JSON.stringify({ s: bot.skills, l: bot.skills.filter((s) => s.linked && s.enabled).map((s) => readLinkedSkill(s.dir)?.stamp ?? ''), a: appsOf(bot).filter((a) => !isChannel(a)), t: bot.tools, h: bot.handle, r: isRouterHome(bot, sessionId) ? 1 : 0, m: noSubagents(bot) ? 1 : 0 });
+    JSON.stringify({ s: bot.skills, l: bot.skills.filter((s) => s.linked && s.enabled).map((s) => readLinkedSkill(s.dir)?.stamp ?? ''), a: appsOf(bot).filter((a) => !isChannel(a)), t: bot.tools, h: bot.handle, r: isRouterHome(bot, sessionId) ? 1 : 0, m: noSubagents(bot) ? 1 : 0, c: cliAgent(bot.model?.provider) ? 1 : 0 });
   /** The apps connected to `bot` that are off until the person fills in what they need (chat apps apart), with those fields' names. */
   const appsOffOf = (bot) => {
     const tpl = templates();
@@ -713,23 +733,33 @@ export function apply(ctx, config, deps = {}) {
     // A router home is also denied the tools that do the work, except those the user gave back; a team's dispatcher starts no sub-agents.
     const allowed = new Set(bot.tools.routerAllow ?? []);
     const wanted = [...new Set([...bot.tools.deny, ...(router ? ROUTER_DENY.filter((n) => !allowed.has(n)) : []), ...(noSubagents(bot) ? SUBAGENT_TOOLS : [])])];
-    if (wanted.length > 0) {
+    // A CLI on this computer that runs the bot reads from the tools it is offered, by name, which of its own it may use.
+    const onCli = Boolean(cliAgent(bot.model?.provider));
+    let programs = [];
+    if (wanted.length > 0 || onCli) {
       const tools = service(actx, 'tools');
       try {
-        const known = restrictableOf(scopeOf(actx)) ?? new Set(seenDefinitions().map((d) => d.name));
+        const scope = scopeOf(actx);
+        const known = restrictableOf(scope) ?? new Set(seenDefinitions().map((d) => d.name));
+        // No shell left: then no programs either, which could start one. The guard below refuses those a limit cannot hide:
+        // `run_code` where it is still the only tool, and `cua_run_code` on 0.3, which registers it per conversation.
+        const noCommands = SHELLS.some((n) => wanted.includes(n)) && !SHELLS.some((n) => known.has(n) && !wanted.includes(n));
+        if (noCommands || onCli) callDirectly(tools, scope, bot);
+        if (noCommands) programs = [...(typeof tools?.setRoot === 'function' ? ['run_code'] : []), 'cua_run_code'].filter((n) => !allowed.has(n));
+        wanted.push(...programs);
         const deny = wanted.filter((n) => known.has(n) && n !== 'run_code');
         if (deny.length > 0 && tools?.restrict) disposers.push(tools.restrict({ deny }));
       } catch (error) {
         ctx.logger?.warn?.(`bots: tool access for @${bot.handle}: ${error?.message ?? error}`);
       }
     }
-    if (router) {
+    if (router || programs.length > 0) {
       // Even with `bash` given back, a router may not sleep or wait long: reports arrive by themselves.
       const tools = service(actx, 'tools');
       try {
-        if (typeof tools?.guard === 'function') disposers.push(tools.guard((execution) => noWaitReason(execution)));
+        if (typeof tools?.guard === 'function') disposers.push(tools.guard((execution) => (programs.includes(execution?.name) ? NO_PROGRAMS : router ? noWaitReason(execution) : undefined)));
       } catch (error) {
-        ctx.logger?.warn?.(`bots: dispatcher guard for @${bot.handle}: ${error?.message ?? error}`);
+        ctx.logger?.warn?.(`bots: tool guard for @${bot.handle}: ${error?.message ?? error}`);
       }
     }
     installed.set(sessionId, { agent, signature: signatureOf(bot, sessionId), disposers });

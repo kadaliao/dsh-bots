@@ -21,3 +21,11 @@ test('an upgraded bot keeps the tool names it saved; the Windows pwsh fix is not
   assert.deepEqual(saved.tools.deny, legacyDeny);
   assert.equal(saved.tools.deny.includes('pwsh'), false);
 });
+
+test('the files and Office abilities cover the tools Harness has for them now', () => {
+  assert.ok(denyFor(['files']).includes('apply_patch'));
+  // `office_*` until Harness renamed them.
+  for (const name of ['document_render', 'document_convert', 'document_recalculate', 'office_render', 'office_convert', 'office_recalculate']) {
+    assert.ok(denyFor(['office']).includes(name), name);
+  }
+});

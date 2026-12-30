@@ -27,6 +27,8 @@ function fakeHarness({ services: extra = {} } = {}) {
   const agentsById = new Map();
   const archived = [];
   const effects = [];
+  /** `onAgent(agent)`: a test shapes an Agent before Bots sees it. */
+  const hooks = {};
   const emit = (n, ...a) => (listeners[n] ?? []).forEach((fn) => fn(...a));
   let seq = 0;
   const makeAgent = (sessionId) => {
@@ -77,6 +79,7 @@ function fakeHarness({ services: extra = {} } = {}) {
       async create({ sessionId }) {
         if (agentsById.has(sessionId)) throw new Error(`session ${sessionId} exists`);
         const agent = makeAgent(sessionId);
+        hooks.onAgent?.(agent);
         agentsById.set(sessionId, agent);
         for (const fn of listeners['agent/created'] ?? []) fn({ agent });
         return { sessionId };
@@ -153,7 +156,7 @@ function fakeHarness({ services: extra = {} } = {}) {
     emit('agent/status', { agent, status: 'idle' });
     return results;
   }
-  return { ctx, tools, agentsById, archived, effects, emit, step, addAgent, services, listeners, onOptions };
+  return { ctx, tools, agentsById, archived, effects, emit, step, addAgent, services, listeners, onOptions, hooks };
 }
 
 /** A chat connector module stand-in: records what is sent (with its thread options) and typing. */
@@ -1084,6 +1087,86 @@ test('0.27.2: on Harness 0.3.0-rc.4 (tools.visible and tools.names, no definitio
   const fsid = await api.userSend(api.store.find('forge'), 'Look it up');
   assert.deepEqual([...h.agentsById.get(fsid).restricts.at(-1).deny].sort(), ['web_fetch', 'web_search']);
   env.dispose();
+});
+
+/**
+ * As Harness 0.4.1 starts new conversations: in PTC mode, where `run_code` is the only tool the model calls and its
+ * programs call the others. A conversation that selects a registry of its own (`setRoot`) calls them directly.
+ */
+function ptcHarness(h, { setRoot = true } = {}) {
+  const ALL = ['bash', 'write', 'edit', 'read', 'apply_patch', 'web_search', 'job_output', 'cua_run_code', 'skill'];
+  const roots = new Map();
+  delete h.ctx.tools.definitions;
+  h.ctx.tools.visible = () => new Map(ALL.map((name) => [name, { name, description: `${name} does it.` }]));
+  h.ctx.tools.names = () => ({ restrictable: new Set(ALL), known: new Set(ALL) });
+  h.hooks.onAgent = (agent) => {
+    const get = agent.ctx.get;
+    const own = {
+      get: (name) => (name === 'run_code' && !roots.has(agent.id) ? { name } : undefined),
+      ...(setRoot ? { setRoot: (root) => (roots.set(agent.id, [...(roots.get(agent.id) ?? []), root]), () => {}) } : {}),
+    };
+    agent.ctx.get = (name) => (name === 'tools' ? { ...get(name), ...own } : get(name));
+  };
+  return roots;
+}
+
+test('on Harness 0.4.1 (PTC by default) a conversation that may run no commands calls its tools directly, not from programs', async () => {
+  let roots;
+  const env = boot({ pre: (h) => (roots = ptcHarness(h)), directTools: () => 'direct' });
+  const { h, api } = env;
+  const forge = api.store.save({ name: 'Forge' });
+  // The dispatcher: a program could run commands and write files whatever it is denied.
+  const home = await api.userSend(api.store.find('atlas'), 'Write the invite');
+  assert.deepEqual(roots.get(home), ['direct']);
+  const denied = h.agentsById.get(home).restricts.at(-1).deny;
+  for (const name of ['bash', 'write', 'apply_patch', 'cua_run_code']) assert.ok(denied.includes(name), name);
+  // A bot that may run commands keeps the mode Harness gave it, and `cua_run_code`.
+  const fsid = await api.userSend(api.store.find('forge'), 'Look it up');
+  assert.equal(roots.has(fsid), false);
+  assert.deepEqual(h.agentsById.get(fsid).restricts, []);
+  // Commands turned off apply to the conversation it is in; the registry is set once, and stays when they are back on.
+  api.store.save({ ...api.store.get(forge.id), tools: { deny: ['bash', 'pwsh'] } });
+  assert.deepEqual(roots.get(fsid), ['direct']);
+  assert.deepEqual(h.agentsById.get(fsid).restricts.at(-1).deny, ['bash', 'cua_run_code']);
+  api.store.save({ ...api.store.get(forge.id), tools: { deny: ['bash', 'pwsh', 'write'] } });
+  api.store.save({ ...api.store.get(forge.id), tools: { deny: [] } });
+  assert.deepEqual(roots.get(fsid), ['direct']);
+  assert.deepEqual(h.agentsById.get(fsid).restricts, []);
+  env.dispose();
+});
+
+test('on Harness 0.4.1 a dispatcher given commands back keeps programs, and a bot run by a CLI on this computer goes without them', async () => {
+  let roots;
+  const env = boot({ pre: (h) => (roots = ptcHarness(h)), directTools: () => 'direct' });
+  const { api } = env;
+  const atlas = api.store.find('atlas');
+  api.store.save({ name: 'Forge' });
+  api.store.save({ ...atlas, tools: { deny: [], routerAllow: ['bash'] } });
+  const home = await api.userSend(api.store.find('atlas'), 'Hello');
+  assert.equal(roots.has(home), false);
+  // Claude Code reads what it may do from the tools it is offered, one by one.
+  api.store.save({ ...api.store.find('forge'), model: { provider: 'claude-code', model: 'default' } });
+  const fsid = await api.userSend(api.store.find('forge'), 'Hello');
+  assert.deepEqual(roots.get(fsid), ['direct']);
+  env.dispose();
+});
+
+test('on Harness 0.4.1 programs are refused where Bots cannot take a conversation off them; an older Harness is left as it was', async () => {
+  const env = boot({ pre: (h) => ptcHarness(h), directTools: () => { throw new Error('no registry'); } });
+  env.api.store.save({ name: 'Forge' });
+  const home = await env.api.userSend(env.api.store.find('atlas'), 'Write the invite');
+  const refused = (h, id, name) => h.agentsById.get(id).guards.map((g) => g({ name, arguments: {} })).find(Boolean);
+  for (const name of ['run_code', 'cua_run_code']) assert.match(refused(env.h, home, name), /may not run commands/);
+  assert.equal(refused(env.h, home, 'read'), undefined);
+  const fsid = await env.api.userSend(env.api.store.find('forge'), 'Look it up');
+  assert.equal(refused(env.h, fsid, 'run_code'), undefined);
+  env.dispose();
+
+  const old = boot({ pre: (h) => ptcHarness(h, { setRoot: false }) });
+  old.api.store.save({ name: 'Forge' });
+  const before = await old.api.userSend(old.api.store.find('atlas'), 'Write the invite');
+  assert.equal(refused(old.h, before, 'run_code'), undefined);
+  old.dispose();
 });
 
 test('0.10.1: a teammate\'s message to the Router opens no task: it goes into the Router\'s conversation, and an answer goes to the task it came from', async () => {
