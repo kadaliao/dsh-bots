@@ -5,7 +5,7 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
-## Unreleased
+## 0.48.0 — 2026-12-30
 
 - **Tasks of the same bot can run on different models.** Every task of a bot used to run on the bot's own model; to save money, or to use a stronger one, you had to change the bot or make another. Now you can list a few under **Models for tasks** in **Profile → Model** and say what each is for. The dispatcher picks one as it hands out a task, or leaves it at the bot's own model when unsure, and you can name one in your message. The task's page says which model it really runs on, and a retry can use another. A task keeps its model to the end, through restarts and changes to the bot's model, and the fallback model steps in as before. To design, code and test on different models, split the work into several tasks. Programs on this computer such as Claude Code and Antigravity cannot be listed. **Leave the list empty and nothing changes.** See [Each bot on its own model](docs/guide.en.md#each-bot-on-its-own-model).
 - **Fixed: the Memory app of the gallery could not keep anything, and the panel did not say so.** Its files go to `~/.dsh/bots/memory/`, a folder nothing ever made. It is now made before the app starts. When it cannot be made or written to, the app is not started, and the Apps page and the bot's Connections tab say which file and why; once that is mended, the bot's next use of the app tries again. The memory file needs a full path (`~` works); a relative one is reported. Bots' own memory is not affected. See [Built on what Harness already does](docs/guide.en.md#built-on-what-harness-already-does).
