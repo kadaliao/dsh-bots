@@ -5,7 +5,7 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
-## Unreleased
+## 0.45.0 — 2026-12-30
 
 - **Works with DeepSeek Harness 0.4.1 (any version below 0.5.0).** Bots accepted versions below 0.4.0 only, so on Harness 0.4.1-alpha.1 it could not be installed. It now installs and updates there, and 0.3.x and earlier work as before.
 - **Fixed: on Harness 0.4.1 a program got around an ability that was turned off.** Since Harness 0.4.1 new conversations start in Agent Mode (PTC): the model writes a program that calls the tools, and the program itself can run commands and write files. So a bot with **Run commands & code** off, and a dispatcher that only dispatches, could still do both. These bots now write no programs and call their tools directly, and what is off stays off; Computer Use's programs (`cua_run_code`) are refused too, also on 0.3. Turn the ability back on, and programs return with the bot's next new topic. Other bots are unaffected. See [Built on what Harness already does](docs/guide.en.md#built-on-what-harness-already-does).
