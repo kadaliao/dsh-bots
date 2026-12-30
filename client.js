@@ -8122,9 +8122,11 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
     const deliveredOf = (m) => (Array.isArray(m?.delivered) ? m.delivered.filter((f) => f && typeof f.path === 'string') : []);
     /** The last part of a path: the file's own name. */
     const baseName = (path) => str(path).split(/[\\/]/).pop() || str(path);
+    const FULL_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/;
     /**
      * The address Harness's right sidebar opens a file of a conversation by (as its chat does, see
      * `fileAddressFor` in dsh-util-workspace-path): a file inside the conversation's folder by its path there.
+     * Without `cwd`, by its path as given: Harness 0.4 takes full paths only.
      */
     function fileAddress(sessionId, cwd, path) {
       const seg = (x) => encodeURIComponent(x).replace(/%3A/gi, ':');
@@ -8883,11 +8885,10 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       const root = env.sessionDir?.(sessionId);
       const latest = list.find((entry) => entry.sessionId === sessionId && entry.path === path);
       const updated = latest && Number.isSafeInteger(f.seq) && latest.seq > f.seq;
-      const absolute = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/;
       const refPath = (entry) => {
-        if (absolute.test(entry.path)) return entry.path;
+        if (FULL_PATH.test(entry.path)) return entry.path;
         // A relative path from a relayed report must never resolve under the receiving bot.
-        if (root && entry.sessionId === sessionId && absolute.test(root)) return root.replace(/[\\/]+$/, '') + '/' + entry.path;
+        if (root && entry.sessionId === sessionId && FULL_PATH.test(root)) return root.replace(/[\\/]+$/, '') + '/' + entry.path;
         return preview.home === entry.sessionId ? entry.path : '';
       };
       const add = (entry, revise, selection = '') => {
@@ -8980,7 +8981,10 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
             if (code === 'workspace-file/not-found') onGone?.();
             return setBody({ status: code === 'workspace-file/not-found' ? 'deliveredGone' : code === 'workspace-file/too-large' ? 'previewTooLarge' : 'previewFailed' });
           }
-          const { data, eof } = result.value;
+          const { data: sent, eof } = result.value;
+          // Bytes; a Blob since Harness 0.4.
+          const data = typeof sent?.arrayBuffer === 'function' ? new Uint8Array(await sent.arrayBuffer()) : sent;
+          if (request.signal.aborted) return;
           if (!eof || data.byteLength > length) return setBody({ status: 'previewTooLarge' });
           if (image) {
             url = URL.createObjectURL(new Blob([data], { type: kind }));
@@ -19743,18 +19747,30 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         };
         // Optional on older hosts. A file read/list is scoped to its source session even in a global panel.
         let workspaceFiles = null;
+        const sessionDir = (id) => {
+          try {
+            const row = service('sessions')?.list?.getSnapshot?.()?.byId?.[id];
+            return str(row?.projectionValues?.workingDirectory) || str(row?.cwd);
+          } catch { return ''; }
+        };
+        /** Harness 0.4 reads a file by its full path only, given as `{path}`; before, also by its path in the session's folder. */
+        const byFullPath = () => service('remote:workspaceFiles') !== undefined;
+        const fullPath = (sessionId, path) => {
+          const root = sessionDir(sessionId).replace(/[\\/]+$/, '');
+          return !root || FULL_PATH.test(path) ? path : path === '.' ? root : `${root}/${path}`;
+        };
         ctx.inject?.(['remote', 'remote.workspaceFiles'], (scope) => scope.effect(() => {
           const files = scope.remote?.workspaceFiles;
-          if (typeof files?.readBytes === 'function') workspaceFiles = files;
+          const at = (method) => (id, path, ...rest) => files[method](id, { path: fullPath(id, path) }, ...rest);
+          if (typeof files?.readBytes === 'function') {
+            workspaceFiles = byFullPath() ? { readBytes: at('readBytes'), ...(typeof files.list === 'function' ? { list: at('list') } : {}) } : files;
+          }
           return () => { workspaceFiles = null; };
         }));
         const env = {
           autoUpdate,
           workspaceFiles: () => workspaceFiles,
-          sessionDir: (id) => {
-            try { return str(service('sessions')?.list?.getSnapshot?.()?.byId?.[id]?.cwd); }
-            catch { return ''; }
-          },
+          sessionDir,
           // Asked at use: the workspace service may come up after this client does.
           canPickDirectory: () => directoryPicker() !== null,
           pickDirectory: () => (directoryPicker() ?? (() => null))(),
@@ -19817,13 +19833,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
           previewFile: (f) => {
             const sidebar = service('sidebarRight');
             if (!f?.sessionId || !f.path || typeof sidebar?.openResource !== 'function' || !openSession(f.sessionId)) return false;
-            let cwd;
-            try {
-              cwd = service('sessions')?.list?.getSnapshot?.()?.byId?.[f.sessionId]?.cwd;
-            } catch {
-              cwd = undefined;
-            }
-            const address = fileAddress(f.sessionId, typeof cwd === 'string' ? cwd : '', f.path);
+            const address = byFullPath() ? fileAddress(f.sessionId, '', fullPath(f.sessionId, f.path)) : fileAddress(f.sessionId, sessionDir(f.sessionId), f.path);
             const until = Date.now() + 5000;
             const place = () => {
               try {

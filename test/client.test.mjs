@@ -6954,20 +6954,22 @@ test('chat: hosts without workspace file reads keep the native preview, open and
 });
 
 // Ada relays a file from a task whose session works in the project folder.
-async function openWorkspacePreview(list) {
+async function openWorkspacePreview(list, { name = 'result.md', services = {}, blob = false } = {}) {
   const sessionId = 'ticket-tworking1';
   const cwd = PROJECTS[0].dir;
-  const file = { name: 'result.md', path: `${cwd}/result.md`, sessionId, seq: 12, index: 0 };
+  const file = { name, path: `${cwd}/${name}`, sessionId, seq: 12, index: 0 };
   const reads = [];
   const readBytes = async (id, path) => {
     reads.push([id, path]);
-    return { ok: true, value: { data: new TextEncoder().encode(path), eof: true } };
+    const data = new TextEncoder().encode(path.path ?? path);
+    return { ok: true, value: { data: blob ? new Blob([data]) : data, eof: true } };
   };
   const v = await threadsChat({
     items: [{ ...mainItems()[2], delivered: [file] }],
     services: {
       sessions: { list: { getSnapshot: () => ({ byId: { [sessionId]: { cwd } } }) } },
       remote: { workspaceFiles: { list, readBytes } },
+      ...services,
     },
   });
   click(v.tree, 'data-dsh-bots-delivered-preview', file.name);
@@ -7013,6 +7015,39 @@ test('preview folder browses the source task’s workspace from a delivered card
   assert.deepEqual(v.reads.at(-1), [v.sessionId, 'docs/设计 说明.md']);
   assert.deepEqual(calls.map(([id, path]) => [id, path]), ['.', 'docs', '.', 'docs'].map((path) => [v.sessionId, path]));
   assert.ok(calls.every(([, , signal]) => signal instanceof AbortSignal));
+});
+
+test('on Harness 0.4 a preview asks for files and folders by their full path, and reads the Blob it gets', async () => {
+  const cwd = PROJECTS[0].dir;
+  const calls = [];
+  const v = await openWorkspacePreview(async (sessionId, at, signal) => {
+    calls.push([sessionId, at]);
+    assert.ok(signal instanceof AbortSignal);
+    return folderListing('', at.path === cwd ? [{ name: 'docs', type: 'directory' }] : [{ name: 'notes.md', type: 'file' }]);
+  }, { services: { 'remote:workspaceFiles': {} }, blob: true });
+  await v.rerender();
+  assert.deepEqual(v.reads, [[v.sessionId, { path: `${cwd}/result.md` }]]);
+  assert.match(collect(v.pane()).join(' '), new RegExp(`${cwd}/result\\.md`));
+  await v.folderClick('toggle');
+  await v.folderClick('entry', 'docs');
+  await v.folderClick('entry', 'docs/notes.md');
+  assert.deepEqual(calls, [cwd, `${cwd}/docs`].map((path) => [v.sessionId, { path }]));
+  assert.deepEqual(v.reads.at(-1), [v.sessionId, { path: `${cwd}/docs/notes.md` }]);
+});
+
+test('a file opened beside its conversation is addressed by its full path on Harness 0.4, by its path in the folder before', async () => {
+  const cwd = PROJECTS[0].dir;
+  for (const [services, path] of [[{ 'remote:workspaceFiles': {} }, `${cwd}/report.docx`], [{}, 'report.docx']]) {
+    const resources = [];
+    let mounted;
+    const v = await openWorkspacePreview(undefined, { name: 'report.docx', services: {
+      ...services,
+      uiWorkspace: { openSession: (id) => { mounted = id; } },
+      sidebarRight: { mounted: { getSnapshot: () => mounted }, openResource: (address) => resources.push(address) },
+    } });
+    findAll(v.pane(), (n) => n.type === 'button' && n.props.className === 'dshb-link').at(-1).props.onClick();
+    assert.deepEqual(resources, [`dsh-resource://file/session/${v.sessionId}/${path}`]);
+  }
 });
 
 test('preview folder cancels a collapsed request and ignores its late response after reopening', async () => {
