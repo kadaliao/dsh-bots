@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **Local apps start when they are used, and stop when idle.** Every app a bot is connected to used to start as soon as a conversation was loaded, one set for its home, each task and each thread, and never stopped when idle; updating Bots started them all again at once, which took a lot of memory with many bots and apps. Now opening a conversation, a restart and an update start no local app: the first call of one of its tools does (that call takes a few seconds more), at most 2 at a time. It stops after 10 minutes without a call, or when its task ends; Playwright and custom local servers stop only after an hour without a call, because the open pages are gone then. An update waits for the old processes to end before it loads the new version. **The first run after updating starts each local app once**, to note which tools it has, then stops it; so do connecting an app for the first time and changing its settings. Remote apps such as Stripe and GitHub have no process here and work as before. See [Built on what Harness already does](docs/guide.en.md#built-on-what-harness-already-does).
+
 ## 0.46.0 — 2026-12-30
 
 - **Bots estimates how many people use it: on by default, and you can switch it off.** The first time it runs in a day, a week and a month, it downloads a tiny file from the public CDN jsDelivr, and the number of users is estimated from the download counts jsDelivr publishes. No device ID and nothing about you is sent; the author sees only totals, which anyone can look up. **To stay out of it, switch off Count this computer among Bots' users under Settings → General → Privacy**; the first download waits until Harness has run for 10 minutes, so there is time to do that after an update. The privacy policy says so too. See [Number of users](docs/guide.en.md#number-of-users).
