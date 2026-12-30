@@ -5,11 +5,13 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 process.env.DSH_HOME = mkdtempSync(join(tmpdir(), 'bots-app-runtime-'));
+// Memory keeps its files under the home folder unless told otherwise.
+process.env.HOME = mkdtempSync(join(tmpdir(), 'bots-app-runtime-home-'));
 const { createAppRuntime, IDLE_MS, mcpOpener, START_LIMIT, STATEFUL_IDLE_MS } = await import('../lib/app-runtime.mjs');
 const { apply } = await import('../index.js');
 
@@ -525,5 +527,84 @@ test('the plugin: an app stops with its task, and with a conversation Harness le
   h.emit('agent/disposed', { agent: home });
   await settle();
   assert.equal(mcp.up().length, 0, 'the conversation is gone');
+  await h.unload();
+});
+
+test('the plugin: the folder of a Memory file is made before the app starts, not by looking at the state', async () => {
+  const mcp = fakeMcp({ notes: { tools: { add: {} } } });
+  const h = harness(mcp);
+  const api = h.boot();
+  const app = api.library.save({ template: 'memory', name: 'Notes', serverName: 'notes' });
+  api.store.save({ name: 'Nora', sessionId: 'home-Nora', connections: [{ app: app.id }] });
+  const folder = join(process.env.HOME, '.dsh', 'bots', 'memory');
+  rmSync(folder, { recursive: true, force: true });
+  assert.equal(api.state().apps.find((a) => a.id === app.id).issue, '');
+  assert.equal(existsSync(folder), false);
+  const nora = h.load('home-Nora');
+  assert.equal(statSync(folder).isDirectory(), true);
+  await settle(60);
+  // Gone again before a call starts the app.
+  rmSync(folder, { recursive: true });
+  await mcp.layer(nora).tools.get('mcp__notes__add').execute({ q: 'x' }, { agent: nora });
+  assert.equal(mcp.up()[0].config.env.MEMORY_FILE_PATH, join(folder, 'nora.jsonl'));
+  assert.equal(statSync(folder).isDirectory(), true);
+  await h.unload();
+});
+
+test('the plugin: a Memory file that cannot be written keeps the app off and says why, until it can', async () => {
+  const mcp = fakeMcp({ diary: { tools: { add: {} } } });
+  const h = harness(mcp);
+  const api = h.boot();
+  const dir = mkdtempSync(join(tmpdir(), 'bots-diary-'));
+  const app = api.library.save({ template: 'memory', name: 'Diary', serverName: 'diary', values: { MEMORY_FILE_PATH: join(dir, 'ok', '{bot}.jsonl') } });
+  const bots = ['Ida', 'Otto'].map((name) => api.store.save({ name, sessionId: `home-${name}`, connections: [{ app: app.id }] }));
+  const ida = h.load('home-Ida');
+  await settle(60);
+  const started = mcp.processes.length;
+  const issues = () => {
+    const s = api.state();
+    return [s.apps.find((a) => a.id === app.id).issue, ...bots.map((b) => s.bots.find((x) => x.id === b.id).appIssues[app.id])];
+  };
+  assert.deepEqual(issues(), ['', undefined, undefined]);
+
+  // The folder it should be in is a file.
+  writeFileSync(join(dir, 'taken'), 'x');
+  api.library.save({ id: app.id, values: { MEMORY_FILE_PATH: join(dir, 'taken', '{bot}.jsonl') } });
+  await settle(60);
+  const [onApp, onIda, onOtto] = issues();
+  assert.ok(onIda.startsWith(`Memory cannot write ${join(dir, 'taken', 'ida.jsonl')}: E`), onIda);
+  assert.equal(onApp, onIda);
+  assert.equal(onOtto, undefined, 'its conversation is not loaded: nothing was tried for it');
+  assert.equal(mcp.processes.length, started, 'not started');
+
+  // Another place: what was wrong with the last one is not said any more.
+  api.library.save({ id: app.id, values: { MEMORY_FILE_PATH: join(dir, 'other', '{bot}.jsonl') } });
+  assert.deepEqual(issues(), ['', undefined, undefined]);
+  await settle(60);
+
+  // It breaks once the tools are known: the bot is told why, and the next call after it is mended works.
+  rmSync(join(dir, 'other'), { recursive: true });
+  writeFileSync(join(dir, 'other'), 'x');
+  const add = () => mcp.layer(ida).tools.get('mcp__diary__add').execute({ q: 'x' }, { agent: ida });
+  await assert.rejects(add(), /Diary did not start: Memory cannot write .*ida\.jsonl: E.*tell the user/);
+  assert.match(issues()[1], /cannot write/);
+  assert.equal(mcp.up().length, 0);
+  rmSync(join(dir, 'other'));
+  await add();
+  assert.deepEqual(issues(), ['', undefined, undefined]);
+  await h.unload();
+});
+
+test('the plugin: an app started with the conversation stays off as well when its file cannot be written', async () => {
+  // A Harness without scopes of a plugin's own.
+  const h = harness({ ...fakeMcp({}), createScope: undefined });
+  const api = h.boot();
+  const dir = mkdtempSync(join(tmpdir(), 'bots-direct-'));
+  writeFileSync(join(dir, 'taken'), 'x');
+  const apps = ['taken', 'fine'].map((folder) => api.library.save({ template: 'memory', name: folder, serverName: folder, values: { MEMORY_FILE_PATH: join(dir, folder, 'all.jsonl') } }));
+  const bot = api.store.save({ name: 'Dora', sessionId: 'home-Dora', connections: apps.map((a) => ({ app: a.id })) });
+  h.load('home-Dora');
+  assert.deepEqual(h.direct, ['fine']);
+  assert.deepEqual(Object.keys(api.state().bots.find((b) => b.id === bot.id).appIssues), [apps[0].id]);
   await h.unload();
 });
