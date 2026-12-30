@@ -44,4 +44,6 @@ Harness 放在反向代理的子路径下时怎么用 Bots，见[安装](docs/gu
 
 给分高峰、空闲时段计价的模型按时段填价格，见[用量](docs/guide.md#用量)。
 
+本机应用在 bot 第一次调用时才启动，闲置后自动停掉，见[能力、技能、应用、定时任务](docs/guide.md#充分利用-harness-已有的能力)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).

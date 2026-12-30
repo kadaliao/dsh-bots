@@ -470,6 +470,17 @@ chat app goes to the first bot that had it on. Apps keep their ids (chat pairing
 before is kept as `bots.json.bak-0.22`, and each bot's `apps` as it was moved stays in `bots.json` for going back to 0.22
 (dropped in 0.24).
 
+**When a local app runs** (`lib/app-runtime.mjs`). An app with `transport: 'stdio'` is a process. A Session gets stand-ins of its
+tools (`mcp__<serverName>__<tool>`), registered in the Session's own scope from `app-tools.json`: `{ apps: { [serverName]:
+{ key /* SHA-256 of the app's MCP client configuration */, tools: { name, description, parameters, output }[], instructions } } }`.
+The first call mounts Harness's MCP client in a private scope and passes the call to it; calls of one Session share that
+process, two Sessions never do. At most 2 start at a time. It stops 10 minutes after the last call (`playwright` and `mcp-stdio`:
+1 hour) unless the Session is running, when its ticket ends (but those two), when the app or the bot changes, and with the
+Session or the plugin; the plugin's disposal waits for it. The server's instructions and resources are passed on too. When `app-tools.json`
+has no entry of that `key`, the app is started once for all Sessions to list its tools, then stopped; a failure is tried again after 15 and 60 s,
+then when a Session with it starts a turn. Remote apps (`streamable-http`) are connected with each Session. So are local
+ones on a Harness without `createScope` in `@deepseek-ai/dsh-scope` or a view of a scope's tools.
+
 | Method | Path | Body | Answer |
 |---|---|---|---|
 | GET | `apps/external` | – | `{ items: { from, name, serverName, template, config /* values masked */ }[] }`: MCP servers found in the configs of Codex, Claude Code, Claude Desktop, Cursor, Windsurf, Gemini and opencode |
