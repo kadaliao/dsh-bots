@@ -255,6 +255,15 @@
   "priceWindowNoDays": "{name}: pick at least one day.",
   "priceWindowOverlap": "{name} overlaps {other}.",
   "priceZoneBad": "Enter a time zone such as Asia/Shanghai.",
+  "taskModels": "Models for tasks",
+  "taskModelsHint": "Whoever hands this bot a task, usually the dispatcher, may pick one of these for it, going by what you say each is for. When none clearly fits, the task runs on the model above. You can also name one in your message. A task keeps its model to the end.",
+  "taskModelAdd": "Add a model…",
+  "taskModelWhen": "What it is for, e.g. small fixes, looking things up",
+  "taskModelRemove": "Remove {model}",
+  "taskModelOwn": "The bot’s own model",
+  "taskModelRetry": "Model for the retry",
+  "taskModelChosen": "{model}, chosen for this task",
+  "importLeft_taskModel": "Model {name}, listed for its tasks, is not available here and was left out",
   "apps": {
     "keenable": {
       "name": "Keenable Search",

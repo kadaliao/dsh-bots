@@ -37,7 +37,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 
 import { createLocalArtifacts, localOrigin, nativeAvailable, viewerAllowed } from './lib/local-artifacts.mjs';
-import { createStore, initialsOf, slugify, SKILL_RE, PALETTE, MAX_SKILLS, MAX_SKILLS_ON } from './lib/store.mjs';
+import { createStore, initialsOf, modelRef, slugify, SKILL_RE, PALETTE, MAX_SKILLS, MAX_SKILLS_ON, taskModelsOf } from './lib/store.mjs';
 import { appFiles, artifactOrigin, catalog as appCatalog, CATEGORIES, COMPUTER_USE, IMAGES_PLUGIN, mcpConfigFor, missingFields, prepareFile } from './lib/apps.mjs';
 import { botsUsing, connectedApps, createAppStore, isChannelApp, MAX_CONNECTIONS, maskApp, unmaskApp } from './lib/app-store.mjs';
 import { planAppsMigration } from './lib/apps-migration.mjs';
@@ -51,7 +51,7 @@ import { createUnfurler } from './lib/unfurl.mjs';
 import { isLogoName, withLogo } from './lib/logos.mjs';
 import { SECRET_MASK, CHANNEL_LABELS, channelEntry, channelIssue, createChannels, credentialsOf, askKeyHow, threadNote, turnFailedText } from './lib/channels.mjs';
 import { clipLine, createActivity, scrub } from './lib/activity.mjs';
-import { describeTiming, dmBody, dmHeader, isNoReply, NO_REPLY, noWaitReason, personaText, reportsGoDirect, ROUTER_DENY, textOf, timingFrom, timingOfEntry, troubleGoesToRequester } from './lib/prompt.mjs';
+import { describeTiming, dmBody, dmHeader, isNoReply, NO_REPLY, noWaitReason, personaText, reportsGoDirect, ROUTER_DENY, taskModelsText, textOf, timingFrom, timingOfEntry, troubleGoesToRequester } from './lib/prompt.mjs';
 import { isScheduledTraffic, scheduledTasks } from './lib/scheduled.mjs';
 import { MAX_TEAMS, commandsProblem, createSettings, normalizeTeamMeta, priceWindowsProblem } from './lib/settings.mjs';
 import { createPriceCatalog, priceOf } from './lib/prices.mjs';
@@ -2785,12 +2785,27 @@ export function apply(ctx, config, deps = {}) {
     const parsed = parseThreadKey(key);
     return { key, kind: th?.kind ?? parsed?.kind ?? '', label: th?.label ?? threadLabel(key) };
   };
+  /** The model a ticket works on: its Session's now, else its last call's, else the one it is to start on; null when only Harness knows. */
+  function modelOfTicket(t, calls) {
+    const planned = t.model ?? store.get(t.botId)?.model;
+    // Not started, or another model was picked and it has not gone on yet.
+    if (t.modelDue || !t.sessionId) return planned ? selectionOf(planned) : null;
+    const agent = agents()?.get?.(t.sessionId);
+    const now = agent ? modelNow(agent) : null;
+    if (now) return now;
+    const last = calls.findLast((r) => r.tk === t.id && r.r === 'chat' && r.p && r.m);
+    if (last) return { provider: last.p, model: last.m };
+    return planned ? selectionOf(planned) : null;
+  }
   /** One ticket in full for the panel (`TicketView`): the row, the text, reports, Threads, runs with their cost. */
   function ticketView(t) {
     const overrides = settings.get().prices;
     const catalog = prices.peek();
     const running = [...openTasks.values()].map(({ log, size, replied, ...x }) => x);
-    const use = ticketUsage({ calls: ledger.calls(), tasks: ledger.tasks(), running }, t.id, (m) => priceOf(m, overrides, catalog));
+    const calls = ledger.calls();
+    const use = ticketUsage({ calls, tasks: ledger.tasks(), running }, t.id, (m) => priceOf(m, overrides, catalog));
+    const runsOn = modelOfTicket(t, calls);
+    const choices = taskModelsOf(store.get(t.botId));
     return {
       ...ticketRow(t),
       text: t.text,
@@ -2808,6 +2823,10 @@ export function apply(ctx, config, deps = {}) {
       ...(t.stalledAt ? { stalledAt: t.stalledAt } : {}),
       ...(t.retries ? { retries: t.retries } : {}),
       ...(t.fallback && !t.fallback.over ? { fallback: t.fallback } : {}),
+      // The model it works on, the one chosen for it, and those a retry may choose (#131).
+      ...(runsOn ? { runsOn } : {}),
+      ...(t.model ? { model: t.model } : {}),
+      ...(choices.length ? { taskModels: choices } : {}),
       reports: t.reports.map((r) => {
         const standing = questionState(t, r);
         return {
@@ -3398,27 +3417,55 @@ export function apply(ctx, config, deps = {}) {
     } catch {
       // A title is cosmetic.
     }
-    if (bot.model) {
-      try {
-        agent.model?.select?.(selectionOf(bot.model));
-      } catch {
-        // The default model stays.
-      }
-    }
+    selectFor(t.id, bot, agent);
     return agent;
   }
 
-  /** A ticket opened again after it ended on the fallback model starts over on the bot's own (`tickets.resume` says so). */
-  function ownModelAgain(id, bot, agent) {
-    const f = tickets.get(id)?.fallback;
-    if (!f?.over) return;
-    const own = bot.model ?? f.from;
+  /** Put a ticket's Session on the model it works with: the one chosen for it (#131), else its bot's, else `other`. */
+  function selectFor(id, bot, agent, other = null) {
+    const chosen = tickets.get(id)?.model;
+    if (chosen) {
+      try {
+        agent.model?.select?.(selectionOf(chosen));
+        return;
+      } catch (error) {
+        ctx.logger?.warn?.(`bots: task ${id} could not work on ${modelRef(chosen)}, so it takes its bot's own model: ${error?.message ?? error}`);
+        tickets.patch(id, { model: undefined });
+      }
+    }
+    const own = bot.model ?? other;
     try {
       if (own) agent.model?.select?.(selectionOf(own));
     } catch {
       // It goes on with the model it has.
     }
-    tickets.patch(id, { fallback: undefined });
+  }
+
+  /**
+   * A ticket opened again after it ended on the fallback model starts over on its own (`tickets.resume` says so), and
+   * one the person picked another model for starts on that (`modelDue`, kept until its Session has it).
+   */
+  function ownModelAgain(id, bot, agent) {
+    const { fallback: f, modelDue } = tickets.get(id) ?? {};
+    if (!f?.over && !modelDue) return;
+    // For a bot with no model of its own: Harness's default when the person asked for the bot's own, else what the task had.
+    selectFor(id, bot, agent, modelDue ? modelOfBot(null) : f.from);
+    tickets.patch(id, { fallback: undefined, modelDue: undefined });
+  }
+
+  /**
+   * The model a task of `bot` is to work on, from `ref` (`provider::model`): one of its task models, or null for its own
+   * (also when `ref` is empty). Any other is refused with the choices.
+   */
+  function taskModelArg(bot, ref) {
+    const key = String(ref ?? '').trim();
+    if (!key) return null;
+    const list = taskModelsOf(bot);
+    const hit = list.find((m) => modelRef(m) === key);
+    if (hit) return selectionOf(hit);
+    const own = bot?.model ? modelRef(bot.model) : '';
+    if (own === key) return null;
+    throw new Error(`"${key}" is not a model for tasks of ${handleOf(bot?.id)}. ${list.length ? `Choose one of ${list.map(modelRef).join(', ')}, or leave` : 'Leave'} \`model\` out for its own${own ? ` (${own})` : ''}`);
   }
 
   /** How a ticket's requester appears as a message source in the worker's Session. */
@@ -3906,7 +3953,7 @@ export function apply(ctx, config, deps = {}) {
    * once the ticket exists and before it starts (the dispatcher counts it toward a need there, which
    * may file it under a project).
    */
-  async function openTicket(sender, target, text, senderSessionId, { title, thread: chosen, relay = false, projectId = '', onCreate = null, images: refs = [], files = [] } = {}) {
+  async function openTicket(sender, target, text, senderSessionId, { title, thread: chosen, relay = false, projectId = '', onCreate = null, images: refs = [], files = [], model = null } = {}) {
     const body = String(text ?? '').trim();
     if (body === '') throw new Error('text must not be empty');
     // The dispatcher only hands out (Bots 0.10; 0.9 let it hand work to itself): the work goes to a teammate.
@@ -3935,6 +3982,7 @@ export function apply(ctx, config, deps = {}) {
       projectId: parent?.projectId || projectId,
       images: refs.map((r) => r.attachmentId),
       files,
+      model,
     });
     store.log({ from: sender.id, to: target.id, text: body, kind: 'dm', ticket: t.id, scheduled, ...topicFieldsOf(t), ...imageIdsOf(refs), ...filesOf(files) });
     if (onCreate) {
@@ -4104,13 +4152,18 @@ export function apply(ctx, config, deps = {}) {
   /**
    * A retry: open the ticket again and hand the assignment over afresh. From the panel (`by`
    * 'user', even one the user stopped), or from the requester (`sender`, a bot, with its Session);
-   * a requester cannot retry a ticket the user stopped.
+   * a requester cannot retry a ticket the user stopped. `model`: the model it goes on with
+   * ({@link taskModelArg}); left out, the one it had.
    */
-  async function retryTicket(t, { sender = null, senderSessionId = '' } = {}) {
+  async function retryTicket(t, { sender = null, senderSessionId = '', model } = {}) {
+    // A model it cannot have is refused before anything changes.
+    const chosen = model === undefined ? undefined : taskModelArg(store.get(t.botId), model);
     const { back, undo } = takeUp(t, { force: !sender });
     if (back === null && sender && !t.archivedAt) throw new Error(`task ${t.id} was stopped by the user; it stays stopped (open a new task if the work is still wanted)`);
     if (!back) throw new Error(`task ${t.id} is archived; open a new task instead`);
     tickets.touch(back.id, sender ? { requester: true } : { human: true });
+    // Its Session gets it with the message below, which may wait for a slot (`ownModelAgain`).
+    if (chosen !== undefined) tickets.patch(back.id, { model: chosen ?? undefined, modelDue: true });
     if (!back.startedAt) {
       await pump();
       return tickets.get(back.id) ?? back;
@@ -4328,7 +4381,7 @@ export function apply(ctx, config, deps = {}) {
       const cur = tickets.get(t.id);
       if (!cur || cur.ended || agentStatusOf(cur.sessionId) === 'running') return;
       const agent = agents()?.get?.(cur.sessionId);
-      const from = agent ? modelNow(agent) ?? store.get(cur.botId)?.model : null;
+      const from = agent ? modelNow(agent) ?? cur.model ?? store.get(cur.botId)?.model : null;
       try {
         agent.model.select(selectionOf(model));
       } catch (e) {
@@ -5690,11 +5743,11 @@ export function apply(ctx, config, deps = {}) {
     return agent ? (agent.status === 'running' ? 'running' : 'idle') : 'offline';
   }
 
-  /** Put `bot`'s model on its open conversations. A task on the fallback model stays there unless the model is a new choice (`chosen`). */
+  /** Put `bot`'s model on its open conversations. A task with a model chosen for it (#131) keeps that; one on the fallback model stays there unless the model is a new choice (`chosen`). */
   function applyModel(bot, chosen = false) {
     if (!bot.model) return;
     const live = agents();
-    const open = tickets.list({ botId: bot.id, open: true }).filter((t) => chosen || !t.fallback);
+    const open = tickets.list({ botId: bot.id, open: true }).filter((t) => !t.model && (chosen || !t.fallback));
     for (const t of open) if (t.fallback) tickets.patch(t.id, { fallback: undefined });
     const ids = [bot.sessionId, ...discussions.list({ botId: bot.id, archived: false }).map((d) => d.sessionId), ...open.map((t) => t.sessionId)].filter(Boolean);
     for (const id of ids) {
@@ -6313,7 +6366,7 @@ export function apply(ctx, config, deps = {}) {
           // Its team (0.16), by id and name, as bot_create and bot_update take it.
           const team = b.team && b.role !== 'primary' ? teamsHere().find((x) => x.id === b.team) : undefined;
           const on = team ? `, team ${team.id} (${team.name.en})${b.lead ? ', lead' : ''}` : '';
-          return [`${card(b)} [${botStatus(b)}${open ? ' in its own conversation' : ''}${on}${open ? `, ${open}` : ''}]${b.bio ? `: ${b.bio}` : ''}`, sk.length ? `  skills: ${sk.join(', ')}` : '', ap.length ? `  apps: ${ap.join(', ')}` : '', ts.length ? `  scheduled: ${ts.join('; ')}` : ''].filter(Boolean).join('\n');
+          return [`${card(b)} [${botStatus(b)}${open ? ' in its own conversation' : ''}${on}${open ? `, ${open}` : ''}]${b.bio ? `: ${b.bio}` : ''}`, sk.length ? `  skills: ${sk.join(', ')}` : '', ap.length ? `  apps: ${ap.join(', ')}` : '', ts.length ? `  scheduled: ${ts.join('; ')}` : '', taskModelsOf(b).length ? `  task models: ${taskModelsText(b)}` : ''].filter(Boolean).join('\n');
         }));
         return { ok: true, text: lines.length ? lines.join('\n') : 'No bots yet.', bots: bots.map(face) };
       },
@@ -6439,6 +6492,7 @@ export function apply(ctx, config, deps = {}) {
         ticket: { type: 'string', description: 'Id of an open task to add this message to.' },
         status: { type: 'string', enum: REPORT_STATUSES, description: 'Only for a report from a task conversation, where it is required: progress (an update worth keeping), done (with the result), blocked, question. Leave it out of a message to another bot: progress is ignored there, and from a task conversation the others are refused.' },
         title: { type: 'string', description: 'A short title for a new task; taken from the first line of text when left out.' },
+        model: { type: 'string', description: 'Only for a new task: the model it works on, one of the "Task models" listed for that bot (provider::model). Leave it out for the bot\'s own model, and when you are not sure.' },
         thread: { type: 'string', description: 'Only when this turn involves several topics or chats (the panel and a chat count as two): the thread (as the message header "(thread …)" shows it, or `panel` for the panel itself) the new task, or the message added to a task, is for. A new task then answers there, and follow-ups there reach it. Left out then, a new task is refused with the choices.' },
         report_to: { type: 'string', enum: ['thread', 'me'], description: 'For a new task: "thread" (default) — its bot answers the person in the topic or chat the request came from; "me" — its reports come back to you.' },
         need: { type: 'string', description: 'Dispatcher only: the person\'s request this task serves. For a new request, restate it for the person in one short line in their language, saying what they get (not who does it); tasks for the same request pass the same line or the need id the first call returned. For more work on an open need ("Open needs: …"), its id (n…) or its card (OPC-12).' },
@@ -6498,6 +6552,8 @@ export function apply(ctx, config, deps = {}) {
         if (status && mine && status !== 'progress') throw new Error(`nothing was sent: \`status\` "${status}" is for reports to whoever asked for task ${mine.id}. To report, leave out \`to\` and \`ticket\`; to message ${named ? `@${named.handle}` : 'another bot'}, leave out \`status\` (or pass "progress", which is ignored there)`);
         const ignored = status ? ` \`status\` was ignored: it is only for reports${mine ? ` to whoever asked for task ${mine.id} (leave out "to" and "ticket")` : ' from a task conversation'}.` : '';
         const unreported = status ? { statusIgnored: true } : {};
+        const wantModel = String(args.model ?? '').trim();
+        const sameModel = wantModel ? ' `model` was ignored: only a new task is given one.' : '';
 
         const chosen = typeof args.thread === 'string' && args.thread.trim() !== '' ? threadRef(args.thread, sessionId) : '';
         // The images it carries (Bots 0.17): those named, else the ones that came with this turn (or with this task).
@@ -6572,7 +6628,7 @@ export function apply(ctx, config, deps = {}) {
           const need = routing ? needOf(next) : undefined;
           // A task held up by the person (Bots 0.17.2): adding more does not move it; they have to answer.
           const held = waitingFor(next) ? ` It waits for ${waitingFor(next)}: ${answerThere(next)}; your message reaches it after that.` : '';
-          return { ok: true, text: `Added to task ${next.id} (${stageOf(next)}${waits}).${carries(added, addedFiles)}${held} ${after}; do not wait for it.${needText(need)}${ignored}`, ticket: row(next), ...(need ? { need: { id: need.id, title: need.title } } : {}), to: face(target), from: face(sender), ...unreported };
+          return { ok: true, text: `Added to task ${next.id} (${stageOf(next)}${waits}).${carries(added, addedFiles)}${held} ${after}; do not wait for it.${needText(need)}${ignored}${sameModel}`, ticket: row(next), ...(need ? { need: { id: need.id, title: need.title } } : {}), to: face(target), from: face(sender), ...unreported };
         }
         if (!named) throw new Error(mine ? 'say which bot with `to`, or leave it out and give a `status` to report on your task' : 'say which bot with `to`');
 
@@ -6582,7 +6638,7 @@ export function apply(ctx, config, deps = {}) {
           await deliver(sender, named, args.text, sessionId, ownImages, ownFiles);
           return {
             ok: true,
-            text: `Delivered to @${named.handle}, the dispatcher, in its own conversation:${carries(ownImages, ownFiles)} it does no work itself, so this opens no task. It tells the person what they should know; if it answers you, the answer ${mine ? 'arrives here' : 'reaches you'} by itself (do not wait for it). Work you need done goes to the teammate who does it.${ignored}`,
+            text: `Delivered to @${named.handle}, the dispatcher, in its own conversation:${carries(ownImages, ownFiles)} it does no work itself, so this opens no task. It tells the person what they should know; if it answers you, the answer ${mine ? 'arrives here' : 'reaches you'} by itself (do not wait for it). Work you need done goes to the teammate who does it.${ignored}${sameModel}`,
             to: face(named),
             from: face(sender),
             ...unreported,
@@ -6602,6 +6658,7 @@ export function apply(ctx, config, deps = {}) {
         if (sender && sessionId && (mine || isHomeOf(sender, sessionId))) {
           const relay = String(args.report_to ?? '').trim().toLowerCase() === 'me';
           if (!mine) checkCardTurn();
+          const model = taskModelArg(named, wantModel);
           let need;
           // Counted toward its need before it starts, so it works in the need's project from its first step.
           const onCreate = (made) => {
@@ -6612,7 +6669,7 @@ export function apply(ctx, config, deps = {}) {
             // Work for a card a hook filed says so to whoever does it (Bots 0.34).
             if (hookOf(need) && turnAsks.every((a) => a.via === 'hook')) tickets.patch(made.id, { origin: { ...made.origin, ...hookOf(need) } });
           };
-          const t = await openTicket(sender, named, args.text, sessionId, { title: args.title, thread: chosen, relay, projectId: projectArg?.id ?? '', onCreate, images: ownImages, files: ownFiles });
+          const t = await openTicket(sender, named, args.text, sessionId, { title: args.title, thread: chosen, relay, projectId: projectArg?.id ?? '', onCreate, images: ownImages, files: ownFiles, model });
           if (need) need = needs.get(need.id) ?? need;
           const stage = stageOf(t);
           const who = named.id === sender.id ? 'yourself' : `@${named.handle}`;
@@ -6622,13 +6679,13 @@ export function apply(ctx, config, deps = {}) {
           const said =
             stage === 'failed'
               ? `Task ${t.id} for ${who} could not start: ${t.error ?? 'unknown error'}.${ignored}${triageText(t) ? `\n${triageText(t)}` : ''}`
-              : `Opened task ${t.id} for ${who} (${stage === 'queued' ? 'queued: it starts when another task finishes' : stage}).${carries(ownImages, ownFiles)} ${answer}${needText(need)}${ignored}`;
+              : `Opened task ${t.id} for ${who}${t.model ? ` on ${modelRef(t.model)}` : ''} (${stage === 'queued' ? 'queued: it starts when another task finishes' : stage}).${carries(ownImages, ownFiles)} ${answer}${needText(need)}${ignored}`;
           return { ok: stage !== 'failed', text: said, ticket: row(t), stage, ...(need ? { need: { id: need.id, title: need.title } } : {}), to: face(named), from: face(sender), ...unreported };
         }
         // Into the other bot's home: the user, from a conversation that belongs to no bot.
         if (chosen) throw new Error('`thread` is for opening a task; this message goes to the bot\'s own conversation, so leave it out');
         await deliver(sender ?? null, named, args.text, sessionId, ownImages, ownFiles);
-        return { ok: true, text: `Delivered to @${named.handle}.${carries(ownImages, ownFiles)} Its answer will arrive as a new message; continue with other work or end your turn.${ignored}`, to: face(named), from: face(sender), ...unreported };
+        return { ok: true, text: `Delivered to @${named.handle}.${carries(ownImages, ownFiles)} Its answer will arrive as a new message; continue with other work or end your turn.${ignored}${sameModel}`, to: face(named), from: face(sender), ...unreported };
       },
     }),
     defineTool({
@@ -7297,9 +7354,17 @@ export function apply(ctx, config, deps = {}) {
     } catch {
       // The key may be gone already.
     }
-    // Bots on it go back to the Harness default.
-    for (const b of store.list()) if (b.model?.provider === route) store.save({ id: b.id, model: null });
+    leaveProvider(route);
     return { ok: true };
+  }
+  /** A provider is gone: bots on it go back to the Harness default, and its models are task models no more (#131). */
+  function leaveProvider(route) {
+    for (const b of store.list()) {
+      const own = b.model?.provider === route;
+      const offered = b.taskModels ?? [];
+      const taskModels = offered.filter((m) => m.provider !== route);
+      if (own || taskModels.length !== offered.length) store.save({ id: b.id, ...(own ? { model: null } : {}), taskModels });
+    }
   }
   async function testEndpoint(body) {
     let key = String(body.key ?? '').trim();
@@ -7354,7 +7419,7 @@ export function apply(ctx, config, deps = {}) {
     // Only what connecting added goes: a route the user had configured before stays.
     if (route && piProviders()[CODEX_ROUTE]) {
       await writeProvider(CODEX_ROUTE, undefined);
-      for (const b of store.list()) if (b.model?.provider === CODEX_ROUTE) store.save({ id: b.id, model: null });
+      leaveProvider(CODEX_ROUTE);
     }
     return { ok: true };
   }
@@ -8474,10 +8539,12 @@ export function apply(ctx, config, deps = {}) {
       }
       const model = modelHere(b.model) ? b.model : null;
       if (b.model && !model) skipped.push({ bot: handle, kind: 'model', name: b.model.model });
+      for (const m of b.taskModels) if (!modelHere(m)) skipped.push({ bot: handle, kind: 'taskModel', name: m.model });
       const bot = store.save(
         {
           name: b.name, handle, bio: words(b.bio), persona: words(b.persona), avatar: b.avatar, skills, model,
           ...(b.fallbackModel && modelHere(b.fallbackModel) ? { fallbackModel: b.fallbackModel } : {}),
+          taskModels: b.taskModels.filter(modelHere).map((m) => ({ ...m, when: words(m.when) })),
           // What a new bot starts without stays off, whatever the file says.
           tools: { deny: [...new Set([...newBotTools().deny, ...b.toolsOff])] },
         },
@@ -9434,7 +9501,7 @@ export function apply(ctx, config, deps = {}) {
           case 'close':
             return { ok: true, ...ticketView(endTicket(t, { by: 'user', outcome: 'done' })) };
           case 'retry':
-            return { ok: true, ...ticketView(await retryTicket(t)) };
+            return { ok: true, ...ticketView(await retryTicket(t, { model: body.model })) };
           case 'message':
             return { ok: true, ...ticketView(await taskPageSend(t, body.text, { answers: body.answers, images: imageRefs(body.images), files: resolveFiles(ticketFolder(t), body.files) })) };
           default:

@@ -28,6 +28,18 @@ test('a file is read with care: what is not one says so, what is odd in it is dr
   for (const k of ['id', 'role', 'autoApprove', 'approvalRules']) assert.equal(k in b, false);
 });
 
+test('models for tasks (#131) go along without keys in their notes, and are read with care', () => {
+  const bot = { id: 'b1', name: 'Ada', handle: 'ada', role: 'bot', model: null, taskModels: [{ provider: 'p', model: 'm', when: `Quick things, ${KEY}` }] };
+  const { file, removed } = packBots({ bots: [{ bot }] });
+  assert.deepEqual([file.bots[0].taskModels, removed], [[{ provider: 'p', model: 'm', when: 'Quick things, <removed>' }], 1]);
+  assert.deepEqual(readPack(file).bots[0].taskModels, file.bots[0].taskModels);
+  const odd = Array.from({ length: 20 }, (_, i) => ({ provider: 'p', model: `m${i}`, when: `a\n${'x'.repeat(300)}`, extra: 1 }));
+  const [b] = readPack({ format: 'dsh-bots', version: 1, bots: [{ name: 'X', taskModels: [null, { provider: 'claude-code', model: 'opus' }, ...odd] }] }).bots;
+  assert.deepEqual([b.taskModels.length, b.taskModels[0].when.length, Object.keys(b.taskModels[0])], [8, 200, ['provider', 'model', 'when']]);
+  assert.match(b.taskModels[0].when, /^a x/);
+  assert.equal('taskModels' in packBots({ bots: [{ bot: { ...bot, taskModels: undefined } }] }).file.bots[0], false);
+});
+
 test('a taken handle gets a number, and mentions follow it', () => {
   assert.deepEqual(handlesFor([{ handle: 'ada' }, { handle: 'ada' }, { handle: 'bo' }, { handle: '', name: 'Cy' }], ['ada'], (n) => n.toLowerCase()), ['ada-2', 'ada-3', 'bo', 'cy']);
   assert.equal(renameMentions('Ask @ada, not @adam or me@ada.dev. @ada!', new Map([['ada', 'ada-2']])), 'Ask @ada-2, not @adam or me@ada.dev. @ada-2!');

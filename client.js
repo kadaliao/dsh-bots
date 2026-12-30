@@ -7650,6 +7650,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       const [confirm, setConfirm] = useState(null);
       const [busy, setBusy] = useState('');
       const [sending, setSending] = useState(false);
+      // The model picked for a retry (#131); undefined: the one the task has.
+      const [retryOn, setRetryOn] = useState(undefined);
       const v = ticketViewOf(data);
       const workspaceDraft = useRef(null);
       const reports = (Array.isArray(v?.reports) ? v.reports : []).filter((r) => r && typeof r === 'object').sort((a, b) => (toMs(b.at) || 0) - (toMs(a.at) || 0));
@@ -7700,12 +7702,17 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         toast(r?.reason || t('actionFailed'), 'error');
         return false;
       };
-      const act = (action) => {
+      const act = (action, body = {}) => {
         setBusy(action);
-        return postJson(`tickets/${encodeURIComponent(id)}/${action}`, {})
-          .then((r) => void after(r, t(`taskDid_${action}`)))
+        return postJson(`tickets/${encodeURIComponent(id)}/${action}`, body)
+          .then((r) => {
+            if (after(r, t(`taskDid_${action}`))) setRetryOn(undefined);
+          })
           .finally(() => setBusy(''));
       };
+      const taskModels = Array.isArray(v.taskModels) ? v.taskModels : [];
+      // One chosen for it earlier may have left the bot's list since: the task keeps it unless you pick another.
+      const retryModels = v.model && !taskModels.some((m) => modelKey(m) === modelKey(v.model)) ? [v.model, ...taskModels] : taskModels;
       // `answers`: the question it answers (its `at`), or null when it only adds to the task.
       const send = (body, imgs, files, clear, answers) => {
         setSending(true);
@@ -7787,7 +7794,15 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                 ? h(Btn, { icon: Icon.target(13), title: cardLabel(v.need), onClick: () => navigate(null, 'needs', v.need.id), 'data-dsh-bots-ticket-need-back': v.need.id }, t('taskBackToNeed'))
                 : null,
               env?.canOpen?.() ? h(Btn, { icon: Icon.chat(14), disabled: !v.sessionId, title: v.sessionId ? undefined : t('taskNoConversation'), onClick: openConversation, 'data-dsh-bots-ticket-open': id }, t('openConversation')) : null,
-              ['failed', 'stalled', 'stopped'].includes(stage) ? h(Btn, { icon: Icon.refresh(13), disabled: Boolean(busy), onClick: () => void act('retry'), 'data-dsh-bots-ticket-retry': id }, t('taskRetry')) : null,
+              ['failed', 'stalled', 'stopped'].includes(stage) && retryModels.length
+                ? h(
+                    'select',
+                    { className: 'dshb-input', 'data-dsh-bots-ticket-retry-model': id, title: t('taskModelRetry'), 'aria-label': t('taskModelRetry'), disabled: Boolean(busy), value: retryOn ?? modelKey(v.model), style: { width: 'auto', maxWidth: 240 }, onChange: (e) => setRetryOn(e.target.value === modelKey(v.model) ? undefined : e.target.value) },
+                    h('option', { value: '' }, t('taskModelOwn')),
+                    retryModels.map((m) => h('option', { key: modelKey(m), value: modelKey(m) }, m.when ? `${m.model} · ${m.when}` : m.model)),
+                  )
+                : null,
+              ['failed', 'stalled', 'stopped'].includes(stage) ? h(Btn, { icon: Icon.refresh(13), disabled: Boolean(busy), onClick: () => void act('retry', retryOn === undefined ? {} : { model: retryOn }), 'data-dsh-bots-ticket-retry': id }, t('taskRetry')) : null,
               open ? h(Btn, { icon: Icon.check(13), disabled: Boolean(busy), onClick: () => setConfirm('close'), 'data-dsh-bots-ticket-close': id }, t('taskClose')) : null,
               open ? h(Btn, { kind: 'danger', icon: Icon.stop(12), disabled: Boolean(busy), onClick: () => setConfirm('stop'), 'data-dsh-bots-ticket-stop': id }, t('taskStop')) : null,
             ),
@@ -7817,7 +7832,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                     fact(t('taskFactBot'), h('button', { type: 'button', className: 'dshb-link', onClick: () => navigate(v.botId), style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, h(BotFace, { id: v.botId, size: 16 }), name), 'bot'),
                     fact(t('taskFactAsked'), requesterBot(v) ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6 } }, h(BotFace, { id: requesterBot(v), size: 16 }), requesterName(t, v)) : requesterName(t, v), 'requester'),
                     fact(t('taskFactFrom'), fromValue, 'from'),
-                    v.fallback?.to ? fact(t('taskFactModel'), h('span', { title: str(v.fallback.error) }, t('taskFallback', { model: str(v.fallback.to.model), from: str(v.fallback.from?.model) || t('fallbackOwn') })), 'model') : null,
+                    v.fallback?.to ? fact(t('taskFactModel'), h('span', { title: str(v.fallback.error) }, t('taskFallback', { model: str(v.fallback.to.model), from: str(v.fallback.from?.model) || t('fallbackOwn') })), 'model')
+                      : v.runsOn?.model ? fact(t('taskFactModel'), h('span', { title: `${str(v.runsOn.provider)} · ${str(v.runsOn.model)}` }, modelKey(v.model) === modelKey(v.runsOn) ? t('taskModelChosen', { model: str(v.runsOn.model) }) : str(v.runsOn.model)), 'model') : null,
                     fact(t('taskFactUpdated'), h('span', { title: fmtDate(toMs(v.updatedAt)) }, fmtAgo(t, v.updatedAt)), 'updated'),
                   ),
                   str(v.text).trim() ? h(Section, { title: t('taskAsked') }, h('div', { className: 'dshb-card', 'data-dsh-bots-ticket-text': true, style: { display: 'flex', flexDirection: 'column', gap: 8 } }, h(Clamp, { t, text: v.text, lines: 8, style: { fontSize: SMALL } }), h(MessageImages, { t, images: imagesOf(v), max: 120 }), h(MessageFiles, { files: filesOf(v) }))) : null,
@@ -9304,6 +9320,60 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
           ),
       );
     }
+    /** One of a bot's task models (#131), its fields in one order, so that an unchanged list compares equal. */
+    const taskModelOf = (m) => ({ provider: str(m.provider), model: str(m.model), ...(m.reasoningEffort ? { reasoningEffort: str(m.reasoningEffort) } : {}), when: str(m.when) });
+    const MAX_TASK_MODELS = 8;
+    /** The models a bot's tasks may be given besides its own: each with its reasoning effort and what it is for. `own`: the bot's own model. */
+    function TaskModels({ t, list, own, models, onChange }) {
+      const known = (m) => models.find((x) => modelKey(x) === modelKey(m));
+      const effortsOf = (m) => (Array.isArray(known(m)?.efforts) ? known(m).efforts : []);
+      // Not a coding agent's program; the bot's own model only to use it at another reasoning effort.
+      const more = models.filter((m) => m.source !== 'agent' && !list.some((x) => modelKey(x) === modelKey(m)) && (modelKey(m) !== modelKey(own) || effortsOf(m).length > 0));
+      const change = (i, patch) => onChange(list.map((m, k) => taskModelOf(k === i ? { ...m, ...patch } : m)));
+      return h(
+        'div',
+        { 'data-dsh-bots-task-models': list.length, style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+        h('span', { style: { fontSize: SMALL, color: C.muted } }, t('taskModels')),
+        list.map((m, i) => {
+          const name = known(m)?.name || m.model;
+          const efforts = effortsOf(m);
+          return h(
+            'div',
+            { key: modelKey(m), 'data-dsh-bots-task-model': modelKey(m), style: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
+            h('span', { title: `${m.provider} · ${m.model}`, style: { flex: '0 1 190px', minWidth: 0, fontSize: SMALL, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, name),
+            h(Input, { value: m.when, maxLength: 200, placeholder: t('taskModelWhen'), 'aria-label': t('taskModelWhen'), onChange: (e) => change(i, { when: e.target.value }), 'data-dsh-bots-task-model-when': modelKey(m), style: { flex: '1 1 220px', width: 'auto' } }),
+            efforts.length
+              ? h(
+                  'select',
+                  { className: 'dshb-input', 'data-dsh-bots-task-model-effort': modelKey(m), title: t('reasoning'), value: m.reasoningEffort ?? '', style: { width: 150 }, onChange: (e) => change(i, { reasoningEffort: e.target.value }) },
+                  h('option', { value: '' }, `${t('reasoning')} · ${t('effortDefault')}`),
+                  efforts.map((e) => h('option', { key: e.id, value: e.id }, `${t('reasoning')} · ${e.name}`)),
+                )
+              : null,
+            h(Btn, { size: 'sm', kind: 'ghost', icon: Icon.trash(12), title: t('taskModelRemove', { model: name }), onClick: () => onChange(list.filter((_, k) => k !== i)), 'data-dsh-bots-task-model-remove': modelKey(m) }),
+          );
+        }),
+        list.length < MAX_TASK_MODELS
+          ? h(
+              'select',
+              {
+                className: 'dshb-input',
+                'data-dsh-bots-task-model-add': true,
+                'aria-label': t('taskModelAdd'),
+                value: '',
+                style: { maxWidth: 260 },
+                onChange: (e) => {
+                  const [provider, ...rest] = e.target.value.split('::');
+                  if (rest.length) onChange([...list, taskModelOf({ provider, model: rest.join('::') })]);
+                },
+              },
+              h('option', { value: '' }, t('taskModelAdd')),
+              modelGroups(more).map((g) => h('optgroup', { key: g.name, label: g.source ? `${g.name} · ${t(`msrc_${g.source}`)}` : g.name }, g.models.map((m) => h('option', { key: modelKey(m), value: modelKey(m) }, m.name || m.model)))),
+            )
+          : null,
+        h('div', { style: { fontSize: TINY, color: C.muted, lineHeight: 1.5 } }, t('taskModelsHint')),
+      );
+    }
     const profileOf = (bot) => ({
       name: str(bot.name),
       handle: str(bot.handle),
@@ -9312,6 +9382,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       avatar: avatarOf(bot.avatar),
       model: bot.model && bot.model.model ? { provider: str(bot.model.provider), model: str(bot.model.model), ...(bot.model.reasoningEffort ? { reasoningEffort: str(bot.model.reasoningEffort) } : {}) } : null,
       fallbackModel: bot.fallbackModel?.model ? { provider: str(bot.fallbackModel.provider), model: str(bot.fallbackModel.model), ...(bot.fallbackModel.reasoningEffort ? { reasoningEffort: str(bot.fallbackModel.reasoningEffort) } : {}) } : null,
+      taskModels: (Array.isArray(bot.taskModels) ? bot.taskModels : []).map(taskModelOf),
       deny: Array.isArray(bot.tools?.deny) ? bot.tools.deny.slice().sort() : [],
       routerAllow: Array.isArray(bot.tools?.routerAllow) ? bot.tools.routerAllow.map(String).sort() : [],
       team: str(bot.team),
@@ -9405,7 +9476,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       const save = () => {
         if (!valid || busy) return;
         setBusy(true);
-        const payload = { id: bot.id, name: draft.name.trim(), handle: draft.handle, bio: draft.bio.trim(), persona: draft.persona, model: draft.model, fallbackModel: draft.fallbackModel, tools: { deny: draft.deny, routerAllow: draft.routerAllow }, ...(bot.role !== 'primary' && draft.team !== str(bot.team) ? { team: draft.team } : {}), ...(draft.team && bot.role !== 'primary' ? { lead: draft.lead } : {}), autoApprove: draft.autoApprove };
+        const payload = { id: bot.id, name: draft.name.trim(), handle: draft.handle, bio: draft.bio.trim(), persona: draft.persona, model: draft.model, fallbackModel: draft.fallbackModel, taskModels: draft.taskModels, tools: { deny: draft.deny, routerAllow: draft.routerAllow }, ...(bot.role !== 'primary' && draft.team !== str(bot.team) ? { team: draft.team } : {}), ...(draft.team && bot.role !== 'primary' ? { lead: draft.lead } : {}), autoApprove: draft.autoApprove };
         if (draft.avatar) payload.avatar = avatarOf(draft.avatar);
         postJson('save', { bot: payload })
           .then((r) => {
@@ -9596,6 +9667,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                 ),
               ),
               h('div', { style: { fontSize: TINY, color: C.muted, lineHeight: 1.5 } }, t('fallbackHint')),
+              // The dispatcher takes no tasks, and a coding agent's program runs all of its bot's.
+              isPrimary || chosen?.source === 'agent' ? null : h(TaskModels, { t, list: draft.taskModels, own: draft.model, models, onChange: (taskModels) => set({ taskModels }) }),
             ),
             h(
               Section,
@@ -15971,6 +16044,14 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         fallbackOwn: 'the bot’s own model',
         taskFactModel: 'Model',
         taskFallback: 'Went on with the fallback {model} after {from} failed',
+        taskModels: 'Models for tasks',
+        taskModelsHint: 'Whoever hands this bot a task, usually the dispatcher, may pick one of these for it, going by what you say each is for. When none clearly fits, the task runs on the model above. You can also name one in your message. A task keeps its model to the end.',
+        taskModelAdd: 'Add a model…',
+        taskModelWhen: 'What it is for, e.g. small fixes, looking things up',
+        taskModelRemove: 'Remove {model}',
+        taskModelOwn: 'The bot’s own model',
+        taskModelRetry: 'Model for the retry',
+        taskModelChosen: '{model}, chosen for this task',
         modelDefault: 'Default (DSH setting)',
         toolAccess: 'Tool access',
         toolAccessHint: '{allowed} of {total} DSH tools allowed. Unchecked tools are hidden from this bot.',
@@ -16978,6 +17059,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         importLeft_skill: 'Skill {name} is not here',
         importLeft_skillFiles: 'Skill {name}: only its text came along, its other files could not be fetched',
         importLeft_model: 'Model {name} is not available here; the default is used',
+        importLeft_taskModel: 'Model {name}, listed for its tasks, is not available here and was left out',
         importLeft_schedule: 'Scheduled task {name} could not be added',
         importLeft_team: 'Team {name} could not be made',
         setDesktopNotify: 'Desktop notifications',
@@ -17595,6 +17677,14 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         fallbackOwn: 'Bot 自己的模型',
         taskFactModel: '模型',
         taskFallback: '{from} 出错，已换备用模型 {model} 接着做',
+        taskModels: '任务可选模型',
+        taskModelsHint: '派任务给这个 Bot 时，派任务的一方（通常是调度员）会按你写的说明从这里挑一个；没有明显合适的，就用上面的模型。你也可以在消息里点名用哪个。一个任务从头到尾用同一个模型。',
+        taskModelAdd: '添加模型…',
+        taskModelWhen: '什么任务用它，比如：小改动、查资料',
+        taskModelRemove: '移除 {model}',
+        taskModelOwn: 'Bot 自己的模型',
+        taskModelRetry: '重试用的模型',
+        taskModelChosen: '{model}，为这个任务选的',
         modelDefault: '默认（DSH 设置）',
         toolAccess: '工具权限',
         toolAccessHint: '允许 {total} 个 DSH 工具中的 {allowed} 个。未勾选的工具对这个 Bot 不可见。',
@@ -18592,6 +18682,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         importLeft_skill: '这里没有技能 {name}',
         importLeft_skillFiles: '技能 {name} 只导入了正文，其他文件没能下载',
         importLeft_model: '这里没有模型 {name}，已改用默认模型',
+        importLeft_taskModel: '任务可选模型里的 {name} 这里没有，没有导入',
         importLeft_schedule: '没能添加定时任务 {name}',
         importLeft_team: '没能创建团队 {name}',
         setDesktopNotify: '桌面通知',
