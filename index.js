@@ -41,6 +41,7 @@ import { createStore, initialsOf, slugify, SKILL_RE, PALETTE, MAX_SKILLS, MAX_SK
 import { artifactOrigin, catalog as appCatalog, CATEGORIES, COMPUTER_USE, IMAGES_PLUGIN, mcpConfigFor, missingFields } from './lib/apps.mjs';
 import { botsUsing, connectedApps, createAppStore, isChannelApp, MAX_CONNECTIONS, maskApp, unmaskApp } from './lib/app-store.mjs';
 import { planAppsMigration } from './lib/apps-migration.mjs';
+import { createAppRuntime, keepsState, mcpOpener } from './lib/app-runtime.mjs';
 import { ABILITIES, denyFor } from './lib/abilities.mjs';
 import { SKILL_SOURCES, importGithubSkill, importUrlSkill, inMagpieLibrary, linkLocalSkill, listGithubSkills, listLocalSkills, listMagpieSkills, magpieLibraryDir, mergeImported, parseGithub, readLinkedSkill, resolveLocalPath } from './lib/skills.mjs';
 import { ADDED_LEADS, OLD_LEADS, TEAMS, namesBot, ownTeamView, teamIdFor, teamTiming, teamView } from './lib/teams.mjs';
@@ -115,7 +116,8 @@ const llmModule = await harnessModule('@deepseek-ai/dsh-llm');
 const NativeToolRegistry = (await harnessModule('@deepseek-ai/dsh-tools/pipeline'))?.NativeToolRegistry;
 /** The MCP client plugin, mounted per bot for its apps; absent outside a Harness. */
 const mcpClient = (await harnessModule('@deepseek-ai/dsh-mcp-client')) ?? null;
-const scopeOf = (await harnessModule('@deepseek-ai/dsh-scope'))?.scopeOf ?? (() => undefined);
+const scopeModule = await harnessModule('@deepseek-ai/dsh-scope');
+const scopeOf = scopeModule?.scopeOf ?? (() => undefined);
 // The registry wants the compiled definition; outside a Harness the raw one stands in.
 const defineTool = toolsModule?.defineTool ?? ((definition) => definition);
 const createUserMessage = llmModule?.createUserMessage ?? ((input) => Object.freeze({ ...structuredClone(input), role: 'user', id: randomUUID() }));
@@ -624,6 +626,31 @@ export function apply(ctx, config, deps = {}) {
     return [...new Set(bots.flatMap((b) => appsOf(b).filter((a) => channelEntry(a, tpl)).map((a) => CHANNEL_LABELS[channelEntry(a, tpl).channel] ?? channelEntry(a, tpl).name.en)))];
   };
 
+  // Local apps start when a bot first calls them (lib/app-runtime.mjs, #129). A Harness that cannot do that, one without
+  // scopes of a plugin's own or without a view of them, has them started with each conversation, as before.
+  const mcp = deps.mcp ?? { client: mcpClient, createScope: scopeModule?.createScope };
+  const appRuntime =
+    mcp.client && mcp.createScope && (typeof ctx.tools?.definitions === 'function' || typeof ctx.tools?.visible === 'function')
+      ? createAppRuntime({
+          file: join(dir, 'app-tools.json'),
+          open: mcpOpener({ ctx, ...mcp, definitions: seenDefinitions }),
+          busy: (sessionId) => agentStatusOf(sessionId) === 'running',
+          warn: (line) => ctx.logger?.warn?.(`bots: ${line}`),
+          secrets: () => appSecrets(),
+          now: nowMs,
+          setTimeout: setTimer,
+          clearTimeout: clearTimer,
+        })
+      : null;
+  /** Give a conversation the tools of a local app without starting it; how to take them back, or undefined when that is not possible. */
+  function attachApp(actx, sessionId, app, config) {
+    const tools = service(actx, 'tools');
+    if (!appRuntime || config.transport !== 'stdio' || typeof tools?.register !== 'function') return undefined;
+    // One list of tools for all bots: only the path of a bot's own file differs in its configuration.
+    const key = createHash('sha256').update(JSON.stringify(mcpConfigOf(app, { handle: '{bot}' }))).digest('hex');
+    return appRuntime.attach({ sessionId, config, key, label: app.name, stateful: keepsState(app.template), scope: { tools, prompts: service(actx, 'systemPrompt'), resources: service(actx, 'mcpResources') } });
+  }
+
   function uninstall(sessionId) {
     const rec = installed.get(sessionId);
     if (!rec) return;
@@ -685,13 +712,15 @@ export function apply(ctx, config, deps = {}) {
     const apps = appsOf(bot).filter((a) => !isChannel(a));
     const appNames = [];
     let artifacts = false;
-    if (apps.length > 0 && mcpClient && typeof actx.plugin === 'function') {
+    if (apps.length > 0 && mcp.client && typeof actx.plugin === 'function') {
       for (const app of apps) {
         try {
-          const fiber = actx.plugin(mcpClient, mcpConfigOf(app, bot));
+          const appConfig = mcpConfigOf(app, bot);
+          const detach = attachApp(actx, sessionId, app, appConfig);
+          const fiber = detach ? undefined : actx.plugin(mcp.client, appConfig);
           appNames.push(app.serverName);
           if (app.template === 'open-agent-artifacts') artifacts = true;
-          disposers.push(() => fiber?.dispose?.());
+          disposers.push(detach ?? (() => fiber?.dispose?.()));
           Promise.resolve(fiber).catch((error) => ctx.logger?.warn?.(`bots: app ${app.serverName} for @${bot.handle}: ${error?.message ?? error}`));
         } catch (error) {
           // An app missing a required key stays off for this run; the panel says what it needs.
@@ -790,7 +819,10 @@ export function apply(ctx, config, deps = {}) {
     scope.on('agent/created', ({ agent }) => reconcile(agent));
     scope.on('agent/disposed', (payload) => {
       const id = payload?.agent?.session?.id ?? payload?.agent?.id;
-      if (id && installed.get(id)?.agent === payload?.agent) installed.delete(id);
+      if (id && installed.get(id)?.agent === payload?.agent) {
+        installed.delete(id);
+        appRuntime?.drop(id);
+      }
     });
     for (const agent of scope.agents.list?.() ?? []) reconcile(agent);
   });
@@ -804,6 +836,8 @@ export function apply(ctx, config, deps = {}) {
   ctx.effect(() => () => {
     for (const id of [...installed.keys()]) uninstall(id);
     discussions.flush();
+    // Harness waits for the processes to end before it starts the next version.
+    return appRuntime?.close();
   }, 'bots: unwind bot scopes');
   /** Apply every bot again to its live home and ticket Sessions (a bot, the roles or the dispatcher mode changed). */
   function reapply() {
@@ -3680,6 +3714,7 @@ export function apply(ctx, config, deps = {}) {
     if (parkedOf(t).length) tickets.patch(t.id, { parked: undefined });
     stopLeftBehind(tickets.children(t.id));
     void pump();
+    if (t.sessionId) appRuntime?.release(t.sessionId);
     if (!(t.sessionId && openTasks.has(t.sessionId))) reflectTicket(t);
   }
 
@@ -5122,6 +5157,8 @@ export function apply(ctx, config, deps = {}) {
   ctx.on('agent/status', (payload) => {
     try {
       const sid = payload?.agent?.session?.id;
+      if (sid && payload.status === 'running') appRuntime?.wake(sid);
+      if (sid && payload.status === 'idle' && ticketOf(sid)?.ended) appRuntime?.release(sid);
       if (sid && payload.status === 'idle') releaseNotes(sid, payload.agent);
       if (sid && payload.status === 'idle') afterStop(sid, payload.agent);
       if (sid && payload.status === 'idle') activity.clear(sid);
@@ -7145,7 +7182,7 @@ export function apply(ctx, config, deps = {}) {
       defaultModel,
       skills: skills.map((s) => ({ name: s.name, description: String(s.description ?? '').slice(0, 300) })),
       axline: { installed: axline !== '', path: axline || AXLINE_PATHS[0] },
-      mcp: Boolean(mcpClient),
+      mcp: Boolean(mcp.client),
       // Off for a router dispatcher unless its bot lists them in `tools.routerAllow`.
       routerDeny: [...ROUTER_DENY],
       // Off for the dispatcher while the team has more than one bot: its teammates help instead.
