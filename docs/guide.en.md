@@ -736,6 +736,11 @@ A bot works in ordinary Harness conversations, so everything Harness can do, a b
     local servers may hold pages or connections open, so they stop only after an hour without a call; the open pages are gone
     then. None stops while its bot is at work. When an app is first connected, when its settings change, and after an
     update from 0.45.0 or earlier, Bots starts it once to note which tools it has, then stops it;
+  - **Where the Memory app keeps its files**: by default one file per bot, `~/.dsh/bots/memory/<handle>.jsonl`; the
+    folder is made for you. Its settings take another place: a full path, in which `{bot}` becomes the bot's
+    handle; without `{bot}`, the bots connected to it share one file. When a file cannot be written, the Apps page and the
+    bot's Connections tab say why, and once that is mended the bot's next use of the app tries again. This app is not
+    Bots' own [memory](#memory);
   - **the gallery**:
 
 | Category | Apps (🔑 = needs a key) |

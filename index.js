@@ -38,7 +38,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import { createLocalArtifacts, localOrigin, nativeAvailable, viewerAllowed } from './lib/local-artifacts.mjs';
 import { createStore, initialsOf, slugify, SKILL_RE, PALETTE, MAX_SKILLS, MAX_SKILLS_ON } from './lib/store.mjs';
-import { artifactOrigin, catalog as appCatalog, CATEGORIES, COMPUTER_USE, IMAGES_PLUGIN, mcpConfigFor, missingFields } from './lib/apps.mjs';
+import { appFiles, artifactOrigin, catalog as appCatalog, CATEGORIES, COMPUTER_USE, IMAGES_PLUGIN, mcpConfigFor, missingFields, prepareFile } from './lib/apps.mjs';
 import { botsUsing, connectedApps, createAppStore, isChannelApp, MAX_CONNECTIONS, maskApp, unmaskApp } from './lib/app-store.mjs';
 import { planAppsMigration } from './lib/apps-migration.mjs';
 import { createAppRuntime, keepsState, mcpOpener } from './lib/app-runtime.mjs';
@@ -643,13 +643,29 @@ export function apply(ctx, config, deps = {}) {
           clearTimeout: clearTimer,
         })
       : null;
+  /** file → why its app could not write it when that was last tried (`appIssue`) */
+  const unwritable = new Map();
+  /** Before `app` starts: make the folders of the files it writes; throws why it cannot write them. */
+  function prepareApp(app, config) {
+    const entry = templates().find((e) => e.id === app.template);
+    for (const file of appFiles(entry, config)) {
+      try {
+        prepareFile(file);
+        unwritable.delete(file);
+      } catch (error) {
+        const reason = `${entry.name.en} cannot write ${file}: ${error?.message ?? error}`;
+        unwritable.set(file, reason);
+        throw new Error(reason);
+      }
+    }
+  }
   /** Give a conversation the tools of a local app without starting it; how to take them back, or undefined when that is not possible. */
   function attachApp(actx, sessionId, app, config) {
     const tools = service(actx, 'tools');
     if (!appRuntime || config.transport !== 'stdio' || typeof tools?.register !== 'function') return undefined;
     // One list of tools for all bots: only the path of a bot's own file differs in its configuration.
     const key = createHash('sha256').update(JSON.stringify(mcpConfigOf(app, { handle: '{bot}' }))).digest('hex');
-    return appRuntime.attach({ sessionId, config, key, label: app.name, stateful: keepsState(app.template), scope: { tools, prompts: service(actx, 'systemPrompt'), resources: service(actx, 'mcpResources') } });
+    return appRuntime.attach({ sessionId, config, key, label: app.name, stateful: keepsState(app.template), prepare: () => prepareApp(app, config), scope: { tools, prompts: service(actx, 'systemPrompt'), resources: service(actx, 'mcpResources') } });
   }
 
   function uninstall(sessionId) {
@@ -718,10 +734,17 @@ export function apply(ctx, config, deps = {}) {
         try {
           const appConfig = mcpConfigOf(app, bot);
           const detach = attachApp(actx, sessionId, app, appConfig);
-          const fiber = detach ? undefined : actx.plugin(mcp.client, appConfig);
+          if (detach) {
+            disposers.push(detach);
+            appNames.push(app.serverName);
+          }
+          // Each start of an attached app does this again; done now, the panel says at once what is wrong. An app started right here stays off then.
+          prepareApp(app, appConfig);
+          if (detach) continue;
+          const fiber = actx.plugin(mcp.client, appConfig);
           appNames.push(app.serverName);
           if (app.template === 'open-agent-artifacts') artifacts = true;
-          disposers.push(detach ?? (() => fiber?.dispose?.()));
+          disposers.push(() => fiber?.dispose?.());
           Promise.resolve(fiber).catch((error) => ctx.logger?.warn?.(`bots: app ${app.serverName} for @${bot.handle}: ${error?.message ?? error}`));
         } catch (error) {
           // An app missing a required key stays off for this run; the panel says what it needs.
@@ -7668,13 +7691,13 @@ export function apply(ctx, config, deps = {}) {
     if (!have.some((c) => c.app === id)) return store.get(bot.id);
     return store.save({ id: bot.id, connections: have.filter((c) => c.app !== id) });
   }
-  /** Why an app cannot run yet (a key it needs is empty), or ''. */
+  /** Why an app cannot run yet (a key it needs is empty, its file could not be written), or ''. */
   function appIssue(app, tpl, bot) {
     const entry = channelEntry(app, tpl);
     if (entry) return channelIssue(app, entry);
     try {
-      mcpConfigFor(app, tpl, { bot: bot?.handle ?? 'bot' });
-      return '';
+      const config = mcpConfigFor(app, tpl, { bot: bot?.handle ?? 'bot' });
+      return appFiles(tpl.find((e) => e.id === app.template), config).map((file) => unwritable.get(file)).find(Boolean) ?? '';
     } catch (error) {
       return error?.message ?? String(error);
     }
@@ -7683,7 +7706,11 @@ export function apply(ctx, config, deps = {}) {
   function teamAppsView() {
     const tpl = templates();
     const bots = store.list();
-    return library.list().map((a) => ({ ...maskApp(a, tpl), issue: appIssue(a, tpl), usedBy: botsUsing(a.id, bots).map((b) => b.id) }));
+    return library.list().map((a) => {
+      const users = botsUsing(a.id, bots);
+      // A file per bot: what is wrong with one of them is shown on the app as well.
+      return { ...maskApp(a, tpl), issue: appIssue(a, tpl) || (users.map((b) => appIssue(a, tpl, b)).find(Boolean) ?? ''), usedBy: users.map((b) => b.id) };
+    });
   }
 
   /**

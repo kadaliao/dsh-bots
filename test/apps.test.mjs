@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { botsUsing, connectedApps, createAppStore, isChannelApp, maskApp, normalizeConnections, unmaskApp, uniqueServerName } from '../lib/app-store.mjs';
 import { planAppsMigration } from '../lib/apps-migration.mjs';
-import { catalog } from '../lib/apps.mjs';
+import { catalog, mcpConfigFor, prepareFile } from '../lib/apps.mjs';
 import { SECRET_MASK } from '../lib/channels.mjs';
 import { createStore } from '../lib/store.mjs';
 
@@ -158,4 +158,33 @@ test('the roster keeps a bot\'s 0.22 apps as they were moved, and its connection
   const again = store.save({ id: bot.id, apps: [app('x', 'github')] });
   assert.deepEqual(again.apps, []);
   assert.deepEqual(again.connections, bot.connections);
+});
+
+test('the Memory app: a file per bot, also when the page saved the default as shown; a full path', () => {
+  const file = (path, bot) => mcpConfigFor({ template: 'memory', serverName: 'memory', values: path === undefined ? {} : { MEMORY_FILE_PATH: path } }, entries, { bot }).env.MEMORY_FILE_PATH;
+  const field = entries.find((e) => e.id === 'memory').fields[0];
+  assert.match(field.default, /\{bot\}\.jsonl$/);
+  for (const saved of [undefined, ' ', field.default]) {
+    assert.equal(file(saved, 'atlas'), join(homedir(), '.dsh', 'bots', 'memory', 'atlas.jsonl'));
+    assert.equal(file(saved, 'forge'), join(homedir(), '.dsh', 'bots', 'memory', 'forge.jsonl'));
+  }
+  assert.equal(file('/notes/team.jsonl', 'atlas'), '/notes/team.jsonl', 'one file for every bot, when asked for');
+  assert.equal(file('~/notes/{bot}.jsonl', 'atlas'), join(homedir(), 'notes', 'atlas.jsonl'));
+  assert.throws(() => file('notes/team.jsonl', 'atlas'), /Memory needs a full path for Memory file .*not "notes\/team\.jsonl"/);
+  // Other fields are used as they were typed.
+  assert.deepEqual(mcpConfigFor({ template: 'git', serverName: 'git', values: { repository: 'x/{bot}' } }, entries, { bot: 'atlas' }).args.slice(-2), ['--repository', 'x/{bot}']);
+});
+
+test('the folder of a file is made; one that cannot be written says why', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bots-file-'));
+  const file = join(dir, 'a', 'b', 'atlas.jsonl');
+  prepareFile(file);
+  assert.equal(statSync(join(dir, 'a', 'b')).isDirectory(), true);
+  assert.equal(statSync(file, { throwIfNoEntry: false }), undefined, 'the app makes the file');
+  writeFileSync(file, 'kept');
+  prepareFile(file);
+  assert.equal(readFileSync(file, 'utf8'), 'kept');
+  assert.throws(() => prepareFile(join(file, 'x.jsonl')), /EEXIST|ENOTDIR/);
+  mkdirSync(join(dir, 'folder.jsonl'));
+  assert.throws(() => prepareFile(join(dir, 'folder.jsonl')), /it is a folder/);
 });
