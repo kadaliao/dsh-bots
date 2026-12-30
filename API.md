@@ -380,11 +380,19 @@ off again, or add `pwsh` in its Advanced tool settings. This is deliberate so a 
 denied or allowed tools. For the CLI-agent integrations (Claude Code, Antigravity), the bot's command ability is
 counted as on while either `bash` or `pwsh` is still available.
 
+**Programs.** `run_code` (Harness's PTC mode, the default for new Sessions since 0.4.1) and Computer Use's
+`cua_run_code` run a program that has Node at hand, and so a shell, whatever tools are denied. A bot left with neither
+`bash` nor `pwsh`, a dispatcher in router mode included, therefore runs none. Its Sessions get the registry whose tools
+the model calls one by one (`tools.setRoot`, Harness 0.2.3 or later), kept until the next topic; and a `tools.guard`
+refuses `run_code` and `cua_run_code` where they are still offered. Sessions of a bot run by a CLI agent get that
+registry too: which of its own tools the CLI may use is read from the names of the tools it is offered.
+
 **Router mode** (the dispatcher with at least one teammate) denies the dispatcher's home `catalog.routerDeny`
 (`ROUTER_DENY` in `lib/prompt.mjs`): the `code` ability (`bash`, `pwsh`, `job_list`, `job_output`, `job_kill`,
 `load_workspace_dependencies`), `write`, `edit`, the `delegate`, `images`, `office`, `web` and `ask` abilities,
 the terminals (`terminal_open`, `terminal_send`, `terminal_read`, `terminal_signal`, `terminal_close`,
-`terminal_list`), `apply_patch` and `str_replace_editor`. It keeps `read`, `read_image`, `glob`, `grep` and `skill`.
+`terminal_list`), `apply_patch`, `str_replace_editor` and `cua_run_code`. It keeps `read`, `read_image`, `glob`,
+`grep` and `skill`.
 `Bot.tools.routerAllow` lists tools it keeps anyway (**Turn back on** under its Abilities). A router home also gets a
 `tools.guard` that refuses `bash` and `pwsh` running `sleep`, or in the foreground without a `timeoutMs` of at most 30 s
 (left out, it is Harness's 120 s; `run_in_background` passes), and `job_output` waits over 5 s (or without

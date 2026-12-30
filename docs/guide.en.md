@@ -689,6 +689,13 @@ A bot works in ordinary Harness conversations, so everything Harness can do, a b
     individual tool choices made under **Advanced**. Turn **Run commands & code** off again on that bot's
     Profile → Abilities tab, or add `pwsh` under Advanced; new bots and bots whose ability was toggled after the
     upgrade are unaffected.
+  - **Upgrade note for Files and Office documents**: the saved deny list of a bot that had either turned off lacks
+    `apply_patch` and the renamed Office tools (`document_*`). Turn it off again in the same way.
+  - **Without Run commands & code a bot writes no programs either**: in Harness's PTC mode (Agent Mode in its own
+    screens, and the mode new conversations start in since 0.4.1) the model writes a program that calls the tools,
+    and the program itself can run commands and write files. So a bot with this ability off, and a dispatcher that
+    only dispatches, call their tools directly instead, and Computer Use's program tool `cua_run_code` is refused.
+    Turn the ability back on, and programs return with the bot's next new topic.
 - **Skills**:
   - **Add from Harness**: pick from the skills you already installed (`~/.agents/skills`,
     `~/.dsh/skills`, …); referenced, not copied, so they stay up to date;
@@ -1346,10 +1353,10 @@ to add and no bot connects it one by one. Its card checks which step is still mi
 2. **Permissions.** It works through `DSH Computer Use.app`, and macOS has to allow that app two things:
    Accessibility and Screen Recording. For one that is missing the card has **Request permission**: it opens
    System Settings and a guide on the Mac that runs Harness, where you switch `DSH Computer Use.app` on.
-3. **PTC mode.** Computer Use works only in conversations in PTC mode. When new conversations start in another
-   mode the card says so: in Harness, open **Plugins → Computer Use** and choose **Set to PTC**. That changes the
-   mode every new conversation starts in, not only the bots'. A bot has it from its next new topic or task; a
-   conversation that began earlier keeps its mode.
+3. **PTC mode.** Computer Use works only in conversations in PTC mode, which new conversations start in since
+   Harness 0.4.1. When they start in another mode the card says so: in Harness, open **Plugins → Computer Use** and
+   choose **Set to PTC**. That changes the mode every new conversation starts in, not only the bots'. A bot has it
+   from its next new topic or task; a conversation that began earlier keeps its mode.
 
 With all three done the card says **Ready**. The first time a bot opens an app, Harness asks you whether to allow it.
 

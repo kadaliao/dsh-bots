@@ -46,7 +46,7 @@
     "@open-agent-artifacts/server": "0.7.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.6 <0.4.0"
+    "@deepseek-ai/dsh-tools": ">=0.1.0-rc.6 <0.5.0"
   },
   "repository": {
     "type": "git",
