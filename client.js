@@ -10544,6 +10544,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       );
     }
 
+    /** What a time zone field (`list: 'dshb-zones'`) suggests. */
+    const zoneList = () => h('datalist', { id: 'dshb-zones' }, [localZone(), 'UTC', 'Asia/Shanghai', 'Asia/Singapore', 'Asia/Tokyo', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles'].map((z, i) => h('option', { key: `${z}${i}`, value: z })));
     function ScheduleEditor({ t, value, onChange, onCancel, onSave, busy }) {
       const f = value.form;
       const setF = (p) => onChange({ ...value, form: { ...f, ...p } });
@@ -10607,7 +10609,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
           ),
         ),
         body,
-        h('datalist', { id: 'dshb-zones' }, [localZone(), 'UTC', 'Asia/Shanghai', 'Asia/Singapore', 'Asia/Tokyo', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles'].map((z, i) => h('option', { key: `${z}${i}`, value: z }))),
+        zoneList(),
         h(
           'div',
           { style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: SMALL, color: built.error ? C.error : C.muted } },
@@ -12513,30 +12515,110 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       );
     }
 
+    const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
+    /** A model's price as its form holds it: amounts as typed, and every window with its days. */
+    const priceForm = (model, price) => {
+      const typed = (p) => ({ input: String(p?.input ?? ''), cacheRead: String(p?.cacheRead ?? ''), output: String(p?.output ?? '') });
+      return { model, ...typed(price), currency: price?.currency ?? 'USD', timeZone: price?.timeZone ?? localZone(), windows: (price?.windows ?? []).map((w) => ({ ...w, ...typed(w), days: w.days ?? EVERY_DAY })) };
+    };
+    /** The price a form saves. */
+    const priceFrom = (form) => {
+      const amounts = (p) => ({ input: Number(p.input), output: Number(p.output), ...(p.cacheRead !== '' ? { cacheRead: Number(p.cacheRead) } : {}) });
+      const windows = form.windows.map((w) => ({ start: w.start, end: w.end, ...(w.days.length < 7 ? { days: w.days } : {}), ...amounts(w), ...(w.cacheWrite !== undefined ? { cacheWrite: w.cacheWrite } : {}) }));
+      return { ...amounts(form), currency: form.currency, ...(windows.length ? { timeZone: form.timeZone.trim(), windows } : {}) };
+    };
+    /** What keeps the windows of a price from being saved, in the panel's language, or ''; the Host checks the same (lib/settings.mjs). */
+    function priceWindowsProblem(t, { timeZone, windows }) {
+      if (!windows.length) return '';
+      try {
+        new Intl.DateTimeFormat('en', { timeZone: timeZone.trim() });
+      } catch {
+        return t('priceZoneBad');
+      }
+      const minutes = (v) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3));
+      const taken = [];
+      for (const w of windows) {
+        if (!w.start || !w.end) continue;
+        const name = `${w.start}–${w.end}`;
+        if (w.start === w.end) return t('priceWindowEmpty', { name });
+        if (!w.days.length) return t('priceWindowNoDays', { name });
+        // In minutes since Monday 00:00. One past midnight belongs to the day it starts on; Sunday's meets Monday's a week off.
+        const length = (minutes(w.end) - minutes(w.start) + 1440) % 1440;
+        const starts = w.days.map((d) => (d - 1) * 1440 + minutes(w.start));
+        const other = taken.find((o) => o.starts.some((a) => starts.some((b) => [-10080, 0, 10080].some((week) => a + week < b + length && b < a + week + o.length))));
+        if (other) return t('priceWindowOverlap', { name, other: other.name });
+        taken.push({ name, starts, length });
+      }
+      return '';
+    }
+    /** The hours a model is billed at other prices (its peak and off-peak hours), edited in place. */
+    function PriceWindows({ t, form, onChange }) {
+      const put = (i, patch) => onChange({ windows: form.windows.map((w, k) => (k === i ? { ...w, ...patch } : w)) });
+      const cell = (i, part, label, props) => h(Field, { label }, h(Input, { ...props, value: form.windows[i][part], [`data-dsh-bots-price-window-${part}`]: i, onChange: (e) => put(i, { [part]: e.target.value }) }));
+      const amount = { type: 'number', min: 0, step: 'any' };
+      // A new one starts with the last one's prices and days: peak hours often come in two parts of the day.
+      const add = () => onChange({ windows: [...form.windows, { input: '', cacheRead: '', output: '', days: EVERY_DAY, ...form.windows[form.windows.length - 1], start: '', end: '' }] });
+      return h(
+        'div',
+        { 'data-dsh-bots-price-windows': form.windows.length, style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: 2 } }, h('span', { style: { fontSize: SMALL, fontWeight: 600 } }, t('priceWindows')), h('span', { style: { fontSize: TINY, color: C.faint, lineHeight: 1.5 } }, t('priceWindowsHint'))),
+        form.windows.length ? h(Field, { label: t('timeZone'), style: { maxWidth: 260 } }, h(Input, { value: form.timeZone, list: 'dshb-zones', 'data-dsh-bots-price-zone': true, onChange: (e) => onChange({ timeZone: e.target.value }) }), zoneList()) : null,
+        form.windows.map((w, i) =>
+          h(
+            'div',
+            { key: i, 'data-dsh-bots-price-window': i, style: { display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 10, borderTop: `1px solid ${C.border1}` } },
+            h(
+              'div',
+              { style: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1.2fr)) repeat(3, minmax(0, 1fr))', gap: 8 } },
+              cell(i, 'start', t('priceWindowStart'), { type: 'time' }),
+              cell(i, 'end', t('priceWindowEnd'), { type: 'time' }),
+              cell(i, 'input', t('priceInput'), amount),
+              cell(i, 'cacheRead', t('priceCached'), { ...amount, placeholder: w.input }),
+              cell(i, 'output', t('priceOutput'), amount),
+            ),
+            h(
+              'div',
+              { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+              EVERY_DAY.map((d) => {
+                const on = w.days.includes(d);
+                return h('button', { key: d, type: 'button', className: 'dshb-chip', 'aria-pressed': on, 'data-active': on, 'data-dsh-bots-price-window-day': `${i}-${d}`, onClick: () => put(i, { days: EVERY_DAY.filter((x) => (x === d ? !on : w.days.includes(x))) }) }, t(`wd${d}`));
+              }),
+              h('span', { style: { flex: 1 } }),
+              h(Btn, { size: 'sm', kind: 'ghost', icon: Icon.trash(12), title: t('remove'), 'data-dsh-bots-price-window-remove': i, onClick: () => onChange({ windows: form.windows.filter((_, k) => k !== i) }) }),
+            ),
+          ),
+        ),
+        form.windows.length < 24 ? h('div', null, h(Btn, { size: 'sm', icon: Icon.plus(12), 'data-dsh-bots-price-window-add': true, onClick: add }, t('priceWindowAdd'))) : null,
+      );
+    }
+
     function PricesModal({ t, focus, onClose }) {
       const { data, reload } = useJson('prices');
-      const [edit, setEdit] = useState(focus ? { model: focus, input: '', cacheRead: '', output: '', currency: 'USD' } : null);
+      const [edit, setEdit] = useState(focus ? priceForm(focus) : null);
       const [busy, setBusy] = useState(false);
-      const [note, setNote] = useState('');
-      const save = (price) => {
+      const [note, setNote] = useState(null);
+      /** Save `price` for `model`; null goes back to the price list. A form open for another model stays as it is. */
+      const save = (model, price) => {
         setBusy(true);
-        postJson('prices', { model: edit?.model ?? price?.model, price: price === null ? null : { input: Number(edit.input), output: Number(edit.output), ...(edit.cacheRead !== '' ? { cacheRead: Number(edit.cacheRead) } : {}), currency: edit.currency } })
+        postJson('prices', { model, price })
           .then((r) => {
             if (r?.ok) {
-              setEdit(null);
-              setNote(t('priceSaved'));
+              setEdit((e) => (e?.model === model ? null : e));
+              setNote({ text: t('priceSaved') });
               void reload();
-            } else setNote(r?.reason || t('saveFailed'));
+            } else setNote({ text: r?.reason || t('saveFailed'), failed: true });
           })
           .finally(() => setBusy(false));
       };
-      const valid = edit && edit.input !== '' && edit.output !== '' && Number(edit.input) >= 0 && Number(edit.output) >= 0;
+      const priced = (p) => p.input !== '' && p.output !== '' && Number(p.input) >= 0 && Number(p.output) >= 0;
+      const problem = edit ? priceWindowsProblem(t, edit) : '';
+      const valid = edit && priced(edit) && !problem && edit.windows.every((w) => w.start && w.end && priced(w) && Number(w.cacheRead) >= 0);
       const list = data?.list;
       return h(
         Modal,
         { title: t('pricesTitle'), onClose, width: 640, closeLabel: t('close') },
         h('div', { style: { fontSize: SMALL, color: C.muted, lineHeight: 1.6 } }, t('pricesHint', { count: list?.count ?? 0, when: list?.fetchedAt ? fmtDate(list.fetchedAt) : '—' })),
-        note ? h('div', { style: { fontSize: SMALL, color: C.ok } }, note) : null,
+        note ? h('div', { style: { fontSize: SMALL, color: note.failed ? C.error : C.ok } }, note.text) : null,
         !data
           ? h('div', { style: { color: C.faint, fontSize: SMALL } }, t('loading'))
           : data.models.length === 0
@@ -12549,22 +12631,22 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                   h(
                     'tr',
                     { key: m.model },
-                    td(h('span', { style: { display: 'flex', flexDirection: 'column' } }, h('span', { className: 'dshb-mono', style: { fontSize: 12 } }, m.model), h('span', { style: { fontSize: TINY, color: C.faint } }, m.price ? `${m.price.source === 'user' ? t('priceSource_user') : 'LiteLLM'}${m.price.approximate ? ' ≈' : ''}` : t('priceNone')))),
+                    td(h('span', { style: { display: 'flex', flexDirection: 'column' } }, h('span', { className: 'dshb-mono', style: { fontSize: 12 } }, m.model), h('span', { style: { fontSize: TINY, color: C.faint } }, m.price ? `${m.price.source === 'user' ? t('priceSource_user') : 'LiteLLM'}${m.price.approximate ? ' ≈' : ''}${m.price.windows?.length ? ` · ${t('priceWindowsCount', { n: m.price.windows.length })}` : ''}` : t('priceNone')))),
                     td(m.price ? fmtMoney(m.price.input, m.price.currency) : '—', true),
                     td(m.price ? fmtMoney(m.price.output, m.price.currency) : '—', true),
                     td(
                       h(
                         'span',
                         { style: { display: 'inline-flex', gap: 8 } },
-                        h('button', { type: 'button', className: 'dshb-link', style: { fontSize: TINY }, onClick: () => setEdit({ model: m.model, input: String(m.price?.input ?? ''), cacheRead: m.price?.cacheRead !== undefined ? String(m.price.cacheRead) : '', output: String(m.price?.output ?? ''), currency: m.price?.currency ?? 'USD' }) }, t('setPrice')),
-                        m.price?.source === 'user' ? h('button', { type: 'button', className: 'dshb-link', style: { fontSize: TINY, color: C.muted }, onClick: () => (setEdit({ model: m.model }), save(null)) }, t('usePriceList')) : null,
+                        h('button', { type: 'button', className: 'dshb-link', style: { fontSize: TINY }, 'data-dsh-bots-price-set': m.model, onClick: () => setEdit(priceForm(m.model, m.price)) }, t('setPrice')),
+                        m.price?.source === 'user' ? h('button', { type: 'button', className: 'dshb-link', style: { fontSize: TINY, color: C.muted }, 'data-dsh-bots-price-reset': m.model, onClick: () => save(m.model, null) }, t('usePriceList')) : null,
                       ),
                       true,
                     ),
                   ),
                 ),
               }),
-        edit && edit.input !== undefined
+        edit
           ? h(
               'div',
               { className: 'dshb-card', 'data-dsh-bots-price-form': edit.model, style: { display: 'flex', flexDirection: 'column', gap: 10 } },
@@ -12577,7 +12659,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                 h(Field, { label: t('priceOutput') }, h(Input, { type: 'number', min: 0, step: 'any', value: edit.output, onChange: (e) => setEdit({ ...edit, output: e.target.value }) })),
                 h(Field, { label: t('priceCurrency') }, h('select', { className: 'dshb-input', value: edit.currency, onChange: (e) => setEdit({ ...edit, currency: e.target.value }) }, h('option', { value: 'USD' }, 'USD $'), h('option', { value: 'CNY' }, 'CNY ¥'))),
               ),
-              h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: 8 } }, h(Btn, { kind: 'ghost', onClick: () => setEdit(null) }, t('cancel')), h(Btn, { kind: 'primary', disabled: !valid || busy, onClick: () => save() }, t('save'))),
+              h(PriceWindows, { t, form: edit, onChange: (patch) => setEdit({ ...edit, ...patch }) }),
+              problem ? h('div', { 'data-dsh-bots-price-problem': true, style: { fontSize: SMALL, color: C.error } }, problem) : null,
+              h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: 8 } }, h(Btn, { kind: 'ghost', onClick: () => setEdit(null) }, t('cancel')), h(Btn, { kind: 'primary', disabled: !valid || busy, 'data-dsh-bots-price-save': true, onClick: () => save(edit.model, priceFrom(edit)) }, t('save'))),
             )
           : null,
         h('div', null, h(Btn, { size: 'sm', kind: 'ghost', icon: Icon.refresh(12), onClick: () => postJson('prices/refresh', {}).then(() => reload()) }, t('refreshPriceList'))),
@@ -16969,6 +17053,16 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         usePriceList: 'Use the price list',
         refreshPriceList: 'Refresh the price list',
         priceSaved: 'Price saved',
+        priceWindows: 'Prices by time of day',
+        priceWindowsHint: 'For a model with peak and off-peak hours. A call that ends within a period is counted at that period’s prices, any other at the prices above, past usage included. A period whose end is earlier than its start runs into the next day.',
+        priceWindowsCount: 'periods: {n}',
+        priceWindowAdd: 'Add a period',
+        priceWindowStart: 'From',
+        priceWindowEnd: 'To',
+        priceWindowEmpty: '{name}: a period cannot end when it starts.',
+        priceWindowNoDays: '{name}: pick at least one day.',
+        priceWindowOverlap: '{name} overlaps {other}.',
+        priceZoneBad: 'Enter a time zone such as Asia/Shanghai.',
         tab_memory: 'Memory',
         memoryOf: 'What {name} remembers',
         memoryHint: 'Notes kept across conversations and topics. {name} writes them itself, after every task and whenever you ask it to remember something; edit them here. Pinned notes are never changed by the automatic passes.',
@@ -18570,6 +18664,16 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         usePriceList: '改用价格表',
         refreshPriceList: '刷新价格表',
         priceSaved: '价格已保存',
+        priceWindows: '分时段价格',
+        priceWindowsHint: '给分高峰、空闲时段计价的模型用。在某个时段内结束的调用按这个时段的价格算，其余按上面的价格算，以前的用量也会重新估算。结束早于开始，表示到第二天。',
+        priceWindowsCount: '{n} 个分时段',
+        priceWindowAdd: '添加时段',
+        priceWindowStart: '开始',
+        priceWindowEnd: '结束',
+        priceWindowEmpty: '{name}：开始和结束不能是同一时间。',
+        priceWindowNoDays: '{name}：至少选一天。',
+        priceWindowOverlap: '{name} 和 {other} 重叠了。',
+        priceZoneBad: '请填写时区，比如 Asia/Shanghai。',
         tab_memory: '记忆',
         memoryOf: '{name} 记得的事',
         memoryHint: '跨对话、跨话题保留的笔记。{name} 会自己记：每个任务结束后自动总结，你让它记住的也会存进来；可以在这里直接修改。置顶的笔记不会被自动整理改动。',

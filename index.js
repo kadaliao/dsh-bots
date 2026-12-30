@@ -52,7 +52,7 @@ import { SECRET_MASK, CHANNEL_LABELS, channelEntry, channelIssue, createChannels
 import { clipLine, createActivity, scrub } from './lib/activity.mjs';
 import { describeTiming, dmBody, dmHeader, isNoReply, NO_REPLY, noWaitReason, personaText, reportsGoDirect, ROUTER_DENY, textOf, timingFrom, timingOfEntry, troubleGoesToRequester } from './lib/prompt.mjs';
 import { isScheduledTraffic, scheduledTasks } from './lib/scheduled.mjs';
-import { MAX_TEAMS, commandsProblem, createSettings, normalizeTeamMeta } from './lib/settings.mjs';
+import { MAX_TEAMS, commandsProblem, createSettings, normalizeTeamMeta, priceWindowsProblem } from './lib/settings.mjs';
 import { createPriceCatalog, priceOf } from './lib/prices.mjs';
 import { createLedger, promptTokens, report, ticketUsage, todayByBot, usageRow } from './lib/usage.mjs';
 import { createSlots, createTickets, goesOn, normalizeReportOptions, MAX_QUESTION, MAX_TRIAGE, parkedOf, questionState, REPORT_STATUSES, sessionIdOf, stageOf, triaging, waitingQuestions } from './lib/tickets.mjs';
@@ -8947,6 +8947,8 @@ export function apply(ctx, config, deps = {}) {
       post: (body) => {
         const model = String(body.model ?? '').trim().toLowerCase();
         if (!model) return { ok: false, reason: 'which model?' };
+        const badWindows = priceWindowsProblem(body.price);
+        if (badWindows) return { ok: false, reason: badWindows };
         const next = { ...settings.get().prices };
         if (body.price === null) delete next[model];
         else next[model] = body.price;

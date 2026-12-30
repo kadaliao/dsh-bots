@@ -242,6 +242,16 @@
   "officeEmptyTitle": "办公室里还没有队友",
   "officeEmptyBody": "雇用一支团队，就能在这里看到谁在忙、谁在等你、谁在休息。",
   "officeHire": "雇用一支团队",
+  "priceWindows": "分时段价格",
+  "priceWindowsHint": "给分高峰、空闲时段计价的模型用。在某个时段内结束的调用按这个时段的价格算，其余按上面的价格算，以前的用量也会重新估算。结束早于开始，表示到第二天。",
+  "priceWindowsCount": "{n} 个分时段",
+  "priceWindowAdd": "添加时段",
+  "priceWindowStart": "开始",
+  "priceWindowEnd": "结束",
+  "priceWindowEmpty": "{name}：开始和结束不能是同一时间。",
+  "priceWindowNoDays": "{name}：至少选一天。",
+  "priceWindowOverlap": "{name} 和 {other} 重叠了。",
+  "priceZoneBad": "请填写时区，比如 Asia/Shanghai。",
   "apps": {
     "keenable": {
       "name": "Keenable 搜索",

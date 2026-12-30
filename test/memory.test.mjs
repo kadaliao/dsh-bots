@@ -6,9 +6,9 @@ import { join } from 'node:path';
 
 import { applyOps, cleanDay, createMemory, expired, looksSecret, memoryText, normalizeOps, parseJsonReply, reflectionPrompt, dreamBotPrompt, dreamSquadPrompt, dreamTeamPrompt, clip, languageOf, squadOf, squadScope, SQUAD_CAP, KEEP_HISTORY } from '../lib/memory.mjs';
 import { createStore } from '../lib/store.mjs';
-import { commandsProblem, createSettings, normalizeSettings } from '../lib/settings.mjs';
+import { commandsProblem, createSettings, normalizePrice, normalizeSettings, priceWindowsProblem } from '../lib/settings.mjs';
 import { compactPrices, costOf, priceOf } from '../lib/prices.mjs';
-import { rangeOf, report, todayByBot, usageRow, promptTokens } from '../lib/usage.mjs';
+import { rangeOf, report, ticketUsage, todayByBot, usageRow, promptTokens } from '../lib/usage.mjs';
 import { createTopics, rotationReason } from '../lib/topics.mjs';
 import { codexCredential, createCodexSync, detectLogins, discoverModels, keyRefFor, profileFor, readCodexAuth, routeFor } from '../lib/models.mjs';
 
@@ -464,6 +464,78 @@ test('usage report: totals, buckets in the viewer zone, per bot/model/kind, task
   assert.deepEqual(todayByBot(calls, tz, now), { a: 1050 + 50, b: 20 });
   assert.equal(promptTokens({ inputTokens: 1, cacheReadTokens: 2, cacheWriteTokens: 3 }), 6);
   assert.equal(rangeOf('30d', tz, now).to - rangeOf('30d', tz, now).from, 30 * 86_400_000);
+});
+
+// Peak hours as a vendor writes them: twice the price from 9:00 to 12:00 and 14:00 to 18:00 on workdays, in Shanghai.
+const PEAK = {
+  input: 1, cacheRead: 0.1, output: 4, currency: 'CNY', timeZone: 'Asia/Shanghai',
+  windows: [
+    { start: '09:00', end: '12:00', days: [1, 2, 3, 4, 5], input: 2, cacheRead: 0.2, output: 8 },
+    { start: '14:00', end: '18:00', days: [1, 2, 3, 4, 5], input: 2, cacheRead: 0.2, output: 8 },
+  ],
+};
+/** A time in Shanghai (UTC+8) in November 2026; the 16th is a Monday. */
+const shanghai = (day, hour, minute = 0) => Date.UTC(2026, 10, day, hour - 8, minute);
+
+test('a price with windows counts a call by the time it ended, in the zone of the price (#126)', () => {
+  const input = (price, t) => costOf(price, { t, i: 1_000_000, o: 0, cr: 0, cw: 0 }).amount;
+  // A start is in its window and an end is not.
+  assert.deepEqual([[8, 59], [9, 0], [11, 59], [12, 0], [13, 59], [14, 0], [17, 59], [18, 0]].map(([h, m]) => input(PEAK, shanghai(16, h, m))), [1, 2, 2, 1, 1, 2, 2, 1]);
+  // Saturday and Sunday are off-peak all day, by Shanghai's calendar: Monday 09:30 there is still 01:30 in UTC.
+  assert.deepEqual([20, 21, 22, 23].map((d) => input(PEAK, shanghai(d, 9, 30))), [2, 1, 1, 2]);
+  // The same moment is another hour in another zone.
+  assert.equal(input({ ...PEAK, timeZone: 'America/New_York' }, shanghai(16, 9, 30)), 1);
+  assert.equal(input({ ...PEAK, timeZone: 'America/New_York' }, Date.UTC(2026, 10, 16, 14, 30)), 2);
+  // Past midnight, every day…
+  const night = { input: 4, output: 8, currency: 'USD', timeZone: 'UTC', windows: [{ start: '22:00', end: '06:00', input: 1, output: 2 }] };
+  assert.deepEqual([21, 22, 23, 24, 29, 30].map((h) => input(night, Date.UTC(2026, 10, 16, h))), [4, 1, 1, 1, 1, 4]);
+  // …or by the day it starts on: Sunday's runs into Monday, and Monday's does not start.
+  const sunday = { ...night, windows: [{ ...night.windows[0], days: [7] }] };
+  assert.deepEqual([[15, 5], [15, 23], [16, 5], [16, 23]].map(([d, h]) => input(sunday, Date.UTC(2026, 10, d, h))), [4, 1, 1, 4]);
+  // Cached tokens go by the window's own price, else its input; the currency stays the price's.
+  const u = { t: Date.UTC(2026, 10, 16, 23), i: 0, o: 0, cr: 1_000_000, cw: 1_000_000 };
+  assert.deepEqual(costOf({ ...night, cacheRead: 0.5, cacheWrite: 5 }, u), { amount: 2, currency: 'USD' });
+  assert.deepEqual(costOf(PEAK, { t: shanghai(16, 10), i: 0, o: 1_000_000, cr: 1_000_000, cw: 0 }), { amount: 8.2, currency: 'CNY' });
+  // A row with no time, and a price with no windows, count as they always did.
+  assert.equal(input(PEAK, undefined), 1);
+  assert.equal(input({ input: 3, output: 1 }, shanghai(16, 10)), 3);
+});
+
+test('usage and a task add up each call at the price of its time (#126)', () => {
+  const row = (t, taskId) => usageRow({ at: t, botId: 'a', sessionId: 's', taskId, ticketId: 'tk', provider: 'p', model: 'ds', usage: { inputTokens: 1_000_000 } });
+  const calls = [row(shanghai(16, 10), 'r1'), row(shanghai(16, 13), 'r1'), row(shanghai(15, 10), 'r2')];
+  const tasks = [{ id: 'r1', b: 'a', s: 's', t: 'tk', trigger: 'user', title: 'x', start: shanghai(16, 9), end: shanghai(16, 14) }];
+  const price = (m) => priceOf(m, { ds: PEAK });
+  const r = report({ calls, tasks }, { range: '7d', tz: 480, now: shanghai(16, 20), price });
+  assert.deepEqual([r.totals.cost, r.models[0].cost, r.tasks[0].cost, r.series.at(-1).cost, r.series.at(-2).cost], [{ CNY: 4 }, { CNY: 4 }, { CNY: 3 }, { CNY: 3 }, { CNY: 1 }]);
+  const one = ticketUsage({ calls, tasks }, 'tk', price);
+  assert.deepEqual([one.cost, one.runs[0].cost], [{ CNY: 4 }, { CNY: 3 }]);
+});
+
+test('settings keep the windows of a price; an unusable one is left out of a file and named to who saves it (#126)', () => {
+  assert.deepEqual(normalizePrice(PEAK), PEAK);
+  assert.deepEqual(normalizePrice({ input: 1, output: 2 }), { input: 1, output: 2, currency: 'USD' }, 'a price from before stays as it was');
+  const w = { start: '9:00', end: '12:00', input: 2, output: 4 };
+  const saved = normalizePrice({ input: 1, output: 2, timeZone: ' UTC ', windows: [w, null, { ...w, start: '11:00', end: '13:00' }, { ...w, start: '12:00', end: '13:00', days: [5, 1, 5] }, { ...w, start: '13:00', end: '14:00', days: [7, 6, 5, 4, 3, 2, 1] }] });
+  assert.deepEqual(saved, { input: 1, output: 2, currency: 'USD', timeZone: 'UTC', windows: [{ ...w, start: '09:00' }, { ...w, start: '12:00', end: '13:00', days: [1, 5] }, { ...w, start: '13:00', end: '14:00' }] });
+  // Without a zone the windows mean nothing; the price itself still counts.
+  assert.deepEqual(normalizePrice({ input: 1, output: 2, timeZone: 'Mars/Base', windows: [w] }), { input: 1, output: 2, currency: 'USD' });
+  const store = createSettings(tmp());
+  store.save({ prices: { ds: PEAK } });
+  store.save({ topics: { idleHours: 2 } });
+  assert.deepEqual(store.get().prices.ds, PEAK);
+
+  const why = (windows, timeZone = 'UTC') => priceWindowsProblem({ input: 1, output: 2, timeZone, windows });
+  for (const ok of [undefined, [], [w], PEAK.windows, [w, { ...w, start: '12:00', end: '09:00' }], [{ ...w, days: [1] }, { ...w, days: [2] }]]) assert.equal(why(ok), '');
+  assert.equal(priceWindowsProblem(null), '');
+  for (const [list, reason, zone] of [
+    ['x', /must be a list/], [Array(25).fill(w), /at most 24/], [[w], /need a timeZone/, 'Mars/Base'], [[w], /need a timeZone/, ''], [[null], /a start and an end/], [[{ ...w, end: '24:00' }], /a start and an end/],
+    [[{ ...w, end: '09:00' }], /09:00–09:00: a window cannot end when it starts/], [[{ ...w, days: [] }], /days is a list/], [[{ ...w, days: [0] }], /days is a list/],
+    [[{ ...w, output: 'x' }], /09:00–12:00 needs an input and an output/], [[{ ...w, cacheRead: -1 }], /cacheRead must be a number/],
+    [[w, { ...w, start: '11:59', end: '13:00' }], /11:59–13:00 overlaps 09:00–12:00/], [[{ ...w, start: '22:00', end: '06:00' }, { ...w, start: '05:00', end: '07:00' }], /overlaps/],
+    // Sunday night runs into Monday morning.
+    [[{ ...w, start: '22:00', end: '06:00', days: [7] }, { ...w, start: '05:00', end: '07:00', days: [1] }], /overlaps/],
+  ]) assert.match(why(list, zone), reason);
 });
 
 // --- topics ---------------------------------------------------------------------------------------
