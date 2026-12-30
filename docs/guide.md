@@ -991,7 +991,7 @@ bot 操作 macOS 应用（读取窗口、点击、输入、截图）有两种办
   它们来自的聊天讨论串，以及开出任务的那条聊天消息和一起读到的聊天上下文；已归档的任务保留最新的 500 个）、`avatars/`、`skills/`（从 GitHub 导入的技能）、
   `memory/`（笔记——每个 bot 的、全局共享的、各小队和各项目的——、工作日志、每日摘要）、`usage.jsonl` 和 `tasks.jsonl`（每次调用和每个回合的 tokens，保留 400 天）、
   `topics.json`、`discussions.json`（讨论串、每条消息在会话里的位置、看过的讨论串）、`needs.json`（你的需求，也就是看板上的卡片，
-  含你的原话和描述）和 `projects.json`（项目，含目录和简介），这两个只有你自己的账户能读，`settings.json`（含你给团队起的名字）、`images.json`（哪些消息和任务带了哪些图片，只记 id）、`price-catalog.json`，以及手机用的 `mobile.json`（手机端口和它的 token，Harness 退出时删除）、
+  含你的原话和描述）和 `projects.json`（项目，含目录和简介），这两个只有你自己的账户能读，`settings.json`（含你给团队起的名字）、`images.json`（哪些消息和任务带了哪些图片，只记 id）、`price-catalog.json`、`headcount.json`（上次计入[使用人数](#使用人数)是哪天、哪周、哪月），以及手机用的 `mobile.json`（手机端口和它的 token，Harness 退出时删除）、
   `devices.json`（局域网直连和 Tailscale 直连配对过的手机，只存 token 的哈希）、`hooks.json`（[Hook](#从脚本和其他工具派活) 的设置，令牌只存哈希）、`mobile-cert.pem` 与 `mobile-key.pem`（局域网直连 HTTPS 用的自签证书和私钥）、`push.json`（收通知的手机：推送地址和手机的加密公钥）和 `push-key.pem`（这台电脑给通知签名的密钥），这些文件只有你自己的账户能读。`tickets.json` 读不出来（比如权限不对）时，Bots 不会启动，
   并在 Harness 日志里说明原因，这样文件不会被覆盖；文件损坏时，会改名保存为 `tickets.json.corrupt-<时间>`，任务从空白开始。
 - 你发的图片和在 Harness 对话里粘贴的图片一样，存进 Harness 自己的附件库（`~/.dsh/attachments/`），随消息发给 bot 的模型；
@@ -1006,13 +1006,22 @@ bot 操作 macOS 应用（读取窗口、点击、输入、截图）有两种办
   Harness 的工具通过只监听 127.0.0.1 的 MCP 服务提供，每次运行一个随机地址和令牌。Bots 只在 `cli-sessions.json` 里记下
   每个对话对应的会话 id。
 - 除了 bot 自身会话（你配置的模型）、记忆整理（把回合或任务的过程和 bot 的笔记发给 bot 的模型或记忆模型）、LiteLLM 价格表（每周从 GitHub 下载一次）、你连接的应用、生成头像时的图片模型、导入技能时访问 GitHub、
-  检查更新时向 npm 查询 Bots 这一个包、给聊天里出现的链接取预览（访问那个网页；YouTube 链接问 YouTube，X 链接经第三方的 `api.fxtwitter.com`，它们会看到这个链接），
+  检查更新时向 npm 查询 Bots 这一个包、估算[使用人数](#使用人数)时从 jsDelivr 下载小文件（可以关）、给聊天里出现的链接取预览（访问那个网页；YouTube 链接问 YouTube，X 链接经第三方的 `api.fxtwitter.com`，它们会看到这个链接），
   以及连接聊天应用后访问飞书 / Lark、Telegram、Slack、Discord 的 API（给配对者的回复、正在输入提示、给陌生人的那一句提示；飞书还会被问到配对者的消息所回复的那条、所在的话题，或转发给 bot 的聊天记录；其中可能有别人的话，包括没配对的人，它们会随请求发给 bot 的模型，并和任务一起保存；配对者发给 bot 的消息里有图片或文件时，也会去那个聊天应用取下来，包括它回复的那条（Slack 除外），以及飞书话题和转发记录里的；文件存在共享工作区的 `chat-files/` 下），
   使用 GitHub Issues 时访问 GitHub API（读取所关注仓库里带标签的 issue 和评论，把 bot 的回复发成评论），
   以及打开手机通知后，经推送中转 `dshbots.cclsp.top` 把加密的通知交给苹果、Google 或（你在安卓 App 里选了个推时）个推（中转和它们都只看到密文），以及 Android 手机 App 检查更新时向 GitHub 查询公开版本列表并在确认后下载 APK（不发送账号、电脑信息或对话内容），不向外发送任何内容。
 - 给手机开的端口（默认 `127.0.0.1:7878`）只监听本机回环地址，手机要经 SSH 转发才连得上；打开「扫码直连」后，
   它也在局域网私有 IP 上开启 HTTPS 监听（自签证书 + 扫码固定证书指纹，仅放行已配对的局域网手机），并在本机有 Tailscale 时监听 Tailscale 地址（仅放行已配对的 Tailscale 手机）。手机能下载的电脑文件，只有 bot 交给你的和消息、任务里引用过的；
   但消息可以引用这台电脑上的任何文件，所以能连上 Bots 的手机，等于能读你这个账户能读的文件（让 bot 去读也是一样）。
+
+### 使用人数
+
+Bots 想知道大约有多少人在用，但不收集任何人的数据。做法是：npm 包里有 `day.txt`、`week.txt`、`month.txt` 三个很小的文件，插件在每天、每周、每月（按 UTC 算）第一次运行时，
+从公共 CDN [jsDelivr](https://www.jsdelivr.com/) 各下载一次对应的那个。jsDelivr 会公开每个文件每天被下载了多少次，这就是大约的日活、周活和月活。
+
+- 请求只是普通的下载：不带设备 ID，不带你的任何数据，只有平常的 HTTP 头和地址里的 Bots 版本号。jsDelivr 跟其他网站一样能看到请求的 IP 地址，按[它的隐私政策](https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net)处理；作者看不到。
+- 作者能看到的只有总数，你也能看到同样的数字：`https://data.jsdelivr.com/v1/stats/packages/npm/@kadaliao/dsh-bots@<版本号>/files`。
+- 不想计入，在 **设置 → 常规 → 隐私** 里关掉 **计入使用人数**，之后不再下载。Harness 启动满 10 分钟才会第一次下载，升级后来得及先关掉。
 
 ## 备份、换电脑和分享 bot
 

@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **Bots estimates how many people use it: on by default, and you can switch it off.** The first time it runs in a day, a week and a month, it downloads a tiny file from the public CDN jsDelivr, and the number of users is estimated from the download counts jsDelivr publishes. No device ID and nothing about you is sent; the author sees only totals, which anyone can look up. **To stay out of it, switch off Count this computer among Bots' users under Settings → General → Privacy**; the first download waits until Harness has run for 10 minutes, so there is time to do that after an update. The privacy policy says so too. See [Number of users](docs/guide.en.md#number-of-users).
+
 ## 0.45.0 — 2026-12-30
 
 - **Works with DeepSeek Harness 0.4.1 (any version below 0.5.0).** Bots accepted versions below 0.4.0 only, so on Harness 0.4.1-alpha.1 it could not be installed. It now installs and updates there, and 0.3.x and earlier work as before.

@@ -134,9 +134,9 @@ export const GUIDE = [
   {
     slug: 'privacy', group: 'about',
     zh: { sections: ['存储与外发'], nav: '存储与外发', h1: '存储与外发', title: '数据存在哪里、什么会发出去',
-      description: 'Bots 在你电脑上保存哪些文件，每一处联网发了什么、发给谁：模型、应用、聊天软件、npm、GitHub 和加密的手机通知。' },
+      description: 'Bots 在你电脑上保存哪些文件，每一处联网发了什么、发给谁：模型、应用、聊天软件、npm、GitHub、jsDelivr 和加密的手机通知。' },
     en: { sections: ['What it stores and sends'], nav: 'What it stores and sends', h1: 'What it stores and sends', title: 'Where your data lives and what leaves your computer',
-      description: 'The files Bots keeps on your computer and every place it goes online: your models, your apps, chat apps, npm, GitHub and encrypted notifications.' },
+      description: 'The files Bots keeps on your computer and every place it goes online: your models, your apps, chat apps, npm, GitHub, jsDelivr and encrypted notifications.' },
   },
   {
     slug: 'limits', group: 'about',

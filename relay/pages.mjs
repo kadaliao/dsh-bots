@@ -38,8 +38,10 @@ export const privacyPage = () =>
   page(
     'DSH Bots 隐私政策 / Privacy Policy',
     `<h1>DSH Bots 隐私政策</h1>
-<p class="muted">生效日期：2026 年 12 月 27 日</p>
-<p>DSH Bots 不要求注册账号，没有广告，不做统计分析，也不追踪你。</p>
+<p class="muted">生效日期：2026 年 12 月 30 日</p>
+<p>DSH Bots 不要求注册账号，没有广告，也不追踪你。手机 App 不做统计分析；电脑上的 Bots 插件会估算使用人数，不收集你的数据，见下面的「使用人数」。</p>
+<h2>使用人数（电脑上的 Bots 插件）</h2>
+<p>插件在每天、每周、每月第一次运行时，会从公共 CDN jsDelivr（<code>cdn.jsdelivr.net</code>）各下载一个很小的文件。jsDelivr 公开每个文件的下载次数，我们用它估算有多少台电脑在用 Bots。请求里没有设备 ID，也没有你的任何数据，只有平常的 HTTP 头和地址里的 Bots 版本号。我们只能看到总数，这些总数谁都能查。jsDelivr 能看到请求的 IP 地址，按<a href="https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net">它的隐私政策</a>处理。在 Bots 的「设置 → 常规 → 隐私」里可以关掉，关掉后不再下载。</p>
 <h2>你的对话和任务</h2>
 <p>你的数据只在你自己添加的电脑和手机之间传输（通过 SSH，或 Tailscale 直连）。聊天、提问、任务、文件和用量不经过我们的服务器，由那台电脑上的 Bots 插件保存。</p>
 <h2>检查更新（仅 Android）</h2>
@@ -66,8 +68,10 @@ export const privacyPage = () =>
 <p>政策有变化时会更新这个页面和上面的日期。有问题请在 <a href="${REPO}/issues">GitHub</a> 上提出。</p>
 <hr>
 <h1>DSH Bots Privacy Policy</h1>
-<p class="muted">Effective December 27, 2026</p>
-<p>DSH Bots needs no account, shows no ads, collects no analytics and does not track you.</p>
+<p class="muted">Effective December 30, 2026</p>
+<p>DSH Bots needs no account, shows no ads and does not track you. The phone app has no analytics; the Bots plugin on your computer helps estimate the number of users without collecting your data, see “Number of users” below.</p>
+<h2>Number of users (the Bots plugin on your computer)</h2>
+<p>The first time the plugin runs in a day, a week and a month, it downloads a tiny file from the public CDN jsDelivr (<code>cdn.jsdelivr.net</code>). jsDelivr publishes how often each file was downloaded, and we use that to estimate how many computers run Bots. The request carries no device ID and nothing about you, only the usual HTTP headers and, in the address, the version of Bots. We see only totals, which anyone can look up. jsDelivr sees the IP address a request comes from and handles it under <a href="https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net">its privacy policy</a>. You can switch this off in Bots under Settings → General → Privacy; nothing is downloaded after that.</p>
 <h2>Your conversations and tasks</h2>
 <p>Your data travels directly between your phone and the computers you add (over SSH, or straight over Tailscale). Chats, questions, tasks, files and usage never pass through our servers; on the computer, the Bots plugin keeps them.</p>
 <h2>Update checks (Android only)</h2>

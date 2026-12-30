@@ -1,0 +1,5 @@
+Bots downloads this file from jsDelivr once a day, so its downloads say about how many computers run Bots that day.
+It carries no ID and nothing about you. Anyone can look the numbers up. Switch it off in Settings > General > Privacy.
+
+Bots 每天从 jsDelivr 下载一次这个文件，下载次数就是当天大约有多少台电脑在用 Bots。
+下载时不带设备 ID，也不带你的任何数据。这些数字谁都能查。在「设置 → 常规 → 隐私」里可以关掉。

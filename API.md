@@ -1600,6 +1600,7 @@ Settings = {
   teams: { [id]: { name?, tagline?, color?, custom?: true, at? } },
   leadNotice: null | 'dismissed',      // state.oldLeads was dismissed
   updates: { auto: boolean },          // false; true: Bots installs its new stable versions by itself (see below)
+  headcount: boolean,                  // true; false: this computer is not counted among the users (`lib/headcount.mjs`)
   prices: { [model]: Price },          // your own prices, written by POST prices
   codex: { sync: boolean, route: boolean },   // the Codex login: kept in step with ~/.codex/auth.json, its route made
 }
@@ -1608,7 +1609,7 @@ Settings = {
 | Method | Path | Body | Answer |
 |---|---|---|---|
 | GET | `settings` | – | `{ settings }` |
-| POST | `settings` | `{ patch: { topics?, memory?, display?, tickets?, commands?, updates? } }` | `{ ok, settings }`; `dispatcher` and `teams` in a patch are ignored; `commands` replaces the list, and a list with an unusable one is refused (`{ ok: false, reason }`), as is an `updates.auto` that is not a boolean |
+| POST | `settings` | `{ patch: { topics?, memory?, display?, tickets?, commands?, updates?, headcount? } }` | `{ ok, settings }`; `dispatcher` and `teams` in a patch are ignored; `commands` replaces the list, and a list with an unusable one is refused (`{ ok: false, reason }`), as is an `updates.auto` or a `headcount` that is not a boolean |
 
 ### Updates that install themselves
 
@@ -2184,6 +2185,7 @@ JSON in its shape is set aside as `<name>.corrupt-<ms>` and starts empty; a `tic
 | `images.json` | attachment id → `ImageAttachmentRef`, the newest 5000 |
 | `settings.json` | [Settings](#settings) |
 | `auto-update.json` | the latest version Bots set out to install by itself, and how it went ([Updates that install themselves](#updates-that-install-themselves)) |
+| `headcount.json` | `{ day, week, month }`: the latest UTC day, ISO week and month this computer was counted in; never sent |
 | `topics.json` | per bot, the current topic's activity and a short history of past ones |
 | `memory/` | `notes.json` (`{ bots, team, squads, projects }`; `team` is the existing global `Note[]`, `squads` maps team ids to `Note[]` and defaults to empty for older files), `journal.jsonl`, `digests.json`, `dream.json`, `history/<id>.json` (what each of the latest 30 consolidations changed) |
 | `usage.jsonl`, `tasks.jsonl` | one row per model call, one per run ([Usage](#usage-and-prices)) |

@@ -16,6 +16,7 @@
     "lib/channels/*.mjs",
     "logos/*.png",
     "office/*.webp",
+    "headcount/*.txt",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",

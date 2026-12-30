@@ -77,6 +77,7 @@ import { callShown, MAX_RULES, ruleFor, sameRule } from './lib/approvals.mjs';
 import { answeredText, approvalWord, askNoticeText, decidedText, notAnsweredText, pickOptions, whichAskText, zhBot } from './lib/asks.mjs';
 import { chatMessageRef, createDiscussions, forkPoint, messageRef, seqByTime } from './lib/discussions.mjs';
 import { createAutoUpdate } from './lib/auto-update.mjs';
+import { EVERY_MS as COUNT_MS, FIRST_MS as COUNT_FIRST_MS, createHeadcount } from './lib/headcount.mjs';
 import { CLI_AGENTS, cliAgent, createCliAdapter, createCliSessions } from './lib/cli-agents.mjs';
 import { createToolBridge } from './lib/cli-bridge.mjs';
 import { API_KINDS, CODEX_ROUTE, PI_SCOPE, ROUTE_PREFIX, codexAuthFile, createCodexSync, detectLogins, discoverModels, endpointView, keyRefFor, profileFor, readCodexAuth, codexCredential } from './lib/models.mjs';
@@ -7425,6 +7426,19 @@ export function apply(ctx, config, deps = {}) {
     }, 'bots: topics and memory upkeep');
   }
 
+  // How many computers run Bots (0.46): downloads of a public file, unless switched off (lib/headcount.mjs).
+  const headcount = createHeadcount(dir, { version: VERSION, enabled: () => settings.get().headcount, now: nowMs, fetch: deps.fetch });
+  ctx.effect(() => {
+    const first = setTimeout(() => void headcount.tick(), deps.headcountFirstMs ?? COUNT_FIRST_MS);
+    const timer = setInterval(() => void headcount.tick(), deps.headcountMs ?? COUNT_MS);
+    first.unref?.();
+    timer.unref?.();
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, 'bots: headcount');
+
   // --- notifications on the phone (Bots 0.24) -----------------------------------------------------
   /**
    * What the person would want to hear about while away, pushed to each phone that subscribed (lib/push.mjs):
@@ -8973,6 +8987,7 @@ export function apply(ctx, config, deps = {}) {
         const badCommands = 'commands' in patch ? commandsProblem(patch.commands) : '';
         if (badCommands) return { ok: false, reason: badCommands };
         if ('updates' in patch && typeof patch.updates?.auto !== 'boolean') return { ok: false, reason: 'updates.auto must be a boolean' };
+        if ('headcount' in patch && typeof patch.headcount !== 'boolean') return { ok: false, reason: 'headcount must be a boolean' };
         const previous = settings.get().openArtifacts;
         const saved = settings.save(patch);
         let closing;

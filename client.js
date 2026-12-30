@@ -13467,6 +13467,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         memory: form.memory,
         ...(commands ? { commands } : {}),
         ...(form.updates ? { updates: { auto: form.updates.auto === true } } : {}),
+        ...(typeof form.headcount === 'boolean' ? { headcount: form.headcount } : {}),
       };
     };
 
@@ -13584,6 +13585,14 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                       Section,
                       { title: t('setUpdates') },
                       row(t('setAutoUpdate'), t('setAutoUpdateHint'), h(Switch, { on: form.updates.auto === true, onChange: (auto) => set('updates', { auto }), title: t('setAutoUpdate'), 'data-dsh-bots-setting': 'autoUpdate' })),
+                    )
+                  : null,
+                // A Host from before the headcount has no switch for it.
+                typeof form.headcount === 'boolean'
+                  ? h(
+                      Section,
+                      { title: t('setPrivacy') },
+                      row(t('setHeadcount'), t('setHeadcountHint'), h(Switch, { on: form.headcount, onChange: (headcount) => setForm((f) => ({ ...f, headcount })), title: t('setHeadcount'), 'data-dsh-bots-setting': 'headcount' })),
                     )
                   : null,
               ),
@@ -17148,6 +17157,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         setUpdates: 'Updates',
         setAutoUpdate: 'Update Bots by itself while idle',
         setAutoUpdateHint: 'Installs a new stable version once it has been out for 24 hours, while no conversation, task or background work runs and the Bots panel is closed. A Harness window has to be open. Only for Bots installed from npm; other plugins are left alone.',
+        setPrivacy: 'Privacy',
+        setHeadcount: "Count this computer among Bots' users",
+        setHeadcountHint: 'The first time Bots runs in a day, a week and a month, it downloads a tiny file from the public CDN jsDelivr. Those downloads are how the number of users is estimated. No device ID and nothing about you is sent, and anyone can look the totals up. Switched off, nothing is downloaded.',
         autoUpdateDone: 'Bots updated itself: {from} → {to}',
         autoUpdateRestart: 'Bots updated itself: {from} → {to}. Restart DeepSeek Harness to use the new version.',
         autoUpdateFailed: 'Bots could not update itself to {to} and is still {from}.',
@@ -18759,6 +18771,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         setUpdates: '更新',
         setAutoUpdate: '空闲时自动更新 Bots',
         setAutoUpdateHint: '新的稳定版发布满 24 小时后，趁没有对话、任务和后台工作在进行，而且 Bots 面板关着，自动装上。需要有 Harness 窗口开着。只对从 npm 安装的 Bots 有效，不动其他插件。',
+        setPrivacy: '隐私',
+        setHeadcount: '计入使用人数',
+        setHeadcountHint: '每天、每周、每月第一次运行时，从公共 CDN jsDelivr 下载一个很小的文件，使用人数就按下载次数估算。不发送设备 ID，也不发送你的任何数据，总数谁都能查。关掉后不再下载。',
         autoUpdateDone: 'Bots 已自动更新：{from} → {to}',
         autoUpdateRestart: 'Bots 已自动更新：{from} → {to}，重启 DeepSeek Harness 后生效。',
         autoUpdateFailed: 'Bots 自动更新到 {to} 没有成功，现在仍是 {from}。',

@@ -1401,7 +1401,8 @@ Connections tab turns it back on.
   kept 400 days), `topics.json`, `discussions.json` (threads, where each message sits in its conversation, threads
   you have read), `needs.json` (your requests: the cards on the board, with your words and descriptions) and
   `projects.json` (projects, with their folders and briefs), both readable by your user only, `settings.json`
-  (with your own teams' names), `images.json` (which images messages and tasks carry, by id), `price-catalog.json`, and for phones `mobile.json`
+  (with your own teams' names), `images.json` (which images messages and tasks carry, by id), `price-catalog.json`, `headcount.json`
+  (the day, week and month this computer was last [counted](#number-of-users) in), and for phones `mobile.json`
   (the phone port and its token, removed when Harness quits), `devices.json` (phones paired for LAN or Tailscale direct,
   as hashes of their tokens), `hooks.json` ([hooks](#hand-work-out-from-scripts-and-other-tools) and their settings, tokens as hashes), `mobile-cert.pem` and `mobile-key.pem` (the self-signed TLS certificate and key for LAN
   direct), `push.json` (the phones that get notifications: their push addresses and encryption keys)
@@ -1426,7 +1427,7 @@ Connections tab turns it back on.
 - Nothing leaves your machine except through the bots' own conversations (your configured model), the
   memory passes (a run's or a task's transcript and the bot's notes, to the bot's model or the memory model), the
   LiteLLM price list (downloaded from GitHub weekly), the apps you connect, the image model when you generate an avatar, GitHub when you import skills, npm when
-  Bots checks for its own new version, the pages behind links that appear in a chat, for their previews (YouTube links ask YouTube, X links go through the third-party
+  Bots checks for its own new version, jsDelivr for the small files that estimate the [number of users](#number-of-users) (you can switch it off), the pages behind links that appear in a chat, for their previews (YouTube links ask YouTube, X links go through the third-party
   `api.fxtwitter.com`; each sees the link), and the
   Feishu / Lark, Telegram, Slack or Discord API when you connect a chat app (the bots' replies to paired
   people, typing indicators, and the one-line note to strangers; Feishu is also asked for the messages a paired
@@ -1443,6 +1444,22 @@ Connections tab turns it back on.
   address when present (for paired Tailscale phones only). The only files of this computer a phone can download are the ones bots handed over and the ones
   messages and tasks reference; but a message may reference any file here, so a phone that reaches Bots can read
   whatever your account can read (as it could by asking a bot to read it).
+
+### Number of users
+
+Bots estimates how many people use it without collecting anything about them. The npm package carries three tiny files,
+`day.txt`, `week.txt` and `month.txt`. The first time Bots runs in a day, a week and a month (in UTC), it downloads that
+period's file from the public CDN [jsDelivr](https://www.jsdelivr.com/). jsDelivr publishes how often each file was
+downloaded each day, which says about how many computers ran Bots.
+
+- The request is an ordinary download: no device ID and nothing about you, only the usual HTTP headers and, in the
+  address, the version of Bots. Like any website, jsDelivr sees the IP address a request comes from and handles it under
+  [its privacy policy](https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net); the author does not see it.
+- The author sees only totals, and you can see the same ones:
+  `https://data.jsdelivr.com/v1/stats/packages/npm/@kadaliao/dsh-bots@<version>/files`.
+- To stay out of it, switch off **Count this computer among Bots' users** under **Settings → General → Privacy**; nothing is
+  downloaded after that. The first download waits until Harness has run for 10 minutes, so there is time to switch it off
+  after an update.
 
 ## Back up, move and share bots
 

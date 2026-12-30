@@ -9949,13 +9949,34 @@ test('#100: the switch is in Settings → General, saved with the rest; a Host f
   }
 });
 
+test('the headcount switch is in Settings → General, saved with the rest; a Host from before has none', async () => {
+  const old = await openView('data-dsh-bots-settings');
+  assert.equal(findAll(old.tree, (n) => n.props['data-dsh-bots-setting'] === 'headcount').length, 0);
+  old.hooks.runCleanups();
+  SETTINGS.headcount = true;
+  try {
+    const v = await openView('data-dsh-bots-settings');
+    const s = settingsOf(() => v.tree);
+    assert.equal(s.field('headcount')['aria-checked'], true);
+    findAll(s.pane('general'), (n) => n.props['data-dsh-bots-setting'] === 'headcount')[0].props.onClick();
+    await v.rerender(1);
+    assert.deepEqual(s.foot(), ['save', 'unsaved']);
+    click(v.tree, 'data-dsh-bots-settings-save');
+    await v.rerender(1);
+    assert.equal(v.posts.find((p) => p.path.endsWith('/settings')).body.patch.headcount, false);
+    v.hooks.runCleanups();
+  } finally {
+    delete SETTINGS.headcount;
+  }
+});
+
 test('the words of updates that install themselves: English and Chinese, in the client and in locale/ (#100)', async () => {
   const { exports } = await loadClient();
   const { ctx, seen } = fakeContext();
   exports.apply(ctx);
   const { en, zh } = seen.locale.dict;
   const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
-  const keys = Object.keys(en).filter((k) => /^(autoUpdate|setAutoUpdate|setUpdates)/.test(k));
+  const keys = Object.keys(en).filter((k) => /^(autoUpdate|setAutoUpdate|setUpdates|setPrivacy|setHeadcount)/.test(k));
   assert.ok(keys.length > 15);
   for (const k of keys) {
     assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
