@@ -1529,10 +1529,13 @@ and adding and editing take a date.
 |---|---|---|---|
 | GET | `usage` | `?range=today\|7d\|30d\|90d\|all&bot=<id>&tz=<minutes east of UTC>` | `Report` |
 | GET | `prices` | – | `{ overrides, list: { name, count, fetchedAt, loading, error }, models: { model, provider, price }[] }` |
-| POST | `prices` | `{ model, price: { input, output, cacheRead?, cacheWrite?, currency: 'USD' \| 'CNY' } \| null }` | `{ ok, …prices }` |
+| POST | `prices` | `{ model, price: Price \| null }`; null goes back to the public list | `{ ok, …prices }`; windows that cannot be used are refused and nothing is saved (`{ ok: false, reason }`) |
 | POST | `prices/refresh` | `{}` | `{ ok, …prices }` |
 
 ```ts
+Price = { input, output, cacheRead?, cacheWrite?, currency: 'USD' | 'CNY',   // per million tokens; a cache price left out is the input's
+  timeZone?,                          // an IANA name; needed with windows
+  windows?: { start: 'HH:MM', end: 'HH:MM', days?: (1..7)[], input, output, cacheRead?, cacheWrite? }[] }   // ≤ 24
 Cost = { [currency]: number }
 Totals = { tokens, input, output, cacheRead, cacheWrite, calls, cost: Cost, unpriced /* tokens */ }
 Report = { range: { name, from, to, bucket /* ms */ }, totals: Totals & { tasks, cacheRate }, prev: Totals & { tasks },
@@ -1549,6 +1552,11 @@ TaskView = { id, bot, trigger: 'user' | 'chat' | 'schedule' | 'dm', via?, from?,
 task). Prices come from your own table first (`settings.prices`), then LiteLLM's public
 `model_prices_and_context_window.json` (chat rows only, cached in `price-catalog.json`). Costs are worked out when a
 report is read, never stored, so a corrected price applies to past usage too. They are estimates.
+
+`windows` are hours with prices of their own, for a model with peak and off-peak hours: a call whose `t` is in one, by
+the clock of `timeZone`, costs the window's prices in the price's currency, any other call the price's own. `start` is
+in the window and `end` is not; an `end` before `start` is on the next day. `days` (1 = Monday … 7 = Sunday; left out:
+every day) are the days a window starts on. Windows of a price may not overlap.
 
 ## Schedules
 

@@ -2679,6 +2679,116 @@ test('usage: tiles, a stacked chart with legend and hover, tables by bot, model,
   v.hooks.runCleanups();
 });
 
+/** The prices dialog with `m` priced by the user, and what its form can do. */
+async function openPrices(price) {
+  const before = PRICES.models[0].price;
+  PRICES.models[0].price = price;
+  const v = await openView('data-dsh-bots-usage-entry');
+  click(v.tree, 'data-dsh-bots-prices');
+  await v.rerender();
+  const press = async (attr, value) => (click(v.tree, attr, value), v.rerender());
+  const field = (part, i) => findAll(v.tree, (n) => n.props[`data-dsh-bots-price-window-${part}`] === i)[0].props;
+  const fill = async (part, i, value) => (field(part, i).onChange({ target: { value } }), v.rerender(1));
+  const save = () => findAll(v.tree, (n) => n.props['data-dsh-bots-price-save'])[0].props;
+  const problem = () => collect(findAll(v.tree, (n) => n.props['data-dsh-bots-price-problem'])).join('');
+  const form = () => findAll(v.tree, (n) => n.props['data-dsh-bots-price-form'])[0]?.props['data-dsh-bots-price-form'];
+  const saved = () => v.posts.filter((p) => p.path.endsWith('/prices')).map((p) => p.body);
+  const close = () => {
+    PRICES.models[0].price = before;
+    v.hooks.runCleanups();
+  };
+  return { v, press, field, fill, save, problem, form, saved, close };
+}
+const OWN_PRICE = {
+  input: 1, output: 4, cacheRead: 0.1, currency: 'CNY', source: 'user', timeZone: 'Asia/Shanghai',
+  windows: [{ start: '09:00', end: '12:00', days: [1, 2, 3, 4, 5], input: 2, output: 8, cacheRead: 0.2, cacheWrite: 3 }],
+};
+
+test('prices: a model takes prices by time of day, filled in again when it is edited; a bad period is said, not saved (#126)', async () => {
+  const p = await openPrices(OWN_PRICE);
+  try {
+    assert.match(collect(p.v.tree).join(' '), /Your price · periods: 1/);
+    await p.press('data-dsh-bots-price-set', 'm');
+    // What is saved is all there, so saving again loses nothing.
+    assert.deepEqual(['start', 'end', 'input', 'cacheRead', 'output'].map((k) => p.field(k, 0).value), ['09:00', '12:00', '2', '0.2', '8']);
+    assert.equal(findAll(p.v.tree, (n) => n.props['data-dsh-bots-price-zone'])[0].props.value, 'Asia/Shanghai');
+    // A second one takes over the days and prices, and needs its hours.
+    await p.press('data-dsh-bots-price-window-add');
+    assert.deepEqual(['start', 'end', 'input', 'output'].map((k) => p.field(k, 1).value), ['', '', '2', '8']);
+    assert.equal(p.save().disabled, true);
+    await p.fill('start', 1, '11:00');
+    await p.fill('end', 1, '18:00');
+    assert.equal(p.problem(), '11:00–18:00 overlaps 09:00–12:00.');
+    assert.equal(p.save().disabled, true);
+    await p.fill('end', 1, '11:00');
+    assert.match(p.problem(), /cannot end when it starts/);
+    await p.fill('start', 1, '14:00');
+    await p.fill('end', 1, '18:00');
+    await p.press('data-dsh-bots-price-window-day', '1-6');
+    assert.equal(p.problem(), '');
+    p.save().onClick();
+    await p.v.rerender();
+    const { source, ...own } = OWN_PRICE;
+    assert.deepEqual(p.saved(), [{ model: 'm', price: { ...own, windows: [...own.windows, { ...own.windows[0], start: '14:00', end: '18:00', days: [1, 2, 3, 4, 5, 6] }] } }]);
+    assert.equal(p.form(), undefined);
+  } finally {
+    p.close();
+  }
+});
+
+test('prices: a new period is for every day, in this computer\'s zone; with the last one removed the price is a plain one (#126)', async () => {
+  const p = await openPrices({ input: 1, output: 2, currency: 'USD', source: 'catalog' });
+  try {
+    await p.press('data-dsh-bots-price-set', 'm');
+    await p.press('data-dsh-bots-price-window-add');
+    for (const [part, value] of [['start', '22:00'], ['end', '06:00'], ['input', '0.5'], ['output', '1']]) await p.fill(part, 0, value);
+    const [zone] = findAll(p.v.tree, (n) => n.props['data-dsh-bots-price-zone']);
+    zone.props.onChange({ target: { value: 'Mars/Base' } });
+    await p.v.rerender(1);
+    assert.match(p.problem(), /Enter a time zone/);
+    findAll(p.v.tree, (n) => n.props['data-dsh-bots-price-zone'])[0].props.onChange({ target: { value: zone.props.value } });
+    await p.v.rerender(1);
+    p.save().onClick();
+    await p.v.rerender();
+    await p.press('data-dsh-bots-price-set', 'm');
+    await p.press('data-dsh-bots-price-window-add');
+    await p.press('data-dsh-bots-price-window-remove', 0);
+    p.save().onClick();
+    await p.v.rerender();
+    const plain = { input: 1, output: 2, currency: 'USD' };
+    assert.deepEqual(p.saved().map((b) => b.price), [{ ...plain, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', windows: [{ start: '22:00', end: '06:00', input: 0.5, output: 1 }] }, plain]);
+  } finally {
+    p.close();
+  }
+});
+
+test('prices: "Use the price list" resets the model it stands by, with no form open and with another model\'s (#126)', async () => {
+  const p = await openPrices(OWN_PRICE);
+  try {
+    await p.press('data-dsh-bots-price-reset', 'm');
+    assert.deepEqual(p.saved(), [{ model: 'm', price: null }]);
+    await p.press('data-dsh-bots-price-set', 'mystery-1');
+    await p.press('data-dsh-bots-price-reset', 'm');
+    assert.deepEqual(p.saved()[1], { model: 'm', price: null });
+    assert.equal(p.form(), 'mystery-1', 'the form of the other model stays open');
+  } finally {
+    p.close();
+  }
+});
+
+test('the words of prices by time of day: English and Chinese, in the client and in locale/ (#126)', async () => {
+  const { exports } = await loadClient();
+  const { ctx, seen } = fakeContext();
+  exports.apply(ctx);
+  const { en, zh } = seen.locale.dict;
+  const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
+  for (const k of ['priceWindows', 'priceWindowsHint', 'priceWindowsCount', 'priceWindowAdd', 'priceWindowStart', 'priceWindowEnd', 'priceWindowEmpty', 'priceWindowNoDays', 'priceWindowOverlap', 'priceZoneBad']) {
+    assert.ok(en[k] && zh[k] && en[k] !== zh[k], k);
+    assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
+    assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
+  }
+});
+
 const NOTES_HISTORY = {
   scope: 'bot-a',
   history: [

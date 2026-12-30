@@ -42,4 +42,6 @@ Harness 放在反向代理的子路径下时怎么用 Bots，见[安装](docs/gu
 
 让 Bots 在空闲时自己更新，以及它什么时候不会动手，见[更新](docs/guide.md#更新)。
 
+给分高峰、空闲时段计价的模型按时段填价格，见[用量](docs/guide.md#用量)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).

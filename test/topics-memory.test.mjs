@@ -742,3 +742,23 @@ test('a task that went on with the fallback model is summed up by it, one retrie
     assert.equal(calls.find((r) => r.purpose === 'bots-memory' && r.sessionId === sid).model, model);
   }
 });
+
+test('prices by time of day: saved with their windows, refused whole with a bad one, and past usage counted by them (#126)', () => {
+  // Two calls an hour apart, 30 and 90 minutes ago; one window covers the earlier only.
+  const now = Date.now();
+  const hhmm = (t) => new Date(t).toISOString().slice(11, 16);
+  const minutesAgo = (n) => now - n * 60_000;
+  for (const n of [30, 90]) api.ledger.record({ t: minutesAgo(n), b: atlas().id, s: 's-126', r: 'chat', p: 'x', m: 'Hourly-1', i: 1_000_000, o: 0, cr: 0, cw: 0 });
+  const cost = () => get('usage', { range: '7d', tz: '0' }).models.find((m) => m.model === 'Hourly-1').cost;
+  const price = { input: 1, output: 2, currency: 'CNY' };
+  const window = { start: hhmm(minutesAgo(120)), end: hhmm(minutesAgo(60)), input: 3, output: 6 };
+  assert.equal(route('prices', { model: 'Hourly-1', price }).ok, true);
+  assert.deepEqual(cost(), { CNY: 2 });
+  const saved = route('prices', { model: 'Hourly-1', price: { ...price, timeZone: 'UTC', windows: [window] } });
+  assert.deepEqual(saved.overrides['hourly-1'], { ...price, timeZone: 'UTC', windows: [window] });
+  assert.deepEqual(saved.models.find((m) => m.model === 'Hourly-1').price, { ...price, timeZone: 'UTC', windows: [window], source: 'user' });
+  assert.deepEqual(cost(), { CNY: 4 });
+  assert.deepEqual(route('prices', { model: 'Hourly-1', price: { ...price, timeZone: 'UTC', windows: [window, window] } }), { ok: false, reason: `${window.start}–${window.end} overlaps ${window.start}–${window.end}` });
+  assert.deepEqual(cost(), { CNY: 4 }, 'what was there stays');
+  assert.equal(route('prices', { model: 'Hourly-1', price: null }).overrides['hourly-1'], undefined);
+});

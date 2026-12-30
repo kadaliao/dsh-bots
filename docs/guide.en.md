@@ -908,6 +908,14 @@ takes one run or more, **By task** adds them up, and a task's own page shows its
 estimates from your own prices or LiteLLM's public price list (**Prices**); a model with no price shows its
 tokens only.
 
+For a model with peak and off-peak hours, click its **Set price** in **Prices**, enter its usual price at the top,
+and **Add a period** under **Prices by time of day**: the time zone, the hours, the days of the week and the prices
+then (in the same currency; cached input left empty counts at the period's input price). If workdays 9:00–12:00 and
+14:00–18:00 are peak hours, enter the off-peak price at the top and the peak price in two periods, Monday to Friday.
+A period whose end is earlier than its start runs into the next day and goes by the day it starts on; the periods of
+one model cannot overlap. Each call counts by the time it ended, and past usage is estimated again the same way.
+Public holidays are not known: they count as the day of the week they fall on.
+
 ![Usage](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/en-usage.png)
 
 ## Bots on your phone

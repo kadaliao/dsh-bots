@@ -242,6 +242,16 @@
   "officeEmptyTitle": "No teammates here yet",
   "officeEmptyBody": "Hire a team, and this is where you see who is working, who waits for you and who is resting.",
   "officeHire": "Hire a team",
+  "priceWindows": "Prices by time of day",
+  "priceWindowsHint": "For a model with peak and off-peak hours. A call that ends within a period is counted at that period’s prices, any other at the prices above, past usage included. A period whose end is earlier than its start runs into the next day.",
+  "priceWindowsCount": "periods: {n}",
+  "priceWindowAdd": "Add a period",
+  "priceWindowStart": "From",
+  "priceWindowEnd": "To",
+  "priceWindowEmpty": "{name}: a period cannot end when it starts.",
+  "priceWindowNoDays": "{name}: pick at least one day.",
+  "priceWindowOverlap": "{name} overlaps {other}.",
+  "priceZoneBad": "Enter a time zone such as Asia/Shanghai.",
   "apps": {
     "keenable": {
       "name": "Keenable Search",
