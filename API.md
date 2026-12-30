@@ -69,7 +69,7 @@ State = {
     status?: 'idle' | 'running' | 'offline',   // live, from the agent registry
     activity?: Activity,                        // its home Session runs now
     avatarPending?: true,                       // a picture is being drawn for it
-    appIssues: { [appId]: string },             // why an app it is connected to cannot start (a required key is empty, say)
+    appIssues: { [appId]: string },             // why an app it is connected to cannot start (a required key is empty, its file cannot be written, say)
     channels: { [appId]: ChannelView },         // see Chat channels
     topic: { startedAt, lastActiveAt, tasks, context /* prompt tokens of the last call */ } | null,
     usageToday: number,                         // tokens today
@@ -453,15 +453,19 @@ AppEntry = { id, name: {en, zh}, description: {en, zh}, category, icon /* 1–3 
   transport: 'stdio' | 'streamable-http', serverName, command?, args?, url?, runtime?: 'node' | 'uv' | 'binary',
   homepage, keyUrl?, region?: 'cn', featured?: boolean, custom?: boolean, fields?: AppField[],
   kind?: 'channel', channel?: 'telegram' | 'discord' | 'feishu' | 'slack' | 'github', logo?: string }
-AppField = { key, label: {en, zh}, kind: 'secret' | 'text' | 'path', required?, placeholder?, default?, multi? /* one per line */, help?: {en, zh} }
+AppField = { key, label: {en, zh}, kind: 'secret' | 'text' | 'path', required?, placeholder?, default?, multi? /* one per line */, help?: {en, zh},
+  ensureParent? /* a file the app writes: its folder is made before the app starts */ }
 ```
 Catalog apps keep their settings in `values` (keys from the entry's `fields`); custom apps (`mcp-stdio`, `mcp-http`)
 keep theirs in `config`. Categories, by business use: `business` 销售与收款, `work` 团队与办公, `dev` 研发与交付,
 `research` 调研与内容, `computer`, `data`, `life`, `custom`. What Harness already does itself (files, fetch, time, …)
 is not in the catalog. A `channel` entry is a [chat channel](#chat-channels), not an MCP server. `state.bots[].appIssues`
-says why an app cannot start for that bot (a `{bot}` in a field's default is filled with its handle: the Memory app keeps
-one file per bot). Every secret field of a catalog app, and every `env` and `headers` value of a custom one, reads as
-`'••••••••'`; saving the mask back keeps the stored value.
+says why an app cannot start for that bot. A `{bot}` in a field's default is filled with its handle, also when the
+default was saved as a value: the Memory app keeps one file per bot. The file of an `ensureParent` field needs a full path (`~` is the
+home folder). Its folder is made, and checked for writing, when a Session gets the app and before each start of a local
+app, never by reading the state; when that fails the app is not started, and the reason (`Memory cannot write <file>: <system error>`)
+stays in `appIssues`, and in the `issue` of the `TeamApp`, until it works or the app gets another file.
+Every secret field of a catalog app, and every `env` and `headers` value of a custom one, reads as `'••••••••'`; saving the mask back keeps the stored value.
 
 Upgrading from 0.22, where each bot kept its own copy of every app, moves them at the first start: apps of one kind with
 the same settings become one app connected to every bot that had it on; different settings stay apps of their own, named
