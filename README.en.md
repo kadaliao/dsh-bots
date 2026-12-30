@@ -48,7 +48,8 @@ handing out work to the phone app and Feishu, one topic per episode, two to thre
   installed in Harness or from GitHub. Label a GitHub issue and the team picks it up; scripts and tools on
   your computer hand out work and follow it through a hook, added on a bot's Connections tab. With the Images
   plugin, bots draw pictures, and avatars from their persona (a PNG is kept at 256×256, so it takes little room).
-- **Usage you can read.** Tokens and estimated cost by bot, model, task and day.
+- **Usage you can read.** Tokens and estimated cost by bot, model, task and day, with prices by time of day for models
+  that have peak and off-peak hours.
 - **Easy to back up and move.** Export one bot, a few or all of them to a file and import it on another computer, with
   their memory if you like and never with a key.
 - **Your data on your own computer.** Every place Bots goes online is listed under
