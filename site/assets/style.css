@@ -1,15 +1,22 @@
 /* Colours come from icon.svg (violet) and from the bots themselves; everything else stays quiet. */
 @font-face { font-family: Rubik; src: url(rubik.woff2) format('woff2'); font-weight: 300 900; font-display: swap; }
 :root {
-  color-scheme: light dark;
-  --paper: #fff; --tint: #f1effd; --line: #dcd8f2; --ink: #231b63; --text: #413c66; --muted: #6b6690; --brand: #5b4bdb; --brand-ink: #fff; --bubble: #fff; --bubble-ink: #231b63;
+  color-scheme: light;
+  --paper: #fff; --tint: #f1effd; --line: #dcd8f2; --ink: #231b63; --text: #413c66; --muted: #6b6690; --brand: #5b4bdb; --brand-ink: #fff;
+  --bubble: #fff; --bubble-ink: #231b63; --bubble-muted: #6b6690; --bubble-brand: #5b4bdb; --done: #15803d; --dot: #16a34a; --photo: none;
   --text-font: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   --display: Rubik, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --gap: clamp(20px, 4vw, 48px);
 }
-@media (prefers-color-scheme: dark) {
-  :root { --paper: #17123a; --tint: #211a50; --line: #3a3275; --ink: #f4f2ff; --text: #cfcaec; --muted: #a29cc9; --brand: #b3a8ff; --brand-ink: #1c1552; }
+/* Dark unless the visitor picked light with the button at the top (site.js); on paper it is always light.
+   The screenshots are of the light interface: --photo turns them dark and keeps their hues. */
+@media screen {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --paper: #17123a; --tint: #211a50; --line: #3a3275; --ink: #f4f2ff; --text: #cfcaec; --muted: #a29cc9; --brand: #b3a8ff; --brand-ink: #1c1552;
+    --bubble: #1c1645; --bubble-ink: #e6e2fb; --bubble-muted: #a9a3cf; --bubble-brand: #b3a8ff; --done: #6ee7a0; --dot: #34d27b; --photo: invert(.9) hue-rotate(180deg);
+  }
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; scroll-padding-top: 88px; -webkit-text-size-adjust: 100%; }
@@ -34,6 +41,11 @@ a:hover { text-decoration-thickness: 2px; }
 .brand { display: flex; align-items: center; gap: 10px; font: 700 21px/1 var(--display); }
 .top nav { display: flex; gap: 26px; margin-left: auto; font-size: 16px; }
 .top .lang { font-size: 16px; }
+.theme { flex: none; display: grid; place-items: center; width: 40px; height: 40px; margin-inline: -14px -9px; padding: 0; color: var(--ink); background: none; border: 0; border-radius: 10px; cursor: pointer; }
+.theme:hover { background: var(--tint); }
+.theme svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* It shows where a click takes you: the sun while it is dark, the moon while it is light. */
+html:not(.js) .theme, [data-theme='light'] .theme .sun, :root:not([data-theme='light']) .theme .moon { display: none; }
 .doc .top { border-bottom: 1px solid var(--line); }
 footer { background: var(--tint); margin-top: 96px; padding: 56px 0 40px; font-size: 15px; }
 .home footer { margin-top: 0; }
@@ -88,14 +100,14 @@ html:not(.js) .tabs { display: none; }
 .face { display: block; }
 .row .face { flex: none; align-self: flex-end; width: 54px; margin-bottom: -6px; }
 .say { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 4px 14px; background: var(--bubble); color: var(--bubble-ink); border-radius: 14px 14px 14px 4px; padding: 6px 14px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
-.who { font-size: 14px; color: #6b6690; }
-.who b { color: #231b63; font: 700 16px/1.3 var(--display); }
-.who i { font-style: normal; font-weight: 600; color: #5b4bdb; margin-left: 8px; }
+.who { font-size: 14px; color: var(--bubble-muted); }
+.who b { color: var(--bubble-ink); font: 700 16px/1.3 var(--display); }
+.who i { font-style: normal; font-weight: 600; color: var(--bubble-brand); margin-left: 8px; }
 .state { flex: none; display: grid; font-size: 14px; font-weight: 600; }
 .state span { grid-area: 1 / 1; }
 .state span::before { content: ''; display: inline-block; vertical-align: -1px; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; }
-.done { color: #15803d; } .done::before { background: #16a34a; }
-.doing { color: #6b6690; opacity: 0; } .doing::before { border: 2.5px solid #8b86ad; }
+.done { color: var(--done); } .done::before { background: var(--dot); }
+.doing { color: var(--bubble-muted); opacity: 0; } .doing::before { border: 2.5px solid #8b86ad; }
 .rest { background: none; color: #fff; }
 .rest .who, .rest .who b { color: #fff; }
 .asleep, .face.idle .awake { display: none; }
@@ -130,8 +142,9 @@ html:not(.js) .tabs { display: none; }
 .feature { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: clamp(28px, 5vw, 80px); align-items: center; padding-left: max(var(--gap), calc((100vw - 1280px) / 2 + var(--gap))); margin-bottom: clamp(64px, 7.5vw, 104px); }
 .text { display: grid; gap: 18px; justify-items: start; }
 .home main h2 { font-size: clamp(1.7rem, 2.9vw, 2.45rem); letter-spacing: -.01em; }
-.feature .pic { background: #fff; border: 1px solid var(--line); border-right: 0; border-radius: 14px 0 0 14px; overflow: hidden; }
+.feature .pic { border: 1px solid var(--line); border-right: 0; border-radius: 14px 0 0 14px; overflow: hidden; }
 .feature img { display: block; width: 100%; }
+.pic img, .shot img { filter: var(--photo); }
 .tools { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: clamp(32px, 6vw, 96px); align-items: center; padding-bottom: clamp(72px, 9vw, 128px); }
 .logos { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 26px 10px; font-size: 14px; line-height: 1.4; text-align: center; color: var(--muted); }
 .logos img { display: block; margin: 0 auto 8px; border-radius: 13px; }
@@ -203,8 +216,8 @@ article h1 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); margin-bottom: 26px; }
 .prose pre .copy { position: absolute; top: 9px; right: 9px; }
 .prose blockquote { margin-inline: 0; background: var(--tint); border-radius: 4px 18px 18px 18px; padding: 18px 22px; }
 .prose blockquote p + p { margin-top: .55em; }
-.prose .shot { display: block; }
-.prose .shot img { display: block; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.prose .shot { display: block; width: fit-content; max-width: 100%; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.prose .shot img { display: block; background: #fff; }
 .table { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 15.5px; line-height: 1.6; }
 th, td { text-align: left; vertical-align: top; padding: 11px 18px 11px 0; border-bottom: 1px solid var(--line); min-width: 7.5em; }

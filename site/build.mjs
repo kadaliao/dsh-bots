@@ -20,12 +20,12 @@ const LOCALE = { zh: { html: 'zh-CN', og: 'zh_CN', prefix: '' }, en: { html: 'en
 const { version } = JSON.parse(read('package.json'));
 
 const UI = {
-  zh: { skip: '跳到正文', guide: '手册', videos: '视频教程', changelog: '更新日志', other: 'English', install: '安装', updated: '最后更新', edit: '在 GitHub 上修改这一页', prev: '上一篇', next: '下一篇', toc: '这一页', nav: '主导航', chapters: '手册章节', home: '首页', versions: '版本', github: 'GitHub 仓库', issues: '反馈问题', app: 'iPhone 版 App', author: '作者的其他作品', copy: '复制', copied: '已复制',
+  zh: { skip: '跳到正文', guide: '手册', videos: '视频教程', changelog: '更新日志', other: 'English', install: '安装', updated: '最后更新', edit: '在 GitHub 上修改这一页', prev: '上一篇', next: '下一篇', toc: '这一页', nav: '主导航', chapters: '手册章节', home: '首页', light: '切换到日间模式', dark: '切换到夜间模式', versions: '版本', github: 'GitHub 仓库', issues: '反馈问题', app: 'iPhone 版 App', author: '作者的其他作品', copy: '复制', copied: '已复制',
     legal: 'Bots 是独立开发的第三方插件，和 DeepSeek、xAI 没有隶属关系。各应用的名称和标志归其所有者。',
     guideTitle: 'Bots 使用手册：DeepSeek Harness 的 AI 团队插件', guideH1: 'Bots 使用手册', guideDesc: 'Bots 插件每个功能的完整说明：安装、雇用团队、聊天、看板、任务、记忆、模型、应用、手机 App、飞书等聊天软件，以及数据存在哪里。',
     logTitle: 'Bots 更新日志：每个版本改了什么', logH1: '更新日志', logDesc: 'DeepSeek Harness 插件 Bots 每个版本的新功能、修复和升级后要做的事，新版本在前。',
     lostTitle: '没有这个页面', lost: '地址可能写错了，或者页面搬走了。可以从这里继续：' },
-  en: { skip: 'Skip to content', guide: 'Guide', videos: 'Tutorials', changelog: 'Changelog', other: '中文', install: 'Install', updated: 'Last updated', edit: 'Edit this page on GitHub', prev: 'Previous', next: 'Next', toc: 'On this page', nav: 'Main', chapters: 'Guide chapters', home: 'Home', versions: 'Versions', github: 'GitHub repository', issues: 'Report a problem', app: 'iPhone app', author: 'More by the author', copy: 'Copy', copied: 'Copied',
+  en: { skip: 'Skip to content', guide: 'Guide', videos: 'Tutorials', changelog: 'Changelog', other: '中文', install: 'Install', updated: 'Last updated', edit: 'Edit this page on GitHub', prev: 'Previous', next: 'Next', toc: 'On this page', nav: 'Main', chapters: 'Guide chapters', home: 'Home', light: 'Switch to light mode', dark: 'Switch to dark mode', versions: 'Versions', github: 'GitHub repository', issues: 'Report a problem', app: 'iPhone app', author: 'More by the author', copy: 'Copy', copied: 'Copied',
     legal: 'Bots is an independent third-party plugin, not affiliated with DeepSeek or xAI. App names and logos belong to their owners.',
     guideTitle: 'Bots guide: the AI team plugin for DeepSeek Harness', guideH1: 'The Bots guide', guideDesc: 'Every feature of the Bots plugin in full: install, teams, chat, the board, tasks, memory, models, apps, the phone app, chat apps and where data lives.',
     logTitle: 'Bots changelog: what changed in each version', logH1: 'Changelog', logDesc: 'New features, fixes and upgrade notes for every version of Bots, the AI team plugin for DeepSeek Harness, newest first.',
@@ -159,6 +159,7 @@ const website = (lang) => ({ '@type': 'WebSite', '@id': `${url(path(lang))}#webs
 const crumbs = (items) => ({ '@type': 'BreadcrumbList', itemListElement: items.map(([name, p], i) => ({ '@type': 'ListItem', position: i + 1, name, item: url(p) })) });
 
 const sitemap = [];
+const THEME_ICONS = '<svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>';
 
 /**
  * @param at    the page's address in each language that has it, e.g. { zh: '/dsh-bots/', en: '/dsh-bots/en/' }
@@ -194,13 +195,12 @@ ${hreflang}
 <meta property="og:locale" content="${LOCALE[lang].og}">
 ${at[other] ? `<meta property="og:locale:alternate" content="${LOCALE[other].og}">` : ''}
 <meta name="twitter:card" content="summary_large_image">` : '<meta name="robots" content="noindex">'}
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#17123a" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#17123a">
 <link rel="icon" href="${SITE.base}assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="${SITE.base}assets/apple-touch-icon.png">
 <link rel="preload" href="${SITE.base}assets/rubik.woff2" as="font" type="font/woff2" crossorigin>
+<script>document.documentElement.classList.add('js');try{if(localStorage.getItem('dsh-bots-theme')==='light')document.documentElement.dataset.theme='light'}catch{}</script>
 <link rel="stylesheet" href="${SITE.base}assets/style.css">
-<script>document.documentElement.classList.add('js')</script>
 <script src="${SITE.base}assets/site.js" defer></script>
 ${head}${graph.length ? jsonld(graph) : ''}
 </head>
@@ -215,6 +215,7 @@ ${lang === 'zh' ? `<a href="${guidePath(lang, 'videos')}">${t.videos}</a>` : `<a
 <a href="${SITE.repo}">GitHub</a>
 </nav>
 <a class="lang" href="${at[other] ?? path(other)}" hreflang="${other}" lang="${LOCALE[other].html}">${t.other}</a>
+<button type="button" class="theme" aria-label="${t.light}" title="${t.light}" data-light="${t.light}" data-dark="${t.dark}">${THEME_ICONS}</button>
 </div></header>
 <main id="main">
 ${body}

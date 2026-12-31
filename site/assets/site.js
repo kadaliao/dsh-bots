@@ -1,5 +1,29 @@
-// The team picker on the home page, copy buttons, and the chapter list folded on small screens.
+// Light or dark, the team picker on the home page, copy buttons, and the chapter list folded on small screens.
 // Every page reads fine without this file.
+
+// Dark is the default. The choice is kept in this browser; a line in each page's <head> puts it back before the first
+// paint. The key names the project because every site on kadaliao.github.io shares one storage.
+const THEME = 'dsh-bots-theme';
+const root = document.documentElement;
+const themeButton = document.querySelector('.theme');
+function paint(light) {
+  if (light) root.dataset.theme = 'light'; else delete root.dataset.theme;
+  themeButton.title = light ? themeButton.dataset.dark : themeButton.dataset.light;
+  themeButton.setAttribute('aria-label', themeButton.title);
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--paper').trim();
+}
+/** What was picked last, on any page; what the page shows now when the browser keeps nothing. */
+const picked = () => { try { return localStorage.getItem(THEME) === 'light'; } catch { return root.dataset.theme === 'light'; } };
+paint(picked());
+themeButton.addEventListener('click', () => {
+  const light = root.dataset.theme !== 'light';
+  try { localStorage.setItem(THEME, light ? 'light' : 'dark'); } catch { /* it holds for this page */ }
+  paint(light);
+});
+// Picked in another tab, or before coming back to this page.
+addEventListener('storage', (e) => { if (e.key === THEME) paint(picked()); });
+addEventListener('pageshow', (e) => { if (e.persisted) paint(picked()); });
+
 const tabs = [...document.querySelectorAll('[role=tab]')];
 const crewOf = (tab) => document.getElementById(tab.getAttribute('aria-controls'));
 
