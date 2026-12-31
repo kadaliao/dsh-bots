@@ -4059,6 +4059,175 @@ test('#114: a follow-up on a request marked done or dropped, and archived, takes
   }
 });
 
+/** Forge leads Software, Scout is on it; Quill is on a team of peers. `fix` is an SOP of Software's. */
+function sopTeams(t) {
+  const env = boardBoot();
+  t.after(env.dispose);
+  const { api } = env;
+  api.store.save({ name: 'Quill', bio: 'Writer' });
+  const [forge, scout, quill] = ['forge', 'scout', 'quill'].map((handle) => api.store.find(handle));
+  const dev = api.routes['teams/create'].post({ name: 'Software', members: [forge.id, scout.id], lead: forge.id }).team;
+  const media = api.routes['teams/create'].post({ name: 'Media', members: [quill.id] }).team;
+  const saveSop = (sop) => ({ ...api.routes['sops/save'].post({ sop }).sop });
+  const fix = saveSop({ team: dev.id, name: 'Bug fix', when: 'something is broken', steps: '1. Reproduce (@scout)\n2. Fix (@forge)' });
+  const file = (body) => api.request('POST', '/needs/create', body);
+  const lead = (id, on) => api.store.save({ id, lead: on });
+  return { ...env, forge, scout, quill, dev, media, fix, saveSop, file, lead, card: (id) => api.request('GET', `/needs/${id}`), taskOf: (card) => api.tickets.get(card.tickets[0].id) };
+}
+
+test('SOPs (#136): the panel lists, saves and deletes them, for a team that is here; one that is deleted takes its own along', (t) => {
+  const { api, dev, media, fix, saveSop } = sopTeams(t);
+  for (const route of ['sops/save', 'sops/delete']) assert.equal(api.routes[route].panelOnly, true, 'only the person at the panel writes them');
+  assert.deepEqual(api.routes.sops.get(), { sops: [fix], max: 20 });
+  assert.throws(() => saveSop({ team: 'nowhere', name: 'X', steps: 'Y' }), /no team "nowhere" here/);
+  assert.throws(() => api.routes['sops/save'].post({}), /team/);
+  assert.equal(saveSop({ id: fix.id, name: 'Bug fixing' }).name, 'Bug fixing');
+  const post = saveSop({ team: media.id, name: 'Post', steps: 'Write it.' });
+  assert.deepEqual(api.routes['sops/delete'].post({ id: post.id }), { ok: true });
+  assert.throws(() => api.routes['sops/delete'].post({ id: post.id }), /no such SOP/);
+  const kept = saveSop({ team: media.id, name: 'Post', steps: 'Write it.' });
+  api.routes['teams/delete'].post({ id: dev.id });
+  assert.deepEqual(api.routes.sops.get().sops.map((s) => s.id), [kept.id]);
+});
+
+test('SOPs (#136): a card with one goes to the lead of its team, who reads it whole in the task; the task keeps the steps it started with', async (t) => {
+  const { api, h, home, forge, scout, fix, saveSop, file, card, taskOf } = sopTeams(t);
+  const made = await file({ title: 'The login page is down', sop: fix.id });
+  const task = taskOf(made);
+  const kept = { id: fix.id, name: 'Bug fix', steps: '1. Reproduce (@scout)\n2. Fix (@forge)' };
+  assert.deepEqual([made.status, made.sop, task.botId, task.sop], ['working', { id: fix.id, name: 'Bug fix' }, forge.id, kept]);
+  // In the task's prompt, whole; what it was asked stays what the card says.
+  const agent = h.agentsById.get(task.sessionId);
+  assert.match(promptOf(agent), /\n## The SOP of this task: Bug fix\n[^]*\n1\. Reproduce \(@scout\)\n2\. Fix \(@forge\)/);
+  assert.doesNotMatch(promptOf(agent), /## The SOPs of/);
+  assert.ok(![task.text, ...agent.deliveries.map((d) => textOfMsg(d.message))].some((s) => /Reproduce/.test(s)));
+  // Changed, then deleted: the task goes on by what it started with, and its page and the card say so.
+  saveSop({ id: fix.id, name: 'Bug fixing', steps: 'Another way.' });
+  api.routes['sops/delete'].post({ id: fix.id });
+  assert.match(promptOf(agent), /## The SOP of this task: Bug fix\n[^]*1\. Reproduce/);
+  assert.doesNotMatch(promptOf(agent), /Another way/);
+  assert.deepEqual((await api.request('GET', `/tickets/${task.id}`)).sop, kept);
+  assert.deepEqual((await card(made.id)).sop, { id: fix.id, name: 'Bug fix' });
+  // A step handed to a teammate is a task of its own, without the SOP.
+  const [r] = await h.step(task.sessionId, { calls: [{ name: 'bot_send_message', args: { to: '@scout', title: 'Reproduce: the login page', text: 'Write a failing test.' } }] });
+  await settle();
+  const step = api.tickets.get(r.ticket.id);
+  assert.deepEqual([step.botId, step.parentId, step.sop], [scout.id, task.id, undefined]);
+  assert.doesNotMatch(promptOf(h.agentsById.get(step.sessionId)), /SOP/);
+  // After a restart too.
+  const again = boot({ home });
+  t.after(again.dispose);
+  assert.deepEqual(again.api.tickets.get(task.id).sop, kept);
+});
+
+test('SOPs (#136): a card is refused one it cannot be done by: of a team without a lead, one that is gone, or for another bot than the lead', async (t) => {
+  const { api, media, fix, saveSop, file } = sopTeams(t);
+  const post = saveSop({ team: media.id, name: 'Post', steps: 'Write it.' });
+  await assert.rejects(file({ title: 'X', sop: post.id }), /"Post" is carried out by the lead of Media, and that team has none/);
+  await assert.rejects(file({ title: 'X', sop: 'spnosuch00' }), /the SOP chosen for this card was deleted/);
+  await assert.rejects(file({ title: 'X', sop: fix.id, assignee: '@quill' }), /"Bug fix" is carried out by @forge, who leads Software/);
+  assert.equal((await api.request('GET', '/needs')).items.length, 0, 'nothing was filed');
+  assert.equal((await file({ title: 'X', sop: fix.id, assignee: '@forge', start: false })).sop.id, fix.id);
+  // Without one, nothing about SOPs is said or kept.
+  assert.ok(!('sop' in (await file({ title: 'Y', start: false }))));
+});
+
+test('SOPs (#136): a card in To do keeps the one chosen, which changes until it starts; it starts with the lead of then, or says why it cannot', async (t) => {
+  const { api, forge, scout, media, fix, saveSop, file, lead, card, taskOf } = sopTeams(t);
+  const todo = await file({ title: 'The login page is down', sop: fix.id, start: false });
+  const save = (body) => api.request('POST', `/needs/${todo.id}/save`, body);
+  const start = (body = {}) => api.request('POST', `/needs/${todo.id}/start`, body);
+  assert.deepEqual([todo.status, todo.sop, todo.startWith], ['todo', { id: fix.id, name: 'Bug fix', lead: forge.id }, forge.id]);
+  // None, then one of a team without a lead (refused, nothing changes), then back.
+  let v = await save({ sop: '' });
+  assert.deepEqual([v.sop, v.startWith], [undefined, undefined]);
+  const post = saveSop({ team: media.id, name: 'Post', steps: 'Write it.' });
+  await assert.rejects(save({ sop: post.id, title: 'Changed' }), /that team has none/);
+  v = await card(todo.id);
+  assert.deepEqual([v.title, v.sop], ['The login page is down', undefined]);
+  await save({ sop: fix.id });
+  await assert.rejects(save({ startWith: '@quill' }), /carried out by @forge/);
+  await assert.rejects(start({ assignee: '@quill' }), /carried out by @forge/);
+  // The team lost its lead: the card says so and stays.
+  lead(forge.id, false);
+  v = await card(todo.id);
+  assert.deepEqual([v.sop, v.startWith], [{ id: fix.id, name: 'Bug fix', problem: 'noLead' }, undefined]);
+  await assert.rejects(start(), /that team has none: make one of its bots the lead/);
+  // Its SOP is deleted: the same.
+  lead(scout.id, true);
+  api.routes['sops/delete'].post({ id: fix.id });
+  assert.deepEqual((await card(todo.id)).sop, { id: fix.id, name: 'Bug fix', problem: 'gone' });
+  await assert.rejects(start(), /was deleted: choose another one, or none/);
+  v = await card(todo.id);
+  assert.deepEqual([v.status, v.tickets.length], ['todo', 0]);
+  // Another one: it starts with who leads the team now, by the SOP as it is now.
+  const hot = saveSop({ team: fix.team, name: 'Hotfix', steps: 'Old.' });
+  await save({ sop: hot.id });
+  saveSop({ id: hot.id, name: 'Hotfix 2', steps: 'New.' });
+  const started = await start();
+  assert.deepEqual([started.status, started.sop, taskOf(started).botId, taskOf(started).sop], ['working', { id: hot.id, name: 'Hotfix 2' }, scout.id, { id: hot.id, name: 'Hotfix 2', steps: 'New.' }]);
+  await assert.rejects(save({ sop: '' }), /this one is under way already/);
+});
+
+test('SOPs (#136): a card that waits for another starts by its SOP; one whose SOP went meanwhile stays, and says why', async (t) => {
+  const { api, forge, fix, saveSop, file, card, taskOf } = sopTeams(t);
+  const first = await file({ title: 'Collect the reports', assignee: '@quill' });
+  const other = saveSop({ team: fix.team, name: 'Hotfix', steps: 'Patch it.' });
+  const waits = await file({ title: 'Fix the worst one', sop: fix.id, after: [first.id] });
+  const left = await file({ title: 'Patch the rest', sop: other.id, after: [first.id] });
+  assert.deepEqual([waits.status, waits.sop.lead, waits.startWith], ['todo', forge.id, forge.id]);
+  api.routes['sops/delete'].post({ id: other.id });
+  await api.request('POST', `/needs/${first.id}/done`, {});
+  await moment();
+  await settle();
+  const v = await card(waits.id);
+  assert.deepEqual([v.status, taskOf(v).botId, taskOf(v).sop.steps], ['working', forge.id, '1. Reproduce (@scout)\n2. Fix (@forge)']);
+  const kept = await card(left.id);
+  assert.deepEqual([kept.status, kept.sop.problem], ['todo', 'gone']);
+  assert.match(kept.afterError, /was deleted: choose another one, or none/);
+});
+
+test('SOPs (#136): without one chosen the lead reads which its team has, and the whole of one with bot_recall; other teams’ it cannot read', async (t) => {
+  const { api, h, call, forge, scout, quill, media, fix, saveSop, file, taskOf } = sopTeams(t);
+  const post = saveSop({ team: media.id, name: 'Post', steps: 'Write it.' });
+  const task = taskOf(await file({ title: 'The login page is down', assignee: '@forge' }));
+  assert.equal(task.sop, undefined);
+  const list = `- \`sop/${fix.id}\` — Bug fix: something is broken`;
+  const home = await api.userSend(forge, 'The login page is down');
+  for (const sid of [task.sessionId, home]) {
+    const said = promptOf(h.agentsById.get(sid));
+    assert.match(said, /\n## The SOPs of Software\n/);
+    assert.ok(said.includes(list));
+    assert.doesNotMatch(said, /1\. Reproduce|Write it\./);
+    const { name, when, text } = JSON.parse((await call('bot_recall', { ref: `sop/${fix.id}` }, sid)).text);
+    assert.deepEqual([name, when, text], ['Bug fix', 'something is broken', '1. Reproduce (@scout)\n2. Fix (@forge)']);
+    await assert.rejects(call('bot_recall', { ref: `sop/${post.id}` }, sid), new RegExp(`your team has no SOP ${post.id}`));
+  }
+  // A teammate may read it, though it is told of none; a bot of another team may not.
+  const member = await api.userSend(scout, 'Hello');
+  assert.doesNotMatch(promptOf(h.agentsById.get(member)), /SOP/);
+  assert.equal((await call('bot_recall', { ref: `sop/${fix.id}` }, member)).name, 'Bug fix');
+  const outside = await api.userSend(quill, 'Hello');
+  assert.doesNotMatch(promptOf(h.agentsById.get(outside)), /SOP/);
+  await assert.rejects(call('bot_recall', { ref: `sop/${fix.id}` }, outside), /your team has no SOP/);
+  // Written while they talk: read at the next step.
+  saveSop({ id: fix.id, when: '' });
+  assert.ok(promptOf(h.agentsById.get(home)).includes('Bug fix: only when the person names it'));
+});
+
+test('SOPs (#136): a card in To do with one that the person has the dispatcher start goes to the lead with it too', async (t) => {
+  const { api, h, atlas, forge, fix, file } = sopTeams(t);
+  await api.request('POST', '/projects/save', { project: { name: 'One-person company', key: 'OPC' } });
+  const todo = await file({ title: 'The login page is down', sop: fix.id, projectId: 'OPC', start: false });
+  const sid = await api.userSend(atlas, 'Please have OPC-1 done now');
+  const hand = (args) => h.step(sid, { calls: [{ name: 'bot_send_message', args: { text: 'Get the login page up again.', need: todo.id, ...args } }] });
+  await assert.rejects(hand({ to: '@quill' }), /carried out by @forge, who leads Software/);
+  await api.userSend(atlas, 'OPC-1, please');
+  const [r] = await hand({ to: '@forge' });
+  const task = api.tickets.get(r.ticket.id);
+  assert.deepEqual([r.need.id, task.botId, task.sop?.name], [todo.id, forge.id, 'Bug fix']);
+});
+
 test('#114: a follow-up on a sub-task alone takes its request up again, however that was over', async () => {
   for (const over of ['report', 'done', 'archive']) {
     const s = await requestWithSubTasks();

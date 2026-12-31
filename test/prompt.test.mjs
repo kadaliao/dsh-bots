@@ -318,3 +318,36 @@ test('0.15: a team with a lead says so in the roster; the dispatcher goes throug
   const inTask = personaText(builder, all, { ticket: { ...ticket, botId: builder.id }, teamNames });
   assert.match(inTask, /## You lead Software squad/);
 });
+
+test('SOPs (#136): the lead reads which its team has, a task given one reads it whole; without SOPs the text is as before', () => {
+  const builder = { id: 'b-builder', name: 'Builder', handle: 'builder', role: 'bot', persona: '', bio: 'Engineer', skills: [], team: 'dev', lead: true };
+  const tester = { id: 'b-tester', name: 'Tester', handle: 'tester', role: 'bot', persona: '', bio: 'Tests', skills: [], team: 'dev' };
+  const all = [atlas, builder, tester];
+  const teamNames = { dev: 'Software squad' };
+  const sops = [{ id: 'spaaaaaaaa', name: 'Bug fix', when: 'something is broken', steps: '1. Reproduce' }, { id: 'spbbbbbbbb', name: 'Release', when: '', steps: '1. Tag' }];
+  const task = { ...ticket, botId: builder.id };
+  const read = (bot, extra = {}) => personaText(bot, all, { dispatcher: 'router', tickets: true, teamNames, ...extra });
+  // None in the team: nothing is said, whoever reads, in a task or not.
+  for (const bot of all) for (const extra of [{}, { ticket: { ...ticket, botId: bot.id } }]) {
+    assert.equal(read(bot, { ...extra, sops: [] }), read(bot, extra));
+    assert.doesNotMatch(read(bot, extra), /SOP/);
+  }
+  // Its lead reads their names and when each applies, not their steps; its teammates and the dispatcher read nothing.
+  const lead = read(builder, { sops });
+  assert.ok(lead.includes('\n## The SOPs of Software squad\n'));
+  assert.ok(lead.includes('\n- `sop/spaaaaaaaa` — Bug fix: something is broken\n- `sop/spbbbbbbbb` — Release: only when the person names it\n'));
+  assert.doesNotMatch(lead, /1\. Reproduce|1\. Tag/);
+  assert.match(lead, /read all of it with `bot_recall`/);
+  assert.match(lead, /its `title` starting with the step's name, and pass `report_to: "me"`/);
+  for (const bot of [tester, atlas]) assert.equal(read(bot, { sops }), read(bot));
+  // In a task: the same list, but not when a teammate asks for it, which is a step of work under way.
+  assert.match(read(builder, { sops, ticket: task }), /## The SOPs of Software squad/);
+  const asked = { ...task, parentId: 't0000000p', requester: { kind: 'ticket', ticketId: 't0000000p', botId: tester.id } };
+  assert.equal(read(builder, { sops, ticket: asked }), read(builder, { ticket: asked }));
+  // One chosen for the task: its steps, how to go by them, and no list.
+  const given = read(builder, { sops, ticket: { ...task, sop: { id: 'spaaaaaaaa', name: 'Bug fix', steps: '1. Reproduce (@tester)\n2. Fix' } } });
+  assert.match(given, /\n## The SOP of this task: Bug fix\n[^]*\n\n1\. Reproduce \(@tester\)\n2\. Fix/);
+  assert.doesNotMatch(given, /## The SOPs of|report_to: "me"`, so that/);
+  assert.match(given, /put what they delivered into it/);
+  assert.match(given, /cannot be done as it is written[^\n]*or you skip it, say which and why when you report/);
+});

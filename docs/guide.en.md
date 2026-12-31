@@ -69,7 +69,7 @@ bot); it shows in the list under its name, before it has any bots, and the bots 
 description. A bot you pick that is in another team moves to the new one: before the team is made, the panel lists
 those bots, the team each comes from and whether it leads it, and you confirm or go back. A hired template team can be renamed, described and recoloured the same way (the pencil on its header in
 the list, or **Your teams** on the Teams page); clear a field to get the template's back. Your own teams can be deleted
-there: their bots stay, in no team. Leads work the same in your teams as in hired ones.
+there: their bots stay, in no team, and the team's squad notes and SOPs go. Leads work the same in your teams as in hired ones.
 
 Hiring:
 
@@ -85,6 +85,38 @@ Hiring:
 - offers to send the dispatcher a kickoff message, so the team starts working right away.
 
 ![Team templates](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/en-teams.png)
+
+### A team's fixed steps (SOPs)
+
+When a kind of work should go the same way every time, write an SOP for the team instead of repeating it in each card.
+The software squad could have three, "Bug fix", "Feature" and "Release", each with its own steps and its own bots.
+
+- **Where to write one**: the pencil on the team's header (or **Your teams** on the Teams page), then **New SOP** under
+  **SOPs**. It has three parts:
+  - **Name**: one of its own within the team.
+  - **When to use it**: the kind of work it is for. The lead goes by this when you chose no SOP; left empty, the SOP is
+    used only when you choose it or name it.
+  - **Steps**: for each, who does it (`@handle`), what it delivers, and whether you confirm before the next one.
+    Markdown, up to 8000 characters.
+
+  A team keeps up to 20. Only you change them, in the panel; bots read those of their own team.
+- **The team needs a lead**, who carries the SOP out: it hands the steps to its teammates as sub-tasks, puts what one
+  step delivered into the next, and answers you once. You can write SOPs for a team without a lead, but no card can
+  choose them until you make one of its bots the lead, on that bot's **Profile**.
+- **Choosing one for a card**: once any team has an SOP, **New card** offers **SOP**, by team. The card then goes to that
+  team's lead. A card in To do, waiting for others or not, can be given another SOP, or none, on its page until it
+  starts. If the SOP is deleted by then, or its team has no lead, the card stays in To do and says why.
+- **Choosing none**: the lead sees the name of each SOP of its team and when to use it, reads the whole of one that
+  plainly fits and follows it, and works as usual when unsure. You can also name one to the dispatcher or the lead
+  ("do it the bug-fix way").
+- **Changes apply to later tasks only**: a card keeps the steps as they were when it started, so changing or deleting the
+  SOP leaves work under way alone. The task's page shows which SOP it goes by, and the steps. One the lead picked by
+  itself is not marked on the card or the task.
+
+An SOP is text for the lead, not a gate: the lead follows it, and says in its report which step it could not do or
+skipped, and why. The card does not show which step it is at, but sub-task titles start with the step's name, so you can
+follow them under **Tasks**. The phone app cannot write SOPs or choose one for a new card yet, and exporting a bot leaves
+them out. Deleting a team of your own deletes its SOPs.
 
 ## An example (one-person company)
 
@@ -350,7 +382,8 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   card's page (or a drag) hands it out then, to the bot you chose. Paste or drop screenshots into the card, or pick files of this computer
   (the project's folder first, the dispatcher's without one; files are named by path, not copied): they go out with it
   whenever it starts, to the dispatcher, who passes them on, or straight to the teammate. If a file is moved or
-  deleted before a card in To do starts, the card stays there and says which; take it off on the card's page.
+  deleted before a card in To do starts, the card stays there and says which; take it off on the card's page. When a
+  team has [SOPs](#a-teams-fixed-steps-sops), you can also choose one for the card, which then goes to that team's lead.
 - **Projects** group cards and number them: a card filed under project `OPC` is `OPC-1`, `OPC-2`… (numbers are not
   reused). A project has a **folder** and a **brief**. Its tasks work in the folder, which Harness adds as a workspace
   (the same one when the folder is a workspace already); every task of the project reads the brief, and the project's
@@ -1434,8 +1467,9 @@ Connections tab turns it back on.
   from, and the chat message that started each, with the chat context read with it; the newest 500 archived tasks are kept), `avatars/`, `skills/` (skills imported from GitHub),
   `memory/` (notes — each bot's, the global ones, each squad's and each project's —, journal, digests), `usage.jsonl` and `tasks.jsonl` (token counts per call and run,
   kept 400 days), `topics.json`, `discussions.json` (threads, where each message sits in its conversation, threads
-  you have read), `needs.json` (your requests: the cards on the board, with your words and descriptions) and
-  `projects.json` (projects, with their folders and briefs), both readable by your user only, `settings.json`
+  you have read), `needs.json` (your requests: the cards on the board, with your words and descriptions),
+  `projects.json` (projects, with their folders and briefs) and `sops.json` (the teams'
+  [SOPs](#a-teams-fixed-steps-sops)), all three readable by your user only, `settings.json`
   (with your own teams' names), `app-tools.json` (which tools each local app has, without keys), `images.json` (which images messages and tasks carry, by id), `price-catalog.json`, `headcount.json`
   (the day, week and month this computer was last [counted](#number-of-users) in), and for phones `mobile.json`
   (the phone port and its token, removed when Harness quits), `devices.json` (phones paired for LAN or Tailscale direct,
