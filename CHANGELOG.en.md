@@ -5,7 +5,7 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
-## Unreleased
+## 0.49.0 — 2026-12-31
 
 - **Teams can have SOPs, fixed steps for a kind of work, and a new card can choose one.** To have a team work in fixed steps, you used to write them into every card, or into the lead's persona. Now the window where you edit a team takes up to 20 SOPs, such as "Bug fix", "Feature" and "Release", each saying when to use it, and who does each step and what it delivers. Choose one in **New card** and the card goes to that team's lead, who hands the steps to its teammates; choose none and the lead follows one that plainly fits. A card in To do can be given another until it starts; after that it goes by the steps as they were, whatever you change. The team needs a lead. SOPs are followed by the lead, not enforced step by step, and the phone app cannot write or choose them yet. **Without SOPs nothing changes.** See [A team's fixed steps (SOPs)](docs/guide.en.md#a-teams-fixed-steps-sops).
 
