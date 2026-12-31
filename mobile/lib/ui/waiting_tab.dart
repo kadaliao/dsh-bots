@@ -81,18 +81,20 @@ Future<bool> confirmTaskAction(BuildContext context, String action, String title
   return ok ?? false;
 }
 
-/// Retries, stops or closes a task (`tickets/<id>/<action>`), asking first for a stop or a close, and says how it went.
+/// Retries, stops or closes a task, or has its tools ask again (`tickets/<id>/<action>`), asking first for a stop or a
+/// close, and says how it went.
 /// A retry goes on with the model it had, unless [body] names another.
 Future<void> runTaskAction(BuildContext context, WidgetRef ref, TicketRow row, String action, {Map<String, Object?> body = const {}}) async {
   final l = AppLocalizations.of(context);
   final messenger = ScaffoldMessenger.maybeOf(context);
   final cs = Theme.of(context).colorScheme;
   final name = ref.read(botsProvider).state?.bot(row.botId)?.displayName ?? row.botId;
-  if (action != 'retry' && !await confirmTaskAction(context, action, taskTitle(l, row.title), name)) return;
+  if (const {'stop', 'close'}.contains(action) && !await confirmTaskAction(context, action, taskTitle(l, row.title), name)) return;
   final reason = await ref.read(botsProvider.notifier).act('tickets/${Uri.encodeComponent(row.id)}/$action', body);
   final done = switch (action) {
     'retry' => l.taskDidRetry,
     'stop' => l.taskDidStop,
+    'ask-again' => l.taskDidAskAgain,
     _ => l.taskDidClose,
   };
   messenger?.showSnackBar(SnackBar(

@@ -310,6 +310,37 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a task is allowed until it ends; its page says so and takes it back', (tester) async {
+    final api = await openApp(tester, botsVersion: '0.51.0');
+    api.state = {
+      ...api.state,
+      'asks': [
+        {'id': 'ask-2', 'botId': 'b3', 'sessionId': 's3', 'ticketId': 'tfail0001', 'at': 2, 'native': true, 'approval': {'tool': 'bash', 'display': {'en': 'Clean up'}, 'canTask': true}, 'questions': [
+          {'id': 'call-1', 'question': 'Clean up'},
+        ]},
+      ],
+    };
+    api.gets['tickets/tfail0001'] = () => {...task(const [], stage: 'working'), 'allowTools': {'at': 5}};
+    await tester.pump(const Duration(seconds: 6));
+    await settle(tester);
+    await tester.tap(find.byIcon(Icons.inbox_outlined));
+    await settle(tester);
+    expect(find.textContaining('commands that cost money included'), findsOneWidget);
+    await tester.tap(find.text('Allow for this task'));
+    await settle(tester);
+    expect(api.posts.last.$1, 'asks/ask-2/answer');
+    expect(api.posts.last.$2, {'outcome': 'allowed-once', 'task': true});
+    await tester.tap(find.text('Ship the release').first);
+    await settle(tester);
+    expect(find.text('Tools: not asked until the task ends'), findsOneWidget);
+    await tester.tap(find.text('Ask again'));
+    await settle(tester);
+    expect(api.posts.last.$1, 'tickets/tfail0001/ask-again');
+    expect(find.text('You are asked again about this task’s tools.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('a long command scrolls in its box; both buttons stay in reach, also over a task', (tester) async {
     final long = [for (var i = 0; i < 60; i++) 'step-$i --with-a-rather-long-argument=$i'].join('\n');
     final api = await openApp(tester, botsVersion: '0.48.0');

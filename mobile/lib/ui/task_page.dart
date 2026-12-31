@@ -153,6 +153,11 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                     padding: const EdgeInsets.only(top: 6),
                     child: Text('${l.taskModel} · ${v.model?.key == v.runsOn!.key ? l.taskModelChosen(v.runsOn!.model) : v.runsOn!.model}', style: faint),
                   ),
+                if (v.toolsAllowed)
+                  Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
+                    Text(l.taskToolsAllowed, style: faint),
+                    TextButton(onPressed: () => runTaskAction(context, ref, row, 'ask-again'), child: Text(l.approvalAskAgain)),
+                  ]),
                 // The card it counts toward.
                 if (v.need != null)
                   Padding(

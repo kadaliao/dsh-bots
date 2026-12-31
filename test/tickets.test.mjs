@@ -843,3 +843,22 @@ test('questions answered before answers were kept are answered, with nothing mad
   const t = createTickets(dir, { now: clock(100_000) }).get('taaaa0001');
   assert.deepEqual(t.reports.map((r) => [questionState(t, r), r.answer]), [['answered', undefined], ['answered', undefined], ['waiting', undefined], ['', undefined]]);
 });
+
+test('what the person allowed until a task ends is kept over a restart, and gone with whatever ends it', () => {
+  const { dir, tickets: t } = fresh();
+  const make = () => {
+    const x = t.create({ title: 'Ship', text: 'Ship it', botId: 'b1', requester: { kind: 'user' } });
+    t.start(x.id, { sessionId: `ticket-${x.id}` });
+    t.patch(x.id, { allowTools: { at: 5, extra: 'x' } });
+    return x.id;
+  };
+  const [done, stopped, archived, kept] = [make(), make(), make(), make()];
+  t.addReport(kept, { status: 'progress', text: 'half' });
+  t.flush();
+  assert.deepEqual(createTickets(dir).get(kept).allowTools, { at: 5 });
+  t.addReport(done, { status: 'done', text: 'done' });
+  t.end(stopped, { by: 'user', outcome: 'stopped' });
+  t.archive(archived);
+  for (const id of [done, stopped, archived]) assert.equal(t.get(id).allowTools, undefined);
+  assert.equal(t.resume(done).allowTools, undefined);
+});

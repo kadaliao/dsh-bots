@@ -65,7 +65,7 @@ List<Message> mergeLocal(List<Message> items, List<Message> local) {
 const int _kMessageText = 8000;
 
 /// The question of a task's [reports] that [m] shows, whether it still waits or not; null when it is not there. An
-/// older Host (up to 0.50) does not say which one: then it is the latest that reads the same and is no newer.
+/// older Host (up to 0.51) does not say which one: then it is the latest that reads the same and is no newer.
 TaskReport? questionShown(Message m, List<TaskReport> reports) {
   final questions = reports.where((r) => r.status == 'question');
   if (m.reportAt > 0) return questions.where((r) => r.at == m.reportAt).firstOrNull;

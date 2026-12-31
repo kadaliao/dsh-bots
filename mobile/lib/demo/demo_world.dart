@@ -598,6 +598,7 @@ class DemoWorld {
         'tool': 'bash',
         'display': {'en': 'Send the replies to 3 customers', 'zh': '给 3 位客户发送回复邮件'},
         'call': {'text': 'mail send replies/anna.md replies/chen.md replies/tomas.md', 'folder': '/Users/you/brewlog/customers'},
+        'canTask': true,
       },
       'questions': [
         {'id': 'call-demo-1', 'question': 'bash: mail send, 3 replies'},

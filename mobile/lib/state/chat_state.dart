@@ -315,7 +315,7 @@ class ChatNotifier extends Notifier<ChatData> with Reading<ChatData> {
     }
   }
 
-  /// Answers what [m] asks. An older Host (up to 0.50) takes a message of a chat as the answer to every question its
+  /// Answers what [m] asks. An older Host (up to 0.51) takes a message of a chat as the answer to every question its
   /// task has waiting: with others there, it goes to the task and names this one. With this one settled already it is
   /// not sent.
   Future<SendResult> answer(Message m, String text, {String root = ''}) async {

@@ -806,7 +806,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get askApprovalHint => '允许只放行这一次调用。也可以在对话里决定。';
 
   @override
+  String get askApprovalTaskHint =>
+      '「本任务都允许」：这个任务结束前，它的工具调用都不再问你，会花钱的命令也一样。可以在任务页撤销。';
+
+  @override
   String get approvalAllowOnce => '允许一次';
+
+  @override
+  String get approvalAllowTask => '本任务都允许';
+
+  @override
+  String get approvalAskAgain => '恢复询问';
 
   @override
   String get approvalReject => '拒绝';
@@ -912,6 +922,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get taskDidRetry => '任务已重新开始。';
+
+  @override
+  String get taskDidAskAgain => '这个任务的工具调用重新开始问你。';
+
+  @override
+  String get taskToolsAllowed => '工具调用：任务结束前不再询问';
 
   @override
   String get taskModel => '模型';

@@ -76,7 +76,7 @@ import { createImages, IMAGE_TYPES, idList, imageId, imageNoteText, imageView, M
 import { fileNoteText, fileRefs, MAX_MESSAGE_FILES, pickerFiles, resolveFile, resolveFiles } from './lib/files.mjs';
 import { attachmentHeader, deliveredKey, deliveredOf, deliveredRefs, deliveredView, pickDelivered } from './lib/delivered.mjs';
 import { callShown, MAX_RULES, ruleFor, sameRule } from './lib/approvals.mjs';
-import { answeredText, approvalWord, askNoticeText, decidedText, notAnsweredText, pickOptions, whichAskText, zhBot } from './lib/asks.mjs';
+import { answeredText, approvalWord, askAgainText, askNoticeText, decidedText, noTaskAllowText, notAnsweredText, pickOptions, whichAskText, zhBot } from './lib/asks.mjs';
 import { chatMessageRef, createDiscussions, forkPoint, messageRef, seqByTime } from './lib/discussions.mjs';
 import { createAutoUpdate } from './lib/auto-update.mjs';
 import { EVERY_MS as COUNT_MS, FIRST_MS as COUNT_FIRST_MS, createHeadcount } from './lib/headcount.mjs';
@@ -2886,6 +2886,8 @@ export function apply(ctx, config, deps = {}) {
       origin: t.origin ?? {},
       ...(t.startedAt ? { startedAt: t.startedAt } : {}),
       ...(t.ended ? { ended: t.ended } : {}),
+      // Its tools run without asking the person until it ends.
+      ...(t.allowTools && !t.ended ? { allowTools: t.allowTools } : {}),
       ...(t.error ? { error: t.error } : {}),
       ...(t.archivedAt ? { archivedAt: t.archivedAt } : {}),
       ...(t.nudgedAt ? { nudgedAt: t.nudgedAt } : {}),
@@ -5390,8 +5392,9 @@ export function apply(ctx, config, deps = {}) {
    * and one of the options. With several waiting, a number alone does not say which: the chat is asked.
    * Several questions of one call are asked one after another. Whoever the chat app paired may answer,
    * as they may write to the task. A tool approval is decided only in a private chat, and only by a clear
-   * word (`approvalWord`: "allow", "reject"); a reply that quotes a question goes to the question. Plan
-   * reviews are never answered from a chat (Bots 0.30).
+   * word (`approvalWord`: "allow", "allow for this task", "reject"); a reply that quotes a question goes to
+   * the question. "Always allow" with nothing waiting is answered with what it can do, never handed on: a bot
+   * would take it for a consent to something else. Plan reviews are never answered from a chat (Bots 0.30).
    * @param {object} owner - the bot the chat belongs to
    * @param {{text: string, plain: boolean, place: object, refs: string[]}} msg - `plain`: words alone, no command,
    *   card reference or file; `place`: the chat target to answer; `refs`: ids of the messages it replies to
@@ -5405,7 +5408,6 @@ export function apply(ctx, config, deps = {}) {
     const here = waiting.filter((a) => !a.native && asked(a));
     // A tool waiting for approval: only the person's private chat decides it.
     const approvals = place.direct === true ? waiting.filter((a) => a.approval && a.settle) : [];
-    if (!here.length && !approvals.length) return null;
     const pass = () => {
       for (const a of here) if (near(a)) a.moved = true;
       return null;
@@ -5415,19 +5417,28 @@ export function apply(ctx, config, deps = {}) {
     const words = String(named ? named.text : said).trim();
     const quotes = (a) => refs.some((id) => a.posts?.has(chatMessageRef(place.key, chatId, id)));
     const quoted = here.find(quotes);
-    const outcome = !quoted && approvals.length ? approvalWord(words) : null;
+    const word = place.direct === true && !quoted ? approvalWord(words) : null;
+    if (word === 'again') {
+      const back = tickets.open().filter((t) => t.allowTools && taskOfChat(t, place.key, chatId) && (!named || t.botId === named.bot.id));
+      for (const t of back) askAgain(t);
+      if (back.length) return { sessionId: '', text: askAgainText(owner, [...new Set(back.map((t) => store.get(t.botId)?.name ?? t.botId))]) };
+    }
+    const outcome = approvals.length && word !== 'again' ? word : null;
     if (outcome) {
-      const which = (approvals.some(quotes) ? approvals.filter(quotes) : approvals).filter((a) => !named || a.botId === named.bot.id);
+      let which = (approvals.some(quotes) ? approvals.filter(quotes) : approvals).filter((a) => !named || a.botId === named.bot.id);
+      // Several calls of one task: allowing the task is about all of them.
+      if (outcome === 'task' && which[0]?.ticketId && which.every((a) => a.ticketId === which[0].ticketId)) which = which.slice(0, 1);
       const asker = (a) => store.get(a.botId) ?? owner;
       const what = (a) => (zhBot(asker(a)) ? a.approval.display?.zh : null) ?? a.approval.display?.en ?? a.questions[0]?.question ?? '';
       if (which.length > 1) return { sessionId: '', text: whichAskText(owner, which.map((a) => ({ bot: asker(a), question: what(a) }))) };
       if (which.length === 1) {
         const [a] = which;
-        const r = await answerAsk(a.id, { outcome }, { via: place.kind, who: place.who, thread: place.threadKey });
+        if (outcome === 'task' && !a.approval.canTask) return { sessionId: '', text: noTaskAllowText(asker(a), { waiting: true }) };
+        const r = await answerAsk(a.id, outcome === 'task' ? { outcome: 'allowed-once', task: true } : { outcome }, { via: place.kind, who: place.who, thread: place.threadKey });
         return { sessionId: a.sessionId, text: r.ok ? decidedText(asker(a), outcome) : notAnsweredText(asker(a), r.reason), working: r.ok };
       }
     }
-    if (!here.length) return null;
+    if (!here.length) return word === 'task' ? { sessionId: '', text: noTaskAllowText(named?.bot ?? owner, { named: Boolean(named) }) } : null;
     // What is said in another thread of the chat belongs there; a message that opens one of its own may name an option.
     const opens = Boolean(place.rootId) && place.rootId === place.replyTo;
     const pool = (quoted ? [quoted] : here.filter((a) => opens || near(a))).filter((a) => !named || a.botId === named.bot.id);
@@ -5569,7 +5580,8 @@ export function apply(ctx, config, deps = {}) {
    * allow once, or reject); the other card then closes. An abort of the call withdraws it. Approvals of
    * other Sessions pass by untouched. A bot the person set to approve tools automatically (#20) has each
    * one allowed once at once, with a log line, and nobody is asked; so has a call the person allowed
-   * for good (`approvalRules`, lib/approvals.mjs).
+   * for good (`approvalRules`, lib/approvals.mjs), and every call of a task they allowed until it ends
+   * (the ticket's `allowTools`).
    */
   function approvalRequest(request, next) {
     const sessionId = request?.agent?.session?.id;
@@ -5577,9 +5589,10 @@ export function apply(ctx, config, deps = {}) {
     if (!bot) return next();
     const ticket = ticketOf(sessionId);
     const tool = typeof request.toolName === 'string' ? request.toolName.trim() : '';
-    if (bot.autoApprove === true) {
+    const forTask = Boolean(ticket?.allowTools && !ticket.ended);
+    if (bot.autoApprove === true || forTask) {
       if (request.signal instanceof AbortSignal && request.signal.aborted) return Promise.resolve('cancelled');
-      ctx.logger?.info?.(`bots: allowed ${tool || 'a tool'} for @${bot.handle} without asking (approves tools automatically)${ticket ? ` in task ${ticket.id}` : ''}`);
+      ctx.logger?.info?.(`bots: allowed ${tool || 'a tool'} for @${bot.handle} without asking (${bot.autoApprove === true ? 'approves tools automatically' : 'the user allowed it until the task ends'})${ticket ? ` in task ${ticket.id}` : ''}`);
       return Promise.resolve('allowed-once');
     }
     const { shown, rule } = approvalCall(request, tool);
@@ -5598,7 +5611,7 @@ export function apply(ctx, config, deps = {}) {
       ...(ticket ? { ticketId: ticket.id } : {}),
       at: nowMs(),
       native: true,
-      approval: { tool, ...(callId ? { callId } : {}), ...(display ? { display } : {}), ...(shown ? { call: shown } : {}), ...(rule ? { canAlways: true } : {}) },
+      approval: { tool, ...(callId ? { callId } : {}), ...(display ? { display } : {}), ...(shown ? { call: shown } : {}), ...(rule ? { canAlways: true } : {}), ...(ticket && !ticket.ended ? { canTask: true } : {}) },
       ...(rule ? { rule } : {}),
       questions: [{ id: callId || 'approval', question: display?.en ?? (reason || `Run the tool "${tool || 'unknown'}"`) }],
     };
@@ -5667,8 +5680,9 @@ export function apply(ctx, config, deps = {}) {
   /**
    * POST /asks/:id/answer `{answers}`: the panel answers a waiting question; the timeline shows what was
    * answered. An approval takes `{outcome}`: 'allowed-once' or 'rejected' (Bots 0.17.2); `always` with the
-   * first keeps this exact call allowed, from the panel only. `chat`: the chat it
-   * was answered from (`{via, who, thread}`, see `chatAnswer`), for the timeline.
+   * first keeps this exact call allowed, from the panel only; `task` with it lets the task's tools run
+   * without asking until it ends (`canTask`). `chat`: the chat it was answered from (`{via, who, thread}`,
+   * see `chatAnswer`), for the timeline.
    */
   async function answerAsk(id, body, chat = null) {
     const ask = asks.get(String(id ?? ''));
@@ -5677,7 +5691,13 @@ export function apply(ctx, config, deps = {}) {
       const outcome = body?.outcome;
       if (outcome !== 'allowed-once' && outcome !== 'rejected') return { ok: false, reason: 'answer an approval with outcome "allowed-once" or "rejected"' };
       if (!ask.settle) return { ok: false, reason: 'the approval is no longer waiting' };
-      if (body.always === true) {
+      if (body.task === true) {
+        const t = tickets.get(ask.ticketId ?? '');
+        if (outcome !== 'allowed-once' || body.always === true || !t || t.ended) return { ok: false, reason: 'only a task under way can be allowed until it ends; allow this call once' };
+        tickets.patch(t.id, { allowTools: { at: nowMs() } });
+        // Its other calls that wait go ahead with it.
+        for (const a of [...asks.values()]) if (a !== ask && a.approval && a.ticketId === t.id) a.settle?.('allowed-once');
+      } else if (body.always === true) {
         if (chat || outcome !== 'allowed-once' || !ask.rule) return { ok: false, reason: 'this call cannot be allowed for good; allow it once' };
         const rules = store.get(ask.botId)?.approvalRules ?? [];
         if (!rules.some((r) => sameRule(r, ask.rule))) {
@@ -5688,7 +5708,7 @@ export function apply(ctx, config, deps = {}) {
         for (const a of [...asks.values()]) if (a !== ask && a.botId === ask.botId && sameRule(a.rule, ask.rule)) a.settle?.('allowed-once');
       }
       ask.settle(outcome);
-      if (chat) ctx.logger?.info?.(`bots: ${outcome === 'rejected' ? 'rejected' : 'allowed once'} ${ask.approval.tool || 'a tool'} for @${store.get(ask.botId)?.handle ?? ask.botId} from ${chat.via}${chat.who ? ` (${chat.who})` : ''}`);
+      if (chat) ctx.logger?.info?.(`bots: ${outcome === 'rejected' ? 'rejected' : body.task === true ? 'allowed until the task ends' : 'allowed once'} ${ask.approval.tool || 'a tool'} for @${store.get(ask.botId)?.handle ?? ask.botId} from ${chat.via}${chat.who ? ` (${chat.who})` : ''}`);
       return { ok: true };
     }
     if (ask.native) return { ok: false, reason: 'this one is answered in the conversation' };
@@ -5715,6 +5735,11 @@ export function apply(ctx, config, deps = {}) {
     store.log({ from: 'user', to: ask.botId, text: ask.questions.map(said).join('\n\n'), kind: 'user', ...(chat ? { via: chat.via, ...(chat.who ? { who: chat.who } : {}), thread: chat.thread } : {}), ...(ask.ticketId ? { ticket: ask.ticketId } : chat ? {} : { thread: panelThreadKey(ask.sessionId) }) });
     return { ok: true };
   }
+
+  /** Whether a task belongs to a chat: it came from there, or tells it how it goes. */
+  const taskOfChat = (t, app, chatId) => [t.origin?.threadKey, ...t.threads].some((k) => ((p) => p?.appKey === app && String(p?.chatId) === chatId)(k ? parseThreadKey(k) : null));
+  /** The person wants to be asked again about the tools of a task they allowed until it ends. */
+  const askAgain = (t) => tickets.patch(t.id, { allowTools: undefined }) ?? t;
 
   // --- schedules ------------------------------------------------------------------------
   const schedule = () => {
@@ -9613,6 +9638,8 @@ export function apply(ctx, config, deps = {}) {
             return { ok: true, ...ticketView(endTicket(t, { by: 'user', outcome: 'done' })) };
           case 'retry':
             return { ok: true, ...ticketView(await retryTicket(t, { model: body.model })) };
+          case 'ask-again':
+            return { ok: true, ...ticketView(askAgain(t)) };
           case 'message':
             return { ok: true, ...ticketView(await taskPageSend(t, body.text, { answers: body.answers, images: imageRefs(body.images), files: resolveFiles(ticketFolder(t), body.files) })) };
           default:

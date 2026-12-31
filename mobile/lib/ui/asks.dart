@@ -147,13 +147,13 @@ class _AskCardState extends ConsumerState<AskCard> {
             if (ask.continued) Padding(padding: const EdgeInsets.only(top: 8), child: Text(l.askContinued(name), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant))),
             if (ask.native) ...[
               const SizedBox(height: 8),
-              Text(approval ? l.askApprovalHint : l.askNativeHint, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+              Text(!approval ? l.askNativeHint : ask.canAllowTask ? l.askApprovalTaskHint : l.askApprovalHint, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
               if (approval)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  child: Wrap(alignment: WrapAlignment.end, spacing: 8, runSpacing: 4, children: [
                     OutlinedButton(onPressed: _busy ? null : () => _post(approvalBody(allow: false)), child: Text(l.approvalReject)),
-                    const SizedBox(width: 8),
+                    if (ask.canAllowTask) OutlinedButton(onPressed: _busy ? null : () => _post(approvalBody(allow: true, task: true)), child: Text(l.approvalAllowTask)),
                     FilledButton(onPressed: _busy ? null : () => _post(approvalBody(allow: true)), child: Text(l.approvalAllowOnce)),
                   ]),
                 ),

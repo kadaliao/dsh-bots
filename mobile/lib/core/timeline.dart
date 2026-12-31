@@ -234,7 +234,7 @@ class Message {
   final List<AskOption> options;
   final bool multiSelect;
 
-  /// When its question was asked, as the task has it; 0 from a Host that does not say (up to 0.50).
+  /// When its question was asked, as the task has it; 0 from a Host that does not say (up to 0.51).
   final int reportAt;
 
   /// What it asks no longer waits: it was answered, or the task ended or went on without it.

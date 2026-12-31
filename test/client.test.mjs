@@ -5410,7 +5410,7 @@ test('task words: every stage, report status and action has English and Chinese'
   const keys = [
     ...['question', 'failed', 'stalled', 'queued', 'working', 'done', 'stopped'].map((s) => `stage_${s}`),
     ...['progress', 'done', 'blocked', 'question'].map((s) => `report_${s}`),
-    ...['stop', 'retry', 'close'].map((a) => `taskDid_${a}`),
+    ...['stop', 'retry', 'close', 'ask-again'].map((a) => `taskDid_${a}`),
     'kind_report',
     ...['notSent', 'notSentChats', 'threadPart', 'threadTopic', 'followUpTask', 'followUpHint'],
   ];
@@ -5533,7 +5533,42 @@ test('approvals: a command is shown, and can be allowed for good when the Host s
     click(v.tree, 'data-dsh-bots-approval-always', 'ask-8');
     await v.rerender(1);
     assert.deepEqual(v.posts.at(-1).body, { outcome: 'allowed-once', always: true });
+    assert.equal(findAll(askCard(v.tree, 'ask-8'), (n) => n.props['data-dsh-bots-approval-task']).length, 0, 'an older Host has no whole task');
   });
+});
+
+test('approvals: a task can be allowed until it ends, its page says so and takes it back', async () => {
+  const approval = { id: 'ask-7', botId: 'bot-b', sessionId: 'ticket-tworking1', ticketId: 'tworking1', at: Date.now(), native: true, approval: { tool: 'write', callId: 'c1', canTask: true }, questions: [{ id: 'c1', question: 'Write outside the workspace' }] };
+  await withAsks({ asks: [approval], rows: { tworking1: true } }, async (v) => {
+    click(v.tree, 'data-dsh-bots-tasks-entry');
+    await v.rerender();
+    click(v.tree, 'data-dsh-bots-task', 'tworking1');
+    await v.rerender();
+    const text = collect(askCard(v.tree, 'ask-7')).join(' ');
+    assert.match(text, /until the task ends, commands that cost money included/);
+    assert.doesNotMatch(text, /this exact call only/);
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-ticket-ask-again']).length, 0);
+    click(v.tree, 'data-dsh-bots-approval-task', 'ask-7');
+    await v.rerender(1);
+    assert.deepEqual(v.posts.at(-1).body, { outcome: 'allowed-once', task: true });
+  });
+  const saved = TICKET_DETAIL.tworking1;
+  TICKET_DETAIL.tworking1 = { ...saved, allowTools: { at: 1_790_000_000_000 } };
+  try {
+    await withAsks({ asks: [] }, async (v) => {
+      click(v.tree, 'data-dsh-bots-tasks-entry');
+      await v.rerender();
+      click(v.tree, 'data-dsh-bots-task', 'tworking1');
+      await v.rerender();
+      assert.match(collect(findAll(v.tree, (n) => n.props['data-dsh-bots-ticket-fact'] === 'tools')[0]).join(' '), /^Approvals Not asked until the task ends Ask again$/);
+      click(v.tree, 'data-dsh-bots-ticket-ask-again', 'tworking1');
+      await v.rerender(1);
+      assert.match(v.posts.at(-1).path, /\/tickets\/tworking1\/ask-again$/);
+    });
+  } finally {
+    if (saved) TICKET_DETAIL.tworking1 = saved;
+    else delete TICKET_DETAIL.tworking1;
+  }
 });
 
 test('profile: what is always allowed is listed and can be taken back', async () => {
@@ -6436,9 +6471,9 @@ test('threads: a Host that runs another Bots than this page says to restart Harn
   const stale = await threadsChat({ state: { botsVersion: '0.9.0' } });
   const [banner] = findAll(stale.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined);
   assert.equal(banner?.props['data-dsh-bots-version-stale'], '0.9.0');
-  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.50\.1\. Quit and reopen Harness/);
+  assert.match(collect(banner).join(' '), /Harness still runs Bots 0\.9\.0; this page is 0\.51\.0\. Quit and reopen Harness/);
   stale.hooks.runCleanups();
-  for (const state of [{ botsVersion: '0.50.1' }, { version: 7 }, {}]) {
+  for (const state of [{ botsVersion: '0.51.0' }, { version: 7 }, {}]) {
     const v = await threadsChat({ state });
     assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-version-stale'] !== undefined).length, 0, JSON.stringify(state));
     v.hooks.runCleanups();

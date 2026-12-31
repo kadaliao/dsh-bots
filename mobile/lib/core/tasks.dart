@@ -263,6 +263,7 @@ class TicketView {
     this.taskModels = const [],
     this.fallback,
     this.sop,
+    this.toolsAllowed = false,
   });
 
   final TicketRow row;
@@ -276,6 +277,9 @@ class TicketView {
   final List<TaskModel> taskModels;
   final TaskFallback? fallback;
   final TaskSop? sop;
+
+  /// The person allowed all its tool calls until it ends.
+  final bool toolsAllowed;
 
   /// What a retry may run on: the model it has now is kept in the list when the bot no longer offers it.
   List<TaskModel> get retryModels {
@@ -359,6 +363,7 @@ class TicketView {
       taskModels: [for (final x in jList(m['taskModels'])) ?TaskModel.parse(x)],
       fallback: TaskFallback.parse(m['fallback']),
       sop: TaskSop.parse(m['sop']),
+      toolsAllowed: m['allowTools'] is Map && m['ended'] == null,
     );
   }
 }
@@ -490,6 +495,7 @@ class Ask {
     this.approvalDisplay = const {},
     this.approvalCall = '',
     this.approvalFolder = '',
+    this.canAllowTask = false,
   });
 
   final String id;
@@ -514,6 +520,9 @@ class Ask {
   /// The command it wants to run, secrets taken out, and the folder it runs in; '' for another tool.
   final String approvalCall;
   final String approvalFolder;
+
+  /// Its task's tools can all be allowed until the task ends (Bots 0.51).
+  final bool canAllowTask;
 
   bool get isApproval => approvalTool != null;
 
@@ -556,6 +565,7 @@ class Ask {
       approvalDisplay: jWords(approval?['display']),
       approvalCall: jStr(jMap(approval?['call'])['text']).trim(),
       approvalFolder: jStr(jMap(approval?['call'])['folder']),
+      canAllowTask: jTrue(approval?['canTask']),
     );
   }
 }
@@ -591,5 +601,5 @@ Map<String, Object?>? askAnswerBody(Ask ask, Map<String, AskPick> picks) {
   return {'answers': answers};
 }
 
-/// The body of `POST asks/<id>/answer` for an approval.
-Map<String, Object?> approvalBody({required bool allow}) => {'outcome': allow ? 'allowed-once' : 'rejected'};
+/// The body of `POST asks/<id>/answer` for an approval; [task]: nothing of its task is asked about until the task ends.
+Map<String, Object?> approvalBody({required bool allow, bool task = false}) => {'outcome': allow ? 'allowed-once' : 'rejected', if (allow && task) 'task': true};
