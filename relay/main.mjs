@@ -7,6 +7,8 @@
  *   APNS_KEY_FILE, APNS_KEY_ID, APNS_TEAM_ID, APNS_TOPIC   Apple's token key (.p8) and the app's bundle id
  *   FCM_SERVICE_ACCOUNT the Firebase service account JSON file (Android)
  *   GETUI_APP_ID, GETUI_APP_KEY, GETUI_MASTER_SECRET   the Getui app (Android phones without Google services)
+ *   GETUI_XIAOMI_CHANNEL_ID, GETUI_XIAOMI_TEMPLATE_ID, GETUI_XIAOMI_TEMPLATE_PARAM   reminders on Xiaomi phones while the
+ *                       app is not running: off without a channel id (see README.md before setting them)
  */
 import { createServer } from 'node:http';
 import { createRelay } from './relay.mjs';
@@ -17,7 +19,12 @@ const relay = createRelay({
   db: env('RELAY_DB', './data/relay.db'),
   apns: { keyFile: env('APNS_KEY_FILE'), keyId: env('APNS_KEY_ID'), teamId: env('APNS_TEAM_ID', 'HMDAVG9B8J'), topic: env('APNS_TOPIC', 'com.kadaliao.dshbots') },
   fcm: { serviceAccountFile: env('FCM_SERVICE_ACCOUNT') },
-  getui: { appId: env('GETUI_APP_ID'), appKey: env('GETUI_APP_KEY'), masterSecret: env('GETUI_MASTER_SECRET') },
+  getui: {
+    appId: env('GETUI_APP_ID'),
+    appKey: env('GETUI_APP_KEY'),
+    masterSecret: env('GETUI_MASTER_SECRET'),
+    xiaomi: { channelId: env('GETUI_XIAOMI_CHANNEL_ID'), templateId: env('GETUI_XIAOMI_TEMPLATE_ID'), templateParam: env('GETUI_XIAOMI_TEMPLATE_PARAM') },
+  },
 });
 const server = createServer(relay.handler);
 server.headersTimeout = 15_000;

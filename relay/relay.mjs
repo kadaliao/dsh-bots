@@ -4,7 +4,8 @@
  * what arrives is passed on to APNs (iOS), FCM (Android) or Getui (Android phones without Google services, when the
  * person chose it) as it is, encrypted for the phone (RFC 8291). The relay never sees what a notification says, keeps
  * no access log, and only checks that the computer posting is the one the phone registered (VAPID, RFC 8292). The same
- * protocol as open-super-agent's relay, plus FCM and Getui.
+ * protocol as open-super-agent's relay, plus FCM and Getui. A Xiaomi phone whose app is not running can be reminded by
+ * the system instead, with fixed words (XIAOMI_NOTICE), when the relay has a Xiaomi channel.
  *
  *   POST   /v1/endpoints          { platform: 'ios' | 'android' | 'getui', token, env?, vapid } → 201 { id, secret, endpoint }
  *   PUT    /v1/endpoints/<id>     (Authorization: Bearer <secret>) { token?, env?, vapid? }: a new device token, say
@@ -41,6 +42,10 @@ const VIA = { ios: 'apns', android: 'fcm', getui: 'getui' };
 /** Getui's limits: characters in a pass-through message, and how long it waits for a phone that is offline. */
 export const GETUI_MAX = 3072;
 const GETUI_MAX_TTL = 3 * 86400;
+/** What a Xiaomi phone shows while the app is not running. Nobody but the app can read the notification itself, so these words are always the same. */
+export const XIAOMI_NOTICE = { title: 'DSH Bots', body: '你的 bot 有新进展，点开查看' };
+/** The Android app's package (mobile/android), and the activity such a notice opens (PushNoticeActivity.kt). */
+const ANDROID_APP = 'com.kadaliao.dshbots';
 
 const b64u = (buf) => Buffer.from(buf).toString('base64url');
 const unb64u = (s) => (typeof s === 'string' && /^[A-Za-z0-9_-]+={0,2}$/.test(s) ? Buffer.from(s, 'base64url') : null);
@@ -255,8 +260,12 @@ function createFcm({ serviceAccountFile, sendUrl, tokenUrl, fetch, now }) {
  * Getui's REST API V2 (docs.getui.com/getui/server/rest_v2): a token from the app's key and master secret, kept until
  * shortly before it ends (at most 100 logins a minute, so pushes at the same time share one), and one
  * pass-through message per push, which the app decrypts and shows.
+ *
+ * `xiaomi` ({ channelId, templateId, templateParam }, from Xiaomi's push console; off without a channel) adds a notice
+ * for a phone Getui cannot reach: Getui then has Xiaomi's system service show XIAOMI_NOTICE instead of keeping the
+ * message. It does that only for phones whose app registered with Xiaomi; for all others nothing changes.
  */
-function createGetui({ appId, appKey, masterSecret, baseUrl = 'https://restapi.getui.com/v2', fetch, now }) {
+function createGetui({ appId, appKey, masterSecret, xiaomi = {}, baseUrl = 'https://restapi.getui.com/v2', fetch, now, logger }) {
   const ready = Boolean(appId && appKey && masterSecret);
   const base = `${baseUrl}/${appId}`;
   let access = { value: '', until: 0 };
@@ -283,6 +292,26 @@ function createGetui({ appId, appKey, masterSecret, baseUrl = 'https://restapi.g
     if (access.value && access.value !== stale && now() < access.until) return access.value;
     return (refreshing ??= login().finally(() => (refreshing = null)));
   };
+  /** The notice about a push to endpoint `id`: it carries that id and nothing else, and replaces the one before it. */
+  const notice = (id, ttl) => ({
+    android: {
+      ups: {
+        notification: {
+          ...XIAOMI_NOTICE,
+          click_type: 'intent',
+          intent: `intent://push/notice?#Intent;scheme=dshbots-push;launchFlags=0x4000000;package=${ANDROID_APP};component=${ANDROID_APP}/${ANDROID_APP}.PushNoticeActivity;S.s=${id};end`,
+          notify_id: createHash('sha256').update(id).digest().readUInt32BE(0) >>> 1,
+        },
+        options: {
+          XM: {
+            '/extra.channel_id': xiaomi.channelId,
+            ...(xiaomi.templateId ? { '/extra.template_id': xiaomi.templateId, '/extra.template_param': xiaomi.templateParam || '{}' } : {}),
+            '/time_to_live': ttl * 1000,
+          },
+        },
+      },
+    },
+  });
   return {
     ready,
     async send(cid, data, { ttl }) {
@@ -294,14 +323,16 @@ function createGetui({ appId, appKey, masterSecret, baseUrl = 'https://restapi.g
         audience: { cid: [cid] },
         settings: { ttl: ttl > 0 ? Math.min(ttl, GETUI_MAX_TTL) * 1000 : -1 },
         push_message: { transmission },
+        // Not for one that is only worth something right now.
+        ...(xiaomi.channelId && ttl > 0 ? { push_channel: notice(data.s, Math.min(ttl, GETUI_MAX_TTL)) } : {}),
       };
       let stale;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
         let r;
         try {
           const t = await token(stale);
           r = await post('/push/single/cid', message, { token: t });
-          if (r.body.code === 10001 && attempt === 0) {
+          if (r.body.code === 10001 && !stale) {
             stale = t;
             continue;
           }
@@ -316,6 +347,13 @@ function createGetui({ appId, appKey, masterSecret, baseUrl = 'https://restapi.g
         }
         // An id that is not (or no longer) one of this app's; other bad parameters have the same code.
         if (code === 20001 && /target user is invalid/i.test(msg)) return { status: 410, reason: 'target user is invalid' };
+        // The notice may be what Getui does not take (no permission for it yet, a wrong template): then without it.
+        if (code === 20001 && message.push_channel) {
+          logger?.warn?.(`relay: getui refused the Xiaomi notice: ${String(msg).slice(0, 80)}`);
+          delete message.push_channel;
+          message.request_id = randomBytes(16).toString('hex');
+          continue;
+        }
         const busy = code === 10003 || code === 10005 || code === 30009 || r.status === 429;
         return { status: busy ? 429 : 502, reason: `${code ?? r.status} ${String(msg).slice(0, 80)}`.trim() };
       }
@@ -363,7 +401,7 @@ export function createRelay({ origin, db = ':memory:', apns = {}, fcm = {}, getu
   const limit = createLimiter(now);
   const apnsClient = createApns({ ...apns, topic: apns.topic ?? 'com.kadaliao.dshbots', now });
   const fcmClient = createFcm({ ...fcm, fetch, now });
-  const getuiClient = createGetui({ ...getui, fetch, now });
+  const getuiClient = createGetui({ ...getui, fetch, now, logger });
   const topic = apns.topic ?? 'com.kadaliao.dshbots';
 
   const send = (res, status, body, headers = {}) => {

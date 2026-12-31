@@ -38,7 +38,7 @@ export const privacyPage = () =>
   page(
     'DSH Bots 隐私政策 / Privacy Policy',
     `<h1>DSH Bots 隐私政策</h1>
-<p class="muted">生效日期：2026 年 12 月 30 日</p>
+<p class="muted">生效日期：2026 年 12 月 31 日</p>
 <p>DSH Bots 不要求注册账号，没有广告，也不追踪你。手机 App 不做统计分析；电脑上的 Bots 插件会估算使用人数，不收集你的数据，见下面的「使用人数」。</p>
 <h2>使用人数（电脑上的 Bots 插件）</h2>
 <p>插件在每天、每周、每月第一次运行时，会从公共 CDN jsDelivr（<code>cdn.jsdelivr.net</code>）各下载一个很小的文件。jsDelivr 公开每个文件的下载次数，我们用它估算有多少台电脑在用 Bots。请求里没有设备 ID，也没有你的任何数据，只有平常的 HTTP 头和地址里的 Bots 版本号。我们只能看到总数，这些总数谁都能查。jsDelivr 能看到请求的 IP 地址，按<a href="https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net">它的隐私政策</a>处理。在 Bots 的「设置 → 常规 → 隐私」里可以关掉，关掉后不再下载。</p>
@@ -60,6 +60,15 @@ export const privacyPage = () =>
 <li>停用：在通知设置里换回谷歌推送，SDK 就停用；卸载 App 也一样。</li>
 <li>个推的隐私政策：<a href="https://docs.getui.com/privacy/">docs.getui.com/privacy</a></li>
 </ul>
+<h2>小米推送（仅小米手机，由你选择）</h2>
+<p>个推只有在 App 还在运行时才能把通知送到。在小米手机上，如果你用的 App 版本带有这项功能，还可以在 App 没在运行时由小米显示一条提醒，由北京小米移动软件有限公司提供。只有在你看过说明并点「同意并使用」之后，App 才会启动小米的推送 SDK；以前只同意过个推的，要再同意一次。</p>
+<ul>
+<li>用途：App 没在运行时，提醒你有新通知。</li>
+<li>提醒的内容：每次都是同一句固定的话，另带这台手机在中转的登记编号，用来在你点开时打开对应的电脑。中转、个推和小米都看不到通知本身写了什么。</li>
+<li>收集的信息：设备的厂商、型号、内存、系统版本和归属地，设备标识（OAID、加密的 Android ID），通知栏设置，App 的包名、版本和运行状态，以及提醒的内容和创建、送达、点击的时间。运营商名称和网络类型只在手机上读取，不会上传。App 去掉了 SDK 里上传日志的部分。</li>
+<li>停用：在通知设置里换回谷歌推送，这个 SDK 就停用，并向小米注销这台手机；卸载 App 也会停用。</li>
+<li>小米推送的隐私政策：<a href="https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1819">dev.mi.com</a></li>
+</ul>
 <h2>相机和照片</h2>
 <p>App 只在你扫描配对二维码时使用相机，只在你给 bot 发图片时读取你选的照片，图片直接发到你的电脑。</p>
 <h2>儿童</h2>
@@ -68,7 +77,7 @@ export const privacyPage = () =>
 <p>政策有变化时会更新这个页面和上面的日期。有问题请在 <a href="${REPO}/issues">GitHub</a> 上提出。</p>
 <hr>
 <h1>DSH Bots Privacy Policy</h1>
-<p class="muted">Effective December 30, 2026</p>
+<p class="muted">Effective December 31, 2026</p>
 <p>DSH Bots needs no account, shows no ads and does not track you. The phone app has no analytics; the Bots plugin on your computer helps estimate the number of users without collecting your data, see “Number of users” below.</p>
 <h2>Number of users (the Bots plugin on your computer)</h2>
 <p>The first time the plugin runs in a day, a week and a month, it downloads a tiny file from the public CDN jsDelivr (<code>cdn.jsdelivr.net</code>). jsDelivr publishes how often each file was downloaded, and we use that to estimate how many computers run Bots. The request carries no device ID and nothing about you, only the usual HTTP headers and, in the address, the version of Bots. We see only totals, which anyone can look up. jsDelivr sees the IP address a request comes from and handles it under <a href="https://www.jsdelivr.com/terms/privacy-policy-jsdelivr-net">its privacy policy</a>. You can switch this off in Bots under Settings → General → Privacy; nothing is downloaded after that.</p>
@@ -89,6 +98,15 @@ export const privacyPage = () =>
 <li>What it is not given: the app does not ask for access to the phone's state, your location or your installed apps. It turns off the SDK's optional collection of IMEI, IMSI, MAC address, serial number, advertising ID, cell towers and IP address, and its pushes by location or by installed apps and connections shared with other apps. ZXID, which the SDK brings along by default, is left out of the app.</li>
 <li>Turning it off: going back to Google in the notification settings turns the SDK off, as does removing the app.</li>
 <li>Getui's privacy policy (Chinese): <a href="https://docs.getui.com/privacy/">docs.getui.com/privacy</a></li>
+</ul>
+<h2>Xiaomi push (Xiaomi phones only, if you choose it)</h2>
+<p>Getui can deliver notifications only while the app is running. On a Xiaomi phone, if your version of the app has this, Xiaomi can show a reminder while it is not, a service by Beijing Xiaomi Mobile Software Co., Ltd. The app starts Xiaomi's push SDK only after you have read what it does and tapped Agree and use; if you agreed to Getui alone before, you are asked again.</p>
+<ul>
+<li>Purpose: to remind you of new notifications while the app is not running.</li>
+<li>What the reminder says: the same fixed words every time, with this phone's registration number on the relay, which opens the right computer when you tap it. Neither the relay nor Getui nor Xiaomi can read the notification itself.</li>
+<li>What it collects: the device's manufacturer, model, memory, system version and region; device identifiers (OAID, encrypted Android ID); notification settings; the app's package name, version and whether it is running; and the reminder with the times it was made, delivered and tapped. The carrier's name and the network type are read on the phone only and not uploaded. The part of the SDK that uploads logs is left out of the app.</li>
+<li>Turning it off: going back to Google in the notification settings turns the SDK off and unregisters this phone with Xiaomi; removing the app turns it off too.</li>
+<li>Xiaomi's push privacy policy (Chinese): <a href="https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1819">dev.mi.com</a></li>
 </ul>
 <h2>Camera and photos</h2>
 <p>The app uses the camera only to scan a pairing code, and reads only the photos you pick to send to a bot; they go straight to your computer.</p>
