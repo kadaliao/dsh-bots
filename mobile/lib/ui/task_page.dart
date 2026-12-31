@@ -309,7 +309,8 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                 : Message(id: 'question-${target.at}', from: row.botId, to: 'user', kind: 'report', at: target.at, text: target.question.isNotEmpty ? target.question : target.text),
             quoteLabel: l.taskAnswering,
             cancelLabel: l.taskAnswerCancel,
-            onCancelQuote: () => setState(() => _answering = null),
+            // An earlier Bots would take it as the answer all the same.
+            onCancelQuote: ref.watch(answersApartProvider) ? () => setState(() => _answering = null) : null,
             keepRefused: true,
             onSend: (text, images, files) => _send(text, images, files, name, answers: target?.at),
           ),

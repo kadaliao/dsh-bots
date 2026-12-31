@@ -71,8 +71,8 @@ void main() {
     });
   });
 
-  Future<FakeApi> open(WidgetTester tester, Map<String, Object?> Function() ticket, {Map<String, Object?> state = const {}}) async {
-    final api = await openApp(tester, botsVersion: '0.48.0', streaming: true);
+  Future<FakeApi> open(WidgetTester tester, Map<String, Object?> Function() ticket, {Map<String, Object?> state = const {}, String bots = '0.48.0'}) async {
+    final api = await openApp(tester, botsVersion: bots, streaming: true);
     api.state = {...api.state, 'asks': const <Object?>[], ...state};
     api.gets['tickets/tfail0001'] = ticket;
     tell(api, 'state', {'stamp': 'a'});
@@ -132,6 +132,15 @@ void main() {
       expect(sent(api), [{'text': 'b.dev', 'answers': t0}]);
       await send(tester, 'Neither');
       expect(sent(api).last, {'text': 'Neither', 'answers': t0});
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a Bots before 0.43 takes any message as the answer: nothing says otherwise', (tester) async {
+      final api = await open(tester, () => task([{'at': t0, 'status': 'question', 'text': 'Which domain?'}]), bots: '0.42.0');
+      expect(find.text('Answering:'), findsOneWidget);
+      expect(find.byTooltip('Not an answer: add to the task instead'), findsNothing);
+      await send(tester, 'a.dev');
+      expect(sent(api).single['text'], 'a.dev');
       await tester.pumpWidget(const SizedBox());
     });
 
@@ -298,6 +307,36 @@ void main() {
     expect(find.text('Clean up'), findsOneWidget);
     expect(find.text('rm -rf build'), findsOneWidget);
     expect(find.text('in /work/site'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a long command scrolls in its box; both buttons stay in reach, also over a task', (tester) async {
+    final long = [for (var i = 0; i < 60; i++) 'step-$i --with-a-rather-long-argument=$i'].join('\n');
+    final api = await openApp(tester, botsVersion: '0.48.0');
+    api.state = {
+      ...api.state,
+      'asks': [
+        {'id': 'ask-2', 'botId': 'b3', 'sessionId': 's3', 'ticketId': 'tfail0001', 'at': 2, 'native': true, 'approval': {'tool': 'bash', 'display': {'en': 'Clean up'}, 'call': {'text': long, 'folder': '/work/site'}}, 'questions': [
+          {'id': 'call-1', 'question': 'Clean up'},
+        ]},
+      ],
+    };
+    api.gets['tickets/tfail0001'] = () => task(const [], stage: 'working');
+    await tester.pump(const Duration(seconds: 6));
+    await settle(tester);
+    await tester.tap(find.byIcon(Icons.inbox_outlined));
+    await settle(tester);
+    expect(find.text(long), findsOneWidget);
+    expect(find.text('Reject').hitTestable(), findsOneWidget);
+    expect(find.text('Allow once').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Ship the release').first);
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('Allow once').last);
+    await tester.pump();
+    await tester.tap(find.text('Allow once').hitTestable().last);
+    await settle(tester);
+    expect(api.posts.last.$1, 'asks/ask-2/answer');
     await tester.pumpWidget(const SizedBox());
   });
 }

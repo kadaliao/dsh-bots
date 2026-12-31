@@ -95,6 +95,16 @@ final stopAndSearchProvider = Provider<bool>((ref) {
 /// The Bots whose cards take a message and tell their history (`needs/<ref>/message`, `needs/<ref>/history`).
 const String kCardTalkSince = '0.26.0';
 
+/// The Bots that is told which question of a task a message answers, or that it answers none. An earlier one takes every
+/// message as the answer.
+const String kAnswersSince = '0.43.0';
+
+/// Whether what is sent to a task can be something else than the answer to what it asks.
+final answersApartProvider = Provider<bool>((ref) {
+  final link = ref.watch(currentLinkProvider);
+  return link != null && compareVersions(link.hello.botsVersion, kAnswersSince) >= 0;
+});
+
 /// Whether the computer in use has them.
 final cardTalkProvider = Provider<bool>((ref) {
   final link = ref.watch(currentLinkProvider);

@@ -224,7 +224,20 @@ class DemoApi extends BotsApi {
     final waiting = [for (final x in list) if (x['stage'] == 'question' || x['asking'] == true) jStr(x['id'])];
     final done = list.where((x) => x['stage'] == 'done').length;
     final updated = [jMs(n['createdAt']), for (final x in list) jMs(x['updatedAt'])].reduce((a, b) => a > b ? a : b);
-    final latest = reports.isEmpty ? null : reports.last;
+    // What waits for the person comes before the latest report, as on a real computer.
+    final ask = world.asks.where((a) => waiting.contains(a['ticketId'])).firstOrNull;
+    final latest = ask != null
+        ? {
+            'status': 'question',
+            'at': ask['at'],
+            'botId': ask['botId'],
+            'ticket': ask['ticketId'],
+            'text': jMap(jList(ask['questions']).first)['question'],
+            if (ask['approval'] is Map) ...{'approval': true, 'display': jMap(ask['approval'])['display']},
+          }
+        : reports.isEmpty
+            ? null
+            : reports.last;
     final review = _awaitingReview(n);
     return {
       for (final k in const ['id', 'title', 'ref', 'projectId', 'number', 'after', 'sop']) if (n.containsKey(k)) k: n[k],
@@ -234,7 +247,7 @@ class DemoApi extends BotsApi {
       'total': list.length,
       if (waiting.isNotEmpty) 'waiting': waiting,
       'bots': {for (final x in list) jStr(x['botId'])}.toList(),
-      if (latest != null) 'latest': {'status': latest['status'], 'at': latest['at'], 'botId': latest['botId'], 'ticket': latest['ticket'], 'preview': _preview(jStr(latest['text']))},
+      if (latest != null) 'latest': {'status': latest['status'], 'at': latest['at'], 'botId': latest['botId'], 'ticket': latest['ticket'], 'preview': _preview(jStr(latest['text'])), 'approval': ?latest['approval'], 'display': ?latest['display']},
       'createdAt': n['createdAt'],
       'updatedAt': updated,
       if (n['status'] == 'done') ...{'endedAt': updated, 'finishedAt': updated},

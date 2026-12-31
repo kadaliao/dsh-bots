@@ -252,6 +252,8 @@ class Composer extends ConsumerStatefulWidget {
   final String filesScope;
   final ComposerSend onSend;
   final Message? quote;
+
+  /// Null: what is sent answers the quote, whatever the person would rather.
   final VoidCallback? onCancelQuote;
 
   /// What the quote's line says instead of "Replying to …", and its × instead of "Cancel the reply".
@@ -357,7 +359,7 @@ class _ComposerState extends ConsumerState<Composer> {
                     Text(widget.quoteLabel.isNotEmpty ? widget.quoteLabel : l.replyingTo(partyOf(l, s, quote.from).name), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
                     const SizedBox(width: 6),
                     Expanded(child: Text(excerpt(quote.text, 80), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant))),
-                    IconButton(visualDensity: VisualDensity.compact, iconSize: 18, tooltip: widget.cancelLabel.isNotEmpty ? widget.cancelLabel : l.cancelReply, icon: const Icon(Icons.close), onPressed: widget.onCancelQuote),
+                    if (widget.onCancelQuote != null) IconButton(visualDensity: VisualDensity.compact, iconSize: 18, tooltip: widget.cancelLabel.isNotEmpty ? widget.cancelLabel : l.cancelReply, icon: const Icon(Icons.close), onPressed: widget.onCancelQuote),
                   ]),
                 ),
               AttachmentStrip(att: _att),

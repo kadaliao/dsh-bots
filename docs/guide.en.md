@@ -509,7 +509,9 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   or in a chat app, or what the bot that handed out the task answered for you, images and files included. One message
   that answered several questions stands under each. Of a very long answer the first 4000 characters are kept here; the
   bot got all of it. A question answered in an older version is only marked **Answered**, as what was said was not kept
-  with it. The phone app's task page does not have any of this yet. The newest report comes first
+  with it. From version 1.2.0 the phone app works the same way, with the questions near the
+  top of the task's page rather than above the box. It needs Bots 0.43.0 or later on the computer; an earlier one takes
+  whatever you send as the answer. The newest report comes first
   and is the one shown in full; **Show more** opens an older one. A task with sub-tasks has a **Sub-tasks** button
   in the header, which lists them the way **Tasks** does on a request's page. The button beside its parent or a sub-task
   opens that task's conversation. When the task counts toward a card, what you send it from its page is also
