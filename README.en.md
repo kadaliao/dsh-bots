@@ -17,7 +17,8 @@ handing out work to the phone app and Feishu, one topic per episode, two to thre
 - **Local interactive artifacts.** Files are the default. Request an interactive calculator or dashboard and try it beside chat, inspect versions and request a revision. No server setup or token required. See [local artifacts](docs/guide.en.md#local-interactive-artifacts).
 - **Hire a whole team in one click.** Four templates (one-person company, software squad, content studio, research
   desk) come with personas, skills, apps and scheduled tasks set up; you can also build your own team. Each team has a
-  lead, and one dispatcher serves them all.
+  lead, and one dispatcher serves them all. Write an SOP for work a team gets again and again, choose it for a card, and
+  the lead hands out its steps.
 - **Several things at once.** Each piece of work handed out is a task in a conversation of its own, four at a time by
   default, so a bot's own chat stays free for you. A watchdog checks every 5 minutes: it retries passing errors,
   asks a quiet task for a report and flags the ones that stall. A task that is blocked, fails or stalls goes to

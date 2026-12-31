@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **Teams can have SOPs, fixed steps for a kind of work, and a new card can choose one.** To have a team work in fixed steps, you used to write them into every card, or into the lead's persona. Now the window where you edit a team takes up to 20 SOPs, such as "Bug fix", "Feature" and "Release", each saying when to use it, and who does each step and what it delivers. Choose one in **New card** and the card goes to that team's lead, who hands the steps to its teammates; choose none and the lead follows one that plainly fits. A card in To do can be given another until it starts; after that it goes by the steps as they were, whatever you change. The team needs a lead. SOPs are followed by the lead, not enforced step by step, and the phone app cannot write or choose them yet. **Without SOPs nothing changes.** See [A team's fixed steps (SOPs)](docs/guide.en.md#a-teams-fixed-steps-sops).
+
 ## 0.48.0 — 2026-12-30
 
 - **Tasks of the same bot can run on different models.** Every task of a bot used to run on the bot's own model; to save money, or to use a stronger one, you had to change the bot or make another. Now you can list a few under **Models for tasks** in **Profile → Model** and say what each is for. The dispatcher picks one as it hands out a task, or leaves it at the bot's own model when unsure, and you can name one in your message. The task's page says which model it really runs on, and a retry can use another. A task keeps its model to the end, through restarts and changes to the bot's model, and the fallback model steps in as before. To design, code and test on different models, split the work into several tasks. Programs on this computer such as Claude Code and Antigravity cannot be listed. **Leave the list empty and nothing changes.** See [Each bot on its own model](docs/guide.en.md#each-bot-on-its-own-model).

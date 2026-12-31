@@ -281,7 +281,7 @@ TeamView = { id, name: {en, zh}, tagline: {en, zh}, color, template?: string, cu
 |---|---|---|---|
 | POST | `teams/create` | `{ name, tagline? \| description?, color?: '#rrggbb', members?: (id \| @handle)[], lead?: id }` | `{ ok, team: TeamView, teams: TeamView[] }`. The id comes from the name (`amazon-us`; `team`, `team-2` … for a name without Latin letters). Refused: no name, a name a team here has (any case), the dispatcher as a member, a `lead` not among `members`, a colour that is not hex. Members in another team move to it (the panel lists them, with their team and whether they lead it, and creates the team only once the person confirms) |
 | POST | `teams/update` | `{ id, name?, tagline? \| description?, color? }` | `{ ok, team, teams }`. On a hired template team an empty value gives the template's back; a team of your own keeps a name |
-| POST | `teams/delete` | `{ id }` | `{ ok, unteamed: string[], teams }`: your own teams only; the squad’s notes are deleted, its bots stay in no team, and its lead no longer leads |
+| POST | `teams/delete` | `{ id }` | `{ ok, unteamed: string[], teams }`: your own teams only; the squad’s notes and its [SOPs](#sops) are deleted, its bots stay in no team, and its lead no longer leads |
 
 Names, taglines and colours live in `settings.teams` (`{ [id]: { name?, tagline?, color?, custom?: true, at? } }`,
 replaced as a whole; `POST settings` ignores it). `save`, `bot_create` and `bot_update` take any team in `state.teams`,
@@ -307,6 +307,46 @@ and the Profile's **Leads …** switch follows the team chosen and is off after 
   teammates; plan first and check a bigger plan with the person; hand parts out as sub-tasks; answer once; another
   team's work goes to its lead). A member reads that the team's work comes to it from the lead. The rail
   (`groupByTeam`) and the roster (`rosterLines`) list a team's lead first.
+
+### SOPs
+
+An **SOP** is a fixed way a team does one kind of work, written by the person and carried out by the team's lead
+(`lib/sops.mjs`). A team has at most 20.
+
+```ts
+Sop = {
+  id: string,                    // sp + 8 [a-z0-9]
+  team: string,                  // the id of the team it belongs to; it stays there
+  name: string,                  // ≤ 60 characters, its own within the team (any case)
+  when: string,                  // when it applies, one line, ≤ 300 characters; '' : only when the person names it
+  steps: string,                 // Markdown, ≤ 8000 characters
+  createdAt, updatedAt,
+}
+```
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| GET | `sops` | – | `{ sops: Sop[], max: 20 }`, every team's, oldest first |
+| POST | `sops/save` | `{ sop: { id } & Partial<{ name, when, steps }> }`, or `{ sop: { team, name, when?, steps } }` for a new one | `{ ok, sop }`. Refused: no such SOP, no such team here, no name or steps, a name the team has already, a field that is too long, a 21st |
+| POST | `sops/delete` | `{ id }` | `{ ok }` |
+
+`sops/save` and `sops/delete` are on Harness's web server only, not on the phone port, and no tool writes an SOP.
+
+- **A card's** (`Need.sop`, chosen with `needs/create` or `needs/<ref>/save`): the card goes to the bot that leads the
+  SOP's team when it starts, as a task of its own ([Starting a card](#starting-a-card)). Filing it, choosing the SOP and
+  starting are refused, with the reason, when the SOP is gone (`the SOP chosen for this card was deleted: …`), when its
+  team has no lead (`the SOP "Bug fix" is carried out by the lead of Software, and that team has none: …`), and when
+  another bot is named (`… is carried out by @builder, who leads Software: …`). The dispatcher starting such a card in
+  To do with `bot_send_message` is held to the same, and its new task gets the SOP.
+- **A task's** (`Ticket.sop`): the steps as they were when the task was opened, whatever becomes of the SOP. The task's
+  persona has them whole, under `## The SOP of this task: <name>`, with how to go by them: steps in order, a teammate's
+  step as a sub-task whose title starts with the step's name, what one delivered put into the next, and a step not done
+  named in the report. The assignment does not hold them, and sub-tasks do not inherit the SOP.
+- **None chosen**: a lead's persona, in its home and in its tasks (not in a sub-task a teammate of it opened), lists its
+  team's SOPs under `## The SOPs of <team>` as ``- `sop/<id>` — <name>: <when>``. It reads one that plainly fits with
+  [`bot_recall`](#bot_recall--ref-offset-); nothing records which. A team without SOPs has the persona it had.
+
+Nothing enforces a step. Exported bots do not carry SOPs.
 
 ### Changes made at start
 
@@ -858,6 +898,7 @@ Ticket = {
   images?: string[],                   // what its assignment carries, ≤ 10
   files?: FileRef[],                   // the files its assignment references, ≤ 10
   model?: { provider, model, reasoningEffort? },  // the model chosen for it (Task models); absent: its bot's own
+  sop?: { id, name, steps },           // the SOP it goes by, as it was when the task was opened (SOPs)
   modelDue?: true,                     // the person picked another with a retry, and its Session does not have it yet
   reports: { at, status: 'progress' | 'done' | 'blocked' | 'question', text,  // newest 200, each ≤ 20 000 characters
     question?,                         // on a `question`: what it asks, one line, ≤ 300 characters
@@ -1001,6 +1042,7 @@ TicketView = TicketRow & {
   startedAt?, ended?, error?, archivedAt?, nudgedAt?, stalledAt?, retries? /* when not 0 */, fallback? /* { at, from?, to, error }: on the bot's fallback model now */,
   runsOn?: { provider, model, reasoningEffort? } /* the model it works on now, or is to start on; absent when only Harness knows */,
   model? /* the one chosen for it */, taskModels? /* its bot's, for a retry to choose from; absent when there are none */,
+  sop?: { id, name, steps } /* the SOP it goes by, as it was when the task was opened */,
   reports: { at, status, text, question?, waiting?: true, answered?: true, files?: Delivered[], options?: { label, description? }[], multiSelect?: true, askKey?: { app, name, missing? }, answeredAt?, answer?: { by: 'user' | 'bot', botId?, via?, who?, text, images?: Image[], files?: FileRef[] } }[],   // `files`: what the worker handed over with it. On a `question` report: `question`, what it asks in one line (`text` holds it too); `waiting` or `answered`, neither when the task ended or went on without an answer; `askKey`, the app whose key it asks for; `options`/`multiSelect`, optional structured choices; `answer`, what an `answered` one was answered with, and `answeredAt`, when (both absent when that was not kept, by Bots 0.42 and older): `by` the person (`via` and `who`: the chat app and their name there) or the bot that asked for the work (`botId`)
   threads: { key, kind, label }[],
   runs: { id, trigger, title, start, end, status, tokens, calls, cost }[],   // oldest first
@@ -1143,6 +1185,7 @@ Need = {
   todo?: true,                   // filed for later: nothing handed out yet
   after?: string[],              // need ids it waits for, ≤ 10, not its own
   startWith?: string,            // the bot that starts it when its wait is over; none: the dispatcher
+  sop?: { id, name },            // the SOP it is done by (SOPs); its team's lead starts it, so no `startWith` then
   links?: { kind: 'github', ref, url? }[],   // ≤ 10
   images?: string[],             // attachment ids of the images it was filed with, ≤ 10
   files?: FileRef[],             // the files it was filed with, ≤ 10 (see File references)
@@ -1160,7 +1203,8 @@ NeedRow = {
   runningSubtasks?: number,   // once its own tasks have ended: the sub-tasks, however deep, still queued, at work or waiting for an answer
   bots: string[], via?, who?, threadKey?, asked? /* the first message, ≤ 200 */,
   latest?: { status, at, botId, ticket, preview },   // a question waiting for the person first, else the latest report
-  after?: { id, title, status, ref? }[], afterStuck?: true, afterError?: string, startWith?,   // a card in To do only
+  after?: { id, title, status, ref? }[], afterStuck?: true, afterError?: string, startWith?,   // a card in To do only; `startWith` of one with an SOP: the lead of its team now
+  sop?: { id, name, lead? /* a bot id */, problem?: 'gone' | 'noLead' },   // the SOP it is done by. `lead` (who takes it) or `problem` (what keeps it from starting) in `todo` and `stopped` only
   createdAt, updatedAt, endedAt?, closed?, archivedAt?,
   review?: true, completion?: number,   // present together while the result awaits review
   finishedAt?: number,   // `done` or `stopped`: `closed.at`, else `endedAt` (when its last task ended, or its last sub-task delivered after that), else `updatedAt`
@@ -1218,14 +1262,14 @@ a chat message's source line.
 | GET | `needs` | `?status=&review=1&project=<id>\|none&q=&from=&to=&archived=1\|all&limit=&offset=` (`limit` ≤ 300, default 100). `review=1` selects only results awaiting review. `q`: words (≤ 10, any case) that must all be in the card's reference, title or description. `from`, `to`: ms; cards with `from` ≤ `createdAt` < `to`, either may be left out (the panel sends the first day and the day after the last one, at midnight of the person's calendar). `archived`: `1` the archived cards only, `all` those too; left out, only the cards on the board | `{ items: NeedRow[], next_offset }`, newest change first. Every filter applies before the page is cut |
 | GET | `needs/<ref>` | `ref`: an id or a card (`OPC-12`, any case) | `NeedView`; a merged id answers with the need that took it |
 | GET | `needs/<ref>/history` | – | `{ id, items: NeedHistoryItem[] }`: everything said about the card, oldest first (ties: words, then tasks, then reports), the last 300 |
-| POST | `needs/create` | `{ title, description?, projectId? (id or key), assignee? (a bot), start? (default true), after?: (id \| ref)[], images?: string[], files?: string[] }` | `{ ok, ...NeedView, startError? }`: a card that could not be handed out is kept, in To do, and `startError` says why. With `after`: kept in To do, waiting, `assignee` as `startWith`. `images` (attachment ids from `POST images`) and `files` (paths in the card's folder, see [Starting a card](#starting-a-card), or full paths) are checked as a message's are, before anything is filed |
+| POST | `needs/create` | `{ title, description?, projectId? (id or key), assignee? (a bot), sop? (an SOP's id), start? (default true), after?: (id \| ref)[], images?: string[], files?: string[] }` | `{ ok, ...NeedView, startError? }`: a card that could not be handed out is kept, in To do, and `startError` says why. With `after`: kept in To do, waiting, `assignee` as `startWith`. With `sop`: done by that [SOP](#sops), by the lead of its team; `assignee` may only name that lead. `images` (attachment ids from `POST images`) and `files` (paths in the card's folder, see [Starting a card](#starting-a-card), or full paths) are checked as a message's are, before anything is filed |
 | POST | `needs/<ref>/start` | `{ assignee? }` | `{ ok, ...NeedView }`; only a card in `todo` or `stopped` (`this card is under way already: …`); starts a waiting card at once. A file of the card that is gone keeps it as it was: `a file of this card was moved or deleted (<name>): put it back, or remove it from the card` |
 | POST | `needs/<id>/viewed` | `{ completion }` from the loaded `NeedView` | `{ ok, review }` with the remaining review flag. Only the matching card id and completion count. A stale receipt cannot acknowledge a later result or a merge target |
 | POST | `needs/<ref>/done` | `{}` | `{ ok, ...NeedView }`: open tasks and sub-tasks ended `done` by the user, the card closed with `outcome: 'done'` |
 | POST | `needs/<ref>/rename` | `{ title }` | `{ ok, ...NeedView }` |
 | POST | `needs/<ref>/drop` | `{}` | `{ ok, ...NeedView }`: open tasks and sub-tasks stopped by the user |
 | POST | `needs/<ref>/merge` | `{ into: id \| ref }` | `{ ok, ...NeedView }` of the card that stays (Bots 0.24): the merged card's tasks and words move to it, and its old id finds it. `no card <into>`, `a card cannot be merged into itself` |
-| POST | `needs/<ref>/save` | `{ title?, description?, projectId? ('' for none), after?: (id \| ref)[] ([] for none), startWith?: bot ('' for the dispatcher), images?: string[], files?: string[] ([] for none: they replace the card's) }` | `{ ok, ...NeedView }`. Another project gives it the next number there, and the tasks it opens from then on work on that project (tasks it has keep theirs). In `files`, the full path of a file the card has keeps it as it is (one moved since can still be taken off); any other is checked as a message's is. Everything is checked before anything changes |
+| POST | `needs/<ref>/save` | `{ title?, description?, projectId? ('' for none), after?: (id \| ref)[] ([] for none), startWith?: bot ('' for the dispatcher), sop?: string ('' for none), images?: string[], files?: string[] ([] for none: they replace the card's) }` | `{ ok, ...NeedView }`. `sop`: another [SOP](#sops), only while the card is in `todo` or `stopped` (`the SOP of a card is chosen before it starts: this one is under way already`). Another project gives it the next number there, and the tasks it opens from then on work on that project (tasks it has keep theirs). In `files`, the full path of a file the card has keeps it as it is (one moved since can still be taken off); any other is checked as a message's is. Everything is checked before anything changes |
 | POST | `needs/<ref>/archive` | `{}` | `{ ok, ...NeedView }` with `archivedAt`; only a card that is `done` or `stopped` (`only a card that is done or dropped can be archived: …`). One already archived stays as it is |
 | POST | `needs/<ref>/unarchive` | `{}` | `{ ok, ...NeedView }`: back on the board. One that is not archived stays as it is |
 | POST | `needs/<ref>/message` | `{ text, images?, files? }` (`files`: paths in the card's folder, or full paths) | `{ ok, ...NeedView, sentTo: { ticket } \| { bot } }`: the person's message on the card's page, see [Card page](#card-page). A card in To do is refused (`this card is in To do: start it first, …`) |
@@ -1298,7 +1342,7 @@ unknown card (`no card X to wait for`), itself, more than 10, and a loop (`OPC-3
 would wait for each other`). Its wait is `ready` when every card it waits for is `done` (a merged one is followed, a
 pruned one dropped from the list), `stuck` when one is `stopped` or `failed` (`afterStuck`: it does not start by
 itself), else waiting. After any change of a need (on the next tick) and at every upkeep, each ready card starts with
-`startWith` as the assignee; a start that fails is tried again 4 minutes later at the earliest, or at once when the
+`startWith` as the assignee (one with an [SOP](#sops), with the lead of its team); a start that fails is tried again 4 minutes later at the earliest, or at once when the
 person saves the card (`needs/<ref>/save`), and until it starts its row says why (`afterError`, the start's error, such
 as a file of it gone). It starts as a card
 does with, for each card it waited for, `It waited for OPC-11 ("…"), which is done now: "<its latest done report, ≤
@@ -1447,6 +1491,7 @@ The persona names connected apps that are off with the fields they need, and `bo
 | `bot/<handle>` | `{ ref, bot: { handle, name, bio, dispatcher? }, items: Card[], total, next_offset? }` |
 | `needs` | `{ items: { id, title, status, done, total, card?, …, tasks }[] }`, newest 30 |
 | `need/<id>`, `need/OPC-12` | the request and its tasks |
+| `sop/<id>` | `{ ref, name, when?, text, offset, chars, next_offset? }`: an [SOP](#sops) of the caller's own team, its steps; any other is refused (`your team has no SOP <id>`) |
 
 `task/…`, `tasks`, a bare task id and `@handle` work too. Lists come 20 to a page, text 4000 characters to a page;
 pass `next_offset` as `offset`. `Card = { id, title, bot, stage, run_state?, last_activity_at?, requester, parent?,
@@ -2211,7 +2256,7 @@ key for the LAN listener, generated on first enable and reused across restarts u
 ## Storage
 
 Everything lives under `~/.dsh/cache/bots/` (`$DSH_HOME/cache/bots/` when `DSH_HOME` is set). The roster, tasks,
-requests and projects are written whole through a temp file, mode 0600. A `tickets.json` or `projects.json` that is not
+requests, projects and SOPs are written whole through a temp file, mode 0600. A `tickets.json`, `projects.json` or `sops.json` that is not
 JSON in its shape is set aside as `<name>.corrupt-<ms>` and starts empty; a `tickets.json` that cannot be read
 (permissions, a directory in its place) stops the plugin from starting, with a log line, so nothing writes over it.
 
@@ -2222,6 +2267,7 @@ JSON in its shape is set aside as `<name>.corrupt-<ms>` and starts empty; a `tic
 | `tickets.json` | `{ version: 1, tickets: Ticket[], threads: Thread[] }`: the newest 500 archived tasks are kept; Threads no task is subscribed to are dropped |
 | `needs.json` | `{ version: 1, needs: Need[] }`: the newest 500 settled needs (done, failed or stopped), every open one and every archived one |
 | `projects.json` | `{ version: 1, projects: Project[] }`, at most 100 |
+| `sops.json` | `{ version: 1, sops: Sop[] }`: the teams' [SOPs](#sops) |
 | `discussions.json` | `{ items: { [threadKey]: Discussion }, anchors: { [ref]: { sessionId, seq, at } } /* ref: msg:<id>, chat:<appKey>:<chatId>:<messageId> or a Thread key; newest 4000 */, seen: { [rootId]: number }, main: { [botId]: messageId }, told: { [botId]: number } }`; discussions past 2000 lose the oldest archived ones. A new discussion is written at once, the rest within 200 ms |
 | `channels.json` | per channel: pairings, pairing codes, the replay guard's highest message ids, `scheduleReplies`, a connector's cursors (`memo`) |
 | `images.json` | attachment id → `ImageAttachmentRef`, the newest 5000 |

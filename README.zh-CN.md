@@ -50,4 +50,6 @@ Harness 放在反向代理的子路径下时怎么用 Bots，见[安装](docs/gu
 
 给 bot 列几个任务可选模型，派任务时按任务挑一个，重试时能换，见[每个 bot 用自己的模型](docs/guide.md#每个-bot-用自己的模型)。
 
+给团队写几套固定流程（SOP），建卡时选一套，由负责人按步骤分派，见[团队的固定流程（SOP）](docs/guide.md#团队的固定流程sop)。
+
 The Chinese version is now [README.md](README.md); the English one is [README.en.md](README.en.md).

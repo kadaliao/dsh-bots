@@ -363,6 +363,8 @@ const NEEDS = [
 ];
 // The projects cards are filed under (Bots 0.12), as GET /projects lists them.
 const PROJECTS = [{ id: 'pjopc00001', key: 'OPC', name: 'One-person company', brief: 'Ship weekly.', dir: '/Users/me/opc', next: 3, counts: { todo: 1, working: 1, waiting: 0, done: 0, stopped: 0 } }];
+// The teams' SOPs (#136), as GET /sops lists them; `withSops` fills them in.
+const SOPS = [];
 const NEED_DETAIL = {
   nwaiting1: {
     auto: true,
@@ -455,6 +457,7 @@ function mockFetch(posts = []) {
     if (path.startsWith('/__dsh_bots/messages')) return { ok: true, json: async () => ({ items: MESSAGES }) };
     if (path.startsWith('/__dsh_bots/schedules')) return { ok: true, json: async () => ({ items: TASKS }) };
     if (path.startsWith('/__dsh_bots/teams')) return { ok: true, json: async () => TEAMS };
+    if (path.startsWith('/__dsh_bots/sops')) return { ok: true, json: async () => ({ sops: SOPS, max: 20 }) };
     if (path.startsWith('/__dsh_bots/skills/local')) return { ok: true, json: async () => ({ places: [{ path: '/home/me/.claude/skills', label: '~/.claude/skills' }] }) };
     if (path.startsWith('/__dsh_bots/skills/magpie')) return { ok: true, json: async () => MAGPIE };
     if (path.startsWith('/__dsh_bots/skills/library')) return { ok: true, json: async () => LIBRARY };
@@ -1638,6 +1641,188 @@ test('0.17: teams of your own — the rail shows them in their colour with an ed
   } finally {
     STATE.teams = savedTeams;
   }
+});
+
+/** Software, led by Bob, and Media, which has no lead, with an SOP each (#136). */
+async function withSops(fn) {
+  const savedTeams = STATE.teams;
+  const team = (id, name, members, lead) => ({ id, name: { en: name, zh: name }, tagline: { en: '', zh: '' }, color: '#10b981', custom: true, members, lead });
+  STATE.teams = [team('dev', 'Software', ['bot-b'], 'bot-b'), team('media', 'Media', ['bot-c'], null)];
+  SOPS.push(
+    { id: 'spfix00001', team: 'dev', name: 'Bug fix', when: 'Something is broken', steps: '1. Reproduce\n2. Fix' },
+    { id: 'sppost0001', team: 'media', name: 'Post', when: '', steps: 'Write it.' },
+  );
+  try {
+    return await withRoster([BOTS[0], { ...BOTS[1], team: 'dev', lead: true }, { ...BOTS[2], team: 'media' }], fn);
+  } finally {
+    STATE.teams = savedTeams;
+    SOPS.length = 0;
+  }
+}
+const sopField = (tree, name) => findAll(tree, (n) => n.props['data-dsh-bots-field'] === `sop-${name}`)[0];
+
+test('SOPs of a team (#136): listed where the team is edited, with when each applies; added, changed and deleted there; a team without a lead says it needs one', async () => {
+  await withSops(async () => {
+    const v = await mountPanel();
+    const listed = () => findAll(v.tree, (n) => n.props['data-dsh-bots-sop']).map((n) => n.props['data-dsh-bots-sop']);
+    const posted = (path) => v.posts.filter((p) => p.path.endsWith(path)).at(-1)?.body;
+    click(v.tree, 'data-dsh-bots-team-edit', 'dev');
+    await v.rerender();
+    assert.deepEqual(listed(), ['spfix00001'], 'its own only');
+    assert.match(collect(v.tree).join(' '), /Bug fix Something is broken/);
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-sops-no-lead']).length, 0);
+    // A new one: saved once it has a name and steps.
+    click(v.tree, 'data-dsh-bots-sop-new', 'dev');
+    await v.rerender();
+    const save = (id) => findAll(v.tree, (n) => n.props['data-dsh-bots-sop-save'] === id)[0];
+    assert.equal(save('new').props.disabled, true);
+    for (const [name, value] of [['name', ' Release '], ['when', 'A version goes out'], ['steps', '1. Tag\n2. Announce\n']]) {
+      sopField(v.tree, name).props.onChange({ target: { value } });
+      await v.rerender(1);
+    }
+    assert.equal(save('new').props.disabled, false);
+    save('new').props.onClick();
+    await v.rerender();
+    assert.deepEqual(posted('/sops/save'), { sop: { team: 'dev', name: 'Release', when: 'A version goes out', steps: '1. Tag\n2. Announce' } });
+    assert.equal(sopField(v.tree, 'name'), undefined, 'closed once saved');
+    assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-field'] === 'team-name').length, 1, 'back at the team');
+    // One there: changed by its id, or deleted after a confirmation.
+    click(v.tree, 'data-dsh-bots-sop-edit', 'spfix00001');
+    await v.rerender();
+    assert.deepEqual(['name', 'when', 'steps'].map((k) => sopField(v.tree, k).props.value), ['Bug fix', 'Something is broken', '1. Reproduce\n2. Fix']);
+    sopField(v.tree, 'steps').props.onChange({ target: { value: 'Just fix it.' } });
+    await v.rerender(1);
+    save('spfix00001').props.onClick();
+    await v.rerender();
+    assert.deepEqual(posted('/sops/save'), { sop: { id: 'spfix00001', name: 'Bug fix', when: 'Something is broken', steps: 'Just fix it.' } });
+    click(v.tree, 'data-dsh-bots-sop-edit', 'spfix00001');
+    await v.rerender();
+    click(v.tree, 'data-dsh-bots-sop-delete', 'spfix00001');
+    await v.rerender();
+    assert.match(collect(v.tree).join(' '), /Delete “Bug fix”\?/);
+    assert.equal(posted('/sops/delete'), undefined);
+    SOPS.shift();
+    confirmButton(v.tree).props.onClick();
+    await v.rerender();
+    assert.deepEqual(posted('/sops/delete'), { id: 'spfix00001' });
+    assert.deepEqual(listed(), []);
+    v.hooks.runCleanups();
+    // The other team has no lead: it says one is needed; one left without a "when" says who picks it.
+    const w = await mountPanel();
+    click(w.tree, 'data-dsh-bots-team-edit', 'media');
+    await w.rerender();
+    assert.equal(findAll(w.tree, (n) => n.props['data-dsh-bots-sops-no-lead'] === 'media').length, 1);
+    assert.match(collect(w.tree).join(' '), /Post Only when you choose it or name it/);
+    w.hooks.runCleanups();
+  });
+});
+
+test('SOPs (#136): a new card may be filed with one, by team; the lead takes it then; without SOPs the form has no such choice', async () => {
+  const open = async () => {
+    const v = await openView('data-dsh-bots-needs-entry');
+    click(v.tree, 'data-dsh-bots-board-new');
+    await v.rerender(1);
+    findAll(v.tree, (n) => n.props['data-dsh-bots-card-text'])[0].props.onChange({ target: { value: 'The login page is down' } });
+    await v.rerender(1);
+    return v;
+  };
+  const picker = (v) => findAll(v.tree, (n) => n.props['data-dsh-bots-card-sop'])[0];
+  const plain = await open();
+  assert.equal(picker(plain), undefined);
+  plain.hooks.runCleanups();
+  await withSops(async () => {
+    const v = await open();
+    const who = () => findAll(v.tree, (n) => n.props['data-dsh-bots-card-assignee'])[0];
+    assert.deepEqual(findAll(picker(v), (n) => n.type === 'optgroup').map((g) => [g.props.label, ...findAll(g, (n) => n.type === 'option').map((o) => [o.props.value, collect(o).join(''), o.props.disabled])]), [
+      ['Software', ['spfix00001', 'Bug fix', false]],
+      ['Media', ['sppost0001', 'Post (no lead)', true]],
+    ]);
+    who().props.onChange({ target: { value: 'bot-c' } });
+    await v.rerender(1);
+    picker(v).props.onChange({ target: { value: 'spfix00001' } });
+    await v.rerender(1);
+    assert.deepEqual([who().props.value, who().props.disabled], ['bot-b', true]);
+    assert.match(collect(v.tree).join(' '), /Bob, the team’s lead, takes the card/);
+    click(v.tree, 'data-dsh-bots-card-start');
+    await v.rerender();
+    assert.deepEqual(v.posts.find((p) => p.path.endsWith('/needs/create')).body, { title: 'The login page is down', description: '', projectId: '', assignee: '', start: true, sop: 'spfix00001' });
+    v.hooks.runCleanups();
+  });
+});
+
+test('SOPs (#136): the page of a card in To do changes its SOP and says what keeps it from starting; a card under way and its task say which they go by', async () => {
+  await withSops(async () => {
+    const saved = { ...NEED_DETAIL };
+    const page = async (id, sop) => {
+      NEED_DETAIL[id] = { ...saved[id], ...(sop ? { sop } : {}) };
+      const v = await openView('data-dsh-bots-needs-entry');
+      click(v.tree, 'data-dsh-bots-need', id);
+      await v.rerender();
+      return { v, one: (attr) => findAll(v.tree, (n) => n.props[`data-dsh-bots-need-${attr}`])[0] };
+    };
+    try {
+      // None yet: choosing one saves it at once.
+      let { v, one } = await page('ntodo0001');
+      assert.deepEqual([one('sop').props.value, one('assignee').props.disabled], ['', false]);
+      one('sop').props.onChange({ target: { value: 'spfix00001' } });
+      await v.rerender();
+      assert.deepEqual(v.posts.find((p) => p.path.endsWith('/needs/ntodo0001/save')).body, { sop: 'spfix00001' });
+      v.hooks.runCleanups();
+      // With one: the lead takes it.
+      ({ v, one } = await page('ntodo0001', { id: 'spfix00001', name: 'Bug fix', lead: 'bot-b' }));
+      assert.deepEqual([one('sop').props.value, one('assignee').props.value, one('assignee').props.disabled, one('sop-problem')], ['spfix00001', 'bot-b', true, undefined]);
+      one('sop').props.onChange({ target: { value: '' } });
+      await v.rerender();
+      assert.deepEqual(v.posts.find((p) => p.path.endsWith('/needs/ntodo0001/save')).body, { sop: '' });
+      v.hooks.runCleanups();
+      // Its team lost its lead, or it was deleted.
+      ({ v, one } = await page('ntodo0001', { id: 'sppost0001', name: 'Post', problem: 'noLead' }));
+      assert.equal(collect(one('sop-problem')).join(''), 'The team of the SOP “Post” has no lead. Give it one, or choose no SOP, to start this card.');
+      v.hooks.runCleanups();
+      ({ v, one } = await page('ntodo0001', { id: 'spgone0001', name: 'Old way', problem: 'gone' }));
+      assert.match(collect(one('sop-problem')).join(''), /The SOP “Old way” was deleted/);
+      assert.equal(one('sop').props.value, 'spgone0001');
+      assert.ok(findAll(one('sop'), (n) => n.type === 'option').some((o) => o.props.value === 'spgone0001' && o.props.disabled));
+      v.hooks.runCleanups();
+      // Under way: which it goes by, and no choice.
+      ({ v, one } = await page('nwaiting1', { id: 'spfix00001', name: 'Bug fix' }));
+      assert.deepEqual([collect(one('sop-used')).join(''), one('sop')], ['SOP: Bug fix', undefined]);
+      v.hooks.runCleanups();
+    } finally {
+      for (const k of Object.keys(NEED_DETAIL)) delete NEED_DETAIL[k];
+      Object.assign(NEED_DETAIL, saved);
+    }
+    const task = TICKET_DETAIL.tfailed01;
+    TICKET_DETAIL.tfailed01 = { ...task, sop: { id: 'spfix00001', name: 'Bug fix', steps: '1. Reproduce it first' } };
+    try {
+      const v = await openView('data-dsh-bots-tasks-entry');
+      click(v.tree, 'data-dsh-bots-task', 'tfailed01');
+      await v.rerender();
+      assert.match(collect(v.tree).join(' '), /SOP: Bug fix/);
+      assert.match(collect(findAll(v.tree, (n) => n.props['data-dsh-bots-ticket-sop'] === 'spfix00001')[0]).join(' '), /Reproduce it first/);
+      v.hooks.runCleanups();
+    } finally {
+      TICKET_DETAIL.tfailed01 = task;
+    }
+  });
+});
+
+test('the words of SOPs: English and Chinese, in the client and in locale/ (#136)', async () => {
+  const { exports } = await loadClient();
+  const { ctx, seen } = fakeContext();
+  exports.apply(ctx);
+  const { en, zh } = seen.locale.dict;
+  const files = Object.fromEntries(['en', 'zh'].map((l) => [l, JSON.parse(readFileSync(join(root, 'locale', `${l}.json`), 'utf8'))]));
+  const keys = Object.keys(files.en).filter((k) => /^(sop|cardSop|needSop|taskSop)/.test(k));
+  assert.equal(keys.length, 28);
+  for (const k of [...keys, 'deleteTeamBody']) {
+    assert.ok(en[k] && zh[k], k);
+    assert.equal(files.en[k], en[k], `locale/en.json ${k}`);
+    assert.equal(files.zh[k], zh[k], `locale/zh.json ${k}`);
+    // A name in the text is the same one in both.
+    assert.deepEqual(en[k].match(/\{\w+\}/g), zh[k].match(/\{\w+\}/g), k);
+  }
+  assert.match(en.deleteTeamBody, /SOPs/);
 });
 
 test('a new team that takes bots from other teams says which and from where first; cancelled, nothing moves and the form stays', async () => {

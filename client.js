@@ -360,6 +360,14 @@ window.__ModuleLoader__.load({
       }, []);
       return s[key];
     }
+    /** The teams' SOPs (#136), read again when a view that offers them opens; none until then, and from a Host without them. */
+    function useSops() {
+      const s = useStore();
+      useEffect(() => {
+        void loadOnce('sops', 'sops', true);
+      }, []);
+      return (Array.isArray(s.sops?.sops) ? s.sops.sops : []).filter((x) => x && typeof x.id === 'string');
+    }
     const teamsOf = () => (Array.isArray(store.teams) ? store.teams : []);
     const botsOf = () => (Array.isArray(store.state?.bots) ? store.state.bots : []);
     /**
@@ -6081,6 +6089,18 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
     /** Cards another card may wait for: not itself, not done (there is nothing to wait for, #112) or dropped, not already waited for. */
     const waitable = (rows, self, taken = []) => rows.filter((r) => r.id !== self && r.status !== 'done' && r.status !== 'stopped' && !taken.includes(r.id));
     const cardLabel = (r) => `${r.ref ? `${r.ref} · ` : ''}${str(r.title)}`;
+    /** The choices of a card's SOP (#136), under their teams: a team without a lead has no one to carry its own out. */
+    const sopOptions = (t, sops) =>
+      (teamsHereOf() ?? [])
+        .map((team) => ({ team, own: sops.filter((x) => x.team === team.id) }))
+        .filter(({ own }) => own.length)
+        .map(({ team, own }) =>
+          h(
+            'optgroup',
+            { key: team.id, label: pick(team.name, langOf(t)) || team.id },
+            own.map((x) => h('option', { key: x.id, value: x.id, disabled: !team.lead, title: str(x.when) }, team.lead ? x.name : t('cardSopNoLead', { name: x.name }))),
+          ),
+        );
     /** A repository's web address: `owner/repo` is on github.com, `host/owner/repo` on a GitHub Enterprise server (0.16). */
     const repoUrl = (repo) => (str(repo).split('/').length === 3 ? `https://${str(repo)}` : `https://github.com/${str(repo)}`);
     /** Where a card lives outside Bots (Bots 0.14): its GitHub issue, as a link. */
@@ -6326,6 +6346,11 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       const [busy, setBusy] = useState(false);
       // A card that starts once another is done (Bots 0.13).
       const [after, setAfter] = useState('');
+      // The SOP it is done by (#136): the lead of that SOP's team takes the card.
+      const [sop, setSop] = useState('');
+      const sops = useSops();
+      const sopChoices = sopOptions(t, sops);
+      const sopLead = botById(teamOf(sops.find((x) => x.id === sop)?.team)?.lead);
       const att = useAttachments(t, toast);
       const dropper = useImageDrop(att);
       const making = pid === NEW_PROJECT;
@@ -6350,7 +6375,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
             onProject?.();
           }
           const attached = { ...(att.images.length ? { images: att.images.map((i) => i.id) } : {}), ...(att.files.length ? { files: att.files } : {}) };
-          const r = await postJson('needs/create', { title, description, projectId, assignee: who, start, ...(after && start ? { after: [after] } : {}), ...attached });
+          const r = await postJson('needs/create', { title, description, projectId, assignee: sop ? '' : who, start, ...(sop ? { sop } : {}), ...(after && start ? { after: [after] } : {}), ...attached });
           if (!r || r.ok === false) return toast(r?.reason || t('actionFailed'), 'error');
           if (r.startError) toast(t('cardNotStarted', { reason: r.startError }), 'error');
           else toast(start ? (after ? t('cardQueued', { ref: afterCard ? afterCard.ref || str(afterCard.title) : '' }) : t('cardStarted')) : t('cardFiled'));
@@ -6425,7 +6450,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                 { label: t('cardAssignee'), style: { flex: '1 1 200px' } },
                 h(
                   'select',
-                  { className: 'dshb-input', value: who, onChange: (e) => setWho(e.target.value), 'data-dsh-bots-card-assignee': true },
+                  { className: 'dshb-input', value: sop ? sopLead?.id ?? '' : who, disabled: Boolean(sop), onChange: (e) => setWho(e.target.value), 'data-dsh-bots-card-assignee': true },
                   h('option', { value: '' }, t('cardToDispatcher', { name: front?.name ?? t('dispatcher') })),
                   mates.map((b) => h('option', { key: b.id, value: b.id }, `${b.name} (@${b.handle})`)),
                 ),
@@ -6437,6 +6462,13 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
               Field,
               { label: t('cardProjectName'), hint: h('span', { 'data-dsh-bots-card-project-folder': folder?.dir ?? '', style: { wordBreak: 'break-all' } }, folder ? t(folder.exists ? 'cardProjectDirTaken' : 'cardProjectDirNew', { dir: folder.dir }) : t('cardProjectDirAuto')) },
               h(Input, { value: newName, maxLength: 60, autoFocus: true, 'data-dsh-bots-card-project-name': true, onChange: (e) => setNewName(e.target.value), onKeyDown: startKey }),
+            )
+          : null,
+        sopChoices.length
+          ? h(
+              Field,
+              { label: t('cardSop'), hint: sopLead ? t('cardSopHint', { name: sopLead.name || `@${sopLead.handle}` }) : '' },
+              h('select', { className: 'dshb-input', value: sop, onChange: (e) => setSop(e.target.value), 'data-dsh-bots-card-sop': true }, h('option', { value: '' }, t('cardSopNone')), sopChoices),
             )
           : null,
         choices.length
@@ -6451,7 +6483,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
               ),
             )
           : null,
-        h('div', { style: { fontSize: TINY, color: C.faint, lineHeight: 1.5 } }, who ? t('cardDirectHint') : t('cardDispatcherHint')),
+        h('div', { style: { fontSize: TINY, color: C.faint, lineHeight: 1.5 } }, who || sop ? t('cardDirectHint') : t('cardDispatcherHint')),
       );
     }
     /** The projects cards are filed under (Bots 0.12): list, add, change and remove them. */
@@ -7024,6 +7056,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       const { data: pdata } = useJson('projects', STATE_POLL_MS * 6);
       // The other cards, for what this one may wait for (Bots 0.13).
       const { data: ndata } = useJson('needs?limit=300', STATE_POLL_MS * 6);
+      const sopChoices = sopOptions(t, useSops());
       const workspaceDraft = useRef(null);
       const [confirm, setConfirm] = useState(false);
       const [draft, setDraft] = useState(null);
@@ -7127,7 +7160,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       const front = bots.find((b) => b.id === primaryId) ?? null;
       const mates = bots.filter((b) => b.id !== primaryId);
       // Who takes it: the one chosen here, else the one it was filed for (0.27.2), else the dispatcher.
-      const whoNow = who !== null ? who : mates.some((b) => b.id === v.startWith) ? v.startWith : '';
+      // The SOP it is done by (#136): until it starts it can be changed, and the lead of its team takes the card.
+      const sop = v.sop && typeof v.sop.id === 'string' ? v.sop : null;
+      const whoNow = sop ? str(sop.lead) : who !== null ? who : mates.some((b) => b.id === v.startWith) ? v.startWith : '';
       const saveDesc = () => void post('save', { description: str(desc) }, t('cardSaved')).then((ok) => ok && setDesc(null));
       const waits = afterList(v);
       const waitIds = waits.map((x) => x.id);
@@ -7207,12 +7242,15 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                 h('span', { title: fmtDate(toMs(v.createdAt)) }, t(filed ? 'cardFiledWhen' : 'needAsked', { when: fmtAgo(t, v.createdAt) })),
                 issueLinks(v).map((l) => h(IssueLink, { key: l.ref, link: l })),
                 viaBadge(t, v.via, v.who),
+                sop && !startable ? dotSep() : null,
+                sop && !startable ? h('span', { 'data-dsh-bots-need-sop-used': sop.id }, t('needSop', { name: str(sop.name) })) : null,
                 v.status === 'done' && v.endedAt ? dotSep() : null,
                 v.status === 'done' && v.endedAt ? h('span', { title: fmtDate(toMs(v.endedAt)) }, t('needDelivered', { when: fmtAgo(t, v.endedAt) })) : null,
                 Number(v.runningSubtasks) > 0 ? dotSep() : null,
                 Number(v.runningSubtasks) > 0 ? h('span', { 'data-dsh-bots-need-subtasks-running': v.runningSubtasks }, t('needSubtasksRunning', { n: Number(v.runningSubtasks) })) : null,
               ),
               v.auto ? h('div', { 'data-dsh-bots-need-auto': true, style: { fontSize: TINY, color: C.faint } }, t('needAutoHint')) : null,
+              startable && sop?.problem ? h('div', { 'data-dsh-bots-need-sop-problem': sop.problem, style: { fontSize: SMALL, color: C.warn } }, t(sop.problem === 'gone' ? 'needSopGone' : 'needSopNoLead', { name: str(sop.name) })) : null,
             ),
             h(
               'div',
@@ -7220,11 +7258,21 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
               panel.button,
               outputs.button(t, { size: undefined }),
               h(Btn, { icon: Icon.clock(13), title: t('needHistoryHint'), 'aria-pressed': history ? 'true' : 'false', onClick: () => setHistory((x) => !x), 'data-dsh-bots-need-history-toggle': v.id }, t('needHistory')),
-              // In To do (or dropped): who takes it, and Start.
+              // In To do (or dropped): the SOP it is done by, who takes it, and Start.
+              startable && (sopChoices.length || sop)
+                ? h(
+                    'select',
+                    { className: 'dshb-input', value: sop?.id ?? '', disabled: busy, 'aria-label': t('cardSop'), title: t('cardSop'), 'data-dsh-bots-need-sop': v.id, onChange: (e) => void post('save', { sop: e.target.value }, t('cardSaved')), style: { width: 'auto', maxWidth: 200, height: 30, fontSize: SMALL } },
+                    h('option', { value: '' }, t('cardSopNone')),
+                    // Deleted since: it still shows as the one chosen.
+                    sop?.problem === 'gone' ? h('option', { value: sop.id, disabled: true }, str(sop.name)) : null,
+                    sopChoices,
+                  )
+                : null,
               startable && mates.length
                 ? h(
                     'select',
-                    { className: 'dshb-input', value: whoNow, disabled: busy, 'aria-label': t('cardAssignee'), 'data-dsh-bots-need-assignee': v.id, onChange: (e) => setWho(e.target.value), style: { width: 'auto', maxWidth: 200, height: 30, fontSize: SMALL } },
+                    { className: 'dshb-input', value: whoNow, disabled: busy || Boolean(sop), 'aria-label': t('cardAssignee'), 'data-dsh-bots-need-assignee': v.id, onChange: (e) => setWho(e.target.value), style: { width: 'auto', maxWidth: 200, height: 30, fontSize: SMALL } },
                     h('option', { value: '' }, t('cardToDispatcher', { name: front?.name ?? t('dispatcher') })),
                     mates.map((b) => h('option', { key: b.id, value: b.id }, `${b.name} (@${b.handle})`)),
                   )
@@ -7296,7 +7344,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                           waits.length && mates.length
                             ? h(
                                 'select',
-                                { className: 'dshb-input', value: v.startWith ?? '', disabled: busy, 'aria-label': t('cardAssignee'), 'data-dsh-bots-need-after-who': v.id, onChange: (e) => saveAfter(waitIds, e.target.value), style: { width: 'auto', maxWidth: 220, height: 28, fontSize: SMALL } },
+                                { className: 'dshb-input', value: v.startWith ?? '', disabled: busy || Boolean(sop), 'aria-label': t('cardAssignee'), 'data-dsh-bots-need-after-who': v.id, onChange: (e) => saveAfter(waitIds, e.target.value), style: { width: 'auto', maxWidth: 220, height: 28, fontSize: SMALL } },
                                 h('option', { value: '' }, t('afterThenDispatcher', { name: front?.name ?? t('dispatcher') })),
                                 mates.map((b) => h('option', { key: b.id, value: b.id }, t('afterThenBot', { name: b.name }))),
                               )
@@ -7837,6 +7885,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                     fact(t('taskFactUpdated'), h('span', { title: fmtDate(toMs(v.updatedAt)) }, fmtAgo(t, v.updatedAt)), 'updated'),
                   ),
                   str(v.text).trim() ? h(Section, { title: t('taskAsked') }, h('div', { className: 'dshb-card', 'data-dsh-bots-ticket-text': true, style: { display: 'flex', flexDirection: 'column', gap: 8 } }, h(Clamp, { t, text: v.text, lines: 8, style: { fontSize: SMALL } }), h(MessageImages, { t, images: imagesOf(v), max: 120 }), h(MessageFiles, { files: filesOf(v) }))) : null,
+                  // The SOP it goes by (#136), with the steps as they were when the task was opened.
+                  v.sop && str(v.sop.steps).trim() ? h(Section, { title: t('needSop', { name: str(v.sop.name) }), hint: t('taskSopHint') }, h('div', { className: 'dshb-card', 'data-dsh-bots-ticket-sop': str(v.sop.id) }, h(Clamp, { t, text: v.sop.steps, lines: 6, style: { fontSize: SMALL } }))) : null,
                   h(
                     Section,
                     { title: t('taskReports') },
@@ -14090,13 +14140,56 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       );
     }
 
+    /** One SOP of a team (#136), new (`sop` without an id) or changed: its name, when it applies, and its steps. */
+    function SopModal({ t, team, sop, toast, onClose }) {
+      const [name, setName] = useState(str(sop.name));
+      const [when, setWhen] = useState(str(sop.when));
+      const [steps, setSteps] = useState(str(sop.steps));
+      const [busy, setBusy] = useState(false);
+      const [confirm, setConfirm] = useState(false);
+      const valid = name.trim() !== '' && steps.trim() !== '';
+      const after = (r, said) => {
+        if (!r?.ok) return void toast(r?.reason || t('saveFailed'), 'error');
+        toast(said);
+        void loadOnce('sops', 'sops', true);
+        onClose();
+      };
+      const save = () => {
+        if (!valid || busy) return;
+        setBusy(true);
+        void postJson('sops/save', { sop: { ...(sop.id ? { id: sop.id } : { team: team.id }), name: name.trim(), when: when.trim(), steps: steps.trim() } })
+          .then((r) => after(r, t('sopSaved')))
+          .finally(() => setBusy(false));
+      };
+      if (confirm) return h(Confirm, { t, title: t('sopDeleteTitle', { name: str(sop.name) }), body: t('sopDeleteBody'), confirmLabel: t('sopDelete'), onConfirm: () => postJson('sops/delete', { id: sop.id }).then((r) => after(r, t('sopDeleted'))), onClose: () => setConfirm(false) });
+      return h(
+        Modal,
+        {
+          title: t(sop.id ? 'sopEdit' : 'sopNew'),
+          closeLabel: t('close'),
+          width: 620,
+          onClose,
+          footer: [
+            sop.id ? h(Btn, { key: 'd', kind: 'ghost', className: 'dshb-btn dshb-btn-ghost dshb-btn-danger', icon: Icon.trash(13), onClick: () => setConfirm(true), style: { marginRight: 'auto' }, 'data-dsh-bots-sop-delete': sop.id }, t('sopDelete')) : null,
+            h(Btn, { key: 'c', onClick: onClose }, t('cancel')),
+            h(Btn, { key: 's', kind: 'primary', disabled: !valid || busy, onClick: save, 'data-dsh-bots-sop-save': sop.id ?? 'new' }, busy ? t('saving') : t('save')),
+          ],
+        },
+        h(Field, { label: t('sopName') }, h(Input, { value: name, autoFocus: true, maxLength: 60, placeholder: t('sopNamePlaceholder'), onChange: (e) => setName(e.target.value), 'data-dsh-bots-field': 'sop-name' })),
+        h(Field, { label: t('sopWhen'), hint: t('sopWhenHint') }, h(TextArea, { rows: 2, value: when, maxLength: 300, placeholder: t('sopWhenPlaceholder'), onChange: (e) => setWhen(e.target.value), 'data-dsh-bots-field': 'sop-when' })),
+        h(Field, { label: t('sopSteps'), hint: t('sopStepsHint') }, h(TextArea, { rows: 12, value: steps, maxLength: 8000, placeholder: t('sopStepsPlaceholder'), onChange: (e) => setSteps(e.target.value), 'data-dsh-bots-field': 'sop-steps' })),
+      );
+    }
+
     /**
      * A team's name, description and colour (Bots 0.17): a new team of your own (`id` empty, with the bots it starts
      * with and its lead), or one here, hired from a template (an empty name gives back the template's) or your own
-     * (which can be deleted: its bots stay, in no team).
+     * (which can be deleted: its bots stay, in no team). One here has its SOPs too (#136), each saved by itself.
      */
     function TeamEditModal({ t, lang, id, toast, onClose }) {
       const team = id ? teamOf(id) : null;
+      const sops = useSops().filter((x) => team && x.team === team.id);
+      const [sop, setSop] = useState(null);
       const template = team?.template ? teamsOf().find((x) => x.id === team.template) ?? null : null;
       const shown = (v) => (team ? pick(v, lang) : '');
       // Over a template, a value that is still the template's shows empty: saving it keeps following the template.
@@ -14146,6 +14239,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
             onClose();
           } else toast(r?.reason || t('saveFailed'), 'error');
         });
+      if (sop) return h(SopModal, { t, team, sop, toast, onClose: () => setSop(null) });
       if (confirm) {
         return h(Confirm, { t, title: t('deleteTeamTitle', { team: label }), body: t('deleteTeamBody', { n: (team?.members ?? []).length }), confirmLabel: t('deleteTeam'), onConfirm: remove, onClose: () => setConfirm(false) });
       }
@@ -14209,6 +14303,32 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
             COLORS.map((c) => h('button', { key: c, type: 'button', className: 'dshb-swatch', 'data-active': color.toLowerCase() === c, 'data-dsh-bots-team-color': c, title: c, 'aria-label': c, onClick: () => setColor(c), style: { background: c } })),
           ),
         ),
+        team
+          ? h(
+              Section,
+              { title: t('sops'), hint: t('sopsHint'), right: h(Btn, { size: 'sm', icon: Icon.plus(13), onClick: () => setSop({}), 'data-dsh-bots-sop-new': team.id }, t('sopNew')) },
+              team.lead ? null : h('div', { 'data-dsh-bots-sops-no-lead': team.id, style: { fontSize: SMALL, color: C.warn, lineHeight: 1.5 } }, t('sopsNoLead')),
+              sops.length === 0
+                ? h('div', { style: { fontSize: SMALL, color: C.faint } }, t('sopsNone'))
+                : h(
+                    'div',
+                    { 'data-dsh-bots-sops': sops.length, style: { display: 'flex', flexDirection: 'column', gap: 6 } },
+                    sops.map((x) =>
+                      h(
+                        'div',
+                        { key: x.id, className: 'dshb-card', 'data-dsh-bots-sop': x.id, style: { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px' } },
+                        h(
+                          'div',
+                          { style: { flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 } },
+                          h('span', { style: { fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, str(x.name)),
+                          h('span', { title: str(x.when), style: { fontSize: TINY, color: C.faint, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, str(x.when) || t('sopWhenNone')),
+                        ),
+                        h(Btn, { size: 'sm', icon: Icon.edit(12), onClick: () => setSop(x), 'data-dsh-bots-sop-edit': x.id }, t('edit')),
+                      ),
+                    ),
+                  ),
+            )
+          : null,
         !team && candidates.length
           ? h(
               Field,
@@ -15735,7 +15855,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         createTeam: 'Create team',
         deleteTeam: 'Delete team',
         deleteTeamTitle: 'Delete {team}?',
-        deleteTeamBody: 'The team’s squad notes will be deleted. Its bots ({n}) stay, in no team, and its lead no longer leads.',
+        deleteTeamBody: 'The team’s SOPs and squad notes will be deleted. Its bots ({n}) stay, in no team, and its lead no longer leads.',
         teamCreated: 'Created {team}.',
         teamDeleted: 'Deleted {team}.',
         yourTeams: 'Your teams',
@@ -16052,6 +16172,34 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         taskModelOwn: 'The bot’s own model',
         taskModelRetry: 'Model for the retry',
         taskModelChosen: '{model}, chosen for this task',
+        sops: 'SOPs',
+        sopsHint: 'Fixed steps for work this team gets again and again. The lead hands the steps to its teammates. Choose an SOP as you file a card, or leave the choice to the lead.',
+        sopsNone: 'No SOPs yet.',
+        sopsNoLead: 'This team has no lead, so nobody can carry out its SOPs. Choose one first, in a bot’s Profile.',
+        sopNew: 'New SOP',
+        sopEdit: 'Edit SOP',
+        sopName: 'Name',
+        sopNamePlaceholder: 'e.g. Bug fix',
+        sopWhen: 'When to use it',
+        sopWhenPlaceholder: 'e.g. someone reports that something is broken',
+        sopWhenHint: 'The lead goes by this when you chose no SOP. Left empty, the SOP is used only when you choose it or name it.',
+        sopWhenNone: 'Only when you choose it or name it',
+        sopSteps: 'Steps',
+        sopStepsPlaceholder: '1. Reproduce (@qa): a failing test\n2. Fix (@dev): a branch with the fix; I confirm it before step 3\n3. Release note (@docs): one line for the changelog',
+        sopStepsHint: 'For each step: who does it (@handle), what it delivers, and whether you confirm before the next one. A change applies to new tasks only.',
+        sopSaved: 'SOP saved.',
+        sopDelete: 'Delete SOP',
+        sopDeleteTitle: 'Delete “{name}”?',
+        sopDeleteBody: 'Tasks under way keep its steps. Cards in To do that chose it do not start until you choose another SOP, or none.',
+        sopDeleted: 'SOP deleted.',
+        cardSop: 'SOP',
+        cardSopNone: 'No SOP chosen',
+        cardSopHint: '{name}, the team’s lead, takes the card and hands out the steps.',
+        cardSopNoLead: '{name} (no lead)',
+        needSop: 'SOP: {name}',
+        needSopGone: 'The SOP “{name}” was deleted. Choose another one, or none, to start this card.',
+        needSopNoLead: 'The team of the SOP “{name}” has no lead. Give it one, or choose no SOP, to start this card.',
+        taskSopHint: 'The steps as they were when this task was opened.',
         modelDefault: 'Default (DSH setting)',
         toolAccess: 'Tool access',
         toolAccessHint: '{allowed} of {total} DSH tools allowed. Unchecked tools are hidden from this bot.',
@@ -17369,7 +17517,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         createTeam: '创建团队',
         deleteTeam: '删除团队',
         deleteTeamTitle: '删除「{team}」？',
-        deleteTeamBody: '这个团队的小队笔记会一并删除。它的 {n} 个 bot 会保留，但不再属于任何团队，负责人也不再负责。',
+        deleteTeamBody: '这个团队的 SOP 和小队笔记会一并删除。它的 {n} 个 bot 会保留，但不再属于任何团队，负责人也不再负责。',
         teamCreated: '已创建「{team}」。',
         teamDeleted: '已删除「{team}」。',
         yourTeams: '你的团队',
@@ -17685,6 +17833,34 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         taskModelOwn: 'Bot 自己的模型',
         taskModelRetry: '重试用的模型',
         taskModelChosen: '{model}，为这个任务选的',
+        sops: '协作流程（SOP）',
+        sopsHint: '给这个团队反复要做的几类工作各写一套固定步骤，由负责人分派给队友。新建卡片时可以选一套，不选就由负责人判断用不用。',
+        sopsNone: '还没有 SOP。',
+        sopsNoLead: '这个团队还没有负责人，SOP 没人执行。请先在 bot 的资料页里指定一个。',
+        sopNew: '新建 SOP',
+        sopEdit: '编辑 SOP',
+        sopName: '名称',
+        sopNamePlaceholder: '比如：修 bug',
+        sopWhen: '适用场景',
+        sopWhenPlaceholder: '比如：有人反馈某个功能坏了',
+        sopWhenHint: '你没选 SOP 时，负责人按这里的说明判断。留空的话，只有你选了它或点名用它时才用。',
+        sopWhenNone: '只在你选了或点名时使用',
+        sopSteps: '步骤',
+        sopStepsPlaceholder: '1. 复现（@qa）：给出一个能重现问题的测试\n2. 修复（@dev）：提交修复分支，我确认后再做第 3 步\n3. 更新说明（@docs）：给更新日志写一行',
+        sopStepsHint: '每一步写清由谁做（@handle）、交付什么、要不要你确认后再往下走。修改只对之后的新任务生效。',
+        sopSaved: 'SOP 已保存。',
+        sopDelete: '删除 SOP',
+        sopDeleteTitle: '删除「{name}」？',
+        sopDeleteBody: '进行中的任务仍按原来的步骤做。待办里选了它的卡片，要改选别的 SOP 或不指定，才能开始。',
+        sopDeleted: 'SOP 已删除。',
+        cardSop: 'SOP',
+        cardSopNone: '不指定 SOP',
+        cardSopHint: '这张卡交给团队负责人 {name}，由它按步骤分派。',
+        cardSopNoLead: '{name}（没有负责人）',
+        needSop: 'SOP：{name}',
+        needSopGone: 'SOP「{name}」已删除。改选别的 SOP 或不指定，才能开始这张卡。',
+        needSopNoLead: 'SOP「{name}」所属的团队没有负责人。先指定负责人，或者不指定 SOP，才能开始这张卡。',
+        taskSopHint: '这个任务创建时的步骤。',
         modelDefault: '默认（DSH 设置）',
         toolAccess: '工具权限',
         toolAccessHint: '允许 {total} 个 DSH 工具中的 {allowed} 个。未勾选的工具对这个 Bot 不可见。',

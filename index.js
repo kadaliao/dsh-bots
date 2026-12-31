@@ -51,7 +51,7 @@ import { createUnfurler } from './lib/unfurl.mjs';
 import { isLogoName, withLogo } from './lib/logos.mjs';
 import { SECRET_MASK, CHANNEL_LABELS, channelEntry, channelIssue, createChannels, credentialsOf, askKeyHow, threadNote, turnFailedText } from './lib/channels.mjs';
 import { clipLine, createActivity, scrub } from './lib/activity.mjs';
-import { describeTiming, dmBody, dmHeader, isNoReply, NO_REPLY, noWaitReason, personaText, reportsGoDirect, ROUTER_DENY, taskModelsText, textOf, timingFrom, timingOfEntry, troubleGoesToRequester } from './lib/prompt.mjs';
+import { describeTiming, dmBody, dmHeader, isNoReply, leadIn, NO_REPLY, noWaitReason, personaText, reportsGoDirect, ROUTER_DENY, taskModelsText, textOf, timingFrom, timingOfEntry, troubleGoesToRequester } from './lib/prompt.mjs';
 import { isScheduledTraffic, scheduledTasks } from './lib/scheduled.mjs';
 import { MAX_TEAMS, commandsProblem, createSettings, normalizeTeamMeta, priceWindowsProblem } from './lib/settings.mjs';
 import { createPriceCatalog, priceOf } from './lib/prices.mjs';
@@ -60,6 +60,7 @@ import { createSlots, createTickets, goesOn, normalizeReportOptions, MAX_QUESTIO
 import { clampNeedTitle, createNeeds, MAX_AFTER, MAX_DESCRIPTION, NEED_ID_RE, needStatus } from './lib/needs.mjs';
 import { handlesFor, packBots, readPack, renameMentions } from './lib/portable.mjs';
 import { CARD_REF_RE, createProjects, PROJECT_ID_RE } from './lib/projects.mjs';
+import { createSops, MAX_TEAM_SOPS } from './lib/sops.mjs';
 import { answerNoteText, assignmentText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
 import { checkTickets, FALLBACK_DELAY_MS, isEmptyResponse, isModelRefusal, isTransient, requesterReminders, retryDelay } from './lib/watchdog.mjs';
 import { addressedBot, isLiveSubscriber, isPanelThread, isTopicThread, panelThreadKey, panelTopicOf, parseThreadKey, threadLabel, toThreadKey } from './lib/threads.mjs';
@@ -373,6 +374,8 @@ export function apply(ctx, config, deps = {}) {
   const workdir = typeof cfg.workdir === 'string' && cfg.workdir.trim() ? cfg.workdir.trim() : join(homeDir(), 'bots', 'workspace');
   // What work belongs to (Bots 0.12): a request filed under a project is numbered there, and its tasks work in its folder.
   const projects = createProjects(dir, { now: nowMs, home, folders: join(workdir, 'projects') });
+  // How a team does the kinds of work it does again and again (#136): written by the person, followed by its lead.
+  const sops = createSops(dir, { now: nowMs });
   const zone = (() => {
     try {
       return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -766,7 +769,7 @@ export function apply(ctx, config, deps = {}) {
               const roster = store.list();
               const ticket = ticketId ? tickets.get(ticketId) : undefined;
               return now
-                ? personaText(now, roster, { skillsInline, skillNames, apps: appNames, appsOff: appsOffOf(now), artifacts, localArtifacts: canCreate() && !now.tools?.deny?.includes('write'), channels: channelNames(roster), dispatcher: routerActive() ? 'router' : 'hands-on', tickets: true, teamNames: teamNamesForPrompt(), ...projectsForPersona(ticket), ...(ticket ? { ticket } : {}) })
+                ? personaText(now, roster, { skillsInline, skillNames, apps: appNames, appsOff: appsOffOf(now), artifacts, localArtifacts: canCreate() && !now.tools?.deny?.includes('write'), channels: channelNames(roster), dispatcher: routerActive() ? 'router' : 'hands-on', tickets: true, teamNames: teamNamesForPrompt(), sops: sopsForPersona(now), ...projectsForPersona(ticket), ...(ticket ? { ticket } : {}) })
                 : '';
             },
           }),
@@ -884,6 +887,15 @@ export function apply(ctx, config, deps = {}) {
     } catch (error) {
       ctx.logger?.warn?.(`bots: projects: ${error?.message ?? error}`);
       return {};
+    }
+  }
+  /** The SOPs of the team `bot` is in (#136), which its lead reads about. */
+  function sopsForPersona(bot) {
+    try {
+      return bot.team ? sops.list(bot.team) : [];
+    } catch (error) {
+      ctx.logger?.warn?.(`bots: SOPs: ${error?.message ?? error}`);
+      return [];
     }
   }
 
@@ -2337,8 +2349,9 @@ export function apply(ctx, config, deps = {}) {
    * behalf as if it had handed it out, so it lives where the dispatcher's tasks do: the card shows
    * in the dispatcher's chat as the person's message, the task's answers show there too (a reply
    * to the card's message goes to the task), and the dispatcher hears of it without waking.
+   * `sop`: the SOP the task goes by (#136).
    */
-  async function openCardTicket(n, bot, after = [], { images: refs = [], files = [] } = {}) {
+  async function openCardTicket(n, bot, after = [], { images: refs = [], files = [], sop } = {}) {
     const front = store.primary();
     if (!front || !isRouter(front)) throw new Error('only a dispatcher with teammates hands a card to one of them');
     if (bot.id === front.id) throw new Error('the dispatcher takes no tasks: hand the card to it without naming a bot');
@@ -2362,6 +2375,7 @@ export function apply(ctx, config, deps = {}) {
       // What the card was filed with: its assignment carries them.
       images: refs.map((r) => r.attachmentId),
       files,
+      sop,
     });
     needs.addTicket(n.id, t.id, []);
     // No `sid`: it went to no conversation of the dispatcher's; it shows as queued until the task starts.
@@ -2380,24 +2394,51 @@ export function apply(ctx, config, deps = {}) {
   }
 
   /**
+   * SOP `id`, chosen for a card (#136), and who takes that card: the bot that leads the SOP's team now.
+   * Refused, with why, when the SOP is gone, when its team has no lead, and when `assignee` is another bot.
+   */
+  function sopFor(id, assignee = '') {
+    const sop = sops.get(id);
+    if (!sop) throw new Error('the SOP chosen for this card was deleted: choose another one, or none');
+    const team = teamNamesNow()[sop.team] ?? sop.team;
+    const lead = leadIn(store.list(), sop.team);
+    if (!lead) throw new Error(`the SOP "${sop.name}" is carried out by the lead of ${team}, and that team has none: make one of its bots the lead, or choose no SOP`);
+    if (assignee && resolve(assignee).id !== lead.id) throw new Error(`the SOP "${sop.name}" is carried out by @${lead.handle}, who leads ${team}: hand the card to @${lead.handle}, or choose no SOP`);
+    return { sop, lead };
+  }
+  /** A card's SOP as the panel shows it: until it starts, as the SOP is now, with who takes the card or what keeps it from starting. */
+  function sopRow(n, status) {
+    if (status !== 'todo' && status !== 'stopped') return n.sop;
+    const sop = sops.get(n.sop.id);
+    const lead = sop ? leadIn(store.list(), sop.team) : null;
+    return { id: n.sop.id, name: sop?.name ?? n.sop.name, ...(lead ? { lead: lead.id } : { problem: sop ? 'noLead' : 'gone' }) };
+  }
+  /** Who takes a card in To do when it starts: the lead its SOP names, else the bot it was filed for; '' for the dispatcher. */
+  const starterOf = (n) => (n.sop ? sopRow(n, 'todo').lead : n.startWith) ?? '';
+
+  /**
    * Start a card (Bots 0.12): to one bot (`assignee`, not the dispatcher) as a task of its own, or to
-   * the dispatcher, which reads it as the person's message in its chat and hands it out. A task that
+   * the dispatcher, which reads it as the person's message in its chat and hands it out. One with an SOP
+   * goes to the lead of the SOP's team, with the SOP as it is now (#136). A task that
    * fails to start shows on the card (its error, and Retry on the task); a card that reached nobody
    * goes back to To do, and the error is thrown.
    */
   async function startCard(n, assignee = '', { after = [] } = {}) {
     const front = store.primary();
     if (!front) throw new Error('hire a bot first: a card needs someone to work on it');
-    const bot = assignee ? resolve(assignee) : null;
     const cur = needs.get(n.id);
+    const chosen = cur.sop ? sopFor(cur.sop.id, assignee) : null;
+    const bot = chosen ? chosen.lead : assignee ? resolve(assignee) : null;
     // What it was filed with goes along; a file gone since keeps it where it is, and says which.
     const attached = cardAttachments(cur);
+    // The card keeps the name the SOP has as the work starts.
+    if (chosen && chosen.sop.name !== cur.sop.name) needs.setSop(n.id, chosen.sop);
     const before = needStanding(cur);
     const had = cur.tickets.length;
     // The dispatcher of now keeps it (it lists the needs it named), even when the card was filed under another.
     needs.start(n.id, { botId: front.id });
     try {
-      if (bot && bot.id !== front.id) await openCardTicket(needs.get(n.id), bot, after, attached);
+      if (bot && bot.id !== front.id) await openCardTicket(needs.get(n.id), bot, after, { ...attached, sop: chosen?.sop });
       else {
         const sent = await userSend(front, cardText(n), { card: needs.get(n.id), cardAfter: after, ...attached });
         if (sent.message && !had) cardStarts.set(sent.message.id, { id: n.id, before });
@@ -2449,14 +2490,18 @@ export function apply(ctx, config, deps = {}) {
    * a project when they chose one, handed out at once (`start`, to `assignee` or the dispatcher) or
    * kept in To do. `images` (attachment ids) and `files` (paths in the card's folder, `cardFolder`, or
    * full ones) go with it, checked as a message's are. `hook` (`{id, name, key}`): a script filed it
-   * through that hook, not the person (Bots 0.34). Returns `{need, startError?}`: a card that could
+   * through that hook, not the person (Bots 0.34). `sop` (an id): the SOP it is done by, so the lead of
+   * that SOP's team takes it (#136). Returns `{need, startError?}`: a card that could
    * not be handed out is kept, in To do.
    */
-  async function createCard({ title, description = '', projectId = '', assignee = '', start = true, after = [], images: imageIds = [], files: paths = [], hook = null } = {}) {
+  async function createCard({ title, description = '', projectId = '', assignee = '', sop: sopId = '', start = true, after = [], images: imageIds = [], files: paths = [], hook = null } = {}) {
     const name = clampNeedTitle(title);
     if (!name) throw new Error('a card needs a title');
     if (String(description ?? '').length > MAX_DESCRIPTION) throw new Error(`a description is at most ${MAX_DESCRIPTION} characters`);
     const p = projectId ? projectByRef(projectId) : undefined;
+    const sop = sopId ? sopFor(sopId, assignee).sop : undefined;
+    // Not kept for one with an SOP: whoever leads the team when it starts takes it.
+    if (sop) assignee = '';
     const refs = imageRefs(imageIds);
     const files = resolveFiles(cardFolder(p), paths);
     const front = store.primary();
@@ -2473,6 +2518,7 @@ export function apply(ctx, config, deps = {}) {
       todo: true,
       images: refs.map((r) => r.attachmentId),
       files,
+      sop,
     });
     // One that waits for other cards stays in To do, and starts by itself, with `assignee`, once they are done (Bots 0.13).
     if (Array.isArray(after) ? after.length : String(after ?? '').trim()) {
@@ -2826,6 +2872,8 @@ export function apply(ctx, config, deps = {}) {
       // The model it works on, the one chosen for it, and those a retry may choose (#131).
       ...(runsOn ? { runsOn } : {}),
       ...(t.model ? { model: t.model } : {}),
+      // The SOP it goes by, as it was when the task was opened (#136).
+      ...(t.sop ? { sop: t.sop } : {}),
       ...(choices.length ? { taskModels: choices } : {}),
       reports: t.reports.map((r) => {
         const standing = questionState(t, r);
@@ -3083,7 +3131,10 @@ export function apply(ctx, config, deps = {}) {
   function waitCard(n, { after, startWith } = {}) {
     const ids = after === undefined ? n.after ?? [] : checkAfter(n, after);
     if (ids.length && needStatusOf(n).status !== 'todo') throw new Error('only a card in To do waits for others: this one is under way already');
-    const next = needs.wait(n.id, { after: ids, startWith: startWith === undefined ? n.startWith ?? '' : startWithOf(startWith) });
+    const who = startWith === undefined ? n.startWith ?? '' : startWithOf(startWith);
+    // One with an SOP starts with the lead of its team, whoever that is then (#136): no other bot is taken.
+    if (n.sop && who) sopFor(n.sop.id, who);
+    const next = needs.wait(n.id, { after: ids, startWith: n.sop ? '' : who });
     scheduleWaiting();
     return next;
   }
@@ -3159,7 +3210,8 @@ export function apply(ctx, config, deps = {}) {
       ...(ref ? { ref, projectId: n.projectId, number: n.number } : {}),
       ...(n.after?.length && n.todo ? afterRow(n) : {}),
       // Who takes a card in To do when it starts, waiting for others or not (0.27.2).
-      ...(n.todo && n.startWith ? { startWith: n.startWith } : {}),
+      ...(n.todo && starterOf(n) ? { startWith: starterOf(n) } : {}),
+      ...(n.sop ? { sop: sopRow(n, s.status) } : {}),
       ...(n.links?.length ? { links: n.links } : {}),
       status: s.status,
       ...(awaitingReview(n, s.status) ? { review: true, completion: n.completion } : {}),
@@ -3196,7 +3248,7 @@ export function apply(ctx, config, deps = {}) {
       after: list.map(({ need: x, status }) => ({ id: x.id, title: x.title, status, ...(cardRefOf(x) ? { ref: cardRefOf(x) } : {}) })),
       ...(state === 'stuck' ? { afterStuck: true } : {}),
       ...(failed ? { afterError: failed.reason } : {}),
-      ...(n.startWith ? { startWith: n.startWith } : {}),
+      ...(starterOf(n) ? { startWith: starterOf(n) } : {}),
     };
   }
   /**
@@ -3953,7 +4005,7 @@ export function apply(ctx, config, deps = {}) {
    * once the ticket exists and before it starts (the dispatcher counts it toward a need there, which
    * may file it under a project).
    */
-  async function openTicket(sender, target, text, senderSessionId, { title, thread: chosen, relay = false, projectId = '', onCreate = null, images: refs = [], files = [], model = null } = {}) {
+  async function openTicket(sender, target, text, senderSessionId, { title, thread: chosen, relay = false, projectId = '', onCreate = null, images: refs = [], files = [], model = null, sop } = {}) {
     const body = String(text ?? '').trim();
     if (body === '') throw new Error('text must not be empty');
     // The dispatcher only hands out (Bots 0.10; 0.9 let it hand work to itself): the work goes to a teammate.
@@ -3983,6 +4035,7 @@ export function apply(ctx, config, deps = {}) {
       images: refs.map((r) => r.attachmentId),
       files,
       model,
+      sop,
     });
     store.log({ from: sender.id, to: target.id, text: body, kind: 'dm', ticket: t.id, scheduled, ...topicFieldsOf(t), ...imageIdsOf(refs), ...filesOf(files) });
     if (onCreate) {
@@ -6585,6 +6638,9 @@ export function apply(ctx, config, deps = {}) {
         // A card kept in To do waits for the person: only they start it (from the board, which sends it here).
         const namedThisTurn = turnCards.some((c) => c.id === namedNeed?.id) || turnAsks.some((a) => a.refs?.includes(namedNeed?.id));
         if (namedNeed?.todo && !namedThisTurn) throw new Error(`need ${namedNeed.id} is a card the person keeps in To do; it starts when they start it on the board, or name it to you`);
+        // One filed with an SOP (#136) starts as on the board: a new task of the lead of the SOP's team, with the SOP.
+        const cardSop = namedNeed?.todo && namedNeed.sop ? sopFor(namedNeed.sop.id, wantTicket ? '' : named?.id) : undefined;
+        if (cardSop && wantTicket) throw new Error(`need ${namedNeed.id} is a card to be done by the SOP "${cardSop.sop.name}": open a new task for it, for @${cardSop.lead.handle}, instead of adding it to task ${wantTicket}`);
         /** New work in a turn with cards needs to say which request it is for when that is not plain. */
         const checkCardTurn = () => {
           if (!routing || namedNeed || !turnCards.length) return;
@@ -6669,7 +6725,7 @@ export function apply(ctx, config, deps = {}) {
             // Work for a card a hook filed says so to whoever does it (Bots 0.34).
             if (hookOf(need) && turnAsks.every((a) => a.via === 'hook')) tickets.patch(made.id, { origin: { ...made.origin, ...hookOf(need) } });
           };
-          const t = await openTicket(sender, named, args.text, sessionId, { title: args.title, thread: chosen, relay, projectId: projectArg?.id ?? '', onCreate, images: ownImages, files: ownFiles, model });
+          const t = await openTicket(sender, named, args.text, sessionId, { title: args.title, thread: chosen, relay, projectId: projectArg?.id ?? '', onCreate, images: ownImages, files: ownFiles, model, sop: cardSop?.sop });
           if (need) need = needs.get(need.id) ?? need;
           const stage = stageOf(t);
           const who = named.id === sender.id ? 'yourself' : `@${named.handle}`;
@@ -6802,9 +6858,9 @@ export function apply(ctx, config, deps = {}) {
     defineTool({
       name: 'bot_recall',
       description:
-        'Read tasks (tickets) and chat threads by reference instead of guessing: `tickets` (a page of them, open ones first), `ticket/<id>` (its card), `ticket/<id>/text` (what was asked), `ticket/<id>/source` (the chat message it came from and its chat context), `ticket/<id>/reports`, `ticket/<id>/transcript` (its conversation), `thread/<key>` (a chat thread: its tasks and latest messages), `bot/<handle>` (that bot\'s tasks). Every id on a card can be read this way; long text comes in pages (`offset`). An open task\'s `stage` says how far it got, its `run_state` what its conversation does right now: `running`, `background` (a command or sub-agent it started still runs), `waiting_subtasks`, `waiting_person`, `retrying`, or `idle`: nothing is running, whatever the stage says (`last_activity_at`: since when). From a task conversation you can read that task, its parent and sub-tasks, its threads, and the other tasks asked in the same chat (by a paired person, in a group).',
+        'Read tasks (tickets) and chat threads by reference instead of guessing: `tickets` (a page of them, open ones first), `ticket/<id>` (its card), `ticket/<id>/text` (what was asked), `ticket/<id>/source` (the chat message it came from and its chat context), `ticket/<id>/reports`, `ticket/<id>/transcript` (its conversation), `thread/<key>` (a chat thread: its tasks and latest messages), `bot/<handle>` (that bot\'s tasks). Every id on a card can be read this way, and an SOP of your own team as `sop/<id>`; long text comes in pages (`offset`). An open task\'s `stage` says how far it got, its `run_state` what its conversation does right now: `running`, `background` (a command or sub-agent it started still runs), `waiting_subtasks`, `waiting_person`, `retrying`, or `idle`: nothing is running, whatever the stage says (`last_activity_at`: since when). From a task conversation you can read that task, its parent and sub-tasks, its threads, and the other tasks asked in the same chat (by a paired person, in a group).',
       parameters: {
-        ref: { type: 'string', required: true, description: 'tickets, ticket/<id>, ticket/<id>/text, ticket/<id>/source, ticket/<id>/reports, ticket/<id>/transcript, thread/<key>, bot/<handle>, needs or need/<id> (or need/OPC-12, a card on the board).' },
+        ref: { type: 'string', required: true, description: 'tickets, ticket/<id>, ticket/<id>/text, ticket/<id>/source, ticket/<id>/reports, ticket/<id>/transcript, thread/<key>, bot/<handle>, needs or need/<id> (or need/OPC-12, a card on the board), sop/<id>.' },
         offset: { type: 'number', description: 'Where the next page starts: the `next_offset` of the last one.' },
       },
       output: { schema: anyValue, render: (_a, v) => text(v.text) },
@@ -6822,8 +6878,14 @@ export function apply(ctx, config, deps = {}) {
           const v = { ...needRow(n), asks: n.asks.map((a) => ({ at: a.at, text: a.text })), tasks: n.tickets };
           return { ok: true, ...v, text: JSON.stringify(v, null, 1) };
         }
+        const caller = actorOf(exec);
         const result = await readResource(String(args.ref ?? ''), {
-          viewer: viewerOf(actorOf(exec)),
+          viewer: viewerOf(caller),
+          // A bot reads the SOPs of its own team (#136); the person's own conversation, any.
+          sop: (id) => {
+            const s = sops.get(id);
+            return s && (!caller.bot || caller.bot.team === s.team) ? s : undefined;
+          },
           tickets,
           paired: askedByPaired,
           threads: recallThreads,
@@ -6958,7 +7020,7 @@ export function apply(ctx, config, deps = {}) {
         } else if (action === 'after') {
           next = waitCard(n, { after: String(args.after ?? ''), ...(args.start_with !== undefined ? { startWith: args.start_with } : {}) });
           const list = afterOf(next).map((x) => cardRefOf(x) || x.id);
-          said = list.length ? `${cardRefOf(next) || `Need ${n.id}`} starts by itself once ${list.join(', ')} ${list.length > 1 ? 'are' : 'is'} done${next.startWith ? `, with ${handleOf(next.startWith)}` : ', with you'}.` : `${cardRefOf(next) || `Need ${n.id}`} waits for no card now.`;
+          said = list.length ? `${cardRefOf(next) || `Need ${n.id}`} starts by itself once ${list.join(', ')} ${list.length > 1 ? 'are' : 'is'} done${starterOf(next) ? `, with ${handleOf(starterOf(next))}` : ', with you'}.` : `${cardRefOf(next) || `Need ${n.id}`} waits for no card now.`;
         } else throw new Error('action is one of rename, merge, drop, done, file, after');
         return { ok: true, text: said, need: needRow(next) };
       },
@@ -8299,6 +8361,7 @@ export function apply(ctx, config, deps = {}) {
     for (const b of unteamed) store.save({ id: b.id, team: '' });
     saveTeamMeta(id, null);
     memory.dropSquad(id);
+    sops.dropTeam(id);
     for (const [sid, cached] of memoText) if (cached.squad === id) memoText.delete(sid);
     return unteamed.map((b) => b.id);
   }
@@ -8721,6 +8784,22 @@ export function apply(ctx, config, deps = {}) {
       post: (body) => {
         const unteamed = deleteTeam(body ?? {});
         return { ok: true, unteamed, teams: teamsHere() };
+      },
+    },
+    // The teams' SOPs (#136): the person writes them in the panel; a bot only reads those of its team (`bot_recall`).
+    sops: { get: () => ({ sops: sops.list(), max: MAX_TEAM_SOPS }) },
+    'sops/save': {
+      panelOnly: true,
+      post: (body) => {
+        const { id, team, name, when, steps } = body?.sop ?? {};
+        return { ok: true, sop: sops.save(id ? { id: String(id), name, when, steps } : { team: teamHere(team).id, name, when, steps }) };
+      },
+    },
+    'sops/delete': {
+      panelOnly: true,
+      post: (body) => {
+        if (!sops.remove(String(body?.id ?? ''))) throw new Error('no such SOP');
+        return { ok: true };
       },
     },
     // A team hired before its template had a lead (0.16): the lead joins it, or the offer goes away.
@@ -9413,7 +9492,7 @@ export function apply(ctx, config, deps = {}) {
       post: async (rest, body) => {
         // A card filed on the board (Bots 0.12).
         if (rest.length === 1 && rest[0] === 'create') {
-          const { need, startError } = await createCard({ title: body.title, description: body.description, projectId: String(body.projectId ?? ''), assignee: String(body.assignee ?? ''), start: body.start !== false, after: body.after ?? [], images: body.images, files: body.files });
+          const { need, startError } = await createCard({ title: body.title, description: body.description, projectId: String(body.projectId ?? ''), assignee: String(body.assignee ?? ''), sop: String(body.sop ?? ''), start: body.start !== false, after: body.after ?? [], images: body.images, files: body.files });
           return { ok: true, ...needView(need), ...(startError ? { startError } : {}) };
         }
         const [id, action] = rest;
@@ -9454,7 +9533,12 @@ export function apply(ctx, config, deps = {}) {
             const p = body.projectId !== undefined && String(body.projectId ?? '').trim() ? projectByRef(body.projectId) : undefined;
             // What it waits for (Bots 0.13), checked before anything changes too.
             if (body.after !== undefined) checkAfter(n, body.after);
-            if (body.startWith !== undefined) startWithOf(body.startWith);
+            const who = body.startWith !== undefined ? startWithOf(body.startWith) : '';
+            // The SOP it is done by (#136; '' for none), which says who takes it.
+            if (body.sop !== undefined && !['todo', 'stopped'].includes(needStatusOf(n).status)) throw new Error('the SOP of a card is chosen before it starts: this one is under way already');
+            const sop = body.sop ? sopFor(String(body.sop)).sop : null;
+            const goesBy = body.sop !== undefined ? sop : n.sop;
+            if (goesBy && who) sopFor(goesBy.id, who);
             // The images and files it goes out with: those given replace its own.
             const attach = {
               ...(body.images !== undefined ? { images: imageRefs(body.images).map((r) => r.attachmentId) } : {}),
@@ -9464,6 +9548,7 @@ export function apply(ctx, config, deps = {}) {
             if (body.description !== undefined) needs.describe(n.id, body.description);
             if (body.images !== undefined || body.files !== undefined) needs.attach(n.id, attach);
             if (body.projectId !== undefined) fileNeed(needs.get(n.id), p);
+            if (body.sop !== undefined) needs.setSop(n.id, sop);
             // A waiting card that did not start is tried again now: what kept it may be what changed.
             startFailed.delete(n.id);
             if (body.after !== undefined || body.startWith !== undefined) waitCard(needs.get(n.id), { after: body.after, startWith: body.startWith });
