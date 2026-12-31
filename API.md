@@ -909,6 +909,7 @@ Ticket = {
   lastHumanAt?, lastRequesterAt?,      // latest message from a person / from the requester
   nudgedAt?, stalledAt?, remindedAt?,  // watchdog
   retries: number,                     // "continue"s sent after temporary errors in a row
+  hangRestarts?: number,               // automatic restarts of this task's hung model step since its last progress; absent when 0
   triage?: { at, kind: 'blocked' | 'failed' | 'stalled', rounds, open, session?, key?, readAt?, escalatedAt?, told? },  // Trouble
   parked?: { key, content, source, at, human? }[],  // messages waiting for a worker slot, oldest first
   error?: string,
@@ -1089,6 +1090,19 @@ here, in a chat, or by the bot that asked for the work with `bot_send_message`. 
 ### The watchdog and restarts
 
 The 5-minute upkeep (`lib/watchdog.mjs`):
+- a `working` task whose Session is running on a built-in Harness model, and whose last `step/start` has waited
+  `hangMinutes` (default 20, settings `tickets.hangMinutes`) with no streamed output, no `assistant/message`,
+  `tool/call` nor `tool/result`: the watchdog re-reads the Session's state and history, and if it is still the same
+  step with no progress it cancels the step (`agent.cancel({ keepInbox: true })`). It does not send a note from the
+  cancel handler: once the Session is really idle, it sends the `[Restart]` recovery note, which starts a new turn
+  and takes the waiting inbox along. A cancellation whose Session is still running the same step a whole hang window
+  later marks the task `stalled` and frees its slot. Live stream chunks from the built-in agent count as progress and
+  start the wait over; so do durable messages, tool calls and step/turn ends. A Session on Claude Code or Antigravity
+  CLI (its current model's provider is a CLI agent) is skipped because those agents' tool calls never show up as
+  `tool/call`; a Session whose current model cannot be read is skipped too. Each automatic restart increments
+  `hangRestarts`; progress (`assistant/message`, `tool/call`, `tool/result`) resets it to 0. When the count has reached
+  `hangRestarts` (settings `tickets.hangRestarts`, default 1, 0 disables restarts), one more hang cancels the step and
+  either switches to the bot's fallback model after idle, or (without one) marks the task `stalled` and frees its slot.
 - a `working` task whose Session is idle, with no shell jobs, sub-agents or working/queued sub-tasks, and no event,
   report or message for `stallMinutes`: one status check (`nudgedAt`); still nothing `stallMinutes` after it:
   `stalledAt`, a `[Stalled]` note to the requester, and its slot is freed. A task waiting on a question or an approval
@@ -1690,6 +1704,8 @@ Settings = {
   tickets: {
     maxWorking: number,                // 4; 1–32. Task Sessions working at once (a person's message may take one more)
     stallMinutes: number,              // 20; 1–1440. Quiet minutes before the status check, and again before the stall
+    hangMinutes: number,               // 20; 1–1440. Minutes a running built-in-model step may wait with no output before it is cancelled and restarted
+    hangRestarts: number,              // 1; 0–10. Automatic restarts of a hung step per task before its fallback model or a stall; progress resets the count
     archiveHours: number,              // 24; 0–720. Hours after a task ended before its Session is archived (0: next upkeep)
   },
   dispatcher: 'router',                // always; a stored 'hands-on' reads as 'router' with routerNotice 'pending'

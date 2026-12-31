@@ -642,6 +642,14 @@ Every 5 minutes Bots checks the tasks in progress by fixed rules; no model judge
 - A task whose conversation is idle, with nothing running in the background (commands, sub-agents, sub-tasks), and
   that has had no news for 20 minutes is asked once for a status report. With still no report 20 minutes later, it is
   **Stuck**, and the bot that asked deals with it first.
+- A task whose conversation is running on a built-in Harness model and whose current step has waited 20 minutes for
+  the model with no streamed output is restarted: the watchdog cancels that step, and once the conversation is really
+  idle it sends a note to pick the work up again, keeping messages already waiting. Before cancelling it checks again
+  that the task is still on the same step, and while output keeps streaming the wait starts over. Tasks run by Claude
+  Code or Antigravity CLI are never treated this way, because their tool calls do not show in the conversation as
+  steps. By default a task is restarted once; with still no progress, it goes on with the bot's
+  [fallback model](#each-bot-on-its-own-model) if it has one, or becomes **Stuck** and frees its place. Any progress
+  resets the restart count. You can change the minutes and the number of restarts under **Settings → Tasks**.
 - After a step fails with a temporary error (HTTP 408, 429 or 5xx, a dropped or refused connection), the task is told
   to continue 15 seconds later, then 30, then 60. After a fourth such failure in a row it goes on with the bot's
   [fallback model](#each-bot-on-its-own-model), if there is one; without one, when that fails too, or after any other

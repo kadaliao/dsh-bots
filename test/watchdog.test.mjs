@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { RETRY_DELAYS_MS, SETTLED_STAGES, checkTickets, isEmptyResponse, isModelRefusal, isTransient, requesterReminders, retryDelay } from '../lib/watchdog.mjs';
+import { RETRY_DELAYS_MS, SETTLED_STAGES, checkTickets, isEmptyResponse, isModelRefusal, isTransient, modelWaitSince, requesterReminders, retryDelay } from '../lib/watchdog.mjs';
 
 const NOW = Date.parse('2026-11-17T12:00:00Z');
 const ago = (min) => NOW - min * 60_000;
@@ -280,4 +280,28 @@ test('a model refused for good: quota, balance or key, however the provider says
     { error: { type: 'authentication_error', message: 'invalid x-api-key' } },
   ]) assert.equal(isModelRefusal(e), true, JSON.stringify(e));
   for (const e of [{ status: 429, message: 'Rate limit reached' }, { status: 503 }, { status: 400, message: 'context too long' }, Object.assign(new Error('stopped: unauthorized'), { name: 'AbortError' }), new Error('ECONNRESET'), null]) assert.equal(isModelRefusal(e), false, JSON.stringify(e));
+});
+
+test('a running agent whose step waits for the model too long is restarted', () => {
+  const rules = { stallMinutes: 20 };
+  // The step started 19 minutes ago: still within hangMinutes (20), left alone.
+  assert.deepEqual(checkTickets([{ ...working('t1', 0), agentStatus: 'running', waitingSince: ago(19) }], rules, NOW), []);
+  // 20 minutes waiting for the model: restart, even though events are recent (inbox splices).
+  assert.deepEqual(checkTickets([{ ...working('t1', 0), agentStatus: 'running', waitingSince: ago(20) }], rules, NOW), [{ kind: 'restart', ticketId: 't1', quietMinutes: 20 }]);
+  // A running agent with no model wait (tool running, or history unknown) is left alone.
+  assert.deepEqual(checkTickets([{ ...working('t1', 90), agentStatus: 'running' }], rules, NOW), []);
+  assert.deepEqual(checkTickets([{ ...working('t1', 90), agentStatus: 'running', waitingSince: undefined }], rules, NOW), []);
+  // hangMinutes is its own knob.
+  assert.deepEqual(checkTickets([{ ...working('t1', 0), agentStatus: 'running', waitingSince: ago(25) }], { stallMinutes: 10, hangMinutes: 30 }, NOW), []);
+});
+
+test('modelWaitSince is set only while a started step has not produced anything', () => {
+  const at = (min) => ago(min);
+  assert.equal(modelWaitSince(null), undefined);
+  assert.equal(modelWaitSince([]), undefined);
+  assert.equal(modelWaitSince([{ type: 'step/start', time: at(30) }, { type: 'user/message', time: at(25) }]), at(30));
+  assert.equal(modelWaitSince([{ type: 'step/start', time: at(30) }, { type: 'assistant/message', time: at(29) }]), undefined);
+  assert.equal(modelWaitSince([{ type: 'step/start', time: at(30) }, { type: 'tool/call', time: at(29) }, { type: 'tool/result', time: at(28) }]), undefined);
+  assert.equal(modelWaitSince([{ type: 'step/start', time: at(30) }, { type: 'step/end', time: at(29) }]), undefined);
+  assert.equal(modelWaitSince([{ type: 'step/start', time: at(30) }, { type: 'step/end', time: at(29) }, { type: 'step/start', time: at(5) }]), at(5));
 });

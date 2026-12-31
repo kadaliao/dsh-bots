@@ -61,8 +61,8 @@ import { clampNeedTitle, createNeeds, MAX_AFTER, MAX_DESCRIPTION, NEED_ID_RE, ne
 import { handlesFor, packBots, readPack, renameMentions } from './lib/portable.mjs';
 import { CARD_REF_RE, createProjects, PROJECT_ID_RE } from './lib/projects.mjs';
 import { createSops, MAX_TEAM_SOPS } from './lib/sops.mjs';
-import { answerNoteText, assignmentText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
-import { checkTickets, FALLBACK_DELAY_MS, isEmptyResponse, isModelRefusal, isTransient, requesterReminders, retryDelay } from './lib/watchdog.mjs';
+import { answerNoteText, assignmentText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, restartText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
+import { checkTickets, FALLBACK_DELAY_MS, isEmptyResponse, isModelRefusal, isTransient, modelWait, requesterReminders, retryDelay } from './lib/watchdog.mjs';
 import { addressedBot, isLiveSubscriber, isPanelThread, isTopicThread, panelThreadKey, panelTopicOf, parseThreadKey, threadLabel, toThreadKey } from './lib/threads.mjs';
 import { searchMessages } from './lib/chat-search.mjs';
 import { cleanDay, createMemory, dreamBotPrompt, dreamSquadPrompt, dreamTeamPrompt, isProjectScope, KINDS as MEMORY_KINDS, languageOf, looksSecret, parseJsonReply, reflectionPrompt, searchTickets, squadOf, squadScope } from './lib/memory.mjs';
@@ -1680,6 +1680,15 @@ export function apply(ctx, config, deps = {}) {
   const heldNotes = new Map();
   /** Turns the person stopped that have not ended yet, by Session: `{queued}`, the ids of what waited behind them. */
   const stopping = new Map();
+  /**
+   * Ticket Sessions the watchdog cancelled for a hung step, by Session: `{ticketId, kind, model?, reason?, at, stepSince?}`.
+   * The recovery note (or fallback switch) waits until the cancelled turn is really idle; never sent inside the cancel.
+   */
+  const hangRecoveries = new Map();
+  /** Per Session: the started step that waits for the model (`{since, seq?, turn?, step?}`), or null once it progressed. */
+  const modelWaits = new Map();
+  /** Per Session: the time of its latest live model stream chunk (process-local, not in the Session log). */
+  const modelStreams = new Map();
   /** The panel message a card was started with → `{id, before}`: the card, and how it was in To do (see `messageStopped`). */
   const cardStarts = new Map();
   /** The turn on message `id` was stopped. A card it started that no one was given yet goes back to where it was, to be started again. */
@@ -3835,6 +3844,11 @@ export function apply(ctx, config, deps = {}) {
    */
   function ticketEnded(t) {
     slots.release(t.id);
+    if (t.sessionId) {
+      hangRecoveries.delete(t.sessionId);
+      modelWaits.delete(t.sessionId);
+      modelStreams.delete(t.sessionId);
+    }
     // Messages still waiting for a slot were for work that is over now.
     if (parkedOf(t).length) tickets.patch(t.id, { parked: undefined });
     stopLeftBehind(tickets.children(t.id));
@@ -4303,34 +4317,232 @@ export function apply(ctx, config, deps = {}) {
   }
 
   /** One watchdog pass (the 5-minute sweep): status checks, stalls, and reminders for requesters with nothing left to wait for. */
+  // The model wait of a Session, or null when its current route is a CLI agent or its model cannot be
+  // told. Claude Code and Antigravity run their agent loop inside one model call: their own tool calls
+  // never show up as tool/call in the Session, so a long turn is not a hung step. While the turn is
+  // alive, live chunks from the built-in agent count as progress too; the memory record covers logs
+  // too large to read back, and the durable history rebuilds the wait after a plugin reload.
+  async function waitInfoFor(sessionId, agent, { fresh = false } = {}) {
+    const current = modelNow(agent);
+    if (!current || cliAgent(current.provider)) return null;
+    const known = modelWaits.has(sessionId) ? modelWaits.get(sessionId) : undefined;
+    const info = !fresh && known !== undefined
+      ? known
+      : modelWait(await readHistory(sessionId).catch(() => null));
+    // A fresh read must agree with what live events told us: if either side saw progress, do not act.
+    if (fresh && known !== undefined && (known?.since !== info?.since || known?.seq !== info?.seq)) return null;
+    if (!info) return null;
+    return { ...info, effective: Math.max(info.since, modelStreams.get(sessionId) || 0) };
+  }
+
+  /** Record the wait of a Session from its durable events; progress clears the restart count. */
+  function noteModelEvent(sessionId, event) {
+    const type = event?.type;
+    if (type === 'step/start') {
+      const since = Number(event.time);
+      if (!Number.isFinite(since)) return;
+      modelWaits.set(sessionId, {
+        since,
+        ...(Number.isSafeInteger(event.seq) ? { seq: event.seq } : {}),
+        ...(event.data?.turn !== undefined ? { turn: event.data.turn } : {}),
+        ...(event.data?.step !== undefined ? { step: event.data.step } : {}),
+      });
+      modelStreams.delete(sessionId);
+      return;
+    }
+    if (!['assistant/message', 'tool/call', 'tool/result', 'step/end', 'turn/start', 'turn/end'].includes(type)) return;
+    modelWaits.set(sessionId, null);
+    modelStreams.delete(sessionId);
+    if (!['assistant/message', 'tool/call', 'tool/result'].includes(type) || hangRecoveries.has(sessionId)) return;
+    const t = ticketOf(sessionId);
+    if (t && !t.ended && (Number(t.hangRestarts) || 0) > 0) tickets.patch(t.id, { hangRestarts: 0 });
+  }
+
+  /** A cancelled hung step: once the Session is really idle, send the recovery note that wakes it. */
+  function recoverHang(sessionId, agent) {
+    if (!hangRecoveries.has(sessionId)) return;
+    // Run after the Harness's own idle handlers (afterStop, ticketIdle) and outside its status event.
+    queueMicrotask(() => {
+      void (async () => {
+        const cur = hangRecoveries.get(sessionId);
+        if (!cur) return;
+        const a = agents()?.get?.(sessionId) ?? agent;
+        if (a?.status === 'running') return;
+        hangRecoveries.delete(sessionId);
+        const t = tickets.get(cur.ticketId);
+        if (!t || t.ended || stageOf(t) !== 'working') return;
+        try {
+          if (cur.kind === 'restart') {
+            ctx.logger?.warn?.(`bots: restarting task ${t.id} after its hung step was cancelled`);
+            await toTicket(t, { content: [{ type: 'text', text: restartText(t) }], source: sourceFrom(t.requester), key: `restart:${t.id}:${cur.at}` });
+          } else if (cur.kind === 'fallback' && cur.model) {
+            if (typeof a?.model?.select !== 'function') {
+              failTicket(t, cur.reason);
+              return;
+            }
+            const from = modelNow(a) ?? t.model ?? store.get(t.botId)?.model;
+            try {
+              a.model.select(selectionOf(cur.model));
+            } catch (error) {
+              ctx.logger?.warn?.(`bots: task ${t.id} could not go on with ${cur.model.provider}/${cur.model.model}: ${error?.message ?? error}`);
+              failTicket(t, cur.reason);
+              return;
+            }
+            tickets.patch(t.id, {
+              retries: 0,
+              hangRestarts: 0,
+              error: cur.reason,
+              fallback: { at: nowMs(), ...(from ? { from: selectionOf(from) } : {}), to: selectionOf(cur.model), error: cur.reason.slice(0, 500) },
+            });
+            ctx.logger?.info?.(`bots: task ${t.id} goes on with the fallback model ${cur.model.provider}/${cur.model.model} after a hung step`);
+            await toTicket(t, { content: [{ type: 'text', text: fallbackText(t, { error: cur.reason }) }], source: sourceFrom(t.requester), key: `fallback:${t.id}:${cur.at}` });
+          }
+        } catch (error) {
+          ctx.logger?.warn?.(`bots: recovering task ${t.id} after a hung step: ${error?.message ?? error}`);
+        }
+      })();
+    });
+  }
+
+  /** Mark a ticket stalled, release its slot and tell whoever has to know. */
+  async function stallTicket(t, now, text = `Task ${t.id} stalled: no report after a status check.`) {
+    beginTriage(t, 'stalled');
+    const stalled = tickets.patch(t.id, { stalledAt: now });
+    if (!stalled) return;
+    store.log({ from: t.botId, to: t.requester?.botId ?? 'user', text, kind: 'dm', ticket: t.id, status: 'stalled', ...topicFieldsOf(t) });
+    if (slots.release(t.id)) void pump();
+    // A ticket the user asked for has no Session to tell: the panel shows it (attention).
+    await tellTrouble(stalled, stalledNoticeText(stalled, cardCtx()), `stalled:${t.id}:${now}`);
+  }
+
   async function watch(now = nowMs()) {
-    const stallMinutes = settings.get().tickets.stallMinutes;
+    const rules = settings.get().tickets;
+    const stallMinutes = rules.stallMinutes;
+    const hangMinutes = rules.hangMinutes ?? 20;
+    const hangRestarts = rules.hangRestarts ?? 1;
     await triageOverdue(stallMinutes, now);
+    // A hung step that was cancelled but whose Session is still running after another hang window did
+    // not recover: flag the ticket stalled so its slot is let go instead of being cancelled forever.
+    for (const [sessionId, rec] of [...hangRecoveries]) {
+      const t = tickets.get(rec.ticketId);
+      if (!t || t.ended) {
+        hangRecoveries.delete(sessionId);
+        continue;
+      }
+      const agent = agents()?.get?.(sessionId);
+      if (!agent) continue;
+      if (agent.status !== 'running') {
+        recoverHang(sessionId, agent);
+        continue;
+      }
+      if (now - rec.at < hangMinutes * 60_000) continue;
+      const fresh = await waitInfoFor(sessionId, agent, { fresh: true });
+      if (!fresh || fresh.since !== rec.stepSince) {
+        hangRecoveries.delete(sessionId);
+        continue;
+      }
+      if (fresh.effective !== rec.effective) {
+        // Chunks arrived since the cancellation: the model is still answering, wait another window.
+        rec.effective = fresh.effective;
+        rec.at = now;
+        continue;
+      }
+      hangRecoveries.delete(sessionId);
+      try {
+        await stallTicket(t, now, `Task ${t.id} stalled: its turn is still running after a hung step was cancelled.`);
+      } catch (error) {
+        ctx.logger?.warn?.(`bots: watchdog on task ${t.id}: ${error?.message ?? error}`);
+      }
+    }
     const open = tickets.open();
     const items = [];
+    const waits = new Map();
     for (const t of open) {
       // A ticket whose messages wait for a slot is `queued`: it is not judged until it has one. One
       // waiting for the person's answer to its question is not quiet either.
       const stage = stageOf(t);
       if (stage !== 'working' || askingIn(t.sessionId)) continue;
       const status = agentStatusOf(t.sessionId);
+      // A running agent is normally left alone; when its current step has waited for the model longer
+      // than hangMinutes, the watchdog cancels that step and lets the turn start again (restart).
+      // Only built-in model sessions are judged, never a CLI agent (see waitInfoFor).
+      const agent = status === 'running' && t.sessionId ? agents()?.get?.(t.sessionId) : null;
+      const wait = agent ? await waitInfoFor(t.sessionId, agent) : null;
+      if (wait) waits.set(t.id, wait);
       // A sub-task still working (or waiting for a slot) is this ticket's background work too: it waits for its report.
-      items.push({ ticket: t, stage, agentStatus: status, backgroundJobs: status === 'idle' ? childrenAtWork(t) + (t.sessionId ? await backgroundOf(t.sessionId) : 0) : 0 });
+      items.push({ ticket: t, stage, agentStatus: status, waitingSince: wait?.effective, backgroundJobs: status === 'idle' ? childrenAtWork(t) + (t.sessionId ? await backgroundOf(t.sessionId) : 0) : 0 });
     }
-    for (const action of checkTickets(items, { stallMinutes }, now)) {
+    for (const action of checkTickets(items, { stallMinutes, hangMinutes }, now)) {
       const t = tickets.get(action.ticketId);
       if (!t || t.ended) continue;
       try {
         if (action.kind === 'nudge') {
           tickets.patch(t.id, { nudgedAt: now });
           await toTicket(t, { content: [{ type: 'text', text: nudgeText(t) }], source: sourceFrom(t.requester), key: `nudge:${t.id}:${now}` });
+        } else if (action.kind === 'restart') {
+          const agent = t.sessionId ? agents()?.get?.(t.sessionId) : null;
+          if (typeof agent?.cancel !== 'function') continue;
+          // One cancellation at a time: the idle handler sends the recovery note; the pass above stalls a
+          // turn that is still running a whole hang window later.
+          const pending = t.sessionId ? hangRecoveries.get(t.sessionId) : null;
+          if (pending && pending.ticketId === t.id) continue;
+          // Reading history was asynchronous: make sure nothing moved while we were checking.
+          if (agent.status !== 'running' || stageOf(t) !== 'working' || askingIn(t.sessionId)) continue;
+          const seen = waits.get(t.id);
+          const fresh = await waitInfoFor(t.sessionId, agent, { fresh: true });
+          if (!fresh || !seen || fresh.since !== seen.since || fresh.effective !== seen.effective
+            || (fresh.seq !== undefined && seen.seq !== undefined && fresh.seq !== seen.seq)) {
+            ctx.logger?.info?.(`bots: watchdog on task ${t.id}: progress while checking, not cancelling`);
+            continue;
+          }
+          const used = Math.max(0, Math.floor(Number(t.hangRestarts) || 0));
+          const recovery = (fields) => {
+            hangRecoveries.set(t.sessionId, {
+              ticketId: t.id,
+              at: now,
+              stepSince: fresh.since,
+              ...(fresh.seq !== undefined ? { stepSeq: fresh.seq } : {}),
+              effective: fresh.effective,
+              ...fields,
+            });
+          };
+          if (used < hangRestarts) {
+            ctx.logger?.warn?.(`bots: watchdog on task ${t.id}: no step progress for ${action.quietMinutes} min, cancelling the stuck step (restart ${used + 1}/${hangRestarts})`);
+            // Cancel the stuck step but keep the inbox (recovery notes, reports, messages). The recovery
+            // note is sent only once the Session is idle, where it wakes a new turn with the inbox.
+            recovery({ kind: 'restart' });
+            try {
+              agent.cancel({ kind: 'hook', reason: `bots: task ${t.id} step stuck, restarting the turn` }, { keepInbox: true });
+            } catch (error) {
+              hangRecoveries.delete(t.sessionId);
+              throw error;
+            }
+            tickets.patch(t.id, { hangRestarts: used + 1 });
+            continue;
+          }
+          const next = fallbackFor(t);
+          if (next) {
+            const reason = `the model did not answer task ${t.id} for ${action.quietMinutes} min`;
+            ctx.logger?.warn?.(`bots: watchdog on task ${t.id}: no step progress for ${action.quietMinutes} min after ${used} restart(s), cancelling and switching to the fallback model`);
+            recovery({ kind: 'fallback', model: next, reason });
+            try {
+              agent.cancel({ kind: 'hook', reason: `bots: task ${t.id} step stuck, switching model` }, { keepInbox: true });
+            } catch (error) {
+              hangRecoveries.delete(t.sessionId);
+              throw error;
+            }
+            continue;
+          }
+          ctx.logger?.warn?.(`bots: watchdog on task ${t.id}: no step progress for ${action.quietMinutes} min after ${used} restart(s) and no fallback model, stalling the task`);
+          try {
+            agent.cancel({ kind: 'hook', reason: `bots: task ${t.id} still waiting for the model, stalling the task` }, { keepInbox: true });
+          } catch (error) {
+            ctx.logger?.warn?.(`bots: watchdog on task ${t.id}: cancel: ${error?.message ?? error}`);
+          }
+          hangRecoveries.delete(t.sessionId);
+          await stallTicket(t, now, `Task ${t.id} stalled: its model did not answer for ${action.quietMinutes} min after ${used} restart(s).`);
         } else {
-          beginTriage(t, 'stalled');
-          const stalled = tickets.patch(t.id, { stalledAt: now });
-          store.log({ from: t.botId, to: t.requester?.botId ?? 'user', text: `Task ${t.id} stalled: no report after a status check.`, kind: 'dm', ticket: t.id, status: 'stalled', ...topicFieldsOf(t) });
-          if (slots.release(t.id)) void pump();
-          // A ticket the user asked for has no Session to tell: the panel shows it (attention).
-          await tellTrouble(stalled, stalledNoticeText(stalled, cardCtx()), `stalled:${t.id}:${now}`);
+          await stallTicket(t, now);
         }
       } catch (error) {
         ctx.logger?.warn?.(`bots: watchdog on task ${t.id}: ${error?.message ?? error}`);
@@ -4978,6 +5190,9 @@ export function apply(ctx, config, deps = {}) {
     activity.clear(sessionId);
     heldNotes.delete(sessionId);
     stopping.delete(sessionId);
+    hangRecoveries.delete(sessionId);
+    modelWaits.delete(sessionId);
+    modelStreams.delete(sessionId);
   }
   /** Kinds of user message that start (or join) a task. */
   const TASK_KINDS = new Set(['user', 'schedule', 'agent-message']);
@@ -4995,6 +5210,30 @@ export function apply(ctx, config, deps = {}) {
   const reminded = new Map();
   /** sessionId → the seq of its latest event: where a tool's chat message was said, as an anchor. */
   const lastSeq = new Map();
+  // Wait bookkeeping for the hang watchdog: durable step starts and progress, plus the built-in
+  // agent's process-local stream chunks that keep the wait clock fresh while a model answers.
+  ctx.on('session/event', (session, event) => {
+    try {
+      const sid = session?.id;
+      if (!sid || !event) return;
+      const forkedFrom = discussions.bySession(sid)?.source;
+      if (forkedFrom?.seq !== undefined && Number.isSafeInteger(event.seq) && event.seq <= forkedFrom.seq) return;
+      noteModelEvent(sid, event);
+    } catch (error) {
+      ctx.logger?.debug?.(`bots: model wait: ${error?.message ?? error}`);
+    }
+  });
+  ctx.on('agent/assistant-stream', (payload) => {
+    try {
+      const sid = payload?.agent?.session?.id;
+      const frame = payload?.frame;
+      if (!sid || frame?.type !== 'chunk') return;
+      const at = Number(frame.time);
+      modelStreams.set(sid, Number.isFinite(at) ? at : nowMs());
+    } catch {
+      // Live status is a nicety.
+    }
+  });
   ctx.on('session/event', (session, event) => {
     if (Number.isSafeInteger(event?.seq) && session?.id) lastSeq.set(session.id, event.seq);
     // A thread's Session starts with its source's events; should Harness ever report them, they were logged already.
@@ -5293,6 +5532,7 @@ export function apply(ctx, config, deps = {}) {
       if (sid && payload.status === 'idle' && ticketOf(sid)?.ended) appRuntime?.release(sid);
       if (sid && payload.status === 'idle') releaseNotes(sid, payload.agent);
       if (sid && payload.status === 'idle') afterStop(sid, payload.agent);
+      if (sid && payload.status === 'idle') recoverHang(sid, payload.agent);
       if (sid && payload.status === 'idle') activity.clear(sid);
       if (sid && payload.status === 'idle' && openTasks.has(sid)) settleSoon(sid, 300);
       else if (sid && payload.status === 'idle' && memoStale.delete(sid)) memoText.delete(sid);

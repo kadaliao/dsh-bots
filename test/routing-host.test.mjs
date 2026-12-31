@@ -6091,6 +6091,246 @@ test('questions of a task: an answer that did not reach the worker is not shown 
   assert.deepEqual(answersOf(await x.page()), [{ by: 'user', text: 'Blue' }, undefined]);
 });
 
+// --- the hang watchdog on the host side (#142) -----------------------------------------------
+
+/** A team with one running task, a fake built-in model and a recording cancel, for the hang watchdog tests. */
+async function hangWatchEnv({ provider = 'magpie', model = 'm', fallbackModel, tickets, history } = {}) {
+  const clock = { t: Date.now() };
+  const recorded = new Map();
+  const env = boot({
+    now: () => clock.t,
+    history: history ?? (async (sessionId) => recorded.get(sessionId) ?? []),
+    pre: (h) => {
+      h.hooks.onAgent = (agent) => {
+        const cancel = agent.cancel;
+        agent.cancel = (cause, options) => {
+          (agent.cancelCalls ??= []).push({ cause, options });
+          cancel(cause);
+        };
+      };
+    },
+  });
+  const { h, api } = env;
+  if (tickets) await api.routes.settings.post({ patch: { tickets } });
+  api.store.save({ name: 'Forge', model: { provider, model }, ...(fallbackModel ? { fallbackModel } : {}) });
+  api.store.save({ name: 'Scout' });
+  const sid = await api.userSend(api.store.find('atlas'), 'Fix the cookie bug');
+  const [r] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@forge', text: 'Fix the cookie bug.' } }] });
+  const ticket = api.tickets.get(r.ticket.id);
+  const worker = h.agentsById.get(ticket.sessionId);
+  let current = { provider, model };
+  const selections = [];
+  worker.cancelCalls = [];
+  worker.model = {
+    current: () => current,
+    select(sel) {
+      selections.push(sel);
+      current = sel;
+    },
+  };
+  let seq = 100000;
+  const emitEvent = (type, data, at = clock.t) => {
+    const event = { type, seq: ++seq, time: at, data };
+    if (!history) {
+      const key = worker.session?.id ?? ticket.sessionId;
+      const list = recorded.get(key) ?? [];
+      list.push(event);
+      recorded.set(key, list);
+    }
+    h.emit('session/event', worker.session, event);
+  };
+  const startStep = (at = clock.t) => {
+    worker.status = 'running';
+    h.emit('agent/status', { agent: worker, status: 'running' });
+    emitEvent('step/start', { turn: 1, step: 1 }, at);
+  };
+  const finishIdle = () => {
+    worker.status = 'idle';
+    h.emit('agent/status', { agent: worker, status: 'idle' });
+  };
+  const setModel = (sel) => { current = sel; };
+  return { ...env, clock, ticket, worker, sid, selections, emitEvent, startStep, finishIdle, setModel };
+}
+
+test('hang watchdog: stream chunks and durable progress keep a built-in model step alive, then the step is cancelled', async () => {
+  const s = await hangWatchEnv();
+  const { api, h, clock, ticket, worker, emitEvent, startStep, finishIdle } = s;
+  startStep();
+  // A live chunk at the end of the window is progress: the clock starts again there.
+  clock.t += 21 * 60_000;
+  h.emit('agent/assistant-stream', { agent: worker, frame: { type: 'chunk', time: clock.t } });
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 0, 'a live stream chunk keeps the step alive');
+  clock.t += 10 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 0, 'only 10 minutes passed since that chunk');
+  // A durable tool call is progress too: the wait ends and no restart is due.
+  emitEvent('tool/call', { callId: 'c1' });
+  clock.t += 30 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 0, 'a tool call ends the wait');
+  // A new step that then stays silent for the whole window is cancelled.
+  startStep();
+  clock.t += 21 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 1, 'a silent step is cancelled');
+  assert.deepEqual(worker.cancelCalls[0].options, { keepInbox: true });
+  assert.equal(api.tickets.get(ticket.id).hangRestarts, 1);
+  finishIdle();
+  await settle();
+  s.dispose();
+});
+
+test('hang watchdog: a Claude Code or Antigravity CLI session is never restarted for a long model call', async () => {
+  const s = await hangWatchEnv();
+  const { api, clock, ticket, worker, startStep, setModel } = s;
+  setModel({ provider: 'claude-code', model: 'default' });
+  startStep();
+  clock.t += 60 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 0, 'claude-code tools do not show up as tool/call: leave it alone');
+  setModel({ provider: 'antigravity', model: 'default' });
+  clock.t += 60 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 0, 'antigravity is a CLI agent too');
+  assert.equal(api.tickets.get(ticket.id).hangRestarts, 0);
+  assert.equal(worker.deliveries.filter((d) => /^\[Recovery\]/.test(textOfMsg(d.message))).length, 0);
+  s.dispose();
+});
+
+test('hang watchdog: after cancel the recovery note waits for the Session to be idle, then wakes a new turn with the inbox', async () => {
+  const s = await hangWatchEnv();
+  const { api, clock, ticket, worker, startStep, finishIdle } = s;
+  startStep();
+  clock.t += 21 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 1);
+  assert.deepEqual(worker.cancelCalls[0].options, { keepInbox: true }, 'queued messages stay in the inbox');
+  assert.equal(api.tickets.get(ticket.id).hangRestarts, 1);
+  assert.equal(worker.deliveries.filter((d) => /^\[Recovery\]/.test(textOfMsg(d.message))).length, 0, 'nothing is sent before abort finishes');
+  // Still running: another pass does not cancel again and still sends nothing.
+  clock.t += 60_000;
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 1);
+  assert.equal(worker.deliveries.filter((d) => /^\[Recovery\]/.test(textOfMsg(d.message))).length, 0);
+  // A still running Agent must not consume the pending note.
+  await settle();
+  assert.equal(worker.deliveries.filter((d) => /^\[Recovery\]/.test(textOfMsg(d.message))).length, 0, 'a still running Agent keeps the note pending');
+  worker.status = 'idle';
+  worker.inbox.nextStep.length = 0;
+  worker.inbox.nextTurn.length = 0;
+  finishIdle();
+  await settle();
+  const recovery = worker.deliveries.filter((d) => /^\[Recovery\]/.test(textOfMsg(d.message)));
+  assert.equal(recovery.length, 1);
+  assert.equal(recovery[0].mode, 'steer', 'a steer on an idle Agent wakes it');
+  assert.match(textOfMsg(recovery[0].message), new RegExp('^\\[Recovery\\] Task ' + ticket.id));
+  assert.equal(recovery[0].message.id.startsWith('bots:restart:'), true);
+  assert.equal(api.ticketView(api.tickets.get(ticket.id)).stage, 'working');
+  s.dispose();
+});
+
+test('hang watchdog: the cancel is dropped when the state or history moved between the check and the cancel', async () => {
+  let reads = 0;
+  const start = Date.now();
+  const s = await hangWatchEnv({
+    history: async (sessionId) => {
+      if (sessionId !== s.ticket.sessionId) return [];
+      reads += 1;
+      const events = [{ type: 'step/start', seq: 100, time: start }];
+      if (reads === 1) return events;
+      return [...events, { type: 'assistant/message', seq: 101, time: start }];
+    },
+  });
+  const { api, h, clock, worker, ticket } = s;
+  worker.status = 'running';
+  h.emit('agent/status', { agent: worker, status: 'running' });
+  clock.t += 21 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(reads, 2, 'the wait was re-read before cancelling');
+  assert.equal(worker.cancelCalls.length, 0, 'the step answered while the watchdog was checking');
+  assert.equal(api.tickets.get(ticket.id).hangRestarts, 0);
+  s.dispose();
+});
+
+test('hang watchdog: after hangRestarts restarts the next hang stalls the task and frees its slot', async () => {
+  const s = await hangWatchEnv({ tickets: { maxWorking: 1, hangRestarts: 1 } });
+  const { api, h, clock, sid, ticket, worker, startStep, finishIdle } = s;
+  // A second task waits for the one slot.
+  const [r2] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@scout', text: 'Check the headers.' } }] });
+  const second = api.tickets.get(r2.ticket.id);
+  assert.equal(second.startedAt, undefined, 'the second task is queued');
+  startStep();
+  clock.t += 21 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 1);
+  assert.equal(api.tickets.get(ticket.id).hangRestarts, 1);
+  finishIdle();
+  await settle();
+  assert.equal(worker.deliveries.filter((d) => /^\[Recovery\]/.test(textOfMsg(d.message))).length, 1);
+  // It hangs again on the next step: the restart budget is spent and there is no fallback model.
+  startStep();
+  clock.t += 21 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 2, 'the hung turn is cancelled before stalling');
+  const stalled = api.tickets.get(ticket.id);
+  assert.equal(api.ticketView(stalled).stage, 'stalled');
+  assert.equal(stalled.stalledAt, clock.t);
+  await settle(40);
+  assert.notEqual(api.tickets.get(second.id).startedAt, undefined, 'the stalled task let its slot go');
+  s.dispose();
+});
+
+test('hang watchdog: at the restart limit a fallback model is selected after idle and the recovery note is sent on it', async () => {
+  const s = await hangWatchEnv({ fallbackModel: { provider: 'deepseek', model: 'flash' } });
+  const { api, clock, ticket, worker, startStep, finishIdle, selections } = s;
+  startStep();
+  clock.t += 21 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 1);
+  finishIdle();
+  await settle();
+  assert.equal(api.tickets.get(ticket.id).hangRestarts, 1);
+  assert.match(textOfMsg(worker.deliveries.at(-1).message), /^\[Recovery\]/);
+  // Second hang: go to the bot's fallback model instead of restarting the same one again.
+  startStep();
+  clock.t += 21 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 2);
+  assert.deepEqual(selections, [], 'the model is not switched while the old turn still runs');
+  assert.equal(api.tickets.get(ticket.id).fallback, undefined);
+  finishIdle();
+  await settle();
+  assert.deepEqual(selections, [{ provider: 'deepseek', model: 'flash' }]);
+  const switched = api.tickets.get(ticket.id);
+  assert.deepEqual(switched.fallback.to, { provider: 'deepseek', model: 'flash' });
+  assert.deepEqual(switched.fallback.from, { provider: 'magpie', model: 'm' });
+  assert.equal(switched.hangRestarts, 0, 'the new model gets a fresh restart budget');
+  assert.match(textOfMsg(worker.deliveries.at(-1).message), new RegExp('^\\[Retry\\] The model working on task ' + ticket.id));
+  s.dispose();
+});
+
+test('hang watchdog: a cancelled turn that never becomes idle is stalled after another hang window so its slot is freed', async () => {
+  const s = await hangWatchEnv({ tickets: { maxWorking: 1 } });
+  const { api, h, clock, sid, ticket, worker, startStep } = s;
+  const [r2] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@scout', text: 'Check the headers.' } }] });
+  const second = api.tickets.get(r2.ticket.id);
+  startStep();
+  clock.t += 21 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(worker.cancelCalls.length, 1);
+  // The Harness never reaches idle; another whole hang window passes with no progress.
+  clock.t += 21 * 60_000;
+  await api.watch(clock.t);
+  assert.equal(api.ticketView(api.tickets.get(ticket.id)).stage, 'stalled');
+  assert.equal(api.tickets.get(ticket.id).stalledAt, clock.t);
+  assert.equal(worker.cancelCalls.length, 1, 'no repeated cancellation');
+  await settle(40);
+  assert.notEqual(api.tickets.get(second.id).startedAt, undefined, 'the slot was released');
+  s.dispose();
+});
+
+
 test('questions of a task: an answer in a chat app stays with every question it answers, and the bot that asked for the work may answer (#117)', async (t) => {
   const s = await withSubTasks();
   t.after(s.dispose);
