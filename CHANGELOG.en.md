@@ -5,7 +5,7 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
-## Unreleased
+## 0.51.1 — 2026-12-31
 
 - **Fixed: a task whose model never answered stayed Working for good and kept its place, so later tasks only queued.** Stopping it by hand was the only way out. Now, when a step has waited 20 minutes with nothing from the model, that turn is cancelled and the task starts again; messages sent to it meanwhile are kept. The second time in a row the fallback model takes over, and without one the task is marked failed, gives up its place, and goes to the bot that handed it out first. A long answer still being written and a tool at work are left alone, and bots run by Claude Code or Antigravity are not checked for this. See [The watchdog](docs/guide.en.md#the-watchdog).
 
