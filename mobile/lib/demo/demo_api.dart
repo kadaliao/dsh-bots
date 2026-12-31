@@ -13,6 +13,9 @@ import '../core/models.dart';
 import '../transport/link.dart';
 import 'demo_world.dart';
 
+/// The Bots the demo computer says it has: one with every feature it shows.
+const String kDemoBots = '0.49.0';
+
 class DemoApi extends BotsApi {
   DemoApi(this.world, {this.replyDelay = const Duration(milliseconds: 1600)});
 
@@ -76,6 +79,8 @@ class DemoApi extends BotsApi {
         return w.memoryOf(q['bot'] ?? 'team');
       case 'usage':
         return w.usage(q['range'] ?? '7d');
+      case 'sops':
+        return {'sops': w.sops};
       case 'settings':
         return {'settings': w.settings};
       case 'models/sources':
@@ -92,6 +97,11 @@ class DemoApi extends BotsApi {
         final words = (q['q'] ?? '').toLowerCase().split(RegExp(r'\s+')).where((x) => x.isNotEmpty);
         const files = ['README.md', 'plan.md', 'pricing.md', 'finance.xlsx', 'app/lib/main.dart', 'app/lib/login.dart', 'app/lib/plans_page.dart', 'server/index.js', 'launch/post-draft.md'];
         return {'ok': true, 'root': '/Users/you/brewlog', 'files': [for (final f in files) if (words.every(f.toLowerCase().contains)) f], 'truncated': false};
+    }
+    final history = RegExp(r'^needs/([^/]+)/history$').firstMatch(p);
+    if (history != null) {
+      final n = _need(Uri.decodeComponent(history[1]!));
+      if (n != null) return {'items': _history(n)};
     }
     if (p.startsWith('needs/')) {
       final n = _need(Uri.decodeComponent(p.substring(6)));
@@ -114,7 +124,7 @@ class DemoApi extends BotsApi {
       'apps': w.apps,
       'primaryId': DemoWorld.atlas,
       'version': w.version,
-      'botsVersion': '0.39.0',
+      'botsVersion': kDemoBots,
       'dispatcher': 'router',
       'routerActive': false,
       'teams': [
@@ -189,14 +199,14 @@ class DemoApi extends BotsApi {
   }
 
   Map<String, Object?> _ticketRow(Map<String, Object?> x) => {
-        for (final k in const ['id', 'title', 'botId', 'stage', 'requester', 'via', 'board', 'asking', 'askingApproval', 'activity', 'createdAt', 'updatedAt', 'lastReport'])
+        for (final k in const ['id', 'title', 'botId', 'stage', 'requester', 'via', 'board', 'asking', 'askingApproval', 'activity', 'createdAt', 'updatedAt', 'lastReport', 'parentId'])
           if (x.containsKey(k) && !(k == 'activity' && x['stage'] != 'working')) k: x[k],
       };
 
   Map<String, Object?>? _need(String idOrRef) => world.needs.where((n) => n['id'] == idOrRef || n['ref'] == idOrRef).firstOrNull;
 
   Map<String, Object?>? _needOfTicket(String id) {
-    final n = world.needs.where((n) => jStrings(n['tickets']).contains(id)).firstOrNull;
+    final n = world.needs.where((n) => jStrings(n['tickets']).contains(id) || jStrings(n['subtasks']).contains(id)).firstOrNull;
     return n == null ? null : {'id': n['id'], 'title': n['title'], if (jStr(n['ref']).isNotEmpty) 'ref': n['ref']};
   }
 
@@ -217,7 +227,7 @@ class DemoApi extends BotsApi {
     final latest = reports.isEmpty ? null : reports.last;
     final review = _awaitingReview(n);
     return {
-      for (final k in const ['id', 'title', 'ref', 'projectId', 'number', 'after']) if (n.containsKey(k)) k: n[k],
+      for (final k in const ['id', 'title', 'ref', 'projectId', 'number', 'after', 'sop']) if (n.containsKey(k)) k: n[k],
       'status': n['status'],
       if (review) ...{'review': true, 'completion': jInt(n['completion'])},
       'done': done,
@@ -238,12 +248,34 @@ class DemoApi extends BotsApi {
       if (jStr(n['description']).isNotEmpty) 'description': n['description'],
       'asks': n['asks'] ?? const <Object?>[],
       'tickets': [for (final x in list) _ticketRow(x)],
+      'subtasks': [for (final id in jStrings(n['subtasks'])) _ticketRow(world.tickets[id]!)],
       'results': [
         for (final x in list)
           for (final r in jList(x['reports']).map(jMap))
             if (r['status'] == 'done') {'at': r['at'], 'botId': x['botId'], 'ticket': x['id'], 'text': r['text']},
       ],
     };
+  }
+
+  /// Everything said about a card, oldest first: its words, its tasks (not what those handed on) and their reports.
+  List<Map<String, Object?>> _history(Map<String, Object?> n) {
+    final list = [for (final id in jStrings(n['tickets'])) ?world.tickets[id]];
+    return [
+      for (final a in jList(n['asks']).map(jMap)) {'kind': 'ask', 'at': a['at'], 'text': a['text']},
+      for (final x in list) ...[
+        {'kind': 'task', 'at': x['createdAt'], 'ticket': x['id'], 'botId': x['botId'], 'title': x['title'], 'stage': x['stage']},
+        for (final r in jList(x['reports']).map(jMap)) ...[
+          {'kind': 'report', 'at': r['at'], 'ticket': x['id'], 'botId': x['botId'], 'status': r['status'], 'text': r['text']},
+          if (r['answer'] is Map)
+            {
+              'kind': 'ask',
+              'at': r['answeredAt'],
+              'text': jMap(r['answer'])['text'],
+              'questions': [{'ticket': x['id'], 'botId': x['botId'], 'text': r['question']}],
+            },
+        ],
+      ],
+    ]..sort((a, b) => jMs(a['at']).compareTo(jMs(b['at'])));
   }
 
   List<Map<String, Object?>> _projects() {
@@ -281,11 +313,23 @@ class DemoApi extends BotsApi {
   Future<Map<String, Object?>> post(String path, Map<String, Object?> body, {Duration? timeout}) async {
     if (path == 'send') return _send(body);
     if (path == 'threads/seen') return {'ok': true};
+    if (path == 'messages/seen') return _seen(jStr(body['bot']));
     final viewed = RegExp(r'^needs/([^/]+)/viewed$').firstMatch(path);
     if (viewed != null) return _viewed(Uri.decodeComponent(viewed[1]!), body);
     final answer = RegExp(r'^asks/([^/]+)/answer$').firstMatch(path);
     if (answer != null) return _answer(Uri.decodeComponent(answer[1]!), body);
     return {'ok': false, 'reason': refusal};
+  }
+
+  Map<String, Object?> _seen(String botId) {
+    for (final m in world.messages) {
+      if (m['chat'] == botId) m.remove('unread');
+    }
+    if (world.bots[botId]?.remove('unread') != null) {
+      world.version++;
+      scheduleMicrotask(() => _tell('state', {'stamp': '${world.version}'}));
+    }
+    return {'ok': true};
   }
 
   Map<String, Object?> _viewed(String id, Map<String, Object?> body) {
@@ -474,7 +518,7 @@ class DemoLink implements Link {
   final _done = Completer<void>();
 
   @override
-  Hello get hello => Hello(apiVersion: 1, botsVersion: '0.39.0', hostName: api.t('Demo computer', '演示电脑'), via: 'demo');
+  Hello get hello => Hello(apiVersion: 1, botsVersion: kDemoBots, hostName: api.t('Demo computer', '演示电脑'), via: 'demo');
 
   @override
   bool get isPaired => false;

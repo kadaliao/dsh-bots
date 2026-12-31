@@ -54,7 +54,7 @@ class IssueLink {
 
 /// The latest word on a card: a question waiting for the person first, else the latest report.
 class NeedLatest {
-  const NeedLatest({required this.status, required this.at, required this.botId, required this.ticket, required this.preview});
+  const NeedLatest({required this.status, required this.at, required this.botId, required this.ticket, required this.preview, this.approval = false, this.display = const {}});
 
   final String status;
   final int at;
@@ -62,11 +62,52 @@ class NeedLatest {
   final String ticket;
   final String preview;
 
+  /// It waits for an approval, whose words are in [display] by language.
+  final bool approval;
+  final Map<String, String> display;
+
+  String textIn(String lang) => wordsIn(display, lang, preview);
+
   static NeedLatest? parse(Object? v) {
     final m = jMap(v);
     if (jStr(m['preview']).trim().isEmpty) return null;
-    return NeedLatest(status: jStr(m['status']), at: jMs(m['at']), botId: jStr(m['botId']), ticket: jStr(m['ticket']), preview: jStr(m['preview']));
+    return NeedLatest(status: jStr(m['status']), at: jMs(m['at']), botId: jStr(m['botId']), ticket: jStr(m['ticket']), preview: jStr(m['preview']), approval: m['approval'] is Map || jTrue(m['approval']), display: jWords(m['display']));
   }
+}
+
+/// The SOP a card is done by. Until it starts: [lead] takes it, or [problem] keeps it from starting.
+class CardSop {
+  const CardSop({required this.id, required this.name, this.lead = '', this.problem = ''});
+
+  final String id;
+  final String name;
+  final String lead;
+
+  /// `gone` (deleted since), `noLead` (its team has none) or ''.
+  final String problem;
+
+  static CardSop? parse(Object? v) {
+    final m = jMap(v);
+    final id = jStr(m['id']);
+    return id.isEmpty ? null : CardSop(id: id, name: jStr(m['name']), lead: jStr(m['lead']), problem: jStr(m['problem']));
+  }
+}
+
+/// A team's SOP (`GET sops`), to choose for a card. It is written on the computer.
+class Sop {
+  const Sop({required this.id, required this.team, required this.name, this.when = ''});
+
+  final String id;
+  final String team;
+  final String name;
+
+  /// What it is for.
+  final String when;
+
+  static List<Sop> list(Object? v) => [
+        for (final x in jList(jMap(v)['sops']).map(jMap))
+          if (jStr(x['id']).isNotEmpty) Sop(id: jStr(x['id']), team: jStr(x['team']), name: jStr(x['name']), when: jStr(x['when'])),
+      ];
 }
 
 /// One card on the board (`NeedRow`).
@@ -100,6 +141,8 @@ class NeedRow {
     this.archivedAt = 0,
     this.review = false,
     this.completion = 0,
+    this.runningSubtasks = 0,
+    this.sop,
   });
 
   final String id;
@@ -142,6 +185,10 @@ class NeedRow {
 
   /// Completion round awaiting review (positive integer when [review] is true; 0 otherwise).
   final int completion;
+
+  /// Sub-tasks of its tasks still going: it stays in progress until they end (Bots 0.43).
+  final int runningSubtasks;
+  final CardSop? sop;
 
   bool get archived => archivedAt > 0;
 
@@ -196,6 +243,8 @@ class NeedRow {
       archivedAt: jMs(m['archivedAt']),
       review: jTrue(m['review']),
       completion: completion,
+      runningSubtasks: jInt(m['runningSubtasks']),
+      sop: CardSop.parse(m['sop']),
     );
   }
 }
@@ -217,12 +266,65 @@ class NeedAsk {
 
 /// A report that delivered something for a card.
 class NeedResult {
-  const NeedResult({required this.at, required this.botId, required this.ticket, required this.text});
+  const NeedResult({required this.at, required this.botId, required this.ticket, required this.text, this.files = const []});
 
   final int at;
   final String botId;
   final String ticket;
   final String text;
+  final List<Delivered> files;
+}
+
+/// One line of a card's history (`needs/<ref>/history`): the person's words, a task handed out for it, or a report.
+sealed class HistoryItem {
+  const HistoryItem(this.at);
+
+  final int at;
+
+  static HistoryItem? parse(Object? v) {
+    final m = jMap(v);
+    final at = jMs(m['at']);
+    return switch (m['kind']) {
+      'ask' => HistoryAsk(at, text: jStr(m['text']), via: jStr(m['via']), who: jStr(m['who']), questions: [
+          for (final q in jList(m['questions']).map(jMap)) Quote(id: jStr(q['ticket']), from: jStr(q['botId']), text: jStr(q['text'])),
+        ]),
+      'task' => HistoryTask(at, ticket: jStr(m['ticket']), botId: jStr(m['botId']), title: jStr(m['title'])),
+      'report' => HistoryReport(at, ticket: jStr(m['ticket']), botId: jStr(m['botId']), status: jStr(m['status']), text: jStr(m['text']), files: Delivered.list(m['files'])),
+      _ => null,
+    };
+  }
+
+  /// Oldest first; null when [v] is no history.
+  static List<HistoryItem>? list(Object? v) => jMap(v)['items'] is List ? [for (final x in jList(jMap(v)['items'])) ?HistoryItem.parse(x)] : null;
+}
+
+class HistoryAsk extends HistoryItem {
+  const HistoryAsk(super.at, {required this.text, this.via = '', this.who = '', this.questions = const []});
+
+  final String text;
+  final String via;
+  final String who;
+
+  /// The questions these words answered.
+  final List<Quote> questions;
+}
+
+class HistoryTask extends HistoryItem {
+  const HistoryTask(super.at, {required this.ticket, required this.botId, required this.title});
+
+  final String ticket;
+  final String botId;
+  final String title;
+}
+
+class HistoryReport extends HistoryItem {
+  const HistoryReport(super.at, {required this.ticket, required this.botId, required this.status, required this.text, this.files = const []});
+
+  final String ticket;
+  final String botId;
+  final String status;
+  final String text;
+  final List<Delivered> files;
 }
 
 /// A card with all it holds (`NeedView`): the person's words, its description, what it was filed with, its tasks and
@@ -235,6 +337,7 @@ class NeedView {
     this.images = const [],
     this.files = const [],
     this.tickets = const [],
+    this.subtasks = const [],
     this.results = const [],
   });
 
@@ -244,7 +347,33 @@ class NeedView {
   final List<ChatImage> images;
   final List<FileRef> files;
   final List<TicketRow> tickets;
+
+  /// What its tasks handed on, at every level (`parentId`: by which task); from Bots 0.35.
+  final List<TicketRow> subtasks;
   final List<NeedResult> results;
+
+  /// Every task behind it in reading order, each followed by what it handed on, with how deep it is.
+  List<(TicketRow, int)> get taskTree {
+    final ids = {for (final t in [...tickets, ...subtasks]) t.id};
+    final out = <(TicketRow, int)>[];
+    final seen = <String>{};
+    void add(TicketRow t, int depth) {
+      if (!seen.add(t.id)) return;
+      out.add((t, depth));
+      for (final c in subtasks) {
+        if (c.parentId == t.id) add(c, depth + 1);
+      }
+    }
+
+    for (final t in tickets) {
+      add(t, 0);
+    }
+    // One whose parent is not listed stands on its own.
+    for (final t in subtasks) {
+      if (!ids.contains(t.parentId)) add(t, 0);
+    }
+    return out;
+  }
 
   String get id => row.id;
 
@@ -282,9 +411,11 @@ class NeedView {
             FileRef(path: jStr(jMap(f)['path']), name: jStr(jMap(f)['name']).isNotEmpty ? jStr(jMap(f)['name']) : jStr(jMap(f)['path']).split('/').last),
       ],
       tickets: [for (final t in jList(m['tickets'])) ?TicketRow.parse(t)],
+      subtasks: [for (final t in jList(m['subtasks'])) ?TicketRow.parse(t)],
       results: [
         for (final r in jList(m['results']))
-          if (r is Map && jStr(r['text']).trim().isNotEmpty) NeedResult(at: jMs(r['at']), botId: jStr(r['botId']), ticket: jStr(r['ticket']), text: jStr(r['text'])),
+          if (r is Map && (jStr(r['text']).trim().isNotEmpty || Delivered.list(r['files']).isNotEmpty))
+            NeedResult(at: jMs(r['at']), botId: jStr(r['botId']), ticket: jStr(r['ticket']), text: jStr(r['text']), files: Delivered.list(r['files'])),
       ],
     );
   }

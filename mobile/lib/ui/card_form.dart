@@ -10,14 +10,15 @@ import '../state/board_state.dart';
 import '../state/providers.dart';
 import 'chat_page.dart';
 import 'composer.dart';
+import 'sop_field.dart';
 
 /// Opens the new card form, filed under [project] to start with.
 void openNewCard(BuildContext context, {String project = ''}) {
   unawaited(Navigator.of(context).push(MaterialPageRoute<void>(fullscreenDialog: true, builder: (_) => NewCardPage(project: project))));
 }
 
-/// A new card (the panel's `CardForm`): a title, a description, images and files, a project, who takes it, and the card
-/// it waits for. Start sends it out now (or once the card it waits for is done); Add to To do keeps it for later.
+/// A new card (the panel's `CardForm`): a title, a description, images and files, a project, the SOP it is done by, who
+/// takes it, and the card it waits for. Start sends it out now (or once the card it waits for is done); Add to To do keeps it for later.
 class NewCardPage extends ConsumerStatefulWidget {
   const NewCardPage({super.key, this.project = ''});
 
@@ -34,6 +35,7 @@ class _NewCardPageState extends ConsumerState<NewCardPage> {
   late String _project = widget.project;
   String _who = '';
   String _after = '';
+  String _sop = '';
   bool _busy = false;
 
   @override
@@ -71,6 +73,7 @@ class _NewCardPageState extends ConsumerState<NewCardPage> {
           assignee: _who,
           start: start,
           after: _after,
+          sop: _sop,
           images: _att.ready,
           files: [..._att.files],
         );
@@ -99,6 +102,9 @@ class _NewCardPageState extends ConsumerState<NewCardPage> {
     final front = s?.bot(s.primaryId) ?? s?.bots.where((b) => b.isDispatcher).firstOrNull;
     final mates = [for (final b in s?.bots ?? const <Bot>[]) if (b.id != front?.id) b];
     final afterCard = cards.where((r) => r.id == _after).firstOrNull;
+    final sops = ref.watch(sopsProvider).value ?? const <Sop>[];
+    final team = sops.where((x) => x.id == _sop).firstOrNull?.team;
+    final lead = s?.teams.where((t) => t.id == team).firstOrNull?.lead ?? '';
     final scope = 'card=1${_project.isNotEmpty ? '&project=${Uri.encodeQueryComponent(_project)}' : ''}';
     final hint = TextStyle(fontSize: 12, color: cs.outline, height: 1.45);
     return Scaffold(
@@ -145,17 +151,20 @@ class _NewCardPageState extends ConsumerState<NewCardPage> {
                 ],
                 onChanged: (v) => setState(() => _project = v ?? ''),
               ),
+              if (sops.isNotEmpty) ...[const SizedBox(height: 12), SopField(value: _sop, onChanged: _busy ? null : (v) => setState(() => _sop = v))],
               if (mates.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  initialValue: _who,
+                  // An SOP says who takes it: the lead of its team.
+                  key: ValueKey('who-$_sop'),
+                  initialValue: _sop.isEmpty ? _who : (mates.any((b) => b.id == lead) ? lead : ''),
                   decoration: InputDecoration(labelText: l.cardAssignee, border: const OutlineInputBorder()),
                   isExpanded: true,
                   items: [
                     DropdownMenuItem(value: '', child: Text(l.cardToDispatcher(front?.displayName ?? l.dispatcher), overflow: TextOverflow.ellipsis)),
                     for (final b in mates) DropdownMenuItem(value: b.id, child: Text('${b.displayName} (@${b.handle})', overflow: TextOverflow.ellipsis)),
                   ],
-                  onChanged: (v) => setState(() => _who = v ?? ''),
+                  onChanged: _sop.isNotEmpty ? null : (v) => setState(() => _who = v ?? ''),
                 ),
               ],
               if (cards.isNotEmpty) ...[
@@ -172,7 +181,7 @@ class _NewCardPageState extends ConsumerState<NewCardPage> {
                 ),
               ],
               const SizedBox(height: 12),
-              Text(_who.isNotEmpty ? l.cardDirectHint : l.cardDispatcherHint, style: hint),
+              Text(_who.isNotEmpty || _sop.isNotEmpty ? l.cardDirectHint : l.cardDispatcherHint, style: hint),
             ],
           ),
         ),

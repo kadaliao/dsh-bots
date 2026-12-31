@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/api.dart';
 import '../core/board.dart';
+import '../core/json.dart';
 import '../core/tasks.dart';
 import '../core/timeline.dart';
 import '../transport/link.dart';
@@ -150,6 +151,7 @@ class BoardNotifier extends Notifier<BoardData> with Reading<BoardData> {
     required String assignee,
     required bool start,
     String after = '',
+    String sop = '',
     List<ChatImage> images = const [],
     List<String> files = const [],
   }) async {
@@ -159,8 +161,10 @@ class BoardNotifier extends Notifier<BoardData> with Reading<BoardData> {
       'title': title,
       'description': description,
       'projectId': projectId,
-      'assignee': start ? assignee : '',
+      // The lead of the SOP's team takes it.
+      'assignee': start && sop.isEmpty ? assignee : '',
       'start': start,
+      if (sop.isNotEmpty) 'sop': sop,
       if (after.isNotEmpty && start) 'after': [after],
       if (images.isNotEmpty) 'images': [for (final i in images) i.id],
       if (files.isNotEmpty) 'files': files,
@@ -290,6 +294,24 @@ class NeedNotifier extends Notifier<NeedData> with Reading<NeedData> {
     return r;
   }
 
+  /// The person's words about the card: to its one task at work ([ticket]), else to the dispatcher ([bot]), as the
+  /// Host decides.
+  Future<({Refusal? refused, String ticket, String bot})> message(String text, {List<ChatImage> images = const [], List<String> files = const []}) async {
+    var to = const <String, Object?>{};
+    final id = state.view?.id ?? ref_;
+    final r = await postOn(ref, link, 'needs/${Uri.encodeComponent(id)}/message', {
+      'text': text,
+      if (images.isNotEmpty) 'images': [for (final i in images) i.id],
+      if (files.isNotEmpty) 'files': files,
+    }, onOk: (a) {
+      to = jMap(a['sentTo']);
+      final v = NeedView.parse(a);
+      if (v != null && ref.mounted) state = NeedData(view: v, loaded: true);
+    });
+    if (r == null && ref.mounted) unawaited(reload());
+    return (refused: r, ticket: jStr(to['ticket']), bot: jStr(to['bot']));
+  }
+
   /// `needs/<id>/save` with only [fields].
   Future<Refusal?> save(Map<String, Object?> fields) => post('save', fields);
 
@@ -322,6 +344,59 @@ class NeedNotifier extends Notifier<NeedData> with Reading<NeedData> {
 }
 
 final needProvider = NotifierProvider.autoDispose.family<NeedNotifier, NeedData, String>(NeedNotifier.new);
+
+class NeedHistoryData {
+  const NeedHistoryData({this.items, this.failed = false});
+
+  /// Oldest first; null until the Host answers.
+  final List<HistoryItem>? items;
+  final bool failed;
+}
+
+/// What was said about one card (its id): the person's words, the tasks handed out and their reports.
+class NeedHistoryNotifier extends Notifier<NeedHistoryData> with Reading<NeedHistoryData> {
+  NeedHistoryNotifier(this.id);
+
+  final String id;
+
+  @override
+  NeedHistoryData build() {
+    startReading(ref.watch(currentLinkProvider));
+    return const NeedHistoryData();
+  }
+
+  @override
+  Duration get pollEvery => const Duration(seconds: 5);
+
+  @override
+  bool wants(BusEvent e) => e is StateEvent;
+
+  @override
+  Future<void> fetch(Link link) async {
+    try {
+      final items = HistoryItem.list(await link.api.get('needs/${Uri.encodeComponent(id)}/history'));
+      if (!ref.mounted || !identical(link, this.link)) return;
+      state = NeedHistoryData(items: items ?? state.items, failed: items == null);
+    } on ApiException catch (e) {
+      if (e.status != 404) reportCallFailure(ref, link, e);
+      if (ref.mounted) state = NeedHistoryData(items: state.items, failed: true);
+    }
+  }
+}
+
+final needHistoryProvider = NotifierProvider.autoDispose.family<NeedHistoryNotifier, NeedHistoryData, String>(NeedHistoryNotifier.new);
+
+/// The teams' SOPs a card can be done by; none from a Bots that has none.
+final sopsProvider = FutureProvider.autoDispose<List<Sop>>((ref) async {
+  final link = ref.watch(currentLinkProvider);
+  if (link == null) return const [];
+  try {
+    return Sop.list(await link.api.get('sops'));
+  } on ApiException catch (e) {
+    if (e.status != 404) reportCallFailure(ref, link, e);
+    return const [];
+  }
+});
 
 class TasksData {
   const TasksData({this.items, this.failed = false});

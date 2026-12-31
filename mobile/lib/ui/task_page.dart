@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/tasks.dart';
 import '../core/timeline.dart';
 import '../l10n/app_localizations.dart';
 import '../state/chat_state.dart';
@@ -14,11 +15,12 @@ import 'board_widgets.dart';
 import 'chat_page.dart';
 import 'chat_widgets.dart';
 import 'composer.dart';
-import 'key_card.dart';
+import 'questions.dart';
 import 'waiting_tab.dart';
 
-/// One task: its title and stage, its bot and who asked, what it does now, what was asked, its reports with the files
-/// handed over, the questions it waits on, what can be done to it, and a box to add to it.
+/// One task: its title and stage, its bot and who asked, the model it runs on, what it does now, the questions it waits
+/// on, what was asked, the SOP it goes by, its reports with the files handed over, what can be done to it, and a box to
+/// answer a question or add to it.
 class TaskPage extends ConsumerStatefulWidget {
   const TaskPage({super.key, required this.ticketId});
 
@@ -29,18 +31,48 @@ class TaskPage extends ConsumerStatefulWidget {
 }
 
 class _TaskPageState extends ConsumerState<TaskPage> {
+  static const _unsettled = -1;
+
   final _text = TextEditingController();
+  final _box = FocusNode();
+
+  /// The question the message box answers (its `at`); null: what is sent only adds to the task.
+  int? _answering = _unsettled;
+  bool _sending = false;
+
+  /// The model picked for a retry (`''`: the bot's own); null: the one the task has.
+  String? _retryOn;
 
   @override
   void dispose() {
     _text.dispose();
+    _box.dispose();
     super.dispose();
   }
 
-  Future<bool> _send(String text, List<ChatImage> images, List<String> files, String botName) async {
+  /// As in the panel: the only question is taken by itself, of several the person picks. Once taken it stays while they
+  /// write, whatever is reported meanwhile; one answered elsewhere leaves the box to the task, not to the next question.
+  void _settle(List<TaskReport> waiting) {
+    if (_sending) return;
+    final only = waiting.length == 1 ? waiting.first.at : _unsettled;
+    if (_answering == _unsettled) {
+      _answering = only;
+      return;
+    }
+    final over = _answering == null ? waiting.isEmpty : !waiting.any((r) => r.at == _answering);
+    if (over && _text.text.trim().isEmpty) _answering = only;
+  }
+
+  Future<bool> _send(String text, List<ChatImage> images, List<String> files, String botName, {required int? answers}) async {
     final l = AppLocalizations.of(context);
-    final reason = await ref.read(ticketProvider(widget.ticketId).notifier).message(text, images: images, files: files);
+    _sending = true;
+    final reason = await ref.read(ticketProvider(widget.ticketId).notifier).message(text, answers: answers, images: images, files: files);
+    _sending = false;
     if (!mounted) return reason == null;
+    if (reason == null && answers != null && _answering == answers) {
+      // Words still in the box were for this one: they do not become the answer to the next.
+      setState(() => _answering = _text.text.trim().isEmpty ? _unsettled : null);
+    }
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
       content: Text(reason == null ? l.taskMessageSent(botName) : (reason.isNotEmpty ? reason : l.sendFailed)),
       backgroundColor: reason == null ? null : Theme.of(context).colorScheme.error,
@@ -71,6 +103,11 @@ class _TaskPageState extends ConsumerState<TaskPage> {
     final live = v.open ? (s?.taskLive[row.id]?.activity ?? row.activity) : null;
     final requester = row.requesterBot.isEmpty ? (row.via == 'hook' ? l.askedBy(channelName(l, row.via)) : l.askedByYou) : l.askedBy(s?.bot(row.requesterBot)?.displayName ?? row.requesterBot);
     final faint = TextStyle(fontSize: 12.5, color: cs.outline);
+    final waiting = v.archived ? const <TaskReport>[] : v.waiting;
+    _settle(waiting);
+    final target = waiting.where((r) => r.at == _answering).firstOrNull;
+    final fallback = v.fallback;
+    final retryModels = row.canRetry ? v.retryModels : const <TaskModel>[];
     Widget section(String title) => Padding(
           padding: const EdgeInsets.only(top: 20, bottom: 8),
           child: Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: cs.onSurfaceVariant)),
@@ -103,6 +140,19 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                   Text(l.taskStarted(fmtAgo(context, row.createdAt)), style: faint),
                   if (v.via.isNotEmpty) ...[Text('·', style: faint), Text(channelName(l, v.via), style: faint)],
                 ]),
+                if (fallback != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${l.taskModel} · ${l.taskFallback(fallback.to, fallback.from.isEmpty ? l.fallbackOwn : fallback.from)}', style: faint.copyWith(color: warnColor(context))),
+                      if (fallback.error.isNotEmpty) Text(fallback.error, maxLines: 3, overflow: TextOverflow.ellipsis, style: faint),
+                    ]),
+                  )
+                else if (v.runsOn != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text('${l.taskModel} · ${v.model?.key == v.runsOn!.key ? l.taskModelChosen(v.runsOn!.model) : v.runsOn!.model}', style: faint),
+                  ),
                 // The card it counts toward.
                 if (v.need != null)
                   Padding(
@@ -114,8 +164,29 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                     ),
                   ),
                 const SizedBox(height: 10),
+                if (retryModels.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, bottom: 10),
+                    child: InputDecorator(
+                      decoration: InputDecoration(labelText: l.taskModelRetry, border: const OutlineInputBorder(), isDense: true, contentPadding: const EdgeInsets.fromLTRB(12, 4, 8, 4)),
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          key: const ValueKey('retry-model'),
+                          isExpanded: true,
+                          value: [for (final m in retryModels) m.key].contains(_retryOn ?? v.model?.key) ? _retryOn ?? v.model?.key : '',
+                          items: [
+                            DropdownMenuItem(value: '', child: Text(l.taskModelOwn)),
+                            for (final m in retryModels) DropdownMenuItem(value: m.key, child: Text(m.when.isEmpty ? m.model : '${m.model} · ${m.when}', overflow: TextOverflow.ellipsis)),
+                          ],
+                          onChanged: (x) => setState(() => _retryOn = x == (v.model?.key ?? '') ? null : x),
+                        ),
+                      ),
+                    ),
+                  ),
                 Wrap(spacing: 8, runSpacing: 6, children: [
-                  if (row.canRetry) FilledButton.tonalIcon(onPressed: () => unawaited(runTaskAction(context, ref, row, 'retry')), icon: const Icon(Icons.refresh, size: 18), label: Text(l.taskRetry)),
+                  if (row.canRetry) FilledButton.tonalIcon(onPressed: () => unawaited(runTaskAction(context, ref, row, 'retry', body: {'model': ?_retryOn}).then((_) {
+                        if (mounted) setState(() => _retryOn = null);
+                      })), icon: const Icon(Icons.refresh, size: 18), label: Text(l.taskRetry)),
                   if (v.open) OutlinedButton.icon(onPressed: () => unawaited(runTaskAction(context, ref, row, 'close')), icon: const Icon(Icons.check, size: 18), label: Text(l.taskClose)),
                   if (v.open)
                     OutlinedButton.icon(
@@ -143,11 +214,34 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                       Expanded(child: Text(v.error, style: const TextStyle(fontSize: 13))),
                     ]),
                   ),
+                if (waiting.isNotEmpty) ...[
+                  section(l.taskWaiting),
+                  for (final r in waiting)
+                    WaitingQuestion(
+                      key: ValueKey('question-${r.at}'),
+                      report: r,
+                      botId: row.botId,
+                      on: identical(r, target),
+                      onPick: () {
+                        // What the last one said would cover the box for a while yet.
+                        ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+                        setState(() => _answering = r.at);
+                        _box.requestFocus();
+                      },
+                      onAnswer: (text) => _send(text, const [], const [], name, answers: r.at),
+                    ),
+                ],
                 if (v.text.trim().isNotEmpty) ...[
                   section(l.taskAsked),
                   Folded(text: v.text, lines: 8, child: MarkdownText(v.text, style: const TextStyle(fontSize: 14))),
                   if (v.images.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: ChatImages(images: v.images, max: 120)),
                   if (v.files.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: FileChips(files: v.files)),
+                ],
+                if (v.sop != null) ...[
+                  section(l.needSop(v.sop!.name)),
+                  Text(l.taskSopHint, style: faint),
+                  const SizedBox(height: 4),
+                  Folded(text: v.sop!.steps, lines: 6, child: MarkdownText(v.sop!.steps, style: const TextStyle(fontSize: 14))),
                 ],
                 section(l.taskReports),
                 if (v.reports.isEmpty) Text(l.taskNoReports(name), style: faint),
@@ -156,17 +250,25 @@ class _TaskPageState extends ConsumerState<TaskPage> {
                     key: ValueKey('report-${r.at}-$n'),
                     padding: const EdgeInsets.only(bottom: 14),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [ReportChip(r.status), const SizedBox(width: 6), Text(fmtClock(context, r.at), style: faint), const SizedBox(width: 6), Text(fmtAgo(context, r.at), style: faint)]),
+                      Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                        ReportChip(r.status),
+                        // A question left without an answer when the task ended has neither.
+                        if (r.waiting) Tag(l.stageQuestion, color: warnColor(context)) else if (r.answered && r.status == 'question') Tag(l.questionAnswered, color: okColor(context)),
+                        Text(fmtClock(context, r.at), style: faint),
+                        Text(fmtAgo(context, r.at), style: faint),
+                      ]),
                       const SizedBox(height: 4),
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                        decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(12), border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6))),
-                        child: Folded(text: r.text, lines: 14, open: i == 0, child: MarkdownText(r.text, style: const TextStyle(fontSize: 14))),
+                        decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(12), border: Border.all(color: r.waiting ? warnColor(context).withValues(alpha: 0.45) : cs.outlineVariant.withValues(alpha: 0.6))),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          if (r.question.isNotEmpty) Text(r.question, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, height: 1.45)),
+                          if (r.background.isNotEmpty || r.question.isEmpty) Folded(text: r.background, lines: 14, open: i == 0, child: MarkdownText(r.background, style: const TextStyle(fontSize: 14))),
+                        ]),
                       ),
                       DeliveredCards(files: r.files),
-                      if (i == 0 && !v.archived && row.stage == 'question' && r.askKey != null)
-                        KeyCard(ask: r.askKey!, botId: row.botId, at: r.at, answered: r.answered, onTell: (text) => _send(text, const [], const [], name)),
+                      QuestionAnswer(report: r),
                     ]),
                   ),
                 if (v.parentId.isNotEmpty || v.children.isNotEmpty) ...[
@@ -198,9 +300,18 @@ class _TaskPageState extends ConsumerState<TaskPage> {
         else
           Composer(
             controller: _text,
-            placeholder: row.stage == 'question' ? l.taskAnswerPlaceholder(name) : l.taskMessagePlaceholder,
+            focusNode: _box,
+            placeholder: target != null ? l.taskAnswerPlaceholder(name) : l.taskMessagePlaceholder,
             filesScope: 'ticket=${Uri.encodeQueryComponent(widget.ticketId)}',
-            onSend: (text, images, files) => _send(text, images, files, name),
+            hint: waiting.length > 1 && target == null ? l.taskAnswerChoose(waiting.length) : '',
+            quote: target == null
+                ? null
+                : Message(id: 'question-${target.at}', from: row.botId, to: 'user', kind: 'report', at: target.at, text: target.question.isNotEmpty ? target.question : target.text),
+            quoteLabel: l.taskAnswering,
+            cancelLabel: l.taskAnswerCancel,
+            onCancelQuote: () => setState(() => _answering = null),
+            keepRefused: true,
+            onSend: (text, images, files) => _send(text, images, files, name, answers: target?.at),
           ),
       ]),
     );

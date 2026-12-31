@@ -314,6 +314,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String chatUnread(int n) {
+    return '$n unread';
+  }
+
+  @override
   String get noBots => 'No bots yet.';
 
   @override
@@ -816,6 +821,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String approvalFolder(String folder) {
+    return 'in $folder';
+  }
+
+  @override
   String get askApprovalHint =>
       'Allowing it lets this one call go ahead. You can also decide in the conversation.';
 
@@ -928,6 +938,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get taskDidRetry => 'Task started again.';
 
   @override
+  String get taskModel => 'Model';
+
+  @override
+  String get taskModelOwn => 'The bot’s own model';
+
+  @override
+  String get taskModelRetry => 'Model for the retry';
+
+  @override
+  String taskModelChosen(String model) {
+    return '$model, chosen for this task';
+  }
+
+  @override
+  String taskFallback(String model, String from) {
+    return 'Went on with the fallback $model after $from failed';
+  }
+
+  @override
+  String get fallbackOwn => 'the bot’s own model';
+
+  @override
   String get taskDidClose => 'Task marked done.';
 
   @override
@@ -980,6 +1012,34 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String taskAnswerPlaceholder(String name) {
     return 'Answer $name…';
+  }
+
+  @override
+  String get taskAnswer => 'Answer';
+
+  @override
+  String get taskAnswering => 'Answering:';
+
+  @override
+  String get taskAnswerCancel => 'Not an answer: add to the task instead';
+
+  @override
+  String taskAnswerChoose(int n) {
+    return '$n questions wait for your answer. Tap Answer on one to reply to it; what you send without that only adds to the task.';
+  }
+
+  @override
+  String get taskWaiting => 'Waiting for your answer';
+
+  @override
+  String get questionAnswered => 'Answered';
+
+  @override
+  String get answerYours => 'Your answer';
+
+  @override
+  String answerOf(String name) {
+    return '$name’s answer';
   }
 
   @override
@@ -1169,6 +1229,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get needResults => 'What was delivered';
 
   @override
+  String get needHistory => 'History';
+
+  @override
+  String get needHistoryEmpty => 'Nothing said about it yet.';
+
+  @override
+  String get needHistoryFailed => 'Could not load its history.';
+
+  @override
+  String needHistoryTask(String name, String title) {
+    return '$name took on “$title”';
+  }
+
+  @override
+  String get needMessagePlaceholder => 'Add to this request…';
+
+  @override
+  String get needMessageTodo =>
+      'This card is in To do: start it, then add to it here.';
+
+  @override
+  String needMessageToTask(String name) {
+    return 'Sent to $name’s task.';
+  }
+
+  @override
+  String needMessageToBot(String name) {
+    return 'Sent to $name.';
+  }
+
+  @override
   String get needNoResults => 'Nothing delivered yet.';
 
   @override
@@ -1182,6 +1273,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String needQuestion(String name) {
     return '$name asks:';
+  }
+
+  @override
+  String needApproval(String name) {
+    return '$name waits for your approval:';
+  }
+
+  @override
+  String needSubtasksRunning(int n) {
+    return 'Sub-tasks still in progress: $n';
   }
 
   @override
@@ -1597,6 +1698,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taskRelated => 'Related tasks';
+
+  @override
+  String needSop(String name) {
+    return 'SOP: $name';
+  }
+
+  @override
+  String get taskSopHint => 'The steps as they were when this task was opened.';
+
+  @override
+  String get cardSop => 'SOP';
+
+  @override
+  String get cardSopNone => 'No SOP chosen';
+
+  @override
+  String cardSopHint(String name) {
+    return '$name, the team’s lead, takes the card and hands out the steps.';
+  }
+
+  @override
+  String cardSopNoLead(String name) {
+    return '$name (no lead)';
+  }
+
+  @override
+  String needSopGone(String name) {
+    return 'The SOP “$name” was deleted. Choose another one, or none, to start this card.';
+  }
+
+  @override
+  String needSopNoLead(String name) {
+    return 'The team of the SOP “$name” has no lead. Give it one, or choose no SOP, to start this card.';
+  }
 
   @override
   String get taskParent => 'Part of';

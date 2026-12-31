@@ -98,6 +98,7 @@ class Bot {
     this.activity,
     this.avatarPending = false,
     this.asking = 0,
+    this.unread = 0,
     this.initials = '',
     this.sessionId = '',
     this.topic,
@@ -121,6 +122,9 @@ class Bot {
 
   /// Questions waiting in its home.
   final int asking;
+
+  /// Replies in its main chat the person has not read yet, on any device (Bots 0.28; 0 before).
+  final int unread;
 
   /// The letters of its initials avatar as the panel draws them (Bots 0.24 sends them; empty before).
   final String initials;
@@ -150,6 +154,7 @@ class Bot {
         activity: keepActivity ? this.activity : activity,
         avatarPending: avatarPending ?? this.avatarPending,
         asking: asking,
+        unread: unread,
         initials: initials,
         sessionId: sessionId,
         topic: topic,
@@ -173,6 +178,7 @@ class Bot {
       activity: Activity.parse(m['activity']),
       avatarPending: m['avatarPending'] == true,
       asking: _int(m['asking']),
+      unread: _int(m['unread']),
       initials: _str(m['initials']),
       sessionId: _str(m['sessionId']),
       topic: m['topic'] is Map
@@ -306,6 +312,9 @@ class BotsState {
   int get asks => askList.length;
   int get attention => attentionRows.length;
   int get tasksRunning => taskLive.length;
+
+  /// Unread replies in every bot's main chat.
+  int get unread => bots.fold(0, (n, b) => n + b.unread);
 
   /// What the 待处理 tab counts: tasks that need the person, and questions not already counted with their task.
   int get waiting {

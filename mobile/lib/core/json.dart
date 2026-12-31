@@ -13,3 +13,13 @@ int jMs(Object? v) {
   if (v is String && v.isNotEmpty) return DateTime.tryParse(v)?.millisecondsSinceEpoch ?? int.tryParse(v) ?? 0;
   return 0;
 }
+
+/// Words by language (`{ en, zh }`).
+Map<String, String> jWords(Object? v) => {for (final e in jMap(v).entries) if (e.value is String) e.key: e.value as String};
+
+/// [words] in [lang], else in English, else [or].
+String wordsIn(Map<String, String> words, String lang, String or) {
+  final own = words[lang] ?? '';
+  final en = words['en'] ?? '';
+  return own.isNotEmpty ? own : (en.isNotEmpty ? en : or);
+}

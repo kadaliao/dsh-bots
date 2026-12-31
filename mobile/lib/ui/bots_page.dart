@@ -117,7 +117,7 @@ class _GroupHeader extends StatelessWidget {
   }
 }
 
-/// One bot: avatar with its status, name (and the lead tag), handle, what it does now, questions waiting. Working on a
+/// One bot: avatar with its status, name (and the lead tag), handle, what it does now, unread replies and questions waiting. Working on a
 /// task or answering in a thread counts as working, as in the panel's list.
 class BotTile extends StatelessWidget {
   const BotTile({super.key, required this.bot, required this.api, this.work = const BotWork()});
@@ -204,11 +204,20 @@ class BotTile extends StatelessWidget {
           Flexible(child: Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: lineStyle)),
         ]),
       ),
-      trailing: bot.asking > 0
-          ? Tooltip(
-              message: l.askingBadge(bot.asking),
-              child: Badge.count(count: bot.asking, backgroundColor: scheme.error),
-            )
+      // Unread in the brand's colour, questions in red, as the panel tells them apart.
+      trailing: bot.asking > 0 || bot.unread > 0
+          ? Row(mainAxisSize: MainAxisSize.min, spacing: 6, children: [
+              if (bot.unread > 0)
+                Tooltip(
+                  message: l.chatUnread(bot.unread),
+                  child: Badge.count(key: ValueKey('unread-${bot.id}'), count: bot.unread, backgroundColor: scheme.primary, textColor: scheme.onPrimary),
+                ),
+              if (bot.asking > 0)
+                Tooltip(
+                  message: l.askingBadge(bot.asking),
+                  child: Badge.count(count: bot.asking, backgroundColor: scheme.error),
+                ),
+            ])
           : Icon(Icons.chevron_right_rounded, color: scheme.outlineVariant),
     );
   }
