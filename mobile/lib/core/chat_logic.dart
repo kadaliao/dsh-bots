@@ -61,13 +61,25 @@ List<Message> mergeLocal(List<Message> items, List<Message> local) {
   return extra.isEmpty ? items : [...items, ...extra];
 }
 
-/// The question of [asked] (a task's reports) that [m] shows, or null. A message does not name its report: it is the
-/// latest one like it that is no newer than the message.
-TaskReport? questionShown(Message m, List<TaskReport> asked) {
-  bool alike(TaskReport r) =>
-      r.askKey?.app == m.askKey?.app && r.options.length == m.options.length && r.options.indexed.every((o) => o.$2.label == m.options[o.$1].label);
-  // The report is written down just before the message.
-  return asked.where((r) => r.at <= m.at + 1000 && alike(r)).lastOrNull;
+/// How much of a report's text its message in a chat keeps.
+const int _kMessageText = 8000;
+
+/// The question of a task's [reports] that [m] shows, whether it still waits or not; null when it is not there. An
+/// older Host (up to 0.50) does not say which one: then it is the latest that reads the same and is no newer.
+TaskReport? questionShown(Message m, List<TaskReport> reports) {
+  final questions = reports.where((r) => r.status == 'question');
+  if (m.reportAt > 0) return questions.where((r) => r.at == m.reportAt).firstOrNull;
+  final text = m.text.trim();
+  bool alike(TaskReport r) {
+    final asked = r.text.trim();
+    return (asked == text || (m.text.length >= _kMessageText && asked.startsWith(text))) &&
+        r.askKey?.app == m.askKey?.app &&
+        r.options.length == m.options.length &&
+        r.options.indexed.every((o) => o.$2.label == m.options[o.$1].label);
+  }
+
+  // The report is written down just before the message; of several in one instant, the later ones are dated a little on.
+  return questions.where((r) => r.at <= m.at + 20 && alike(r)).lastOrNull;
 }
 
 /// One thread of a chat: its root (when listed), its replies known here, the Host's summary.

@@ -2134,6 +2134,8 @@ export function apply(ctx, config, deps = {}) {
       rest = { ...rest, askKey, ...(over ? { answered: true } : {}) };
     }
     if (m.status === 'question') {
+      // Its report's `at`: what `answers` of `tickets/<id>/message` takes.
+      if (m.ticket && Number.isFinite(reportAt)) rest = { ...rest, reportAt };
       const options = normalizeReportOptions(rawOptions);
       if (options.length) {
         const answered = Boolean(m.ticket) && standing !== 'waiting';
@@ -2735,15 +2737,16 @@ export function apply(ctx, config, deps = {}) {
 
   /**
    * What a reply to the message `quoted`, in the thread `root`, answers of task `t` (`answers` of appendToTicket).
-   * A reply to a question answers that one. Once it is settled, more words there answer none of the others, unless
-   * the reply points at nothing in particular (it is to the thread's first message) and the thread has one that
-   * waits. Undefined, for every question that waits: the message asks nothing, or only one waits and it is meant.
+   * A reply to a question answers that one, and nothing another task of the thread asked. Once it is settled (not
+   * `open` when the reply was written), more words there answer none of the others, unless the reply points at
+   * nothing in particular (it is to the thread's first message) and the thread has one that waits. Undefined, for
+   * every question that waits: the message asks nothing, several wait in the thread, or only one waits and is meant.
    */
-  function questionReplied(t, quoted, root) {
-    if (quoted?.status !== 'question' || quoted.ticket !== t.id || !Number.isFinite(quoted.reportAt)) return undefined;
+  function questionReplied(t, quoted, root, open) {
+    if (quoted?.status !== 'question' || !Number.isFinite(quoted.reportAt)) return undefined;
     const waiting = waitingQuestions(t);
-    let meant = waiting.filter((r) => r.at === quoted.reportAt);
-    if (!meant.length && quoted.id === root) {
+    let meant = quoted.ticket === t.id ? waiting.filter((r) => r.at === quoted.reportAt) : [];
+    if (!open && quoted.id === root) {
       const shown = new Set(store.messages({ topic: root, limit: 2000 }).filter((m) => m.ticket === t.id).map((m) => m.reportAt));
       meant = waiting.filter((r) => shown.has(r.at));
     }
@@ -2760,10 +2763,12 @@ export function apply(ctx, config, deps = {}) {
     const reached = [];
     let lastError = null;
     const header = quoted && quoted.id !== root ? panelHeaderText({ replyTo: { who: writerOf(quoted), text: quoted.text } }) : '';
+    // Looked at once: its own task takes the answer first, and the question is settled for the tasks after it.
+    const open = Boolean(quoted?.ticket) && waitingQuestions(tickets.get(quoted.ticket)).some((r) => r.at === quoted.reportAt);
     for (const t of list) {
       const cur = tickets.get(t.id) ?? t;
       try {
-        reached.push(await appendToTicket(cur, body, { human: true, logged: true, header, key: `panel:${id}:${cur.id}`, answers: (now) => questionReplied(now, quoted, root), images: refs, files }));
+        reached.push(await appendToTicket(cur, body, { human: true, logged: true, header, key: `panel:${id}:${cur.id}`, answers: (now) => questionReplied(now, quoted, root, open), images: refs, files }));
       } catch (error) {
         lastError = error;
         ctx.logger?.warn?.(`bots: a panel reply did not reach task ${cur.id}: ${error?.message ?? error}`);

@@ -79,6 +79,7 @@ void main() {
 
   List<Map<String, Object?>> sent(FakeApi api, [String path = 'send']) => [for (final p in api.posts) if (p.$1 == path) p.$2];
   Finder option(String label) => find.widgetWithText(ChoiceTile, label);
+  Finder optionOf(String id, String label) => find.descendant(of: find.byWidgetPredicate((w) => w is ChatQuestion && w.m.id == id), matching: option(label));
   Future<void> close(WidgetTester tester) => tester.pumpWidget(const SizedBox());
 
   testWidgets('one tap answers: a reply to the question, whose options go', (tester) async {
@@ -110,6 +111,34 @@ void main() {
     expect(option('A2'), findsOneWidget);
     await close(tester);
   });
+
+  const yesNo = [{'label': 'Yes'}, {'label': 'No'}];
+  // Asked in one turn: the reports are 2 ms apart, and each message is a moment younger than both.
+  final twoAtOnce = [asked('q1', t0 + min, text: 'Add a logo?', options: yesNo), asked('q2', t0 + min + 2, text: 'Print it today?', options: yesNo)];
+  List<Map<String, Object?>> bothReports({bool secondWaits = true}) =>
+      [report(t0 + min, text: 'Add a logo?', options: yesNo), report(t0 + min + 2, text: 'Print it today?', options: yesNo, waiting: secondWaits)];
+
+  for (final told in [false, true]) {
+    final how = told ? 'the Host says which question a message shows' : 'an older Host does not say which';
+    List<Map<String, Object?>> chatOf() => [for (final (i, m) in twoAtOnce.indexed) {...m, if (told) 'reportAt': t0 + min + 2 * i}];
+
+    testWidgets('two questions at once with the same options: the one tapped is answered; $how', (tester) async {
+      final api = await open(tester, chatOf(), bothReports());
+      await tester.tap(optionOf('q1', 'Yes'));
+      await settle(tester);
+      expect(sent(api, 'tickets/t1/message'), [{'text': 'Yes', 'answers': t0 + min}]);
+      await close(tester);
+    });
+
+    testWidgets('two questions at once, the second settled on the computer: tapping it does not answer the first; $how', (tester) async {
+      final api = await open(tester, chatOf(), bothReports(secondWaits: false));
+      await tester.tap(optionOf('q2', 'Yes'));
+      await settle(tester);
+      expect(api.posts.where((p) => p.$1 != 'messages/seen'), isEmpty);
+      expect(find.text('That question no longer waits for an answer.'), findsOneWidget);
+      await close(tester);
+    });
+  }
 
   testWidgets('settled meanwhile, it is not sent: it would answer the other question', (tester) async {
     final api = await open(tester, [asked('q1', t0 + min)], [report(t0 + min, waiting: false), report(t0 + 2 * min, text: 'Which size?', options: const [{'label': 'A2'}])]);

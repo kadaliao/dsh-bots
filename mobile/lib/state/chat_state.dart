@@ -323,9 +323,11 @@ class ChatNotifier extends Notifier<ChatData> with Reading<ChatData> {
     if (link != null && m.ticket.isNotEmpty && ref.read(answersApartProvider)) {
       final task = 'tickets/${Uri.encodeComponent(m.ticket)}';
       try {
-        final waiting = TicketView.parse(await link.api.get(task))?.waiting;
+        final now = TicketView.parse(await link.api.get(task));
         if (!ref.mounted) return const SendResult(ok: false);
-        final asked = waiting == null ? null : questionShown(m, waiting);
+        final waiting = now?.waiting;
+        final shown = now == null ? null : questionShown(m, now.reports);
+        final asked = shown != null && shown.waiting ? shown : null;
         // A key filled in is told also after a bot answered for the person: only its question then is not there.
         if (waiting != null && asked == null && (m.askKey == null || waiting.isNotEmpty)) {
           unawaited(reload());

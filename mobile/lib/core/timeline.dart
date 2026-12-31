@@ -177,6 +177,7 @@ class Message {
     this.askKey,
     this.options = const [],
     this.multiSelect = false,
+    this.reportAt = 0,
     this.answered = false,
     this.stopped = false,
     this.unread = false,
@@ -233,6 +234,9 @@ class Message {
   final List<AskOption> options;
   final bool multiSelect;
 
+  /// When its question was asked, as the task has it; 0 from a Host that does not say (up to 0.50).
+  final int reportAt;
+
   /// What it asks no longer waits: it was answered, or the task ended or went on without it.
   final bool answered;
 
@@ -282,6 +286,7 @@ class Message {
         askKey: askKey,
         options: options,
         multiSelect: multiSelect,
+        reportAt: reportAt,
         answered: answered,
         stopped: stopped,
         unread: unread,
@@ -326,6 +331,7 @@ class Message {
       askKey: AskKey.parse(m['askKey']),
       options: AskOption.list(m['options']),
       multiSelect: jTrue(m['multiSelect']),
+      reportAt: jMs(m['reportAt']),
       answered: jTrue(m['answered']),
       stopped: jTrue(m['stopped']),
       unread: jTrue(m['unread']),
