@@ -13534,7 +13534,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
     }
 
     /** Task limits the Host uses when its settings do not say (lib/tickets.mjs, lib/watchdog.mjs). */
-    const TICKET_DEFAULTS = { maxWorking: 4, stallMinutes: 20, archiveHours: 24 };
+    const TICKET_DEFAULTS = { maxWorking: 4, stallMinutes: 20, hangMinutes: 20, hangRestarts: 1, archiveHours: 24 };
     const numberOr = (v, d, min) => {
       const n = Number(v);
       return str(v).trim() !== '' && Number.isFinite(n) ? Math.max(min, n) : d;
@@ -13588,7 +13588,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       const commands = form.commands?.map((c) => ({ name: str(c.name).trim().replace(/^\/+/, ''), hint: str(c.hint).trim(), text: str(c.text).trim() })).filter((c) => c.name || c.hint || c.text);
       return {
         display: { botMessages: form.display.botMessages },
-        tickets: { maxWorking: Math.round(numberOr(tk.maxWorking, TICKET_DEFAULTS.maxWorking, 1)), stallMinutes: numberOr(tk.stallMinutes, TICKET_DEFAULTS.stallMinutes, 1), archiveHours: numberOr(tk.archiveHours, TICKET_DEFAULTS.archiveHours, 0) },
+        tickets: { maxWorking: Math.round(numberOr(tk.maxWorking, TICKET_DEFAULTS.maxWorking, 1)), stallMinutes: numberOr(tk.stallMinutes, TICKET_DEFAULTS.stallMinutes, 1), hangMinutes: numberOr(tk.hangMinutes, TICKET_DEFAULTS.hangMinutes, 1), hangRestarts: Math.round(numberOr(tk.hangRestarts, TICKET_DEFAULTS.hangRestarts, 0)), archiveHours: numberOr(tk.archiveHours, TICKET_DEFAULTS.archiveHours, 0) },
         topics: { idleHours: Number(form.topics.idleHours) || 0, maxContextK: Number(form.topics.maxContextK) || 0 },
         memory: form.memory,
         ...(commands ? { commands } : {}),
@@ -13732,6 +13732,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                   { title: t('setTasks') },
                   row(t('setMaxWorking'), t('setMaxWorkingHint'), h(Input, { type: 'number', min: 1, max: 32, value: form.tickets.maxWorking, onChange: (e) => set('tickets', { maxWorking: e.target.value }), 'data-dsh-bots-setting': 'maxWorking', style: { width: 90 } })),
                   row(t('setStall'), t('setStallHint'), h(Input, { type: 'number', min: 1, max: 1440, value: form.tickets.stallMinutes, onChange: (e) => set('tickets', { stallMinutes: e.target.value }), 'data-dsh-bots-setting': 'stallMinutes', style: { width: 90 } })),
+                  row(t('setHang'), t('setHangHint'), h(Input, { type: 'number', min: 1, max: 1440, value: form.tickets.hangMinutes, onChange: (e) => set('tickets', { hangMinutes: e.target.value }), 'data-dsh-bots-setting': 'hangMinutes', style: { width: 90 } })),
+                  row(t('setHangRestarts'), t('setHangRestartsHint'), h(Input, { type: 'number', min: 0, max: 10, value: form.tickets.hangRestarts, onChange: (e) => set('tickets', { hangRestarts: e.target.value }), 'data-dsh-bots-setting': 'hangRestarts', style: { width: 90 } })),
                   row(t('setArchive'), t('setArchiveHint'), h(Input, { type: 'number', min: 0, max: 720, value: form.tickets.archiveHours, onChange: (e) => set('tickets', { archiveHours: e.target.value }), 'data-dsh-bots-setting': 'archiveHours', style: { width: 90 } })),
                 ),
                 h(
@@ -17236,6 +17238,10 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         setMaxWorkingHint: 'More wait in line. A follow-up from you can use one extra.',
         setStall: 'Minutes before a quiet task counts as stuck',
         setStallHint: 'A working task quiet this long is asked for a report; still quiet after that, it is marked stuck.',
+        setHang: 'Minutes a model step may stay silent before it is restarted',
+        setHangHint: 'Built-in Harness models only; Claude Code and Antigravity CLI bots are skipped. When a step waits this long with no streamed output, the watchdog cancels it and sends a recovery note once the session is idle. Output from the model keeps restarting the wait.',
+        setHangRestarts: 'Automatic restarts of a hung model step per task',
+        setHangRestartsHint: 'After this many restarts without progress, the task switches to the bot’s fallback model or is marked stuck, freeing its slot. Any progress resets the count; 0 disables restarts.',
         setArchive: 'Hours before a finished task’s conversation is archived',
         usageAllTasks: 'Show all {n} tasks',
         setArchiveHint: 'Until then, a new message in its chat thread picks the task up again.',
@@ -18893,6 +18899,10 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         setMaxWorkingHint: '多出来的排队等候。你的跟进消息可以多占一个名额。',
         setStall: '多少分钟没动静算卡住',
         setStallHint: '进行中的任务这么久没动静，先请它汇报；之后仍没动静就标为卡住。',
+        setHang: '模型一步最多静默多少分钟后重启',
+        setHangHint: '只对内置 Harness 模型的会话生效，Claude Code 与 Antigravity CLI 的 Bot 会跳过。一步这么久没有流式输出，看门狗取消它，等会话空闲后再发恢复说明。模型仍在输出时重新计时。',
+        setHangRestarts: '每个任务自动重启挂起步骤的次数上限',
+        setHangRestartsHint: '连续这么多次重启仍无进展，任务改用该 Bot 的备用模型，或标为卡住并让出并发槽。有进展会清零计数；0 表示不自动重启。',
         setArchive: '任务完成多少小时后归档会话',
         usageAllTasks: '显示全部 {n} 个任务',
         setArchiveHint: '在此之前，它所在讨论串里的新消息会让这个任务继续。',

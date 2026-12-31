@@ -21,7 +21,7 @@ handing out work to the phone app and Feishu, one topic per episode, two to thre
   the lead hands out its steps.
 - **Several things at once.** Each piece of work handed out is a task in a conversation of its own, four at a time by
   default, so a bot's own chat stays free for you. A watchdog checks every 5 minutes: it retries passing errors,
-  asks a quiet task for a report and flags the ones that stall. A task that is blocked, fails or stalls goes to
+  asks a quiet task for a report, restarts a built-in-model step that has waited too long, and flags the ones that stall. A task that is blocked, fails or stalls goes to
   the bot that handed it out first, and to you only when that does not help; a sub-task's trouble stays with the task
   that opened it. What needs your approval waits for you; choose "Allow for this task" and that task stops asking until it ends, or
   "Always allow this call" and the bot stops asking about that exact step.

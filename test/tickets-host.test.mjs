@@ -181,7 +181,7 @@ let t2;
 test('setup: router mode is the default; a fresh install gets no upgrade notice', async () => {
   const s = api.settings.get();
   assert.equal(s.dispatcher, 'router');
-  assert.deepEqual(s.tickets, { maxWorking: 4, stallMinutes: 20, archiveHours: 24 });
+  assert.deepEqual(s.tickets, { maxWorking: 4, stallMinutes: 20, hangMinutes: 20, hangRestarts: 1, archiveHours: 24 });
   assert.equal(api.state().routerNoticePending, false);
   assert.equal(api.state().dispatcher, 'router');
   api.store.save({ name: 'Forge', persona: 'You build things.', bio: 'Engineer', skills: [{ name: 'Ship it', description: 'How we ship.', content: '# ship' }], tools: { deny: ['generate_image'] }, model: { provider: 'magpie', model: 'coder' } });
