@@ -293,7 +293,8 @@ class DemoWorld {
         'origin': {if (via.isNotEmpty) 'via': via},
         'startedAt': createdAt + 20000,
         if (endedAt != null) 'ended': {'at': endedAt, 'outcome': stage == 'done' ? 'done' : 'stopped', 'by': 'bot'},
-        'reports': reports,
+        // A list of its own: answering what the task asks adds to it.
+        'reports': [...reports],
         'threads': <Object?>[],
         'runs': [
           {
@@ -312,6 +313,7 @@ class DemoWorld {
         'sessionId': 'session-demo-$id',
         'running': running,
       };
+      if (parent.isNotEmpty) (tickets[parent]!['children'] as List).add(id);
     }
 
     Map<String, Object?> report(int at, String status, String text) => {'at': at, 'status': status, 'text': text};
