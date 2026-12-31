@@ -2134,6 +2134,8 @@ export function apply(ctx, config, deps = {}) {
       rest = { ...rest, askKey, ...(over ? { answered: true } : {}) };
     }
     if (m.status === 'question') {
+      // Its report's `at`: what `answers` of `tickets/<id>/message` takes.
+      if (m.ticket && Number.isFinite(reportAt)) rest = { ...rest, reportAt };
       const options = normalizeReportOptions(rawOptions);
       if (options.length) {
         const answered = Boolean(m.ticket) && standing !== 'waiting';
@@ -2734,6 +2736,25 @@ export function apply(ctx, config, deps = {}) {
   }
 
   /**
+   * What a reply to the message `quoted`, in the thread `root`, answers of task `t` (`answers` of appendToTicket).
+   * A reply to a question answers that one, and nothing another task of the thread asked. Once it is settled (not
+   * `open` when the reply was written), more words there answer none of the others, unless the reply points at
+   * nothing in particular (it is to the thread's first message) and the thread has one that waits. Undefined, for
+   * every question that waits: the message asks nothing, several wait in the thread, or only one waits and is meant.
+   */
+  function questionReplied(t, quoted, root, open) {
+    if (quoted?.status !== 'question' || !Number.isFinite(quoted.reportAt)) return undefined;
+    const waiting = waitingQuestions(t);
+    let meant = quoted.ticket === t.id ? waiting.filter((r) => r.at === quoted.reportAt) : [];
+    if (!open && quoted.id === root) {
+      const shown = new Set(store.messages({ topic: root, limit: 2000 }).filter((m) => m.ticket === t.id).map((m) => m.reportAt));
+      meant = waiting.filter((r) => shown.has(r.at));
+    }
+    if (!meant.length) return null;
+    return meant.length === 1 && waiting.length > 1 ? meant[0].at : undefined;
+  }
+
+  /**
    * A reply in a panel topic whose tasks are live: into each task's Session as the person's
    * message (a done one opens again; it may take the extra slot), and the chat's bot hears of it
    * without waking. Returns the task Sessions; throws when no task took it.
@@ -2742,10 +2763,12 @@ export function apply(ctx, config, deps = {}) {
     const reached = [];
     let lastError = null;
     const header = quoted && quoted.id !== root ? panelHeaderText({ replyTo: { who: writerOf(quoted), text: quoted.text } }) : '';
+    // Looked at once: its own task takes the answer first, and the question is settled for the tasks after it.
+    const open = Boolean(quoted?.ticket) && waitingQuestions(tickets.get(quoted.ticket)).some((r) => r.at === quoted.reportAt);
     for (const t of list) {
       const cur = tickets.get(t.id) ?? t;
       try {
-        reached.push(await appendToTicket(cur, body, { human: true, logged: true, header, key: `panel:${id}:${cur.id}`, images: refs, files }));
+        reached.push(await appendToTicket(cur, body, { human: true, logged: true, header, key: `panel:${id}:${cur.id}`, answers: (now) => questionReplied(now, quoted, root, open), images: refs, files }));
       } catch (error) {
         lastError = error;
         ctx.logger?.warn?.(`bots: a panel reply did not reach task ${cur.id}: ${error?.message ?? error}`);
@@ -3909,9 +3932,9 @@ export function apply(ctx, config, deps = {}) {
    * `from` (`{via: 'hook', who}`): the hook that filed its card wrote it (Bots 0.34). It is nobody's answer:
    * a question the bot asked still waits for the person, and it takes no extra slot.
    * `answers`: the question a person's message answers (its report's `at`), null for one that only adds to
-   * the task. Left out, it answers every question that waits, as a reply in a chat does. One that names a
-   * question nobody waits for any more is refused, and changes nothing. What it says stays with each question
-   * it answers (#117).
+   * the task. Left out, it answers every question that waits, as words in a chat do that reply to none of them.
+   * One that names a question nobody waits for any more is refused, and changes nothing. A function says it of the
+   * task as it is when the message goes in. What it says stays with each question it answers (#117).
    */
   async function appendToTicket(t, text, { sender = null, senderSessionId = '', human = false, from = null, force = false, header = '', context = '', chat = null, key = '', logged = false, answers, images: refs = [], files = [] } = {}) {
     const body = String(text ?? '').trim();
@@ -3927,6 +3950,7 @@ export function apply(ctx, config, deps = {}) {
       if (target && !admitPair(sender.id, target.id)) throw pairRefusal(sender, target);
     }
     let cur = t;
+    if (typeof answers === 'function') answers = answers(tickets.get(t.id) ?? t);
     const asked = Number.isFinite(answers) ? questionAnswered(t, answers) : null;
     let undo = null;
     if (cur.ended) {
@@ -4159,8 +4183,10 @@ export function apply(ctx, config, deps = {}) {
     const body = String(report.text ?? '').trim();
     const extra = {
       ...(delivery ? { delivery } : {}),
-      ...(report.status === 'question' && report.options?.length ? { options: report.options, ...(report.multiSelect ? { multiSelect: true } : {}), reportAt: report.at } : {}),
-      ...(report.askKey ? { askKey: report.askKey, reportAt: report.at } : {}),
+      ...(report.status === 'question' && report.options?.length ? { options: report.options, ...(report.multiSelect ? { multiSelect: true } : {}) } : {}),
+      ...(report.askKey ? { askKey: report.askKey } : {}),
+      // Which question it shows: a reply to it answers that one (`questionReplied`).
+      ...(report.status === 'question' || report.askKey ? { reportAt: report.at } : {}),
     };
     if (isPanelThread(key)) {
       const topic = panelTopicOf(key);

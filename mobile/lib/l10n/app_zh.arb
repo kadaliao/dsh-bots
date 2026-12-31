@@ -290,6 +290,7 @@
   "taskAnswerChoose": "有 {n} 个问题等你回答。点其中一个的「回答」再回复它，直接发送只是给任务补充说明。",
   "taskWaiting": "等你回答的问题",
   "questionAnswered": "已回答",
+  "questionOver": "这个问题已经不等你回答了。",
   "answerYours": "你的回答",
   "answerOf": "{name} 的回答",
   "taskMessageSent": "已发给 {name}。",

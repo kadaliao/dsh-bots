@@ -175,6 +175,9 @@ class Message {
     this.card,
     this.request,
     this.askKey,
+    this.options = const [],
+    this.multiSelect = false,
+    this.reportAt = 0,
     this.answered = false,
     this.stopped = false,
     this.unread = false,
@@ -224,8 +227,17 @@ class Message {
   /// The request its task serves; null for a task of no request, and from a Host that does not say.
   final CardRef? request;
 
-  /// The key it asks for, and whether the person has spoken there since.
+  /// The key it asks for.
   final AskKey? askKey;
+
+  /// The answers a task's question offers.
+  final List<AskOption> options;
+  final bool multiSelect;
+
+  /// When its question was asked, as the task has it; 0 from a Host that does not say (up to 0.51).
+  final int reportAt;
+
+  /// What it asks no longer waits: it was answered, or the task ended or went on without it.
   final bool answered;
 
   /// The person stopped the bot here: a reply cut short, or a message whose turn said nothing yet.
@@ -238,6 +250,9 @@ class Message {
   final bool local;
 
   bool get mine => from == 'user';
+
+  /// A question that can be answered with one of its options.
+  bool get offers => status == 'question' && options.isNotEmpty && !answered;
 
   Message copyWith({String? id, bool? pending, bool? failed, bool? local, String? chat}) => Message(
         id: id ?? this.id,
@@ -269,6 +284,9 @@ class Message {
         card: card,
         request: request,
         askKey: askKey,
+        options: options,
+        multiSelect: multiSelect,
+        reportAt: reportAt,
         answered: answered,
         stopped: stopped,
         unread: unread,
@@ -311,6 +329,9 @@ class Message {
       card: CardRef.parse(m['card']),
       request: CardRef.parse(m['request']),
       askKey: AskKey.parse(m['askKey']),
+      options: AskOption.list(m['options']),
+      multiSelect: jTrue(m['multiSelect']),
+      reportAt: jMs(m['reportAt']),
       answered: jTrue(m['answered']),
       stopped: jTrue(m['stopped']),
       unread: jTrue(m['unread']),

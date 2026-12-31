@@ -63,7 +63,7 @@ handing out work to the phone app and Feishu, one topic per episode, two to thre
 Get the **DSH Bots** app: for iPhone on the [App Store](https://apps.apple.com/app/id6843223617), for Android the APK
 on the [releases page](https://github.com/kadaliao/dsh-bots/releases). The phone does what you do most in the panel:
 chat with each bot, send pictures, carry on in threads, stop a bot, search the chats, see what is unread, answer
-questions one by one, read a command before you approve it, fill in the key an app lacks, and see the board (with each
+questions one by one or with a tap in the chat, read a command before you approve it, fill in the key an app lacks, and see the board (with each
 request's history, and SOPs to choose for a new card), tasks, memory, usage and apps. The app follows your phone's light and dark appearance.
 
 ![The phone app: the bot list, a chat, what waits for you, and the board](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/en-mobile.png)

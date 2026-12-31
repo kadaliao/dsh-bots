@@ -31,6 +31,7 @@ import 'file_preview.dart';
 import 'image_viewer.dart';
 import 'key_card.dart';
 import 'link_image.dart';
+import 'questions.dart';
 import 'task_page.dart';
 
 // --- words and times -----------------------------------------------------------------------
@@ -1119,14 +1120,31 @@ class ThreadBar extends StatelessWidget {
 
 /// What a row of a chat can do: reply (opens or quotes its thread), open a task, send a failed one again.
 class RowActions {
-  const RowActions({this.onReply, this.onQuoteTap, this.onRetry, this.onTell});
+  const RowActions({this.onReply, this.onQuoteTap, this.onRetry, this.onAnswer});
 
   final void Function(Message m)? onReply;
   final void Function(Message m)? onQuoteTap;
   final void Function(Message m)? onRetry;
 
-  /// Answers a bot that asked for a key, where it asked; true when it went out.
-  final Future<bool> Function(Message m, String text)? onTell;
+  /// Answers what a bot asks in [m] (a question with options, or a key), where it asked; true when it went out.
+  final Future<bool> Function(Message m, String text)? onAnswer;
+}
+
+/// What a row keeps its place by as others come and go: what is ticked or written in it stays.
+Key? chatRowKey(ChatRow r) => switch (r) {
+      MessageRow() => ValueKey('m${r.m.id}'),
+      ThreadBarRow() => ValueKey('t${r.m.id}'),
+      _ => null,
+    };
+
+/// How answering a question from a chat went, where the chat itself does not show it.
+void sayAnswered(BuildContext context, SendResult r, String to) {
+  final l = AppLocalizations.of(context);
+  if (r.ok && !r.toTask) return;
+  ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+    content: Text(r.ok ? l.taskMessageSent(to) : (r.over ? l.questionOver : (r.reason.isNotEmpty ? r.reason : l.sendFailed))),
+    backgroundColor: r.ok ? null : Theme.of(context).colorScheme.error,
+  ));
 }
 
 /// Long-press on a message: reply, copy, open its task or the request the task serves.
@@ -1446,8 +1464,9 @@ class BotMessage extends ConsumerWidget {
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(l.notSentChats(choices.map((k) => channelName(l, k.split(':').first)).join(l.listSep)), style: faint),
                   ),
+                if (m.offers && actions.onAnswer != null) ChatQuestion(m: m, onAnswer: (text) => actions.onAnswer!(m, text)),
                 if (m.askKey != null)
-                  KeyCard(ask: m.askKey!, botId: m.from, at: m.at, answered: m.answered, onTell: actions.onTell == null ? null : (text) => actions.onTell!(m, text)),
+                  KeyCard(ask: m.askKey!, botId: m.from, at: m.at, answered: m.answered, onTell: actions.onAnswer == null ? null : (text) => actions.onAnswer!(m, text)),
                 if (worker && !row.grouped) Padding(padding: const EdgeInsets.only(top: 6), child: TaskCard(id: m.ticket, botId: m.from)),
               ],
             ),

@@ -121,7 +121,10 @@ void main() {
         healthyAfter: const Duration(seconds: 30),
       );
       s.start();
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      // As long as a busy computer takes to get to the fourth.
+      for (var i = 0; i < 500 && opened < 4; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
       good.add(b('event: hello\ndata: {}\n\n'));
       await pumpEventQueue();
       // 1 failed; 2 said hello (streaming) and ended (2nd failure in a row: it was not up long enough to count as
