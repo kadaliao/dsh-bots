@@ -56,7 +56,11 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: FilePreviewPage(file: f, name: 'report.md', kind: PreviewKind.markdown),
       ));
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      // The file is really read, which takes as long as the computer is busy.
+      for (var i = 0; i < 200 && find.text('Weekly report').evaluate().isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await tester.pump();
+      }
     });
     await tester.pump();
     expect(find.text('report.md'), findsOneWidget);
