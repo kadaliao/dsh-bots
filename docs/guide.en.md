@@ -650,6 +650,11 @@ Every 5 minutes Bots checks the tasks in progress by fixed rules; no model judge
   [fallback model](#each-bot-on-its-own-model), if there is one; without one, when that fails too, or after any other
   error, it has **Failed**, and the bot that asked deals with it first. When the quota is used up or the key is refused,
   the fallback model takes over without waiting for retries.
+- When a model neither answers nor fails, and a step has waited 20 minutes with nothing coming back, that turn is
+  cancelled and the task starts again; messages sent to it meanwhile are kept. The second time in a row the fallback
+  model takes over; without one, or when it does the same, the task has **Failed**. One that cannot be cancelled is
+  marked **Stuck** and gives up its place. A long answer still being written and a tool at work are left alone, and so
+  are bots run by Claude Code or Antigravity, whose single steps can take long.
 - When every task a bot asked for the reports of has settled (done, failed, stopped or stuck) and that bot has said
   nothing since (an answer marked **Not sent** doesn't count), it gets one reminder to tell whoever asked. Tasks that
   answered the person themselves need no reminder. A task that asked for
@@ -829,10 +834,10 @@ A bot's **Profile → Model** picks the model its conversations run on (its task
 model's thinking levels when it has them.
 
 **Fallback model** below it is off by default. With one picked, a task of this bot whose model is out of quota or
-balance, whose key is refused, or that still fails after three retries goes on with that model in the same conversation;
-the task's page says which one took over. That happens once per round: new tasks, retries and ended tasks taken up again
-start on the model picked above (or the one chosen for them, below). Only tasks switch, not chats with the bot, threads
-or scheduled messages sent to its own conversation. Programs on this computer (Claude Code, Antigravity) cannot be the
+balance, whose key is refused, that still fails after three retries, or whose model does not answer twice in a row goes
+on with that model in the same conversation; the task's page says which one took over. That happens once per round: new
+tasks, retries and ended tasks taken up again start on the model picked above (or the one chosen for them, below).
+Only tasks switch, not chats with the bot, threads or scheduled messages sent to its own conversation. Programs on this computer (Claude Code, Antigravity) cannot be the
 fallback. Pick one from another provider: when a provider's quota is used up, another model of the same provider does
 not help.
 

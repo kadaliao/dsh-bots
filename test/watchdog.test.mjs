@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { RETRY_DELAYS_MS, SETTLED_STAGES, checkTickets, isEmptyResponse, isModelRefusal, isTransient, requesterReminders, retryDelay } from '../lib/watchdog.mjs';
+import { HANG_MINUTES, RETRY_DELAYS_MS, SETTLED_STAGES, checkTickets, isEmptyResponse, isModelRefusal, isTransient, modelWait, requesterReminders, retryDelay } from '../lib/watchdog.mjs';
 
 const NOW = Date.parse('2026-11-17T12:00:00Z');
 const ago = (min) => NOW - min * 60_000;
@@ -181,6 +181,38 @@ test('a checked ticket that still does not report is marked stalled', () => {
   assert.deepEqual(checkTickets([working('t1', 2, { nudgedAt: ago(30), lastRequesterAt: ago(2) })], rules, NOW), [], 'so does a requester message');
   // Still running after the check: leave it.
   assert.deepEqual(checkTickets([{ ...working('t1', 0, { nudgedAt: ago(60) }), agentStatus: 'running' }], rules, NOW), []);
+});
+
+test('a step waits for its model from its start until the model answers; messages to it change nothing (#142)', () => {
+  const event = (type, seq, minutes) => ({ type, seq, time: ago(minutes) });
+  const log = [event('turn/start', 1, 60), event('step/start', 2, 50), event('user/message', 3, 50)];
+  const after = (...more) => [...log, ...more].reduce(modelWait, null);
+  assert.deepEqual(after(), { step: 2, since: ago(50) });
+  assert.deepEqual(after(event('agent/inbox/spliced', 4, 5), event('user/message', 5, 4)), { step: 2, since: ago(50) });
+  for (const type of ['assistant/message', 'tool/call', 'tool/result', 'step/end', 'turn/start', 'turn/end']) assert.equal(after(event(type, 4, 5)), null, type);
+  assert.deepEqual(after(event('assistant/message', 4, 40), event('step/end', 5, 30), event('step/start', 6, 30)), { step: 6, since: ago(30) }, 'the next step');
+  // An attempt that failed, or a compaction, and the same step asks (again).
+  assert.deepEqual(after(event('assistant/attempt', 4, 10)), { step: 2, since: ago(10) });
+  assert.deepEqual(after(event('compaction/summary', 4, 10)), { step: 2, since: ago(10) });
+  assert.equal([event('compaction/summary', 4, 10)].reduce(modelWait, null), null);
+  // Nothing known stays so, until an event says.
+  assert.equal(modelWait(undefined, event('agent/inbox/spliced', 4, 5)), undefined);
+});
+
+test('a running ticket whose model does not answer is started again; one that cannot be stopped is stuck (#142)', () => {
+  const rules = { stallMinutes: 1 };
+  const running = (wait, over = {}) => ({ ...working('t1', 0, over), agentStatus: 'running', wait });
+  assert.equal(HANG_MINUTES, 20);
+  assert.deepEqual(checkTickets([running(null)], rules, NOW), [], 'a tool runs, or nothing is known');
+  assert.deepEqual(checkTickets([running({ step: 7, since: ago(19) })], rules, NOW), [], 'a short stallMinutes does not shorten it');
+  const wait = { step: 7, since: ago(20) };
+  assert.deepEqual(checkTickets([running(wait)], rules, NOW), [{ kind: 'restart', ticketId: 't1', quietMinutes: 20, wait }]);
+  assert.deepEqual(checkTickets([running(wait)], { hangMinutes: 30 }, NOW), []);
+  // Cancelled at the last pass, and still in that step: no second go at it. Another step is judged afresh.
+  assert.deepEqual(checkTickets([running(wait, { hang: { count: 1, step: 7 } })], rules, NOW).map((a) => a.kind), ['stuck']);
+  assert.deepEqual(checkTickets([running({ step: 9, since: ago(2) }, { hang: { count: 1, step: 7 } })], rules, NOW), []);
+  assert.deepEqual(checkTickets([running({ step: 9, since: ago(25) }, { hang: { count: 1 } })], rules, NOW).map((a) => a.kind), ['restart']);
+  assert.deepEqual(checkTickets([{ ...running(wait), stage: 'question' }, { ...running(wait), stage: 'stalled' }], rules, NOW), []);
 });
 
 test('several tickets get their own actions', () => {

@@ -21,6 +21,7 @@ import {
   stalledNoticeText,
   ticketCard,
   ticketScope,
+  troubleText,
 } from '../lib/cards.mjs';
 
 const NOW = Date.parse('2026-11-17T12:00:00Z');
@@ -252,6 +253,11 @@ test('recovery, nudge, stall, failure, retry and reminder texts', () => {
   assert.match(rec, /restarted while you were working on task t0000par1/);
   assert.match(rec, /check what you already did/);
   assert.match(rec, /Do not repeat an outside action/);
+  // The same after a step whose model did not answer, which is no restart of Harness (#142).
+  const hung = recoveryNoteText(t, { hung: true });
+  assert.match(hung, /^\[Recovery\] The model stopped answering while you were working on task t0000par1: .* That step was cancelled\.\n/);
+  assert.doesNotMatch(hung, /restarted/);
+  assert.equal(hung.split('\n').slice(1).join('\n'), rec.split('\n').slice(1).join('\n'));
   const nudge = nudgeText(t);
   assert.match(nudge, /\[Status check\] Task t0000par1/);
   assert.match(nudge, /bot_send_message/);
@@ -260,6 +266,12 @@ test('recovery, nudge, stall, failure, retry and reminder texts', () => {
   assert.match(stalled, /\[Stalled\] Task t0000par1 \(@coder: Title of t0000par1\)/);
   assert.match(stalled, /bot_send_message \(ticket: "t0000par1"\)/);
   assert.match(stalledNoticeText(t), /\(removed bot\)/, 'works without bots');
+  // Stuck in a step that could not be cancelled: a message would not get it going.
+  const stuck = { ...t, stalledAt: at(1), hang: { count: 1, step: 7 } };
+  assert.match(stalledNoticeText(stuck, { bots }), /its model does not answer, and the step that waits for it could not be cancelled\. It reads no message until/);
+  assert.match(troubleText(stuck), /Restart Harness, then retry it/);
+  assert.match(troubleText(stuck, { zh: true }), /模型一直没有回应，这一步也取消不掉。请重启 Harness/);
+  assert.match(troubleText({ ...stuck, hang: { count: 1 } }), /did not answer a status check/);
   assert.match(failedNoticeText({ ...t, error: 'HTTP 503' }, { bots }), /failed\. Last error: HTTP 503/);
   assert.match(retryText(t, { attempt: 2, error: 'ECONNRESET' }), /^\[Retry 2\] The last step of task t0000par1 failed with a temporary error \(ECONNRESET\)/);
   const rem = reminderText([list[4], list[2]], opts);

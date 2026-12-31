@@ -2154,9 +2154,9 @@ test('allow for this task: every tool call of that task until it ends or is take
 });
 
 /** A dispatcher with one task of @forge, whose Session's model can be switched. */
-async function fallbackTask(bot = {}) {
+async function fallbackTask(bot = {}, deps = {}) {
   const timers = [];
-  const env = boot({ setTimeout: (fn, ms) => (timers.push({ fn, ms }), timers.length), clearTimeout: () => {} });
+  const env = boot({ setTimeout: (fn, ms) => (timers.push({ fn, ms }), timers.length), clearTimeout: () => {}, ...deps });
   const { h, api } = env;
   const main = { provider: 'openai', model: 'big' };
   const forge = api.store.save({ name: 'Forge', model: main, fallbackModel: { provider: 'deepseek', model: 'flash' }, ...bot });
@@ -2164,7 +2164,7 @@ async function fallbackTask(bot = {}) {
   const [r] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@forge', text: 'Fix the login bug.' } }] });
   const id = r.ticket.id;
   const agent = h.agentsById.get(api.tickets.get(id).sessionId);
-  let model = main;
+  let model = bot.model ?? main;
   const picked = [];
   agent.model = { select: (m) => (picked.push(m.model), (model = m)), current: () => model };
   const fail = async (error) => {
@@ -2173,7 +2173,7 @@ async function fallbackTask(bot = {}) {
     await settle();
     return timers.filter((x) => x.ms === 2_000 || x.ms >= 15_000);
   };
-  return { ...env, forge, id, agent, picked, fail, ticket: () => api.tickets.get(id) };
+  return { ...env, sid, forge, id, agent, picked, timers, fail, ticket: () => api.tickets.get(id) };
 }
 const NO_QUOTA = Object.assign(new Error('insufficient_quota'), { status: 429 });
 const DOWN = Object.assign(new Error('Service Unavailable'), { status: 503 });
@@ -2230,6 +2230,210 @@ test('fallback model: none set, the same model, a coding agent, or an error no m
     assert.deepEqual(x.picked, []);
     x.dispose();
   }
+});
+
+/**
+ * A task of @forge whose model can hang (#142). Its Agent is cancelled and steered as Harness 0.4's loop has it: a
+ * cancelled turn runs until its step ends (`windDown`), and a message steered meanwhile goes into the turn after it.
+ */
+async function hangingTask(bot = {}) {
+  const clock = { t: Date.now() };
+  const x = await fallbackTask({ fallbackModel: null, ...bot }, { now: () => clock.t });
+  const { h, agent } = x;
+  let seq = 1000;
+  let cancelled = null;
+  let latched = false;
+  const event = (type, data = {}) => h.emit('session/event', agent.session, { type, seq: (seq += 1), time: clock.t, data });
+  const status = (value) => {
+    agent.status = value;
+    h.emit('agent/status', { agent, status: value });
+  };
+  agent.cancel = (cause, options) => {
+    agent.cancels.push({ cause, options });
+    cancelled ??= cause;
+  };
+  agent.steer = (m) => {
+    const late = agent.status === 'running' && cancelled !== null;
+    agent.inbox[late ? 'nextTurn' : 'nextStep'].push(m);
+    agent.deliveries.push({ mode: 'steer', message: m });
+    if (late) latched = true;
+  };
+  /** A turn takes what waits (returned as text) and asks its model, which does not answer yet. */
+  const ask = () => {
+    const claimed = [...agent.inbox.nextStep.splice(0), ...agent.inbox.nextTurn.splice(0, 1)];
+    cancelled = null;
+    latched = false;
+    status('running');
+    event('turn/start');
+    event('step/start');
+    for (const m of claimed) event('user/message', m);
+    return claimed.map(textOfMsg);
+  };
+  const end = (reason) => {
+    event('step/end');
+    event('turn/end', { reason });
+    status('idle');
+  };
+  /** The cancelled turn ends; whether a message that came since starts the next one. */
+  const windDown = () => {
+    end({ kind: 'aborted', reason: cancelled });
+    return latched;
+  };
+  const answer = () => {
+    event('assistant/message', { message: { content: [{ type: 'text', text: 'Looking.' }] } });
+    end({ kind: 'completed' });
+  };
+  const pass = async (minutes) => {
+    clock.t += minutes * 60_000;
+    await x.api.watch(clock.t);
+    await settle();
+  };
+  const toRouter = () => h.agentsById.get(x.sid).deliveries.map((d) => textOfMsg(d.message));
+  return { ...x, clock, event, ask, windDown, answer, pass, toRouter };
+}
+
+test('a model that stops answering (#142): the turn is cancelled and started again, with everything that waited for it', async () => {
+  const x = await hangingTask();
+  x.ask();
+  await x.pass(10);
+  // A message to it is an event of its Session, and no sign of its model.
+  await x.call('bot_send_message', { ticket: x.id, text: 'Do the logout too.' }, x.sid);
+  x.event('agent/inbox/spliced');
+  await x.pass(9);
+  assert.equal(x.agent.cancels.length, 0);
+  await x.pass(1);
+  assert.deepEqual(x.agent.cancels, [{ cause: { kind: 'hook', reason: `bots: the model did not answer for 20 minutes on task ${x.id}` }, options: { keepInbox: true } }]);
+  assert.equal(x.api.slots.holds(x.id), true);
+  assert.equal(x.windDown(), true, 'the note starts the next turn');
+  const [asked, note, ...more] = x.ask();
+  assert.match(asked, /Do the logout too\./);
+  assert.match(note, new RegExp(`^\\[Recovery\\] The model stopped answering while you were working on task ${x.id}`));
+  assert.deepEqual(more, []);
+  assert.deepEqual(x.ticket().hang, { count: 1 });
+  x.answer();
+  assert.equal(x.ticket().hang, undefined, 'a completed turn ends the count');
+  assert.equal((await x.api.request('GET', `/__dsh_bots/tickets/${x.id}`)).stage, 'working');
+  x.dispose();
+});
+
+test('a model that stops answering (#142): one still writing, a tool at work and a coding agent\'s program are left alone', async () => {
+  const x = await hangingTask();
+  x.ask();
+  await x.pass(15);
+  x.h.emit('agent/assistant-stream', { agent: x.agent, frame: { type: 'chunk' } });
+  await x.pass(15);
+  assert.equal(x.agent.cancels.length, 0, 'it wrote 15 minutes ago');
+  x.event('assistant/message', { message: { content: [{ type: 'tool-call', name: 'bash', argsRaw: '{}' }] } });
+  x.event('tool/call', { callId: 'c1', name: 'bash' });
+  await x.pass(90);
+  assert.equal(x.agent.cancels.length, 0, 'the command takes its time');
+  x.dispose();
+
+  const cli = await hangingTask({ model: { provider: 'claude-code', model: 'opus' } });
+  cli.ask();
+  await cli.pass(90);
+  assert.equal(cli.agent.cancels.length, 0);
+  cli.dispose();
+});
+
+test('a model that stops answering (#142): the second time in a row the task fails, and gives its slot back', async () => {
+  const x = await hangingTask();
+  const hang = async () => {
+    x.ask();
+    await x.pass(20);
+  };
+  await hang();
+  x.windDown();
+  x.ask();
+  x.answer();
+  // The turn in between went through: this is a first time again.
+  await hang();
+  assert.equal(x.ticket().ended, undefined);
+  x.windDown();
+  await hang();
+  assert.equal(x.agent.cancels.length, 3);
+  assert.deepEqual([x.ticket().ended.outcome, x.ticket().error], ['failed', 'the model did not answer for 20 minutes']);
+  assert.equal(x.api.slots.holds(x.id), false);
+  assert.match(x.toRouter().at(-1), new RegExp(`^\\[Failed\\] Task ${x.id} .*Last error: the model did not answer for 20 minutes`));
+  assert.equal(x.windDown(), false, 'nothing starts it again');
+  // Taken up again, it counts from the start.
+  await x.call('bot_ticket', { id: x.id, action: 'retry' }, x.sid);
+  await hang();
+  assert.deepEqual([x.ticket().ended, x.ticket().hang.count], [undefined, 1]);
+  x.dispose();
+});
+
+test('a model that stops answering (#142): the second time the fallback model takes over, once the cancelled turn has ended', async () => {
+  const x = await hangingTask({ fallbackModel: { provider: 'deepseek', model: 'flash' } });
+  const switches = () => x.timers.filter((timer) => timer.ms === 2_000);
+  x.ask();
+  await x.pass(20);
+  x.windDown();
+  x.ask();
+  await x.pass(20);
+  assert.deepEqual([x.agent.cancels.length, x.ticket().ended, switches().length], [2, undefined, 0]);
+  assert.equal(x.windDown(), false, 'it waits for the other model');
+  assert.equal(switches().length, 1);
+  switches()[0].fn();
+  await settle();
+  assert.deepEqual(x.picked, ['flash']);
+  assert.match(x.ask().at(-1), /^\[Retry\] The model working on task .* failed \(the model did not answer for 20 minutes\); you go on with it as another model/);
+  // There is no third model.
+  await x.pass(20);
+  assert.equal(x.ticket().ended.outcome, 'failed');
+  x.dispose();
+});
+
+test('a model that stops answering (#142): a step that cannot be cancelled leaves the task stuck, without its slot', async () => {
+  const x = await hangingTask({ fallbackModel: { provider: 'deepseek', model: 'flash' } });
+  x.ask();
+  await x.pass(20);
+  await x.pass(5);
+  assert.equal(x.agent.cancels.length, 1);
+  assert.equal((await x.api.request('GET', `/__dsh_bots/tickets/${x.id}`)).stage, 'stalled');
+  assert.equal(x.api.slots.holds(x.id), false);
+  assert.match(x.toRouter().at(-1), new RegExp(`^\\[Stalled\\] Task ${x.id} .*could not be cancelled`));
+  // It ends after all: only the count is left.
+  x.windDown();
+  assert.deepEqual(x.ticket().hang, { count: 1 });
+  x.dispose();
+});
+
+test('a model that stops answering (#142): after a plugin update the stored log says since when, unless it cannot be read', async () => {
+  const first = await hangingTask();
+  first.dispose();
+  const { sessionId } = first.ticket();
+  const time = first.clock.t;
+  const log = [
+    { seq: 0, type: 'turn/start', time },
+    { seq: 1, type: 'step/start', time },
+    { seq: 2, type: 'user/message', time, data: { id: `bots:assign:${first.id}`, content: [] } },
+    { seq: 3, type: 'agent/inbox/spliced', time: time + 24 * 60_000 },
+  ];
+  // Harness ran on, so the turn did too: 25 minutes after its step began, the plugin starts again.
+  const again = async (history, live) => {
+    const env = boot({
+      home: first.home,
+      now: () => time + 25 * 60_000,
+      history: async (id) => (id === sessionId ? history : []),
+      pre: (h) => {
+        h.addAgent(first.sid);
+        h.addAgent(sessionId).status = 'running';
+      },
+    });
+    await env.api.startup();
+    const agent = env.h.agentsById.get(sessionId);
+    if (live) env.h.emit('session/event', agent.session, live);
+    await env.api.watch();
+    env.dispose();
+    return { cancels: agent.cancels.length, last: agent.deliveries.length ? textOfMsg(agent.deliveries.at(-1).message) : '' };
+  };
+  assert.equal((await again(null)).cancels, 0, 'a log too large to read');
+  assert.equal((await again([...log, { seq: 4, type: 'assistant/message', time }, { seq: 5, type: 'tool/call', time }])).cancels, 0, 'a tool runs');
+  assert.equal((await again(log, { seq: 4, type: 'assistant/message', time, data: {} })).cancels, 0, 'it answered since');
+  const hung = await again(log);
+  assert.equal(hung.cancels, 1);
+  assert.match(hung.last, /^\[Recovery\] The model stopped answering/);
 });
 
 const FLASH = { provider: 'deepseek', model: 'flash', when: 'small fixes' };
