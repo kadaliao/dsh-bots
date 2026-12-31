@@ -57,7 +57,7 @@ class FakeNative implements NativePush {
   @override
   Future<PushChannels> channels() async => via;
   @override
-  Future<void> setChannel(String channel) async => via = PushChannels(channel: channel, available: via.available);
+  Future<void> setChannel(String channel, {bool xiaomi = false}) async => via = PushChannels(channel: channel, available: via.available);
   @override
   Future<({String token, String env})?> token() async => via.getui ? (token: 'e3f004e873f9a5d9e2e006c4a9ca2f5f', env: 'getui') : (token: tok, env: 'sandbox');
   @override

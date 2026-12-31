@@ -14,6 +14,7 @@ import 'push_state.dart';
 
 const kPrivacyUrl = 'https://dshbots.cclsp.top/privacy';
 const kGetuiPrivacyUrl = 'https://docs.getui.com/privacy/';
+const kXiaomiPrivacyUrl = 'https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1819';
 
 /// A computer's notifications: on or off, which kinds, how it went, and a test.
 Future<void> showPushSheet(BuildContext context, Computer c) =>
@@ -48,21 +49,27 @@ class _PushSheetState extends ConsumerState<PushSheet> {
     }
   }
 
-  /// Has [channel] deliver; Getui only once the person has read what it collects and agreed.
+  /// Has [channel] deliver; Getui only once the person has read what it collects and agreed. On a Xiaomi phone that
+  /// goes for Xiaomi's push as well: together with Getui, or alone when they agreed to Getui before.
   Future<void> _pick(String channel) async {
+    final via = ref.read(pushChannelsProvider).value ?? const PushChannels();
+    final xiaomi = channel == 'getui' && via.xiaomi != null;
     if (channel == 'getui') {
       final l = AppLocalizations.of(context);
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(l.pushGetuiTitle),
+          title: Text(via.getui ? l.pushXiaomiTitle : l.pushGetuiTitle),
           content: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(l.pushGetuiBody),
+                if (!via.getui) Text(l.pushGetuiBody),
+                if (!via.getui && xiaomi) const SizedBox(height: 20),
+                if (xiaomi) Text(l.pushXiaomiBody),
                 TextButton(onPressed: () => openLink(kPrivacyUrl), child: Text(l.pushPrivacy)),
-                TextButton(onPressed: () => openLink(kGetuiPrivacyUrl), child: Text(l.pushGetuiPrivacy)),
+                if (!via.getui) TextButton(onPressed: () => openLink(kGetuiPrivacyUrl), child: Text(l.pushGetuiPrivacy)),
+                if (xiaomi) TextButton(onPressed: () => openLink(kXiaomiPrivacyUrl), child: Text(l.pushXiaomiPrivacy)),
               ],
             ),
           ),
@@ -75,7 +82,7 @@ class _PushSheetState extends ConsumerState<PushSheet> {
       if (ok != true || !mounted) return;
     }
     setState(() => _test = '');
-    await _run(() => ref.read(pushProvider.notifier).setChannel(channel));
+    await _run(() => ref.read(pushProvider.notifier).setChannel(channel, xiaomi: xiaomi));
   }
 
   String _outcome(AppLocalizations l, PushState s, PushChannels via) => switch (s.on ? s.outcome : 'off') {
@@ -179,8 +186,21 @@ class _PushSheetState extends ConsumerState<PushSheet> {
                   child: Column(
                     children: [
                       RadioListTile<String>(key: const Key('push-via-fcm'), value: 'fcm', title: Text(l.pushViaFcm), subtitle: Text(l.pushViaFcmHint)),
-                      RadioListTile<String>(key: const Key('push-via-getui'), value: 'getui', title: Text(l.pushViaGetui), subtitle: Text(l.pushViaGetuiHint)),
+                      RadioListTile<String>(key: const Key('push-via-getui'), value: 'getui', title: Text(l.pushViaGetui), subtitle: Text(via.xiaomi == true ? l.pushViaGetuiXiaomiHint : l.pushViaGetuiHint)),
                     ],
+                  ),
+                ),
+              ],
+              if (via.getui && via.xiaomi == false) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                  child: Text(l.pushXiaomiHint, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(key: const Key('push-use-xiaomi'), onPressed: _busy ? null : () => _pick('getui'), child: Text(l.pushUseXiaomi)),
                   ),
                 ),
               ],

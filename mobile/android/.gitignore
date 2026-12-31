@@ -18,5 +18,6 @@ key.properties
 app/src/main/res/values/firebase.xml
 google-services.json
 
-# The Getui app's id (`appId=…`), for phones without Google services: the same way.
+# The Getui app's id (`appId=…`), for phones without Google services, and Xiaomi's (`xiaomiAppId=…`, `xiaomiAppKey=…`):
+# the same way.
 getui.properties

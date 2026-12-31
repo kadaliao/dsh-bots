@@ -109,11 +109,11 @@ class PushNotifier extends Notifier<Map<String, PushState>> {
   }
 
   /// Has another service deliver (`fcm`, or `getui` once the person agreed), for every computer: the connected one
-  /// right away, the others when they are next connected.
-  Future<void> setChannel(String channel) async {
+  /// right away, the others when they are next connected. [xiaomi]: they agreed to Xiaomi's push too.
+  Future<void> setChannel(String channel, {bool xiaomi = false}) async {
     final native = ref.read(nativePushProvider);
     if (native == null) return;
-    await native.setChannel(channel);
+    await native.setChannel(channel, xiaomi: xiaomi);
     ref.invalidate(pushChannelsProvider);
     final id = ref.read(computersProvider).value?.active?.id;
     final api = id == null ? null : _apiOf(id);
