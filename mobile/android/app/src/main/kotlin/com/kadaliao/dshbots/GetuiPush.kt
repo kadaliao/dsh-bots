@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -12,6 +13,7 @@ import com.igexin.sdk.GTIntentService
 import com.igexin.sdk.PushManager
 import com.igexin.sdk.PushService as GetuiService
 import com.igexin.sdk.message.GTTransmitMessage
+import com.xiaomi.mipush.sdk.MiPushClient
 import org.json.JSONObject
 
 /**
@@ -21,6 +23,12 @@ import org.json.JSONObject
  *
  * Until then none of the SDK runs: its components are disabled in the manifest, [start] enables them and [stop]
  * disables them again. What the SDK may collect beyond what push needs is turned off before it starts.
+ *
+ * On a Xiaomi phone, Xiaomi's push can step in while the app is not running: the phone registers with Xiaomi, Getui
+ * learns its token there (through its adapter, MiuiPushReceiver), and has Xiaomi show a notice in fixed words, which
+ * PushNoticeActivity opens. It takes an agreement of its own, so whoever agreed to Getui before there was this keeps
+ * Getui alone until they are asked. That they agreed is kept as its components being enabled, which the push process
+ * sees too.
  */
 object GetuiPush {
     private const val WAIT_MS = 20_000L
@@ -32,8 +40,10 @@ object GetuiPush {
     /** Whether this build names a Getui app (android/getui.properties). */
     fun configured(context: Context): Boolean = appId(context).isNotEmpty()
 
-    private fun appId(context: Context): String =
-        context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA).metaData?.getString("GETUI_APPID").orEmpty()
+    private fun appId(context: Context): String = meta(context, "GETUI_APPID")
+
+    private fun meta(context: Context, name: String): String =
+        context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA).metaData?.getString(name).orEmpty()
 
     private fun components(context: Context): List<ComponentName> = listOf(
         "com.getui.gtc.base.GtcProvider",
@@ -42,17 +52,44 @@ object GetuiPush {
         GetuiIntentService::class.java.name,
     ).map { ComponentName(context.packageName, it) }
 
-    private fun enable(context: Context, on: Boolean) {
+    private fun xiaomiComponents(context: Context): List<ComponentName> = listOf(
+        "com.xiaomi.mipush.sdk.PushMessageHandler",
+        "com.xiaomi.mipush.sdk.MessageHandleService",
+        "com.igexin.sdk.MiuiPushReceiver",
+        "com.xiaomi.mipush.sdk.NotificationClickedActivity",
+        PushNoticeActivity::class.java.name,
+    ).map { ComponentName(context.packageName, it) }
+
+    private fun enabled(context: Context, c: ComponentName): Boolean =
+        context.packageManager.getComponentEnabledSetting(c) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+
+    /** The app's id and key with Xiaomi; null when this is not a Xiaomi phone, or the build names none (android/getui.properties). */
+    internal fun xiaomiApp(context: Context): Pair<String, String>? {
+        // Getui's adapter goes by the brand as well.
+        if (Build.BRAND.lowercase() !in listOf("xiaomi", "redmi")) return null
+        // With a prefix in the manifest: they are digits only, which would be read as numbers.
+        val (id, key) = listOf("id", "key").map { meta(context, "dshbots.xiaomi.$it").removePrefix("XM_") }
+        return if (id.isEmpty() || key.isEmpty()) null else id to key
+    }
+
+    /** Whether Xiaomi shows a notice while the app is not running: null when this phone or build cannot, false until the person agrees. */
+    fun xiaomi(context: Context): Boolean? = if (xiaomiApp(context) == null) null else xiaomiComponents(context).all { enabled(context, it) }
+
+    private fun enable(context: Context, components: List<ComponentName>, on: Boolean) {
         val state = if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-        for (c in components(context)) {
+        for (c in components) {
             if (context.packageManager.getComponentEnabledSetting(c) != state) context.packageManager.setComponentEnabledSetting(c, state, PackageManager.DONT_KILL_APP)
         }
     }
 
-    /** Connects to Getui, now and whenever the app starts from here on. Again while it runs: nothing changes. */
-    fun start(context: Context) {
+    /**
+     * Connects to Getui, now and whenever the app starts from here on. Again while it runs: nothing changes, except that
+     * `withXiaomi` (the person has just agreed to it) adds Xiaomi's push.
+     */
+    fun start(context: Context, withXiaomi: Boolean = false) {
         val app = context.applicationContext
-        enable(app, true)
+        enable(app, components(app), true)
+        if (withXiaomi && xiaomiApp(app) != null) enable(app, xiaomiComponents(app), true)
         PushManager.getInstance().apply {
             // By where the person is, by which apps they have, public alerts, and sharing connections with other apps.
             setScenePush(app, false)
@@ -75,14 +112,15 @@ object GetuiPush {
     /** Off again: says goodbye to Getui, then ends its process and disables every component. Nothing when it is off. */
     fun stop(context: Context) {
         val app = context.applicationContext
-        if (components(app).none { app.packageManager.getComponentEnabledSetting(it) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED }) return
+        if (components(app).none { enabled(app, it) }) return
         PushStore(app).getuiId = null
         PushManager.getInstance().turnOffPush(app)
+        if (xiaomi(app) == true) app.startService(Intent(app, GetuiPushService::class.java).setAction(GetuiPushService.LEAVE_XIAOMI))
         Handler(Looper.getMainLooper()).postDelayed({
             // Picked again in the meantime.
             if (PushStore(app).channel == "getui") return@postDelayed
             app.stopService(Intent(app, GetuiPushService::class.java))
-            enable(app, false)
+            enable(app, components(app) + xiaomiComponents(app), false)
             app.getSystemService(ActivityManager::class.java).runningAppProcesses?.filter { it.processName == "${app.packageName}:pushservice" }?.forEach { Process.killProcess(it.pid) }
         }, GOODBYE_MS)
     }
@@ -102,8 +140,30 @@ object GetuiPush {
     }
 }
 
-/** Getui's connection, in a process of its own (`:pushservice`). */
-class GetuiPushService : GetuiService()
+/**
+ * Getui's connection, in a process of its own (`:pushservice`). The phone registers with Xiaomi here too: the answer
+ * comes to this process, and Xiaomi's SDK takes it only where it asked.
+ */
+class GetuiPushService : GetuiService() {
+    companion object {
+        const val LEAVE_XIAOMI = "dshbots.leaveXiaomi"
+    }
+
+    private var askedXiaomi = false
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == LEAVE_XIAOMI) {
+            askedXiaomi = false
+            MiPushClient.unregisterPush(applicationContext)
+            return START_NOT_STICKY
+        }
+        if (!askedXiaomi && GetuiPush.xiaomi(this) == true) {
+            askedXiaomi = true
+            GetuiPush.xiaomiApp(this)?.let { (id, key) -> MiPushClient.registerPush(applicationContext, id, key) }
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+}
 
 /** What Getui hands the app, on the main thread. */
 class GetuiIntentService : GTIntentService() {

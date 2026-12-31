@@ -22,10 +22,39 @@ What the phone receives:
 - **iOS**: an alert with `mutable-content`, `{ e: <ciphertext, base64>, s: <endpoint id> }`. The app's Notification Service Extension decrypts it.
 - **Android**: a data message with the same `e` and `s`.
 - **Android through Getui**: a pass-through message (`transmission`), the JSON `{ e, s }`. Getui delivers it while the
-  app runs, and keeps it up to three days for when it runs again; the phone makers' own channels are not used.
+  app runs, and keeps it up to three days for when it runs again.
+- **Xiaomi phones, while the app is not running** (only with `GETUI_XIAOMI_CHANNEL_ID`): Getui has Xiaomi's system
+  service show a notice instead, for phones whose app registered with Xiaomi. It always says the same (`XIAOMI_NOTICE`
+  in `relay.mjs`) and carries the endpoint id, nothing of the notification; a newer one replaces the last from the same
+  computer. By Getui's documentation a message goes one way or the other, so the notification itself does not follow
+  when the app is opened again.
 
 Limits: 60 pushes a minute and 2000 a day per endpoint, 600 a minute per address, 10 registrations a minute and 100 a
 day per address, 20 endpoints per device token, at most 2900 bytes a message (about 2270 through Getui, which takes 3072 characters). An endpoint unused for 90 days is removed.
+
+## Reminders on Xiaomi phones
+
+Off until these are set. They come from [Xiaomi's push console](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1542):
+
+| Variable | |
+|---|---|
+| `GETUI_XIAOMI_CHANNEL_ID` | the notification channel; without it, nothing is sent to Xiaomi |
+| `GETUI_XIAOMI_TEMPLATE_ID` | the message template, which 私信 (private message) channels have required since July 1, 2026 |
+| `GETUI_XIAOMI_TEMPLATE_PARAM` | the template's variables as JSON, default `{}` (none) |
+
+What it takes, by the documentation of Getui and Xiaomi as of December 2026:
+
+- Xiaomi enables push only for an app that is
+  [listed in its app store](https://docs.getui.com/getui/question/android/), and channels are for listed apps too.
+- Put the app's Xiaomi AppID, AppKey and AppSecret into Getui's console, not here. The AppID and AppKey also go into the
+  app's build (`mobile/README.md`).
+- Use a [私信 channel](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2321): 公信 (public message) channels are
+  silent and stop at 5 a day per phone, the default one at 1. The kind that fits is 任务进程 (progress of tasks). Xiaomi
+  turns down vague words for some kinds ("you have a new message"), so the template should name bots and tasks.
+- With a template the phone shows the template's words, not `XIAOMI_NOTICE`; keep the two the same.
+
+When Getui refuses a push because of the notice, the relay logs `getui refused the Xiaomi notice` and sends it again
+without, so a wrong setting costs the reminders and not the notifications.
 
 ## Running it
 

@@ -77,6 +77,45 @@
             android:authorities="${applicationId}.getui.gtc.provider"
             android:enabled="false"
             android:exported="false" />
+        <!-- Xiaomi's push SDK, on Xiaomi phones while the app is not running (GetuiPush.kt): disabled like Getui's, until
+             the person agrees to it too. Those the phone's own push service (com.xiaomi.xmsf) starts stay exported, as
+             Xiaomi's manifest has them. Left out: sending the SDK's logs to Xiaomi. -->
+        <service
+            android:name="com.xiaomi.mipush.sdk.PushMessageHandler"
+            android:enabled="false"
+            tools:replace="android:enabled" />
+        <service
+            android:name="com.xiaomi.mipush.sdk.MessageHandleService"
+            android:enabled="false"
+            android:exported="false"
+            tools:replace="android:enabled" />
+        <receiver
+            android:name="com.igexin.sdk.MiuiPushReceiver"
+            android:enabled="false" />
+        <activity
+            android:name="com.xiaomi.mipush.sdk.NotificationClickedActivity"
+            android:enabled="false"
+            tools:replace="android:enabled" />
+        <service android:name="com.xiaomi.push.service.UploadLogSDKService" tools:node="remove" />
+        <provider android:name="com.xiaomi.push.service.logupload.LogUploadFileProvider" tools:node="remove" />
+        <meta-data android:name="dshbots.xiaomi.id" android:value="XM_${XIAOMI_ID}" />
+        <meta-data android:name="dshbots.xiaomi.key" android:value="XM_${XIAOMI_KEY}" />
+        <!-- What a tap on Xiaomi's notice opens (relay.mjs names it, with this scheme). -->
+        <activity
+            android:name=".PushNoticeActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="dshbots-push" android:host="push" android:path="/notice"/>
+            </intent-filter>
+        </activity>
         <!-- A handed-over file opened in the app that opens its type (MainActivity, `dshbots/files`). -->
         <provider
             android:name=".PreviewFileProvider"

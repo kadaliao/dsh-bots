@@ -5,7 +5,10 @@ allprojects {
         // Getui's SDK is published only here; nothing else is looked up in it.
         maven {
             url = uri("https://mvn.getui.com/nexus/content/repositories/releases/")
-            content { includeGroup("com.getui") }
+            content {
+                includeGroup("com.getui")
+                includeGroup("com.getui.opt")
+            }
         }
     }
 }

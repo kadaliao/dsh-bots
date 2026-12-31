@@ -24,8 +24,9 @@ abstract class NativePush {
   /// The services this phone can take notifications from, and which one delivers.
   Future<PushChannels> channels();
 
-  /// Has [channel] deliver from now on. For `getui` this starts its SDK, so only after the person agreed.
-  Future<void> setChannel(String channel);
+  /// Has [channel] deliver from now on. For `getui` this starts its SDK, so only after the person agreed; with
+  /// [xiaomi], Xiaomi's too, which they agreed to as well.
+  Future<void> setChannel(String channel, {bool xiaomi = false});
 
   /// The device token (of the service that delivers), and for iOS `production` or `sandbox`; null when the platform
   /// cannot give one.
@@ -54,9 +55,13 @@ abstract class NativePush {
 /// Android has two ways for notifications to arrive: `fcm` (Google), and `getui`, for phones without Google services,
 /// which the person picks and agrees to. iOS has one, and nothing to pick.
 class PushChannels {
-  const PushChannels({this.channel = '', this.available = const []});
+  const PushChannels({this.channel = '', this.available = const [], this.xiaomi});
   final String channel;
   final List<String> available;
+
+  /// Whether Xiaomi reminds the person while the app is not running, which Getui cannot: false until they agree to it,
+  /// null when this is not a Xiaomi phone or the build has no Xiaomi app.
+  final bool? xiaomi;
 
   bool get getui => channel == 'getui';
   bool get offersGetui => available.contains('getui');

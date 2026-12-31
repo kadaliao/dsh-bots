@@ -6356,6 +6356,42 @@ abstract class AppLocalizations {
   /// **'Agree and use'**
   String get pushGetuiAgree;
 
+  /// No description provided for @pushViaGetuiXiaomiHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Works without Google services. While the app is not running, Xiaomi reminds you; open the app to see what it is about.'**
+  String get pushViaGetuiXiaomiHint;
+
+  /// No description provided for @pushXiaomiHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing arrives while the app is not running. On this phone, Xiaomi can remind you then.'**
+  String get pushXiaomiHint;
+
+  /// No description provided for @pushUseXiaomi.
+  ///
+  /// In en, this message translates to:
+  /// **'Let Xiaomi remind me'**
+  String get pushUseXiaomi;
+
+  /// No description provided for @pushXiaomiTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Let Xiaomi remind you while the app is not running?'**
+  String get pushXiaomiTitle;
+
+  /// No description provided for @pushXiaomiBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This is a Xiaomi phone: while the app is not running, Xiaomi can show a reminder in fixed words. Open the app to see what it is about.\n\nFor this the app starts Xiaomi\'s push SDK, which collects this phone\'s manufacturer, model, memory, system version, region, notification settings and device identifiers (OAID, encrypted Android ID), and the version of DSH Bots and whether it is running. Xiaomi sees when you were reminded, not what notifications say.\n\nGoing back to Google turns this off too.'**
+  String get pushXiaomiBody;
+
+  /// No description provided for @pushXiaomiPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Xiaomi\'s push privacy policy (Chinese)'**
+  String get pushXiaomiPrivacy;
+
   /// No description provided for @pushRelayNoGetui.
   ///
   /// In en, this message translates to:

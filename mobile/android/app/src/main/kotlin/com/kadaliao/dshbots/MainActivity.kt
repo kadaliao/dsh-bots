@@ -53,14 +53,15 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     "token" -> token(store, result)
-                    "channels" -> result.success(mapOf("channel" to channelOf(store), "available" to channels()))
+                    "channels" -> result.success(mapOf("channel" to channelOf(store), "available" to channels(), "xiaomi" to GetuiPush.xiaomi(this@MainActivity)))
                     "setChannel" -> {
-                        val to = (call.arguments as? Map<*, *>)?.get("channel") as? String
+                        val a = call.arguments as? Map<*, *>
+                        val to = a?.get("channel") as? String
                         if (to == null || to !in channels()) {
                             result.error("args", "channel", null)
                         } else {
                             store.channel = to
-                            if (to == "getui") GetuiPush.start(this@MainActivity) else GetuiPush.stop(this@MainActivity)
+                            if (to == "getui") GetuiPush.start(this@MainActivity, withXiaomi = a["xiaomi"] == true) else GetuiPush.stop(this@MainActivity)
                             result.success(null)
                         }
                     }

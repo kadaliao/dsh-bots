@@ -34,11 +34,11 @@ class ChannelNativePush implements NativePush {
     if (platform != 'android') return const PushChannels();
     final r = await _channel.invokeMapMethod<String, Object?>('channels');
     final available = r?['available'];
-    return PushChannels(channel: '${r?['channel'] ?? 'fcm'}', available: [if (available is List) for (final c in available) '$c']);
+    return PushChannels(channel: '${r?['channel'] ?? 'fcm'}', available: [if (available is List) for (final c in available) '$c'], xiaomi: r?['xiaomi'] as bool?);
   }
 
   @override
-  Future<void> setChannel(String channel) => _channel.invokeMethod('setChannel', {'channel': channel});
+  Future<void> setChannel(String channel, {bool xiaomi = false}) => _channel.invokeMethod('setChannel', {'channel': channel, 'xiaomi': xiaomi});
 
   @override
   Future<({String token, String env})?> token() async {

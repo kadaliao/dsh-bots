@@ -6,7 +6,7 @@ import http2 from 'node:http2';
 import { mkdtempSync, writeFileSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createRelay, checkVapid } from '../relay/relay.mjs';
+import { createRelay, checkVapid, XIAOMI_NOTICE } from '../relay/relay.mjs';
 import { createPush, decrypt, encrypt, loadVapid, vapidAuthorization, b64u, topicOf } from '../lib/push.mjs';
 
 const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
@@ -20,7 +20,7 @@ function phone() {
   return { priv: ecdh.getPrivateKey(), keys: { p256dh: b64u(ecdh.getPublicKey()), auth: b64u(auth) } };
 }
 
-async function world({ withGetui = true } = {}) {
+async function world({ withGetui = true, xiaomi } = {}) {
   const tmp = mkdtempSync(join(tmpdir(), 'relay-'));
   // Apple: a fake APNs over cleartext HTTP/2 that answers as `apnsAnswer` says.
   const apnsKey = generateKeyPairSync('ec', { namedCurve: 'P-256' });
@@ -98,7 +98,7 @@ async function world({ withGetui = true } = {}) {
     db: join(tmp, 'data', 'relay.db'),
     apns: { keyFile: join(tmp, 'AuthKey.p8'), keyId: 'KEY1234567', teamId: 'TEAM123456', topic: 'com.kadaliao.dshbots', hosts: { production: `http://127.0.0.1:${pp}`, sandbox: `http://127.0.0.1:${sp}` } },
     fcm: { serviceAccountFile: join(tmp, 'sa.json'), sendUrl: `http://127.0.0.1:${gp}/send` },
-    getui: withGetui ? { appId: 'gt-app', appKey: 'gt-key', masterSecret: 'gt-master', baseUrl: `http://127.0.0.1:${tp}/v2` } : {},
+    getui: withGetui ? { appId: 'gt-app', appKey: 'gt-key', masterSecret: 'gt-master', xiaomi, baseUrl: `http://127.0.0.1:${tp}/v2` } : {},
     logger: quiet,
   });
   const call = (method, path, body, headers = {}) =>
@@ -119,6 +119,7 @@ test('the relay passes a push from Bots on to APNs, encrypted, and the phone rea
     const privacyHtml = await privacy.text();
     assert.match(privacyHtml, /隐私政策[\s\S]*Privacy Policy/);
     assert.match(privacyHtml, /个推（仅 Android，由你选择）[\s\S]*docs\.getui\.com\/privacy[\s\S]*Getui \(Android only, if you choose it\)/);
+    assert.match(privacyHtml, /小米推送（仅小米手机，由你选择）[\s\S]*Xiaomi push \(Xiaomi phones only, if you choose it\)/);
     assert.match(privacyHtml, /检查更新（仅 Android）[\s\S]*api\.github\.com[\s\S]*Update checks \(Android only\)/);
     // The computer: its key; the phone registers with the relay for it.
     const push = createPush({ dir: join(w.tmp, 'bots'), allowHttp: true, logger: quiet });
@@ -220,6 +221,7 @@ test('the relay passes a push on to Getui for an Android phone that chose it', a
     assert.equal(seen.body.settings.ttl, 3 * 86400_000, 'in milliseconds, at most the three days Getui keeps one');
     // Only a pass-through message (Getui shows nothing itself), and only ciphertext in it.
     assert.deepEqual(Object.keys(seen.body.push_message), ['transmission']);
+    assert.equal('push_channel' in seen.body, false, 'no phone maker’s channel unless the relay has one');
     assert.doesNotMatch(JSON.stringify(seen.body), /Atlas|部署/);
     const { e, s } = JSON.parse(seen.body.push_message.transmission);
     assert.equal(s, r.id);
@@ -257,6 +259,72 @@ test('the relay passes a push on to Getui for an Android phone that chose it', a
     w.getui.answer = () => [400, { code: 20001, msg: 'target user is invalid' }];
     await push.send({ kind: 'asks', payload: () => note });
     assert.equal(push.count, 0);
+  } finally {
+    w.close();
+  }
+});
+
+test('with a Xiaomi channel, a phone Getui cannot reach is reminded in fixed words, and nothing is lost when it is refused', async () => {
+  const w = await world({ xiaomi: { channelId: '130', templateId: '1002' } });
+  try {
+    const push = createPush({ dir: join(w.tmp, 'bots'), allowHttp: true, logger: quiet });
+    const vapid = push.info().vapid;
+    const cid = 'e3f004e873f9a5d9e2e006c4a9ca2f5f';
+    const add = async () => {
+      const r = await (await w.call('POST', '/v1/endpoints', { platform: 'getui', token: cid, vapid })).json();
+      const p = phone();
+      push.subscribe({ endpoint: r.endpoint, keys: p.keys, lang: 'zh' });
+      return { ...r, ...p };
+    };
+    const a = await add();
+    const note = { title: 'Atlas 在问你', body: '部署到哪台机器？', kind: 'ask', bot: 'atlas' };
+    assert.equal(await push.send({ kind: 'asks', ttl: 7 * 86400, payload: () => note }), 1);
+    const { body } = w.getui.seen.at(-1);
+    // The app, when Getui reaches it, still gets the notification itself.
+    assert.deepEqual(JSON.parse(decrypt(Buffer.from(JSON.parse(body.push_message.transmission).e, 'base64'), a.priv, a.keys.auth)), note);
+    assert.equal('strategy' in body.settings, false, 'Getui first, Xiaomi only for a phone that is offline: its default');
+    // Xiaomi gets the same words every time and which registration it is; neither what it says nor its ciphertext.
+    const { notification, options } = body.push_channel.android.ups;
+    const { notify_id: notifyId, ...shown } = notification;
+    assert.deepEqual(shown, {
+      ...XIAOMI_NOTICE,
+      click_type: 'intent',
+      intent: `intent://push/notice?#Intent;scheme=dshbots-push;launchFlags=0x4000000;package=com.kadaliao.dshbots;component=com.kadaliao.dshbots/com.kadaliao.dshbots.PushNoticeActivity;S.s=${a.id};end`,
+    });
+    assert.deepEqual(options, { XM: { '/extra.channel_id': '130', '/extra.template_id': '1002', '/extra.template_param': '{}', '/time_to_live': 3 * 86400_000 } });
+    // A newer one replaces the last from the same computer, not another computer's.
+    assert.ok(Number.isInteger(notifyId) && notifyId >= 0 && notifyId <= 2147483647);
+    await push.send({ kind: 'asks', payload: () => note });
+    assert.equal(w.getui.seen.at(-1).body.push_channel.android.ups.notification.notify_id, notifyId);
+    const b = await add();
+    await push.send({ kind: 'asks', payload: () => note });
+    const ids = w.getui.seen.slice(-2).map((x) => x.body.push_channel.android.ups.notification.notify_id);
+    assert.equal(new Set(ids).size, 2);
+    assert.ok(ids.includes(notifyId));
+
+    // One that must not wait gets no notice either.
+    const headers = { authorization: vapidAuthorization(b.endpoint, loadVapid(join(w.tmp, 'bots', 'push-key.pem'))), 'content-encoding': 'aes128gcm' };
+    const post = (ttl) => w.call('POST', `/w/${b.id}`, encrypt(Buffer.from('{}'), b.keys.p256dh, b.keys.auth), { ...headers, ttl });
+    await post('0');
+    assert.equal('push_channel' in w.getui.seen.at(-1).body, false);
+
+    // Refused for the notice (no permission, a wrong template), and with a token that ran out: sent again without it.
+    const before = w.getui.seen.length;
+    const old = w.getui.seen.at(-1).token;
+    w.getui.answer = (req) =>
+      req.headers.token === old ? [401, { code: 10001, msg: 'token is invalid' }] : w.getui.seen.at(-1).body.push_channel ? [400, { code: 20001, msg: 'no permission to push with third classification' }] : null;
+    assert.equal((await post('60')).status, 201);
+    const tried = w.getui.seen.slice(before).map((x) => x.body);
+    assert.deepEqual(tried.map((x) => 'push_channel' in x), [true, true, false]);
+    assert.notEqual(tried[2].request_id, tried[1].request_id);
+    assert.equal(tried[2].push_message.transmission, tried[1].push_message.transmission);
+    // Out of quota: a failure, and the phone stays registered. An id Getui does not know: gone, as without a notice.
+    w.getui.answer = () => [403, { code: 30009, msg: 'over the daily limit' }];
+    assert.equal((await post('60')).status, 429);
+    w.getui.answer = null;
+    assert.equal((await post('60')).status, 201);
+    w.getui.answer = () => [400, { code: 20001, msg: 'target user is invalid' }];
+    assert.equal((await post('60')).status, 410);
   } finally {
     w.close();
   }
