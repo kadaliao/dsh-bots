@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **Answering one question in a chat no longer marks the task's other questions as answered.** With several questions of one task open, clicking an option or replying to one of them in a chat or a thread put your words under every question, and the bot could go on with a wrong answer. Now only the question you reply to is answered, the others go on waiting, and the bot is told which one you meant. What you add in its thread afterwards is only added to the task. Words that point at no question (said in Feishu or Telegram, for example) still answer every question that waits. This holds for questions asked after the update; of those asked before it, the ones without options still work the old way.
+
 ## 0.50.1 — 2026-12-31
 
 - **Fixed: when a Feishu app lacked a permission, bots got no pictures or files, and nobody told you why.** Only the Harness log had a line about it; the bot saw `[image]` and could only ask you to send it again. Now the chat says which permission is missing and links to where you add it, and the bot and the tasks it hands out know the picture was not read, so they do not go looking for it elsewhere. **Once the permission is added and published, send it again and it arrives, with no restart**; it used to take half an hour. The chat context of a message that replies to another one works again just as soon. See [Feishu / Lark](docs/guide.en.md#feishu--lark).

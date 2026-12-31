@@ -5886,6 +5886,74 @@ test('questions of a task: a message that does not say what it answers answers t
   assert.deepEqual(x.got(), ['Blue, on Friday']);
 });
 
+test('questions of a task: a reply in the chat answers the question it replies to, and no other', async (t) => {
+  const x = await askedTwice();
+  t.after(x.dispose);
+  const { api, atlas } = x;
+  // One without options, too.
+  await x.report({ status: 'question', question: 'Who signs it off?', text: 'It needs a name.' });
+  const items = async () => (await api.request('GET', `/messages?bot=${atlas.id}`)).items;
+  const asked = async (q) => (await items()).find((m) => m.ticket === x.id && m.status === 'question' && m.text.startsWith(q));
+  const [logo, friday, name] = [await asked('Which logo?'), await asked('Ship on Friday?'), await asked('Who signs it off?')];
+  assert.equal('reportAt' in name, false, 'the panel is not told');
+  const say = (text, to) => api.request('POST', '/send', { to: atlas.id, text, replyTo: to.id });
+  x.got();
+
+  // An option of the first is clicked: the others wait on, with their options, and the worker knows which one it was.
+  await say('Blue', logo);
+  assert.deepEqual(await x.states(), ['answered', 'waiting', 'waiting']);
+  assert.deepEqual(x.got(), ['The user answers your question "Which logo?":\nBlue']);
+  assert.equal((await asked('Which logo?')).answered, true);
+  assert.equal((await asked('Ship on Friday?')).answered, undefined);
+  // More in the thread of the one that is settled adds to the task.
+  await say('A dark blue', logo);
+  assert.deepEqual(await x.states(), ['answered', 'waiting', 'waiting']);
+  assert.deepEqual(x.got(), ['The user adds this to the task. It answers none of your questions: they still wait.\nA dark blue']);
+  await say('Ada', name);
+  assert.deepEqual(await x.states(), ['answered', 'waiting', 'answered']);
+  assert.deepEqual(x.got(), ['The user answers your question "Who signs it off?":\nAda']);
+  // The last one that waits: the message goes in as it is.
+  await say('Monday', friday);
+  assert.deepEqual(await x.states(), ['answered', 'answered', 'answered']);
+  assert.deepEqual(x.got(), ['Monday']);
+  assert.deepEqual((await x.page()).reports.filter((r) => r.status === 'question').map((r) => r.answer.text), ['Blue', 'Monday', 'Ada']);
+  // With nothing asked, too.
+  await say('Thanks', friday);
+  assert.deepEqual(x.got(), ['Thanks']);
+});
+
+test('questions of a task: in the thread of a settled one, words answer what was asked there since', async (t) => {
+  const x = await askedTwice();
+  t.after(x.dispose);
+  const { api, atlas } = x;
+  const asked = async (q) => (await api.request('GET', `/messages?bot=${atlas.id}`)).items.find((m) => m.ticket === x.id && m.status === 'question' && m.text.startsWith(q));
+  const logo = await asked('Which logo?');
+  const say = (text, to) => api.request('POST', '/send', { to: atlas.id, text, replyTo: to.id });
+  await say('Blue', logo);
+  await x.report({ status: 'question', question: 'How dark?', text: 'How dark?' });
+  const dark = await asked('How dark?');
+  assert.equal(dark.topic, logo.id, 'the task is talked about in the thread now');
+  x.got();
+  // Pointed at the settled one's thread only: the question there is meant, not the one in the chat.
+  await say('Very', logo);
+  assert.deepEqual(await x.states(), ['answered', 'waiting', 'answered']);
+  assert.deepEqual(x.got(), ['The user answers your question "How dark?":\nVery']);
+  // Quoting one that is settled answers nothing.
+  await say('Or less', dark);
+  assert.deepEqual(await x.states(), ['answered', 'waiting', 'answered']);
+  assert.match(x.got().join('\n'), /It answers none of your questions: they still wait\.\nOr less$/);
+});
+
+test('questions of a task: a reply that did not reach the worker leaves its question waiting', async (t) => {
+  const x = await askedTwice();
+  t.after(x.dispose);
+  const { api, atlas } = x;
+  const logo = (await api.request('GET', `/messages?bot=${atlas.id}`)).items.find((m) => m.ticket === x.id && m.status === 'question' && m.text.startsWith('Which logo?'));
+  x.worker.steer = () => { throw new Error('the conversation is gone'); };
+  await api.request('POST', '/send', { to: atlas.id, text: 'Blue', replyTo: logo.id }).catch(() => {});
+  assert.deepEqual(await x.states(), ['waiting', 'waiting']);
+});
+
 test('questions of a task: an answer that did not reach the worker leaves its question waiting (#102)', async (t) => {
   const x = await askedTwice();
   t.after(x.dispose);

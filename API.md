@@ -1075,8 +1075,13 @@ adds to the task:
 
 - a number: only that question is answered, and the message goes in after `The user answers your question "…":`;
 - `null`: every question goes on waiting, and while one does, the message goes in after a line that says so;
-- left out (older clients, and what is written in a chat): every waiting question counts as answered, and the message
-  goes in as it is.
+- left out (older clients): every waiting question counts as answered, and the message goes in as it is.
+
+What is written in a chat has no `answers`. In the panel, a reply (`replyTo` of `send`) to the message that asked a
+question answers that question only. Once it is settled, more words there only add to the task; written in its thread
+without quoting a message, they answer the question that waits in that thread, if there is one. Anything else said to a
+task in a chat, such as in a chat app, counts as the answer to every waiting question. So does what a bot passes on with
+`bot_send_message`, also from a thread it talks in itself.
 
 Refused, with nothing sent or changed (`{ ok: false, reason }`): a question the task did not ask, one answered already,
 one that no longer waits because the task ended or went on without the answer, and any other type. When the message
