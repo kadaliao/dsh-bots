@@ -37,11 +37,17 @@ iPhone 版在 App Store（[DSH Bots](https://apps.apple.com/app/id6843223617)）
 - Dart 一侧：`lib/push/`。每次连上电脑，先到中转登记一次（之后只在令牌变了时更新），再在电脑上订阅（`mobile/push/subscribe`）。
   每台电脑可以单独关通知、选通知种类，在「电脑」页每台电脑的菜单里。删除电脑时注销登记。
 - 没有 Google 服务的安卓手机（国内多数）收不到 FCM。App 发现这种情况，在通知设置里说明，并给两个按钮：「改用个推」和「接到飞书」（Bots 接上飞书后，提问、审批和汇报发到飞书）。
-- 个推（`GetuiPush.kt`）：中转把同一份密文作为透传消息交给个推，`GetuiIntentService` 收到后走同一个 `PushService.show()` 解密显示。只在 App 进程还在时能收到；被系统杀掉后，个推最多留三天，等 App 再启动时送达。没有接各手机厂商的通道。
+- 个推（`GetuiPush.kt`）：中转把同一份密文作为透传消息交给个推，`GetuiIntentService` 收到后走同一个 `PushService.show()` 解密显示。只在 App 进程还在时能收到；被系统杀掉后，个推最多留三天，等 App 再启动时送达。手机厂商的通道只写了小米的（见下面），还没开通。
   - SDK 是闭源的，所以默认完全不运行：它的组件在清单里全部禁用、不导出，用户在通知设置里选了个推并点「同意并使用」才启用；换回谷歌推送就再禁用。
   - 去掉了 SDK 自带的定位、读取电话状态、查询全部应用等权限，去掉了它捆绑的卓信 ID（广告用的设备标识），关掉了按位置和按应用推送、与其他 App 共用连接、IMEI / MAC / IP 等可选采集。升级 SDK 后用 `aapt2 dump permissions` 再核对一次。
   - 应用 ID 写在 `android/getui.properties`（一行 `appId=…`，不进仓库），没有这个文件时 App 里不出现个推。AppKey 和 MasterSecret 只放在中转服务器上（`GETUI_*`）。个推应用名是 `DSHBots`。
   - 先部署中转再发 App：老中转不认识个推，App 会提示「推送中转不支持个推」。
+- 小米推送（个推的 `com.getui.opt:xmp`，也在 `GetuiPush.kt`）：小米、Redmi 手机上 App 没在运行时，由系统显示一条固定的提醒，看不到具体内容。点开后由 `PushNoticeActivity` 按登记编号打开那台电脑的「待处理」。**代码写好了，还没在真机上验证，也还没开通。**
+  - 开通的前提：小米要求 App 先上架小米应用商店，才能启用推送和申请通知类别；私信类通知还要用模板。具体要求和中转的设置见 [relay/README.md](../relay/README.md#reminders-on-xiaomi-phones)。
+  - 小米的 AppID 和 AppKey 写在 `android/getui.properties`（`xiaomiAppId=…`、`xiaomiAppKey=…`），AppSecret 只填进个推后台。缺了任何一个，App 就不提小米，和没有这项功能时一样。**真机验证通过、中转打开之前，不要把它们放进正式包**，否则 App 会说能提醒，实际不会。
+  - 小米 SDK 的组件同样默认全部禁用，用户单独同意后才启用；以前只同意过个推的，继续只用个推，通知设置里会多一个「让小米提醒我」。是否同意过，看这些组件有没有启用。
+  - 适配包会按清单里的 `XIAOMI_APP_ID` 自己去小米注册，所以那两个占位符留空，由 `GetuiPushService` 在同意之后注册。要在 `:pushservice` 进程里注册：小米 SDK 只认自己这个进程发起的注册。
+  - 真机要测：前台、退到后台、从最近任务划掉、重启后没开过 App 各发一条测试通知，看划掉多久后改由小米提醒、会不会重复、点开是否到对应电脑。用 `adb logcat | grep Assist_` 看有没有拿到小米的 token。
 
 Xcode 工程里的扩展 target 是 `ios/add_push_target.rb` 加的（只需运行一次，留着备查）。
 

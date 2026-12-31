@@ -3862,6 +3862,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pushGetuiAgree => 'Agree and use';
 
   @override
+  String get pushViaGetuiXiaomiHint =>
+      'Works without Google services. While the app is not running, Xiaomi reminds you; open the app to see what it is about.';
+
+  @override
+  String get pushXiaomiHint =>
+      'Nothing arrives while the app is not running. On this phone, Xiaomi can remind you then.';
+
+  @override
+  String get pushUseXiaomi => 'Let Xiaomi remind me';
+
+  @override
+  String get pushXiaomiTitle =>
+      'Let Xiaomi remind you while the app is not running?';
+
+  @override
+  String get pushXiaomiBody =>
+      'This is a Xiaomi phone: while the app is not running, Xiaomi can show a reminder in fixed words. Open the app to see what it is about.\n\nFor this the app starts Xiaomi\'s push SDK, which collects this phone\'s manufacturer, model, memory, system version, region, notification settings and device identifiers (OAID, encrypted Android ID), and the version of DSH Bots and whether it is running. Xiaomi sees when you were reminded, not what notifications say.\n\nGoing back to Google turns this off too.';
+
+  @override
+  String get pushXiaomiPrivacy => 'Xiaomi\'s push privacy policy (Chinese)';
+
+  @override
   String get pushRelayNoGetui =>
       'The push relay this computer uses does not deliver through Getui. Update or configure the relay, or go back to Google.';
 

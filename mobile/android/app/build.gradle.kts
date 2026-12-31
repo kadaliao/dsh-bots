@@ -7,6 +7,7 @@ val uploadKey = Properties().apply {
 }
 
 // The Getui app (`appId=…`), when android/getui.properties names it (not committed). Without it, the app offers no Getui.
+// `xiaomiAppId=…` and `xiaomiAppKey=…` add Xiaomi's push for Xiaomi phones; without both, the app does not offer that.
 val getui = Properties().apply {
     rootProject.file("getui.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
@@ -40,6 +41,12 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         manifestPlaceholders["GETUI_APPID"] = getui.getProperty("appId", "").trim()
+        // Where Getui's Xiaomi adapter looks for them, and would register the phone with Xiaomi by itself. Left empty:
+        // GetuiPushService does that, once the person has agreed to it.
+        manifestPlaceholders["XIAOMI_APP_ID"] = ""
+        manifestPlaceholders["XIAOMI_APP_KEY"] = ""
+        manifestPlaceholders["XIAOMI_ID"] = getui.getProperty("xiaomiAppId", "").trim()
+        manifestPlaceholders["XIAOMI_KEY"] = getui.getProperty("xiaomiAppKey", "").trim()
     }
 
     signingConfigs {
@@ -85,6 +92,8 @@ dependencies {
     // device identifier for advertising that the SDK brings along and push does not need.
     implementation("com.getui:gtsdk:3.3.18.0") { exclude(group = "com.zxid.sdk") }
     implementation("com.getui:gtc:3.3.5.0")
+    // Xiaomi's push SDK (7.12.4) and Getui's adapter for it: Xiaomi phones, while the app is not running.
+    implementation("com.getui.opt:xmp:3.3.9")
     implementation("androidx.core:core-ktx:1.18.0")
     testImplementation("junit:junit:4.13.2")
 }

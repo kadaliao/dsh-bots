@@ -55,6 +55,7 @@ void main() {
     await settle(tester);
     expect(find.text(l.pushGetuiBody), findsOneWidget);
     expect(find.text(l.pushGetuiPrivacy), findsOneWidget);
+    expect(find.text(l.pushXiaomiBody), findsNothing);
     await tester.tap(find.text(l.cancel));
     await settle(tester);
     expect(native.via.channel, 'fcm');
@@ -69,5 +70,57 @@ void main() {
     await tester.tap(find.byKey(const Key('push-via-fcm')));
     await settle(tester);
     expect(native.via.channel, 'fcm');
+  });
+
+  /// The sheet of c1 on a Xiaomi phone; [via]: how it gets notifications.
+  Future<(NoGmsPush, AppLocalizations)> onXiaomi(WidgetTester tester, PushChannels via) async {
+    final native = NoGmsPush()..via = via;
+    final api = await openApp(tester, push: native);
+    api.gets['mobile/push'] = () => {'ok': true, 'relay': 'https://relay.test', 'vapid': 'BPub'};
+    final container = ProviderScope.containerOf(tester.element(find.byType(Scaffold).first));
+    await container.read(pushProvider.notifier).sync('c1', api);
+    await settle(tester);
+    final l = AppLocalizations.of(tester.element(find.byType(Scaffold).first));
+    final c = (await container.read(computersProvider.future)).active!;
+    unawaited(showPushSheet(tester.element(find.byType(Scaffold).first), c));
+    await settle(tester);
+    return (native, l);
+  }
+
+  testWidgets('on a Xiaomi phone, agreeing to Getui covers Xiaomi’s push too, which the dialog says', (tester) async {
+    final (native, l) = await onXiaomi(tester, const PushChannels(channel: 'fcm', available: ['fcm', 'getui'], xiaomi: false));
+    expect(find.byKey(const Key('push-use-xiaomi')), findsNothing);
+    await tester.tap(find.byKey(const Key('push-use-getui')));
+    await settle(tester);
+    expect(find.text(l.pushGetuiBody), findsOneWidget);
+    expect(find.text(l.pushXiaomiBody), findsOneWidget);
+    expect(find.text(l.pushXiaomiPrivacy), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('push-getui-agree')));
+    await tester.tap(find.byKey(const Key('push-getui-agree')));
+    await settle(tester);
+    expect((native.via.channel, native.via.xiaomi), ('getui', true));
+    expect(find.text(l.pushViaGetuiXiaomiHint), findsOneWidget);
+    expect(find.byKey(const Key('push-use-xiaomi')), findsNothing);
+  });
+
+  testWidgets('who agreed to Getui before keeps it alone, until they agree to Xiaomi’s push', (tester) async {
+    final (native, l) = await onXiaomi(tester, const PushChannels(channel: 'getui', available: ['fcm', 'getui'], xiaomi: false));
+    expect(find.text(l.pushViaGetuiHint), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('push-use-xiaomi')));
+    await tester.tap(find.byKey(const Key('push-use-xiaomi')));
+    await settle(tester);
+    // Only what is new is asked.
+    expect(find.text(l.pushXiaomiTitle), findsOneWidget);
+    expect(find.text(l.pushXiaomiBody), findsOneWidget);
+    expect(find.text(l.pushGetuiBody), findsNothing);
+    await tester.tap(find.text(l.cancel));
+    await settle(tester);
+    expect((native.via.channel, native.via.xiaomi), ('getui', false));
+    await tester.tap(find.byKey(const Key('push-use-xiaomi')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('push-getui-agree')));
+    await settle(tester);
+    expect((native.via.channel, native.via.xiaomi), ('getui', true));
+    expect(find.byKey(const Key('push-use-xiaomi')), findsNothing);
   });
 }

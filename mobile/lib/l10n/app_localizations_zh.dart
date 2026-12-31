@@ -3641,6 +3641,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pushGetuiAgree => '同意并使用';
 
   @override
+  String get pushViaGetuiXiaomiHint => '不需要谷歌服务。App 没在运行时由小米提醒你，内容要打开 App 看。';
+
+  @override
+  String get pushXiaomiHint => 'App 没在运行时收不到通知。这台手机可以在那时由小米提醒你。';
+
+  @override
+  String get pushUseXiaomi => '让小米提醒我';
+
+  @override
+  String get pushXiaomiTitle => 'App 没在运行时由小米提醒？';
+
+  @override
+  String get pushXiaomiBody =>
+      '这是小米手机：App 没在运行时，可以由小米显示一条固定的提醒，内容要打开 App 看。\n\n为此 App 会启动小米的推送 SDK，由它收集这台手机的厂商、型号、内存、系统版本、归属地、通知栏设置和设备标识（OAID、加密的 Android ID），以及 DSH Bots 的版本和运行状态。小米能看到什么时候提醒过你，看不到通知内容。\n\n换回谷歌推送时，这一项也会停用。';
+
+  @override
+  String get pushXiaomiPrivacy => '小米推送隐私政策';
+
+  @override
   String get pushRelayNoGetui => '这台电脑用的推送中转不支持个推。请升级或配置中转，或者换回谷歌推送。';
 
   @override
