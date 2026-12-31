@@ -909,6 +909,7 @@ Ticket = {
   lastHumanAt?, lastRequesterAt?,      // latest message from a person / from the requester
   nudgedAt?, stalledAt?, remindedAt?,  // watchdog
   retries: number,                     // "continue"s sent after temporary errors in a row
+  hang?: { count, step? },             // turns cancelled in a row because the model did not answer; the seq of the step cancelled last, until its turn ends
   triage?: { at, kind: 'blocked' | 'failed' | 'stalled', rounds, open, session?, key?, readAt?, escalatedAt?, told? },  // Trouble
   parked?: { key, content, source, at, human? }[],  // messages waiting for a worker slot, oldest first
   error?: string,
@@ -1093,6 +1094,15 @@ The 5-minute upkeep (`lib/watchdog.mjs`):
   report or message for `stallMinutes`: one status check (`nudgedAt`); still nothing `stallMinutes` after it:
   `stalledAt`, a `[Stalled]` note to the requester, and its slot is freed. A task waiting on a question or an approval
   is left alone;
+- a `working` task whose Session runs a step that has waited for its model for 20 minutes (`HANG_MINUTES`, not
+  `stallMinutes`): no `assistant/message`, tool event or `step/end` since its `step/start`, and nothing streamed
+  (`agent/assistant-stream`). Messages to the task do not count. The turn is cancelled as Harness's `hook` cause with
+  its inbox kept, `hang.count` goes up, and a `[Recovery]` note starts the next turn, which takes what waited. The second
+  time in a row, the bot's `fallbackModel` takes over once the cancelled turn has ended, as below; without one, or when it
+  hangs too, the task ends as `failed`. A completed turn or opening the task again clears `hang`. Still in the cancelled
+  step at the next pass: `stalledAt`, and its slot is freed. After a plugin update the wait is read from the stored log;
+  one that cannot be read (over 32 MB) is left alone until the next event. So are bots a coding agent's program runs: its
+  own tools run within one step;
 - `agent/error` in a task Session: HTTP 408, 429 or 5xx, a refused, reset or timed-out connection, or a crashed
   inference engine (not quota or billing errors), gets a "continue" after 15, 30 and 60 s (`retries`). When those are used up, or the provider refuses
   the model (quota, balance or key: Harness's `QUOTA`, `ACCOUNT_QUOTA`, `AUTH`, `MISSING_CREDENTIAL`, HTTP 401, 402, 403),

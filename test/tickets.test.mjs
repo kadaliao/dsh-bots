@@ -220,12 +220,13 @@ test('resume: a done or requester-stopped ticket opens again; a person’s stop 
   const done = tickets.create({ text: 'Write the changelog', botId: 'bot-b' });
   tickets.start(done.id);
   tickets.addReport(done.id, { status: 'done', text: 'Written.' });
-  tickets.patch(done.id, { stalledAt: 9, nudgedAt: 8, retries: 2 });
+  tickets.patch(done.id, { stalledAt: 9, nudgedAt: 8, retries: 2, hang: { count: 2, step: 7 } });
   assert.equal(tickets.resume(done.id), done);
   assert.equal(stageOf(done), 'working');
   assert.equal(done.ended, undefined);
   assert.equal(done.stalledAt, undefined);
   assert.equal(done.nudgedAt, undefined);
+  assert.equal(done.hang, undefined);
   assert.equal(done.retries, 0);
 
   const failed = tickets.create({ text: 'Fetch the data', botId: 'bot-b' });
@@ -441,10 +442,10 @@ test('the file round-trips, keeps unknown fields, and heals Thread lists from th
     JSON.stringify({
       version: 1,
       tickets: [
-        { id: 'taaaa0001', botId: 'bot-b', title: 'One', text: 'One', threads: ['slack:T1:C1', 'panel:home-2'], reports: [{ at: 5, status: 'progress', text: 'ok' }, { at: 6, status: 'bogus' }], createdAt: 1, updatedAt: 6 },
+        { id: 'taaaa0001', botId: 'bot-b', title: 'One', text: 'One', threads: ['slack:T1:C1', 'panel:home-2'], reports: [{ at: 5, status: 'progress', text: 'ok' }, { at: 6, status: 'bogus' }], hang: { count: 1, step: 7, more: true }, createdAt: 1, updatedAt: 6 },
         { id: 'taaaa0001', botId: 'bot-z', title: 'Duplicate' },
         { id: 'taaaa0002', title: 'No bot' },
-        { id: 'taaaa0003', botId: 'bot-c', title: 'Old', archivedAt: 50, createdAt: 2, retries: -4, startedAt: 'soon' },
+        { id: 'taaaa0003', botId: 'bot-c', title: 'Old', archivedAt: 50, createdAt: 2, retries: -4, hang: { count: 0 }, startedAt: 'soon' },
       ],
       threads: [{ key: 'slack:T1:C1', kind: 'slack', appKey: 'T1', chatId: 'C1', label: '#dev', tickets: ['tgone0000', 'taaaa0003'], lastAt: 40 }, { key: '' }],
     }),
@@ -459,6 +460,8 @@ test('the file round-trips, keeps unknown fields, and heals Thread lists from th
   const old = healed.get('taaaa0003');
   assert.deepEqual(old.ended, { at: 50, by: 'system', outcome: 'stopped' });
   assert.equal(old.retries, 0);
+  assert.equal(old.hang, undefined);
+  assert.deepEqual(healed.get('taaaa0001').hang, { count: 1, step: 7 });
   assert.equal(old.startedAt, undefined);
   assert.equal(old.sessionId, null);
   assert.deepEqual(old.requester, { kind: 'user' });

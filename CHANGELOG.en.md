@@ -5,6 +5,10 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **Fixed: a task whose model never answered stayed Working for good and kept its place, so later tasks only queued.** Stopping it by hand was the only way out. Now, when a step has waited 20 minutes with nothing from the model, that turn is cancelled and the task starts again; messages sent to it meanwhile are kept. The second time in a row the fallback model takes over, and without one the task is marked failed, gives up its place, and goes to the bot that handed it out first. A long answer still being written and a tool at work are left alone, and bots run by Claude Code or Antigravity are not checked for this. See [The watchdog](docs/guide.en.md#the-watchdog).
+
 ## 0.51.0 — 2026-12-31
 
 - **Approvals have "Allow for this task".** Until now you either pressed Allow once every time, or "Always allow" for one exact command, and a task's commands hardly ever repeat, so it kept asking. Now its tool calls go ahead until the task ends, those already waiting too; other tasks and sub-tasks ask as before, and it stops when the task ends. It is in the panel and in private chats of Feishu and the other chat apps; the phone app has it from version 1.3.0. To take it back early, press **Ask again** on the task's page, or reply "ask again" in the private chat. **Commands that cost money are tool calls too and are no longer asked about**, so approve one at a time if that matters. See [When a tool waits for your approval](docs/guide.en.md#when-a-tool-waits-for-your-approval).
