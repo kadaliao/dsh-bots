@@ -13,7 +13,7 @@ export const HOME = {
     lede: `Bots 是 <a href="${SITE.harness}">DeepSeek Harness</a> 的插件。事情告诉调度员就行：它拆开、分给对口的 bot、盯着做完，再向你汇报一次。`,
     install: '安装 Bots', watch: '看视频教程',
     note: (v) => `免费，MIT 开源。当前版本 <a href="{changelog}">${v}</a>`,
-    tabs: '选一支团队', asked: '你对调度员 Atlas 说', doing: '在做', done: '做完了', idle: '没它的事，歇着', lead: '负责人',
+    tabs: '选一支团队', asked: '你对调度员 Atlas 说', reported: 'Atlas 向你汇报', doing: '在做', done: '做完了', idle: '没它的事，歇着', lead: '负责人',
     example: '对话是示例。四套模板都能一键雇用，也可以自己建 bot、自己组队。', exampleLink: '看看每支团队怎么分工',
     teams: [
       { id: 'opc', name: '一人公司', ask: '下周要发布新版本，帮我安排一下。', report: 'bug 已清零，公告草稿明天给你审。要你决定：新版本定价要不要上调？', bots: [
@@ -60,7 +60,7 @@ export const HOME = {
     lede: `Bots is a plugin for <a href="${SITE.harness}">DeepSeek Harness</a>. Tell the dispatcher what you want; it splits the work, hands it to the right bots, sees it through and reports back once.`,
     install: 'Install Bots', watch: 'Watch the tutorials (in Chinese)',
     note: (v) => `Free and open source under MIT. Current version <a href="{changelog}">${v}</a>`,
-    tabs: 'Pick a team', asked: 'You tell Atlas, the dispatcher', doing: 'Working', done: 'Done', idle: 'Not needed, resting', lead: 'lead',
+    tabs: 'Pick a team', asked: 'You tell Atlas, the dispatcher', reported: 'Atlas reports back', doing: 'Working', done: 'Done', idle: 'Not needed, resting', lead: 'lead',
     example: 'The conversations are examples. All four templates hire in one click, and you can build bots and teams of your own.', exampleLink: 'See how each team splits the work',
     teams: [
       { id: 'opc', name: 'One-person company', ask: 'We release the new version next week. Organise it.', report: 'Bugs cleared, launch draft for your review tomorrow. Your call: do we raise the price?', bots: [

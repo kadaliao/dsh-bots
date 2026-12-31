@@ -240,24 +240,22 @@ const wrapHeadline = (parts, lang) => parts.map((p) => `<span>${p}</span>`).join
 const more = (lang, [slug, label]) => `<a class="more" href="${guidePath(lang, slug)}">${label}</a>`;
 const code = (lang, text) => `<div class="code"><pre><code>${esc(text)}</code></pre><button type="button" class="copy" data-copied="${UI[lang].copied}">${UI[lang].copy}</button></div>`;
 
+/** One team at work, read from top to bottom: what you ask, what each bot does, what comes back to you. */
 function crew(lang, team, h) {
-  const n = team.bots.length;
+  const atlas = `<span class="atlas" style="--c:#7c5cff">${bot('atlas')}</span>`;
   let turn = 0;
-  const tiles = team.bots.map((x) => {
-    const at = x.lead ? 0.5 : x.task ? 1.3 + turn++ * 0.35 : 0;
-    const end = x.lead ? 0 : at + 1.9;
+  const rows = team.bots.map((x) => {
+    const at = x.lead ? 0.3 : x.task ? 0.7 + turn++ * 0.25 : 0;
     const name = `<b>${x.name}</b> ${x.role}${x.lead ? `<i>${h.lead}</i>` : ''}`;
-    const say = x.task
-      ? `<div class="say" style="--at:${at}s"><p class="who">${name}</p><p>${x.task}</p>${x.lead ? '' : `<p class="state" style="--end:${end}s"><span class="doing">${h.doing}</span><span class="done">${x.done ?? h.done}</span></p>`}</div>`
-      : `<div class="say rest"><p class="who">${name}</p><p>${h.idle}</p></div>`;
-    const report = x.lead ? `<div class="say report" style="--at:${(1.3 + (n - 2) * 0.35 + 2.6).toFixed(2)}s"><p>${team.report}</p></div>` : '';
-    return `<li class="tile${x.lead ? ' lead' : ''}${x.task ? '' : ' off'}" style="--c:${x.color};--at:${at}s"><div class="talk">${say}${report}</div>${bot(x.id, { idle: !x.task })}</li>`;
+    const state = x.task && !x.lead ? `<p class="state" style="--end:${(at + 1.2).toFixed(2)}s"><span class="doing">${h.doing}</span><span class="done">${x.done ?? h.done}</span></p>` : '';
+    return `<li class="row${x.task ? '' : ' off'}" style="--c:${x.color};--at:${at.toFixed(2)}s">${bot(x.id, { idle: !x.task })}<div class="say${x.task ? '' : ' rest'}"><div><p class="who">${name}</p><p>${x.task ?? h.idle}</p></div>${state}</div></li>`;
   }).join('\n');
   return `<div class="crew" id="crew-${team.id}" role="tabpanel" aria-labelledby="tab-${team.id}">
-<div class="wrap ask"><svg-atlas></svg-atlas><p><span>${h.asked}</span><q>${team.ask}</q></p></div>
-<ul class="tiles" style="--n:${n}">
-${tiles}
-</ul></div>`.replace('<svg-atlas></svg-atlas>', `<span class="atlas" style="--c:#7c5cff">${bot('atlas')}</span>`);
+<div class="ask">${atlas}<p><span>${h.asked}</span><q>${team.ask}</q></p></div>
+<ul class="rows">
+${rows}
+</ul>
+<div class="ask report" style="--at:${(0.7 + turn * 0.25 + 1.2).toFixed(2)}s">${atlas}<p><span>${h.reported}</span><q>${team.report}</q></p></div></div>`;
 }
 
 async function home(lang) {
@@ -267,15 +265,15 @@ async function home(lang) {
 <div class="pic">${await shot(f.img, lang, { crop: f.crop, sizes: '(max-width: 900px) 100vw, 62vw' })}</div></section>`));
   const logos = await Promise.all(LOGOS.map(async ([id, name]) => `<li><img src="${await webp(`logos/${id}.png`, 128)}" width="56" height="56" alt="" loading="lazy">${name}</li>`));
   const body = `<div class="hero wrap">
-<h1>${wrapHeadline(h.h1, lang)}</h1>
-<div class="pitch"><p class="lede">${h.lede}</p>
+<div class="pitch"><h1>${wrapHeadline(h.h1, lang)}</h1>
+<p class="lede">${h.lede}</p>
 <p class="actions"><a class="btn" href="#install">${h.install}</a><a class="btn quiet" href="${lang === 'zh' ? guidePath('zh', 'videos') : SITE.youtube}">${h.watch}</a></p>
 <p class="note">${h.note(version).replace('{changelog}', logo)}</p></div>
-</div>
-<div class="floor">
-<div class="wrap"><div class="tabs" role="tablist" aria-label="${h.tabs}">${h.teams.map((t, i) => `<button type="button" role="tab" id="tab-${t.id}" aria-controls="crew-${t.id}" aria-selected="${!i}"${i ? ' tabindex="-1"' : ''}>${t.name}</button>`).join('')}</div></div>
+<div class="demo">
+<div class="tabs" role="tablist" aria-label="${h.tabs}">${h.teams.map((t, i) => `<button type="button" role="tab" id="tab-${t.id}" aria-controls="crew-${t.id}" aria-selected="${!i}"${i ? ' tabindex="-1"' : ''}>${t.name}</button>`).join('')}</div>
 ${h.teams.map((t) => crew(lang, t, h)).join('\n')}
-<p class="wrap caption">${h.example} ${more(lang, ['teams', h.exampleLink])}</p>
+<p class="caption">${h.example} ${more(lang, ['teams', h.exampleLink])}</p>
+</div>
 </div>
 <div class="features">
 ${features.join('\n')}
