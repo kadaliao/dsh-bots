@@ -5,6 +5,11 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## 0.50.1 — 2026-12-31
+
+- **Fixed: when a Feishu app lacked a permission, bots got no pictures or files, and nobody told you why.** Only the Harness log had a line about it; the bot saw `[image]` and could only ask you to send it again. Now the chat says which permission is missing and links to where you add it, and the bot and the tasks it hands out know the picture was not read, so they do not go looking for it elsewhere. **Once the permission is added and published, send it again and it arrives, with no restart**; it used to take half an hour. The chat context of a message that replies to another one works again just as soon. See [Feishu / Lark](docs/guide.en.md#feishu--lark).
+- **The Feishu setup steps now name two permissions to check.** The guide and the app's settings said an agent app comes with all it needs, which is not always so. To send and get pictures and files, check that your app has `im:message:readonly` and `im:resource`; if not, add them and publish a version. Text alone is not affected.
+
 ## 0.50.0 — 2026-12-31
 
 - **Phone app 1.2.0: see the command before you approve it, and answer questions one at a time.** What is new here is all in the phone app, so update the app to get it; Bots on the computer works as before. The app still works with an older Bots on the computer, without what that version does not have yet. See [Bots on your phone](docs/guide.en.md#bots-on-your-phone).

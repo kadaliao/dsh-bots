@@ -1108,12 +1108,16 @@ address. The same steps work for Lark; the panel finds out which one your app be
 
 1. Open the developer console at https://open.feishu.cn/app (Lark: https://open.larksuite.com/app). In the
    banner for creating an agent app (创建飞书智能体应用) click **Create now** (立即创建), give it a name and a
-   picture, and click **Create now** again. The bot, the scopes it needs and the long connection for messages
-   come set up, so there are no scopes to add, events to subscribe or versions to publish.
+   picture, and click **Create now** again. The bot and the long connection for messages come set up, so there
+   are no events to subscribe.
 2. The next page shows the **App ID** and **App Secret** (later they are under the app's **Credentials & Basic
    Info**); copy them. Add **Feishu / Lark** under **Apps** (Team & office; not **Feishu Open Platform**) with
    them, connect it to the dispatcher and save. The long connection comes up.
-3. In Feishu, open a chat with the bot (search for the app, or use **Open in Feishu** in the panel) and
+3. Give it the permissions for pictures and files: under the app's **Permissions & Scopes**, look up
+   `im:message:readonly` (reading the pictures and files you send) and `im:resource` (sending you pictures and
+   files), and add the missing ones for the app itself (tenant token). Then create a version and publish it; they
+   work from then on. A new agent app does not always have these two. For text alone you can skip this step.
+4. In Feishu, open a chat with the bot (search for the app, or use **Open in Feishu** in the panel) and
    send the pairing code. For a group, add the bot to the group and @ it.
 
 <details>
@@ -1156,12 +1160,13 @@ comes too: the pictures in the message you reply to, the start of the reply chai
 forwarded chat history are read after your own, ten in all, each named for the message it was in and who sent it, so the
 bot can tell them apart and nobody has to save the picture and send it again. Where a picture was, the text says `[image]`, so a picture that could not be
 read (no `im:message:readonly` permission, too big, another format) still shows the bot that one was there; the
-Harness log says why it was left out.
+Harness log says why it was left out. When the permission is missing, the chat tells you which one and links to where
+you add it. Once it is added and published, send the picture again: there is nothing to restart or wait for.
 
 **Files.** Files a bot hands over with `present` go to Feishu with its reply: a PNG, JPEG, WebP or GIF of up to 10 MB
 shows as a picture, any other file (or a bigger picture) arrives as an attachment, up to 30 MB. When a task's report is
 shown in the chat you asked in, the files its bot handed over come with it, so no bot needs to paste a download link or
-drive the Feishu app on the computer. This needs the `im:resource` permission (an "Agent" app has it already); without
+drive the Feishu app on the computer. This needs the `im:resource` permission (step 3 of the setup above); without
 it, or for a file that is too big or gone, a short note right after says which file did not arrive and why.
 
 It works the other way too: the files you send the bot (a spreadsheet, a PDF, a Word document), and those in the message
@@ -1170,7 +1175,8 @@ you answer, the topic and forwarded chat history, are read from Feishu and saved
 then handed to the bot as file references, as a file of this computer you reference in the panel is: the bot opens it
 with its own tools, work it hands out carries the reference, and the message shows it in the panel and on the phone. At
 most ten per message, each up to 50 MB, with the same `im:message:readonly` permission. A file that could not be read
-still reads `[file: name]` in the text, so the bot knows one was there. Links stay in the text as they are: the bot can
+still reads `[file: name]` in the text, so the bot knows one was there; when the permission is missing, the chat
+tells you how to add it here too. Links stay in the text as they are: the bot can
 open a public web page itself, but not yet a Feishu doc or sheet, which needs a sign-in.
 
 **Chat context.** When your message replies to another one, sits in a topic or reply chain, or is chat

@@ -20,6 +20,8 @@ import {
   splitText,
   toPlainText,
   filesFailedText,
+  mediaDeniedNote,
+  mediaDeniedText,
 } from '../lib/channels.mjs';
 import { askNoticeText } from '../lib/asks.mjs';
 import { catalog } from '../lib/apps.mjs';
@@ -909,6 +911,75 @@ test('images: read through the connector only for a paired person\'s message to 
   await flush();
   assert.deepEqual(s.delivered.at(-1), { bot: 'atlas', header: '[Telegram · Kada]', body: '[image]' });
   assert.ok(s.logs.some((l) => /images of a message were not read: Feishu is down/.test(l)));
+  await s.hub.stopAll();
+});
+
+test('pictures and files the app may not read: the person hears what to give it, the bot and its task that nobody has them', async () => {
+  const s = await paired();
+  const denied = { app: 'feishu', permission: 'im:message:readonly', also: 'im:resource', link: 'https://open.feishu.cn/app/cli_a/auth?q=x' };
+  let lacking = true;
+  s.c.readImages = async (msg) => {
+    if (!lacking) return [{ mediaType: 'image/png', data: Uint8Array.from([0x89, 0x50, 0x4e, 0x47]) }];
+    msg.denied = denied;
+    return [];
+  };
+  s.c.readFiles = async (msg) => {
+    msg.denied = denied;
+    return [];
+  };
+  const note = mediaDeniedNote(denied);
+  assert.match(note, /im:message:readonly/);
+  assert.match(note, /do not look for them elsewhere/);
+  const told = () => s.c.sent.map((m) => m.text).join('\n').split('could not be read').length - 1;
+  // A picture and a file in one message: one note in the chat, one for the bot.
+  s.c.emit(dm('[image] [file: a.pdf]', { images: ['k1'], files: [{ key: 'f1', name: 'a.pdf' }] }));
+  await flush(20);
+  assert.equal(told(), 1);
+  assert.match(s.c.sent.map((m) => m.text).join(' '), /im:message:readonly/);
+  assert.deepEqual(s.delivered.at(-1), { bot: 'atlas', header: '[Telegram · Kada]', body: '[image] [file: a.pdf]', context: note });
+  // A task opened from it carries the note, so nobody goes looking for the picture.
+  const origin = s.hub.noteUserMessage('session-atlas', s.roster[0], 'user', `[Telegram · Kada]\n[image] [file: a.pdf]\n${note}`);
+  assert.equal(origin.context, note);
+  // Several in a row: told once. Sent again later and still refused: told again.
+  s.c.emit(dm('[image]', { images: ['k2'] }));
+  await flush(20);
+  assert.equal(told(), 1);
+  assert.equal(s.delivered.at(-1).context, note, 'the bot knows each time');
+  s.clock.t += 61_000;
+  s.c.emit(dm('[image]', { images: ['k3'], context: [{ kind: 'quoted', who: 'May', text: 'look' }] }));
+  await flush(20);
+  assert.equal(told(), 2);
+  assert.match(s.delivered.at(-1).context, /- May: look\n\[The pictures or files/);
+  // The permission is there: the picture goes with the message, and nothing is said.
+  lacking = false;
+  s.clock.t += 61_000;
+  s.c.emit(dm('[image]', { images: ['k4'] }));
+  await flush(20);
+  assert.equal(told(), 2);
+  assert.equal(s.delivered.at(-1).images.length, 1);
+  assert.equal(s.delivered.at(-1).context, undefined);
+  await s.hub.stopAll();
+});
+
+test('the note about a missing permission names it, links to it, and is in the bot\'s language', async () => {
+  const d = { permission: 'im:message:readonly', also: 'im:resource', link: 'https://open.feishu.cn/app/cli_a/auth?q=x' };
+  const zh = mediaDeniedText({ name: 'Atlas 幕僚长' }, d);
+  assert.match(zh, /没有 im:message:readonly 权限/);
+  assert.match(zh, /\[权限管理\]\(https:\/\/open\.feishu\.cn\/app\/cli_a\/auth\?q=x\)/);
+  assert.match(zh, /创建版本并发布/);
+  const en = mediaDeniedText({ name: 'Atlas' }, { permission: 'im:message:readonly' });
+  assert.match(en, /lacks the permission im:message:readonly/);
+  assert.doesNotMatch(en, /undefined|\]\(/);
+  // In a Feishu group it answers the person's message, in its topic.
+  const s = await threaded();
+  s.conn('feishu').readImages = async (msg) => {
+    msg.denied = d;
+    return [];
+  };
+  s.conn('feishu').emit(group('G1', 'om_2', 'see [image]', { threadId: 'om_1', images: ['img_1'] }));
+  await flush(20);
+  const first = s.conn('feishu').sent[0];
+  assert.deepEqual([first.chatId, first.threadId, first.replyTo], ['G1', 'om_1', 'om_2']);
   await s.hub.stopAll();
 });
 

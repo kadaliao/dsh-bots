@@ -1051,16 +1051,25 @@ test('images: read by message id and image key, each on its own; one that fails,
   await h.c.stop();
 });
 
-test('images without the permission: the message goes on, the advice is logged once, and it stops asking', async () => {
+test('images without the permission: the message says so, the advice is logged once, and they come as soon as it is given', async () => {
+  let allowed = false;
   const platform = fakePlatform({
-    routes: { 'GET /open-apis/im/v1/messages/*': () => reply(400, { code: 99991672, msg: 'Access denied. One of the following scopes is required: [im:message:readonly]' }) },
+    routes: { 'GET /open-apis/im/v1/messages/*': () => (allowed ? bytesReply(PNG_BYTES) : reply(400, { code: 99991672, msg: 'Access denied. One of the following scopes is required: [im:message:readonly]' })) },
   });
   const h = harness({ platform });
   await online(h);
-  assert.deepEqual(await h.c.readImages({ messageId: 'om_a', images: ['img_1'] }), []);
-  assert.deepEqual(await h.c.readImages({ messageId: 'om_b', images: ['img_2'] }), []);
-  assert.equal(platform.of('GET', /\/resources\//).length, 1, 'a missing permission stops the downloads');
+  const denied = { app: 'feishu', permission: 'im:message:readonly', also: 'im:resource', link: `https://open.feishu.cn/app/${APP_ID}/auth?q=im:message:readonly,im:resource&token_type=tenant` };
+  for (const id of ['om_a', 'om_b']) {
+    const msg = { messageId: id, images: ['img_1'] };
+    assert.deepEqual(await h.c.readImages(msg), []);
+    assert.deepEqual(msg.denied, denied);
+  }
   assert.equal(h.logs.filter((l) => /no images/.test(l) && /im:message:readonly/.test(l)).length, 1);
+  // Given a moment later: the next picture arrives, with nothing to wait for.
+  allowed = true;
+  const msg = { messageId: 'om_c', images: ['img_3'] };
+  assert.equal((await h.c.readImages(msg)).length, 1);
+  assert.equal(msg.denied, undefined);
   assertNoSecrets(h);
   await h.c.stop();
 });
@@ -1566,16 +1575,25 @@ test('files: a file message reads as its name and carries its key; readFiles rea
   await h.c.stop();
 });
 
-test('files without the permission: the message goes on, the advice is logged once, and it stops asking', async () => {
+test('files without the permission: the message says so, the advice is logged once, and they come as soon as it is given', async () => {
+  let refusal = 99991672;
   const platform = fakePlatform({
-    routes: { 'GET /open-apis/im/v1/messages/*': () => reply(400, { code: 99991672, msg: 'Access denied. One of the following scopes is required: [im:message:readonly]' }) },
+    routes: { 'GET /open-apis/im/v1/messages/*': () => (refusal ? reply(400, { code: refusal, msg: 'Access denied. One of the following scopes is required: [im:message:readonly]' }) : bytesReply(PNG_BYTES, 'application/octet-stream')) },
   });
   const h = harness({ platform });
   await online(h);
-  assert.deepEqual(await h.c.readFiles({ messageId: 'om_a', files: [{ key: 'file_1', name: 'a.xlsx' }] }), []);
-  assert.deepEqual(await h.c.readFiles({ messageId: 'om_b', files: [{ key: 'file_2', name: 'b.xlsx' }] }), []);
-  assert.equal(platform.of('GET', /\/resources\//).length, 1);
+  const send = async (id) => {
+    const msg = { messageId: id, files: [{ key: 'file_1', name: 'a.xlsx' }] };
+    return { got: await h.c.readFiles(msg), denied: msg.denied?.permission };
+  };
+  assert.deepEqual(await send('om_a'), { got: [], denied: 'im:message:readonly' });
+  assert.deepEqual(await send('om_b'), { got: [], denied: 'im:message:readonly' });
   assert.equal(h.logs.filter((l) => /no files/.test(l) && /im:message:readonly/.test(l)).length, 1);
+  // Refused for something else than the app's own permissions: nothing to tell the person to add.
+  refusal = 230027;
+  assert.deepEqual(await send('om_c'), { got: [], denied: undefined });
+  refusal = 0;
+  assert.deepEqual((await send('om_d')).got.map((f) => f.name), ['a.xlsx']);
   await h.c.stop();
 });
 
@@ -1587,9 +1605,10 @@ test('messageFiles: a file message\'s key and name; nothing for other types', ()
   assert.deepEqual(feishu.messageFiles({ ...apiMsg('e', { type: 'file', content: JSON.stringify({ file_key: 'f', file_name: 'x' }) }), deleted: true }), []);
 });
 
-test('chat context without the permission: the message goes on without it, the advice is logged once, and it stops asking', async () => {
+test('chat context without the permission: the message goes on without it, the advice is logged once, and it comes as soon as it is given', async () => {
+  let allowed = false;
   const platform = fakePlatform({
-    routes: { 'GET /open-apis/im/v1/messages/*': () => reply(400, { code: 99991672, msg: 'Access denied. One of the following scopes is required: [im:message:readonly]' }) },
+    routes: { 'GET /open-apis/im/v1/messages/*': () => (allowed ? reply(200, { code: 0, data: { items: [apiMsg('om_q3', { text: 'the plan' })] } }) : reply(400, { code: 99991672, msg: 'Access denied. One of the following scopes is required: [im:message:readonly]' })) },
   });
   const h = harness({ platform });
   await online(h);
@@ -1597,8 +1616,11 @@ test('chat context without the permission: the message goes on without it, the a
   h.last().push(eventFrame(receive({ text: 'and this', parent: 'om_q2', root: 'om_q2' })));
   await flush(40);
   assert.deepEqual(h.messages.map((m) => [m.text, m.context]), [['about this', undefined], ['and this', undefined]]);
-  assert.equal(platform.of('GET', /^\/open-apis\/im\/v1\/messages\//).length, 1, 'a missing permission stops the look-ups');
   assert.equal(h.logs.filter((l) => /im:message:readonly/.test(l) && /no chat context/.test(l)).length, 1);
+  allowed = true;
+  h.last().push(eventFrame(receive({ text: 'and now', parent: 'om_q3', root: 'om_q3' })));
+  await flush(40);
+  assert.deepEqual(h.messages.at(-1).context.map((x) => [x.kind, x.text]), [['quoted', 'the plan']]);
   assertNoSecrets(h);
   await h.c.stop();
 });
