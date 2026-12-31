@@ -62,7 +62,7 @@ import { handlesFor, packBots, readPack, renameMentions } from './lib/portable.m
 import { CARD_REF_RE, createProjects, PROJECT_ID_RE } from './lib/projects.mjs';
 import { createSops, MAX_TEAM_SOPS } from './lib/sops.mjs';
 import { answerNoteText, assignmentText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
-import { checkTickets, FALLBACK_DELAY_MS, isEmptyResponse, isModelRefusal, isTransient, requesterReminders, retryDelay } from './lib/watchdog.mjs';
+import { checkTickets, FALLBACK_DELAY_MS, isEmptyResponse, isModelRefusal, isTransient, modelWait, requesterReminders, retryDelay } from './lib/watchdog.mjs';
 import { addressedBot, isLiveSubscriber, isPanelThread, isTopicThread, panelThreadKey, panelTopicOf, parseThreadKey, threadLabel, toThreadKey } from './lib/threads.mjs';
 import { searchMessages } from './lib/chat-search.mjs';
 import { cleanDay, createMemory, dreamBotPrompt, dreamSquadPrompt, dreamTeamPrompt, isProjectScope, KINDS as MEMORY_KINDS, languageOf, looksSecret, parseJsonReply, reflectionPrompt, searchTickets, squadOf, squadScope } from './lib/memory.mjs';
@@ -4302,7 +4302,62 @@ export function apply(ctx, config, deps = {}) {
     return 0;
   }
 
-  /** One watchdog pass (the 5-minute sweep): status checks, stalls, and reminders for requesters with nothing left to wait for. */
+  /**
+   * Task Session → its step that waits for the model (`modelWait` in lib/watchdog.mjs), null when none does. No
+   * entry: nothing was heard of it yet since this plugin started, and its stored log says (`readWait`).
+   */
+  const modelWaits = new Map();
+  /** Session → when its model last streamed something: a long answer still being written is no hang. */
+  const streamedAt = new Map();
+  ctx.on('agent/assistant-stream', (payload) => {
+    const sid = payload?.agent?.session?.id;
+    if (sid) streamedAt.set(sid, nowMs());
+  });
+  function waitOf(sessionId) {
+    const wait = modelWaits.get(sessionId);
+    return wait ? { step: wait.step, since: Math.max(wait.since, streamedAt.get(sessionId) ?? 0) } : null;
+  }
+  /** {@link waitOf} for a task at work, from its stored log when need be; null too when that cannot be read. */
+  async function readWait(t) {
+    // A coding agent's program runs its own tools within one step: a long one says nothing.
+    if (cliAgent(modelOfTicket(t, [])?.provider)) return null;
+    if (!modelWaits.has(t.sessionId)) {
+      const events = await readHistory(t.sessionId).catch(() => null);
+      // An event that came meanwhile knows better.
+      if (events && !modelWaits.has(t.sessionId)) modelWaits.set(t.sessionId, events.reduce(modelWait, null));
+    }
+    return waitOf(t.sessionId);
+  }
+
+  /** Task Session → `{model, reason}`: the model its task goes on with once the turn cancelled for a hang has ended. */
+  const switchAfter = new Map();
+  /**
+   * A task's model did not answer: its turn is cancelled, and what waits in its inbox stays. The first time it goes
+   * on in a new turn. Again before a turn completed, its bot's fallback model takes over, or the task fails.
+   */
+  async function restartHung(t, { quietMinutes, wait }, now) {
+    const count = (t.hang?.count ?? 0) + 1;
+    const reason = `the model did not answer for ${quietMinutes} minutes`;
+    const other = count > 1 ? fallbackFor(t) : null;
+    ctx.logger?.info?.(`bots: task ${t.id}: ${reason}, its turn is cancelled`);
+    tickets.patch(t.id, { hang: { count, step: wait.step } });
+    if (other) switchAfter.set(t.sessionId, { model: other, reason });
+    agents()?.get?.(t.sessionId)?.cancel?.({ kind: 'hook', reason: `bots: ${reason} on task ${t.id}` }, { keepInbox: true });
+    if (count === 1) await toTicket(t, { content: [{ type: 'text', text: recoveryNoteText(t, { hung: true }) }], source: sourceFrom(t.requester), key: `hang:${t.id}:${now}` });
+    else if (!other) failTicket(t, reason);
+  }
+  /** A Session went idle: no step waits for its model, and a task cancelled for a hang may change models now. */
+  function hangIdle(sessionId) {
+    modelWaits.delete(sessionId);
+    streamedAt.delete(sessionId);
+    const next = switchAfter.get(sessionId);
+    if (!next) return;
+    switchAfter.delete(sessionId);
+    const t = ticketOf(sessionId);
+    if (t && !t.ended && !retryTimers.has(t.id)) goOnWith(t, next.model, next.reason);
+  }
+
+  /** One watchdog pass (the 5-minute sweep): status checks, stalls, hung models, and reminders for requesters with nothing left to wait for. */
   async function watch(now = nowMs()) {
     const stallMinutes = settings.get().tickets.stallMinutes;
     await triageOverdue(stallMinutes, now);
@@ -4315,19 +4370,27 @@ export function apply(ctx, config, deps = {}) {
       if (stage !== 'working' || askingIn(t.sessionId)) continue;
       const status = agentStatusOf(t.sessionId);
       // A sub-task still working (or waiting for a slot) is this ticket's background work too: it waits for its report.
-      items.push({ ticket: t, stage, agentStatus: status, backgroundJobs: status === 'idle' ? childrenAtWork(t) + (t.sessionId ? await backgroundOf(t.sessionId) : 0) : 0 });
+      items.push({ ticket: t, stage, agentStatus: status, backgroundJobs: status === 'idle' ? childrenAtWork(t) + (t.sessionId ? await backgroundOf(t.sessionId) : 0) : 0, wait: status === 'running' ? await readWait(t) : null });
     }
     for (const action of checkTickets(items, { stallMinutes }, now)) {
       const t = tickets.get(action.ticketId);
       if (!t || t.ended) continue;
+      if (action.wait) {
+        // The others took their time: its model may have answered meanwhile.
+        const wait = waitOf(t.sessionId);
+        if (agentStatusOf(t.sessionId) !== 'running' || wait?.step !== action.wait.step || wait.since !== action.wait.since) continue;
+      }
       try {
         if (action.kind === 'nudge') {
           tickets.patch(t.id, { nudgedAt: now });
           await toTicket(t, { content: [{ type: 'text', text: nudgeText(t) }], source: sourceFrom(t.requester), key: `nudge:${t.id}:${now}` });
+        } else if (action.kind === 'restart') {
+          await restartHung(t, action, now);
         } else {
+          switchAfter.delete(t.sessionId);
           beginTriage(t, 'stalled');
           const stalled = tickets.patch(t.id, { stalledAt: now });
-          store.log({ from: t.botId, to: t.requester?.botId ?? 'user', text: `Task ${t.id} stalled: no report after a status check.`, kind: 'dm', ticket: t.id, status: 'stalled', ...topicFieldsOf(t) });
+          store.log({ from: t.botId, to: t.requester?.botId ?? 'user', text: `Task ${t.id} stalled: ${action.kind === 'stuck' ? 'its model does not answer, and the step could not be cancelled' : 'no report after a status check'}.`, kind: 'dm', ticket: t.id, status: 'stalled', ...topicFieldsOf(t) });
           if (slots.release(t.id)) void pump();
           // A ticket the user asked for has no Session to tell: the panel shows it (attention).
           await tellTrouble(stalled, stalledNoticeText(stalled, cardCtx()), `stalled:${t.id}:${now}`);
@@ -4978,6 +5041,9 @@ export function apply(ctx, config, deps = {}) {
     activity.clear(sessionId);
     heldNotes.delete(sessionId);
     stopping.delete(sessionId);
+    modelWaits.delete(sessionId);
+    streamedAt.delete(sessionId);
+    switchAfter.delete(sessionId);
   }
   /** Kinds of user message that start (or join) a task. */
   const TASK_KINDS = new Set(['user', 'schedule', 'agent-message']);
@@ -5021,6 +5087,8 @@ export function apply(ctx, config, deps = {}) {
         // A ticket Session talks to no one directly: its reports go through bot_send_message, its
         // plain text stays in it (no timeline reply, nothing to a chat app).
         tickets.touch(ticket.id);
+        const wait = modelWait(modelWaits.get(session.id), event);
+        if (wait !== undefined) modelWaits.set(session.id, wait);
         if (event.type === 'user/message') {
           kind = event.data?.source?.kind;
           trigger.set(session.id, kind);
@@ -5033,8 +5101,10 @@ export function apply(ctx, config, deps = {}) {
           addTicketFiles(ticket.id, deliveredOf(session.id, event));
         } else if (event.type === 'turn/end') {
           channels.noteTurnEnd(session.id);
-          // A turn that went through ends a run of temporary errors.
-          if (event.data?.reason?.kind === 'completed' && ticket.retries > 0 && !ticket.ended) tickets.patch(ticket.id, { retries: 0 });
+          // A turn that went through ends a run of temporary errors, and of hangs.
+          if (event.data?.reason?.kind === 'completed' && (ticket.retries > 0 || ticket.hang) && !ticket.ended) tickets.patch(ticket.id, { retries: 0, hang: undefined });
+          // However it ended, the step cancelled for a hang is over.
+          else if (ticket.hang?.step !== undefined && !ticket.ended) tickets.patch(ticket.id, { hang: { count: ticket.hang.count } });
         }
       } else if (event.type === 'user/message') {
         kind = event.data?.source?.kind;
@@ -5296,6 +5366,7 @@ export function apply(ctx, config, deps = {}) {
       if (sid && payload.status === 'idle') activity.clear(sid);
       if (sid && payload.status === 'idle' && openTasks.has(sid)) settleSoon(sid, 300);
       else if (sid && payload.status === 'idle' && memoStale.delete(sid)) memoText.delete(sid);
+      if (sid && payload.status === 'idle') hangIdle(sid);
       if (sid && payload.status === 'idle') ticketIdle(ticketOf(sid));
       if (sid && payload.status === 'idle') triageIdle(sid);
     } catch {
