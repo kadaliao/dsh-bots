@@ -1454,11 +1454,29 @@ abstract class AppLocalizations {
   /// **'Allowing it lets this one call go ahead. You can also decide in the conversation.'**
   String get askApprovalHint;
 
+  /// No description provided for @askApprovalTaskHint.
+  ///
+  /// In en, this message translates to:
+  /// **'“Allow for this task”: none of its tool calls is asked about until the task ends, commands that cost money included. Take it back on the task’s page.'**
+  String get askApprovalTaskHint;
+
   /// No description provided for @approvalAllowOnce.
   ///
   /// In en, this message translates to:
   /// **'Allow once'**
   String get approvalAllowOnce;
+
+  /// No description provided for @approvalAllowTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow for this task'**
+  String get approvalAllowTask;
+
+  /// No description provided for @approvalAskAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask again'**
+  String get approvalAskAgain;
 
   /// No description provided for @approvalReject.
   ///
@@ -1657,6 +1675,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Task started again.'**
   String get taskDidRetry;
+
+  /// No description provided for @taskDidAskAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'You are asked again about this task’s tools.'**
+  String get taskDidAskAgain;
+
+  /// No description provided for @taskToolsAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Tools: not asked until the task ends'**
+  String get taskToolsAllowed;
 
   /// No description provided for @taskModel.
   ///

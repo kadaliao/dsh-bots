@@ -662,7 +662,10 @@
     }
   },
   "askApprovalHint": "Allowing it lets this one call go ahead. You can also decide in the conversation.",
+  "askApprovalTaskHint": "“Allow for this task”: none of its tool calls is asked about until the task ends, commands that cost money included. Take it back on the task’s page.",
   "approvalAllowOnce": "Allow once",
+  "approvalAllowTask": "Allow for this task",
+  "approvalAskAgain": "Ask again",
   "approvalReject": "Reject",
   "askContinued": "{name} went on with other work; your answer still reaches it.",
   "@askContinued": {
@@ -717,6 +720,8 @@
   "taskStop": "Stop",
   "taskDidStop": "Task stopped.",
   "taskDidRetry": "Task started again.",
+  "taskDidAskAgain": "You are asked again about this task’s tools.",
+  "taskToolsAllowed": "Tools: not asked until the task ends",
   "taskModel": "Model",
   "taskModelOwn": "The bot’s own model",
   "taskModelRetry": "Model for the retry",

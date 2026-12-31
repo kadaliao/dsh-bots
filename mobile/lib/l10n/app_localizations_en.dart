@@ -830,7 +830,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'Allowing it lets this one call go ahead. You can also decide in the conversation.';
 
   @override
+  String get askApprovalTaskHint =>
+      '“Allow for this task”: none of its tool calls is asked about until the task ends, commands that cost money included. Take it back on the task’s page.';
+
+  @override
   String get approvalAllowOnce => 'Allow once';
+
+  @override
+  String get approvalAllowTask => 'Allow for this task';
+
+  @override
+  String get approvalAskAgain => 'Ask again';
 
   @override
   String get approvalReject => 'Reject';
@@ -936,6 +946,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taskDidRetry => 'Task started again.';
+
+  @override
+  String get taskDidAskAgain => 'You are asked again about this task’s tools.';
+
+  @override
+  String get taskToolsAllowed => 'Tools: not asked until the task ends';
 
   @override
   String get taskModel => 'Model';

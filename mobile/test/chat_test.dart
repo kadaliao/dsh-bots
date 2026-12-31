@@ -230,6 +230,7 @@ void main() {
     test('an approval is allowed once or rejected', () {
       expect(approvalBody(allow: true), {'outcome': 'allowed-once'});
       expect(approvalBody(allow: false), {'outcome': 'rejected'});
+      expect(approvalBody(allow: true, task: true), {'outcome': 'allowed-once', 'task': true});
     });
 
     test('state: what waits counts an ask on a task once, with its task', () {

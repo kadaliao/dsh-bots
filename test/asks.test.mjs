@@ -54,6 +54,11 @@ test('only a clear word decides a tool approval (0.30)', () => {
   for (const w of ['允许', '允许。', '允许一次', '批准', 'Allow', 'allow once', 'ALLOW!', 'approve']) assert.equal(approvalWord(w), 'allowed-once', w);
   for (const w of ['拒绝', '不允许', 'reject', 'Deny.', "don't allow", 'don’t allow']) assert.equal(approvalWord(w), 'rejected', w);
   for (const w of ['1', 'yes', 'ok', '好', '可以', 'allow it to delete everything', '允许吗？', 'no']) assert.equal(approvalWord(w), null, w);
+  for (const w of ['本任务都允许', '这个任务里都允许。', '总是允许', '总是允许，不要再问我了', '一直允许！别再问了', 'Allow for this task', 'always allow', "Always allow, don't ask me again."]) assert.equal(approvalWord(w), 'task', w);
+  for (const w of ['恢复询问', 'Ask again.']) assert.equal(approvalWord(w), 'again', w);
+  for (const w of ['不要再问我了', '总是允许吗？', '不要总是允许', '总是允许它删除文件', '都允许', 'always allow deleting files', 'allow all']) assert.equal(approvalWord(w), null, w);
+  assert.match(decidedText({ name: 'Forge 开发', handle: 'forge' }, 'task'), /这个任务结束前，Forge 开发 的工具调用直接放行.*会花钱的命令也一样.*没有告诉它你同意花钱.*「恢复询问」/);
+  assert.match(decidedText({ name: 'Forge', handle: 'forge' }, 'task'), /until this task ends.*cost money too.*not told that you agree to spend.*"ask again"/);
   assert.equal(decidedText({ name: 'Forge 开发', handle: 'forge' }, 'allowed-once'), '好的，已允许 Forge 开发 做这一次。');
   assert.equal(decidedText({ name: 'Forge', handle: 'forge' }, 'rejected'), 'Done: rejected, Forge will not do it.');
 });

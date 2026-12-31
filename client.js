@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
     const NS = 'bots';
     const PANEL_ID = 'bots';
     /** The Bots this page is (package.json): the Host says which one it runs, and a stale Host is pointed out. */
-    const BOTS_VERSION = '0.50.1';
+    const BOTS_VERSION = '0.51.0';
     /** The version and GitHub link at the foot of the rail, from the shared update block once apply(ctx) has run. */
     let About = null;
     /** What the page can ask of Harness for a file card (`canPreview`, `previewFile`), once apply(ctx) has run. */
@@ -3970,11 +3970,12 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       const submit = () => (complete ? post(questions.map((q) => item(q, pickOf(q)))) : undefined);
       // A tool waiting for approval (Bots 0.17.2): allowed once or rejected here, or in the conversation.
       const approval = ask.approval && typeof ask.approval === 'object' ? ask.approval : null;
-      const decide = (outcome, always = false) => {
+      // `more`: beyond this one call, `{always: true}` (this exact call for good) or `{task: true}` (its task, until it ends).
+      const decide = (outcome, more = {}) => {
         if (busy) return;
         setBusy(true);
         setError('');
-        postJson(`asks/${encodeURIComponent(ask.id)}/answer`, { outcome, ...(always ? { always: true } : {}) })
+        postJson(`asks/${encodeURIComponent(ask.id)}/answer`, { outcome, ...more })
           .then((r) => {
             if (r?.ok) {
               onAnswered?.();
@@ -4025,9 +4026,10 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
               'div',
               { style: { display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' } },
               // The longer words have a line of their own above the buttons.
-              h('span', { style: { fontSize: SMALL, color: C.muted, flex: approval?.canAlways ? '1 1 100%' : 1, minWidth: 160 } }, t(!approval ? 'askNativeHint' : approval.canAlways ? 'askApprovalAlwaysHint' : 'askApprovalHint')),
+              h('span', { style: { fontSize: SMALL, color: C.muted, flex: approval?.canAlways || approval?.canTask ? '1 1 100%' : 1, minWidth: 160 } }, !approval ? t('askNativeHint') : approval.canAlways || approval.canTask ? [approval.canTask ? t('askApprovalTaskHint') : '', approval.canAlways ? t('askApprovalAlwaysHint') : ''].filter(Boolean).map((s, i) => h('div', { key: i }, s)) : t('askApprovalHint')),
               approval ? h(Btn, { size: 'sm', disabled: busy, onClick: () => decide('rejected'), 'data-dsh-bots-approval-reject': ask.id }, t('approvalReject')) : null,
-              approval?.canAlways ? h(Btn, { size: 'sm', disabled: busy, onClick: () => decide('allowed-once', true), 'data-dsh-bots-approval-always': ask.id }, t('approvalAlways')) : null,
+              approval?.canAlways ? h(Btn, { size: 'sm', disabled: busy, onClick: () => decide('allowed-once', { always: true }), 'data-dsh-bots-approval-always': ask.id }, t('approvalAlways')) : null,
+              approval?.canTask ? h(Btn, { size: 'sm', disabled: busy, onClick: () => decide('allowed-once', { task: true }), 'data-dsh-bots-approval-task': ask.id }, t('approvalTask')) : null,
               approval ? h(Btn, { kind: 'primary', size: 'sm', disabled: busy, onClick: () => decide('allowed-once'), 'data-dsh-bots-approval-allow': ask.id }, t('approvalAllowOnce')) : null,
               env?.canOpen?.()
                 ? h(Btn, { icon: Icon.chat(14), size: 'sm', 'data-dsh-bots-ask-open': ask.sessionId, onClick: () => (env.openSession?.(ask.sessionId) === true ? undefined : setError(t('openFailed'))) }, t('openConversation'))
@@ -7882,6 +7884,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                     fact(t('taskFactFrom'), fromValue, 'from'),
                     v.fallback?.to ? fact(t('taskFactModel'), h('span', { title: str(v.fallback.error) }, t('taskFallback', { model: str(v.fallback.to.model), from: str(v.fallback.from?.model) || t('fallbackOwn') })), 'model')
                       : v.runsOn?.model ? fact(t('taskFactModel'), h('span', { title: `${str(v.runsOn.provider)} · ${str(v.runsOn.model)}` }, modelKey(v.model) === modelKey(v.runsOn) ? t('taskModelChosen', { model: str(v.runsOn.model) }) : str(v.runsOn.model)), 'model') : null,
+                    v.allowTools && !v.ended ? fact(t('taskFactTools'), h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } }, h('span', { title: t('taskToolsAllowedHint') }, t('taskToolsAllowed')), h('button', { type: 'button', className: 'dshb-link', disabled: Boolean(busy), onClick: () => void act('ask-again'), 'data-dsh-bots-ticket-ask-again': id, style: { textDecoration: 'underline', textUnderlineOffset: 3 } }, t('approvalForget'))), 'tools') : null,
                     fact(t('taskFactUpdated'), h('span', { title: fmtDate(toMs(v.updatedAt)) }, fmtAgo(t, v.updatedAt)), 'updated'),
                   ),
                   str(v.text).trim() ? h(Section, { title: t('taskAsked') }, h('div', { className: 'dshb-card', 'data-dsh-bots-ticket-text': true, style: { display: 'flex', flexDirection: 'column', gap: 8 } }, h(Clamp, { t, text: v.text, lines: 8, style: { fontSize: SMALL } }), h(MessageImages, { t, images: imagesOf(v), max: 120 }), h(MessageFiles, { files: filesOf(v) }))) : null,
@@ -16163,6 +16166,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         fallbackHint: 'When a task’s model is out of quota, its key is refused, or it still fails after three retries, the task goes on with this model, once. New tasks start on the model above. Chats and scheduled messages in the bot’s own conversation do not switch.',
         fallbackOwn: 'the bot’s own model',
         taskFactModel: 'Model',
+        taskFactTools: 'Approvals',
+        taskToolsAllowed: 'Not asked until the task ends',
+        taskToolsAllowedHint: 'You allowed all tool calls of this task. It stops when the task ends.',
         taskFallback: 'Went on with the fallback {model} after {from} failed',
         taskModels: 'Models for tasks',
         taskModelsHint: 'Whoever hands this bot a task, usually the dispatcher, may pick one of these for it, going by what you say each is for. When none clearly fits, the task runs on the model above. You can also name one in your message. A task keeps its model to the end.',
@@ -16779,9 +16785,11 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         askApprovalTitle: '{name} is waiting for your approval',
         askApprovalTool: 'Tool: {tool}',
         askApprovalHint: 'Allowing it lets this one call go ahead. You can also decide in the conversation.',
-        askApprovalAlwaysHint: '“Always allow” is for this bot and this exact call only: the same command or arguments, in the same folder. If it runs a script, later changes to that script are allowed too. Take it back on the bot’s Profile.',
+        askApprovalTaskHint: '“Allow for this task”: none of this task’s tool calls is asked about until the task ends, commands that cost money included. Take it back on the task’s page.',
+        askApprovalAlwaysHint: '“Always allow this call” is for this bot and this exact call only: the same command or arguments, in the same folder. If it runs a script, later changes to that script are allowed too. Take it back on the bot’s Profile.',
         approvalFolder: 'in {folder}',
-        approvalAlways: 'Always allow',
+        approvalAlways: 'Always allow this call',
+        approvalTask: 'Allow for this task',
         approvalRules: 'Always allowed',
         approvalRulesHint: 'These exact calls run without asking. Anything that differs by one character, runs in another folder or needs wider access is asked about.',
         approvalForget: 'Ask again',
@@ -17031,6 +17039,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         taskDid_stop: 'Task stopped.',
         taskDid_retry: 'Task started again.',
         taskDid_close: 'Task marked done.',
+        'taskDid_ask-again': 'You are asked again about this task’s tools.',
         taskStopTitle: 'Stop “{title}”?',
         taskStopBody: '{name} stops working on it now. You can retry it later.',
         taskCloseTitle: 'Mark “{title}” done?',
@@ -17824,6 +17833,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         fallbackHint: '任务用的模型额度用完、Key 被拒绝，或重试三次仍然失败时，任务换这个模型接着做，只换一次。新任务仍用上面的模型。和 Bot 的聊天、发到它主会话的定时消息不会切换。',
         fallbackOwn: 'Bot 自己的模型',
         taskFactModel: '模型',
+        taskFactTools: '审批',
+        taskToolsAllowed: '任务结束前不再询问',
+        taskToolsAllowedHint: '你允许了这个任务的所有工具调用，任务结束就失效。',
         taskFallback: '{from} 出错，已换备用模型 {model} 接着做',
         taskModels: '任务可选模型',
         taskModelsHint: '派任务给这个 Bot 时，派任务的一方（通常是调度员）会按你写的说明从这里挑一个；没有明显合适的，就用上面的模型。你也可以在消息里点名用哪个。一个任务从头到尾用同一个模型。',
@@ -18430,9 +18442,11 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         askApprovalTitle: '{name} 在等你批准',
         askApprovalTool: '工具：{tool}',
         askApprovalHint: '允许只放行这一次调用。也可以在对话里决定。',
-        askApprovalAlwaysHint: '「总是允许」只对这个 Bot、这个文件夹里一字不差的同一个操作生效。如果命令会运行脚本，脚本以后改了也会放行。可以在 Bot 的资料页撤销。',
+        askApprovalTaskHint: '「本任务都允许」：这个任务结束前，它的工具调用都不再问你，会花钱的命令也一样。可以在任务页撤销。',
+        askApprovalAlwaysHint: '「总是允许这个操作」只对这个 Bot、这个文件夹里一字不差的同一个操作生效。如果命令会运行脚本，脚本以后改了也会放行。可以在 Bot 的资料页撤销。',
         approvalFolder: '文件夹：{folder}',
-        approvalAlways: '总是允许',
+        approvalAlways: '总是允许这个操作',
+        approvalTask: '本任务都允许',
         approvalRules: '总是允许的操作',
         approvalRulesHint: '这些操作一字不差地重复时直接运行，不再问你。命令差一个字、换了文件夹或要更大的权限，都会重新询问。',
         approvalForget: '恢复询问',
@@ -18682,6 +18696,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         taskDid_stop: '任务已停止。',
         taskDid_retry: '任务已重新开始。',
         taskDid_close: '任务已标为完成。',
+        'taskDid_ask-again': '这个任务的工具调用重新开始问你。',
         taskStopTitle: '停止“{title}”？',
         taskStopBody: '{name} 会马上停下这件事，之后可以重试。',
         taskCloseTitle: '把“{title}”标为完成？',

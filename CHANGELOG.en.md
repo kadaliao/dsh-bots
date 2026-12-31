@@ -5,6 +5,12 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## 0.51.0 — 2026-12-31
+
+- **Approvals have "Allow for this task".** Until now you either pressed Allow once every time, or "Always allow" for one exact command, and a task's commands hardly ever repeat, so it kept asking. Now its tool calls go ahead until the task ends, those already waiting too; other tasks and sub-tasks ask as before, and it stops when the task ends. It is in the panel and in private chats of Feishu and the other chat apps; the phone app has it from version 1.3.0. To take it back early, press **Ask again** on the task's page, or reply "ask again" in the private chat. **Commands that cost money are tool calls too and are no longer asked about**, so approve one at a time if that matters. See [When a tool waits for your approval](docs/guide.en.md#when-a-tool-waits-for-your-approval).
+- **"Always allow" in a private chat is no longer passed on as an ordinary message.** It used to go to the dispatcher, who could take it for a consent to something else, such as spending money. Now it means "allow for this task" when a task waits for your approval; when nothing waits, the bot says that it allowed nothing and what you can do.
+- The old "Always allow" button is now called "Always allow this call"; it does the same.
+
 ## 0.50.1 — 2026-12-31
 
 - **Fixed: when a Feishu app lacked a permission, bots got no pictures or files, and nobody told you why.** Only the Harness log had a line about it; the bot saw `[image]` and could only ask you to send it again. Now the chat says which permission is missing and links to where you add it, and the bot and the tasks it hands out know the picture was not read, so they do not go looking for it elsewhere. **Once the permission is added and published, send it again and it arrives, with no restart**; it used to take half an hour. The chat context of a message that replies to another one works again just as soon. See [Feishu / Lark](docs/guide.en.md#feishu--lark).

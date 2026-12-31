@@ -1121,6 +1121,11 @@ test('a chat hears a tool waiting for approval in the bot\'s language: in a priv
     askNoticeText({ name: 'Forge', handle: 'forge' }, questions, { approval, direct: false }),
     'Forge (@forge) is waiting for your approval in DeepSeek Harness:\n\nWrite SKILL.md outside the workspace\n\nAllow or reject it in DeepSeek Harness (the Bots panel has it too). A reply in a group does not count; in a private chat it does.',
   );
+  // A task's approval offers the whole task; a group is not offered it.
+  const ofTask = { ...approval, canTask: true };
+  assert.match(askNoticeText({ name: 'Builder 开发', handle: 'builder' }, questions, { approval: ofTask }), /回复「允许」，它就做这一次；回复「本任务都允许」，这个任务结束前都不再问你；回复「拒绝」，它就不做。/);
+  assert.match(askNoticeText({ name: 'Forge', handle: 'forge' }, questions, { approval: ofTask }), /Reply "allow" to let it do this once, "allow for this task" to not be asked again until the task ends, or "reject" to stop it\./);
+  assert.doesNotMatch(askNoticeText({ name: 'Forge', handle: 'forge' }, questions, { approval: ofTask, direct: false }), /for this task/);
   // Without text by language, the question's own; a question is answered in the chat.
   assert.match(askNoticeText({ name: 'Builder 开发', handle: 'builder' }, [{ id: 'c1', question: 'Run the tool "bash"' }], { approval: { tool: 'bash' } }), /等你批准：\n\nRun the tool "bash"\n/);
   assert.match(askNoticeText({ name: 'Forge', handle: 'forge' }, [{ id: 'db', question: 'Which database?' }]), /^Forge \(@forge\) asks you:\n\nWhich database\?\n\nReply with your answer\.$/);

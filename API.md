@@ -1039,7 +1039,7 @@ TicketRow = { id, title, botId, stage, requester: { kind: 'bot', botId } | { kin
   need?: { id, title, ref? } /* the request/card this task serves, if any */ }
 TicketView = TicketRow & {
   text, parentId?, children: string[], requesterSessionId: string | null, origin,
-  startedAt?, ended?, error?, archivedAt?, nudgedAt?, stalledAt?, retries? /* when not 0 */, fallback? /* { at, from?, to, error }: on the bot's fallback model now */,
+  startedAt?, ended?, allowTools? /* { at }: its tools run without asking until it ends */, error?, archivedAt?, nudgedAt?, stalledAt?, retries? /* when not 0 */, fallback? /* { at, from?, to, error }: on the bot's fallback model now */,
   runsOn?: { provider, model, reasoningEffort? } /* the model it works on now, or is to start on; absent when only Harness knows */,
   model? /* the one chosen for it */, taskModels? /* its bot's, for a retry to choose from; absent when there are none */,
   sop?: { id, name, steps } /* the SOP it goes by, as it was when the task was opened */,
@@ -1063,6 +1063,7 @@ TicketView = TicketRow & {
 | POST | `tickets/<id>/close` | `{}` | `{ ok, …TicketView }`: ends it as done and cancels its running turn |
 | POST | `tickets/<id>/retry` | `{ model? }` | `{ ok, …TicketView }`: opens it again and hands the assignment over afresh (also one the user stopped). `model`: `provider::model`, one of its bot's [task models](#task-models), or `''` or null for the bot's own; left out, it keeps the one it had. Any other is refused and changes nothing |
 | POST | `tickets/<id>/message` | `{ text, answers?, images?, files? }` | `{ ok, …TicketView }`: the person's message into its Session; an ended task opens again; a queued one gets it added to its assignment. `answers`: which question it answers ([below](#answering-a-question-of-a-task)). For a task that counts toward a card (a sub-task through the task that opened it), the dispatcher's chat logs it as `{ from: 'user', to: <bot>, chat: <dispatcher>, kind: 'user', thread, ticket, need }` (`bots:panel:<id>:<ticket>`), in the dispatcher's thread the task came from (`topic`), else its main chat (`panel:<home>`), and the dispatcher gets a `[follow_up]` note injected; where the task's reports are shown does not change. Any other task logs it as a `dm` with `added: true` |
+| POST | `tickets/<id>/ask-again` | `{}` | `{ ok, …TicketView }`: takes `allowTools` back ([Questions and approvals](#questions-and-approvals)) |
 | GET | `threads/<key>` | key URI-encoded | `{ key, label, kind, tickets: TicketRow[], recent: { at, from, to, who?, text }[] }` (the last 10 timeline messages of that Thread, text ≤ 300 characters) |
 
 An unknown id answers `{ ok: false, reason: 'no such task' }`; an archived task cannot be retried or messaged. A
@@ -1143,11 +1144,22 @@ arguments Bots does not know, more than 2000 characters, or anything that looks 
 a log line. Only `asks/<id>/answer` with `always: true` adds one (`save`, the bots' tools and chat replies cannot), and
 `approvals/forget` removes it.
 
+A task under way can be allowed until it ends (`canTask`, on every approval of an open task's Session): `asks/<id>/answer`
+with `task: true` sets `allowTools: { at }` on the ticket and settles its other waiting approvals `allowed-once` too. Every
+later `approval/request` of that Session settles `allowed-once` with a log line, whatever the tool; sub-tasks and the bot's
+other Sessions still ask. It survives a restart. Whatever ends the task removes it (a `done` report, `stop`, `close`, a
+failure, archiving), so a retry asks anew; `tickets/<id>/ask-again` removes it earlier. The bots' tools cannot set it.
+
+In a private chat (`approvalWord`, `lib/asks.mjs`) "allow" / 允许 and "reject" / 拒绝 decide the one call, "allow for this
+task" / 本任务都允许 and "always allow" / 总是允许 the task. "Always allow" for a call of no task, or with nothing waiting, is
+answered with what it can do and allows nothing; it is never handed on as a message. "Ask again" / 恢复询问 takes back what
+the tasks of that chat were allowed. A group decides nothing.
+
 ```ts
 Ask = { id, botId, sessionId, ticketId?, at, native?: true, continued?: true,
         questions: { id, question, header?, detail?, options?: { label, description? }[], multiSelect? }[],
         approval?: { tool, callId?, display?: { [lang]: text } /* from displayReason */,
-                     call?: { text, folder? } /* a shell command, secrets taken out */, canAlways?: true } }   // oldest first in state.asks
+                     call?: { text, folder? } /* a shell command, secrets taken out */, canAlways?: true, canTask?: true } }   // oldest first in state.asks
 ```
 `native` questions carry only `{ id, question }`. An approval's one question is `{ id: callId | 'approval', question }`,
 the question being `display.en`, else `reason`, else `Run the tool "<tool>"`. `state.bots[].asking` counts those
@@ -1156,7 +1168,7 @@ waiting in a bot's home; task rows and views carry `asking: true` (and `askingAp
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
-| POST | `asks/<id>/answer` | a question: `{ answers: { id, selected: string[], custom? }[] }`; an approval: `{ outcome: 'allowed-once' \| 'rejected', always?: true /* with allowed-once, when canAlways */ }` | `{ ok: true }`, or `{ ok: false, reason }`: unknown or already answered, a `native` question, or an invalid answer (every question needs exactly one item, labels must be offered ones, a single choice takes one option or `custom`, none may be empty) |
+| POST | `asks/<id>/answer` | a question: `{ answers: { id, selected: string[], custom? }[] }`; an approval: `{ outcome: 'allowed-once' \| 'rejected', always?: true /* with allowed-once, when canAlways */, task?: true /* the same, when canTask; not with always */ }` | `{ ok: true }`, or `{ ok: false, reason }`: unknown or already answered, a `native` question, or an invalid answer (every question needs exactly one item, labels must be offered ones, a single choice takes one option or `custom`, none may be empty) |
 | POST | `approvals/forget` | `{ bot, id }` | `{ ok, bot }` |
 
 A panel answer to a question is logged in the timeline as a user message, `"<question>\n→ <answer>"`, with `ticket`

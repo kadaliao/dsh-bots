@@ -682,22 +682,31 @@ Only people you paired can answer.
 
 A tool in a bot's conversation or task can wait for you to allow it, for example a file write outside the workspace or
 a command outside the sandbox. The approval shows as a card above the message box, in the bot's Chat and on the task's
-page, with what the tool wants to do, **Allow once** and **Reject**; deciding in the Harness conversation works too,
-and the first decision counts. The task is marked **Needs your approval** in the task list and in the chat line of the
+page, with what the tool wants to do, **Allow once** and **Reject**, and for a task **Allow for this task**; deciding in
+the Harness conversation works too, and the first decision counts. The task is marked **Needs your approval** in the task list and in the chat line of the
 bot that handed it out, and the watchdog leaves it alone while it waits. When the bot that asked for the task checks on
 it or adds to it, it is told that the task waits for your approval, so it sends you there instead of messaging the task
 again. If the work came from a **private chat** in a chat app, the bot asks you there: reply "allow" and it does this
-once, "reject" and it does not. Only those words count (允许 and 拒绝 too); a number, "yes" or anything else does not,
-and goes to the dispatcher as usual. Work from a **group** is decided in Harness: the group hears once that it waits,
+once, "reject" and it does not; for a task, "allow for this task" works as well. Only those words count (允许, 拒绝 and
+本任务都允许 too); a number, "yes" or anything else does not, and goes to the dispatcher as usual. Work from a **group** is decided in Harness: the group hears once that it waits,
 since anyone there could reply.
 
-The card shows the command to be run and its folder. For one you keep meeting, press **Always allow**: from then on this
-bot runs that exact command, in that folder and with that access, without asking. One character more, another command
+When one task keeps asking, press **Allow for this task**: until it ends, its tool calls go ahead without asking you, and
+those already waiting go ahead too. It is about this one task: the bot's other tasks and the sub-tasks it hands out ask as
+before. It stops when the task is done, stopped or fails, and a task taken up again asks anew. "Always allow" in a private
+chat means the same. It is a permission for tools, and the bot is not told that you agree to spend anything; but a command
+that costs money is a tool call too and is no longer asked about, so approve one at a time if that matters. To take it back
+early, press **Ask again** at **Approvals** on the task's page, or reply "ask again" in that private chat. A bot's own
+conversation and its threads are no tasks, so they do not have it.
+
+The card shows the command to be run and its folder. For one you keep meeting, press **Always allow this call**: from then
+on this bot runs that exact command, in that folder and with that access, without asking. One character more, another command
 appended, another folder or wider access, and it asks again; other bots ask as before. What is remembered is the command
 itself: if it runs a script, later changes to that script are allowed too. **Profile → Approvals** lists what is always
 allowed, and **Ask again** takes it back. Writing and editing files (the content differs every time), commands that look
-like they hold a key or token, and very long ones do not have the button. Only the panel on the computer has it: "allow"
-in a chat app counts once, and the phone app has only **Allow once** for now.
+like they hold a key or token, and very long ones do not have the button. Only the panel on the computer has
+**Always allow this call**; **Allow for this task** is in the panel, in a private chat and in the phone app, from its
+version 1.3.0.
 
 For work that has to finish while nobody is around, such as scheduled tasks or a batch of tasks, turn on
 **Approvals → Approve tools automatically** on the bot's **Profile** page (off by default). Once saved, every tool call
@@ -996,7 +1005,7 @@ on its own, and approve a command once you have read it; the board (including **
 its bottom-bar count, and reviewed-status sync with the web panel), cards and tasks, with a request's history and
 sub-tasks and the model a task runs on; teams,
 bot profiles, scheduled tasks, memory, usage and apps. Some things are still done on the computer: writing SOPs,
-**Always allow** and the models for tasks, undoing a memory consolidation, the office, and exporting or importing bots.
+**Always allow this call** and the models for tasks, undoing a memory consolidation, the office, and exporting or importing bots.
 Deliveries on a card's page and reports on a task's run newest
 first, only the latest open in full; once something was delivered, **What you said** is folded until you tap its
 heading. There is no account to sign up for, and the app follows your

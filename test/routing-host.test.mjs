@@ -2047,7 +2047,7 @@ test('always allow: this bot, this exact command, folder and access, in every co
 
   const first = askShell(h, worker);
   const waitingToo = askShell(h, home);
-  assert.deepEqual(asks()[0].approval, { tool: 'bash', callId: 'c1', call: { text: 'npm run deploy', folder: '/work/site' }, canAlways: true });
+  assert.deepEqual(asks()[0].approval, { tool: 'bash', callId: 'c1', call: { text: 'npm run deploy', folder: '/work/site' }, canAlways: true, canTask: true });
   assert.equal('rule' in asks()[0], false);
   // A chat's answer, or a rejection, keeps nothing.
   assert.equal((await decideRoute(api, asks()[0].id, { outcome: 'rejected', always: true })).ok, false);
@@ -2087,6 +2087,69 @@ test('always allow: this bot, this exact command, folder and access, in every co
   const left = await api.request('POST', '/__dsh_bots/approvals/forget', { bot: forge.id, id: rule.id });
   assert.equal(left.bot.approvalRules, undefined);
   await asksFor(() => askShell(h, home));
+  env.dispose();
+});
+
+test('allow for this task: every tool call of that task until it ends or is taken back; nothing else, and not after it ends', async () => {
+  const env = boot();
+  const { h, api } = env;
+  const forge = api.store.save({ name: 'Forge' });
+  const sid = await api.userSend(api.store.find('atlas'), 'Ship it');
+  const open = async (text) => {
+    const [r] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@forge', text } }] });
+    const t = api.tickets.get(r.ticket.id);
+    return { id: t.id, agent: h.agentsById.get(t.sessionId) };
+  };
+  const one = await open('Deploy it.');
+  const two = await open('Write the notes.');
+  const home = h.agentsById.get(await api.userSend(api.store.get(forge.id), 'Deploy again'));
+  const asks = () => api.state().asks;
+  const view = (id) => api.request('GET', `/__dsh_bots/tickets/${id}`);
+
+  // Offered for a task only, and only with an "allow".
+  const own = approve(h, home, { callId: 'h1' });
+  assert.equal(asks()[0].approval.canTask, undefined);
+  assert.match((await decideRoute(api, asks()[0].id, { outcome: 'allowed-once', task: true })).reason, /only a task under way/);
+  await decideRoute(api, asks()[0].id, { outcome: 'rejected' });
+  assert.equal(await own.out, 'rejected');
+  const first = askShell(h, one.agent);
+  const alongside = approve(h, one.agent, { callId: 'w1' });
+  const other = approve(h, two.agent, { callId: 'w2' });
+  const [ask] = asks();
+  assert.equal(ask.approval.canTask, true);
+  assert.equal((await decideRoute(api, ask.id, { outcome: 'rejected', task: true })).ok, false);
+  assert.equal((await decideRoute(api, ask.id, { outcome: 'allowed-once', task: true, always: true })).ok, false);
+  assert.equal(asks().length, 3);
+
+  assert.deepEqual(await decideRoute(api, ask.id, { outcome: 'allowed-once', task: true }), { ok: true });
+  assert.equal(await first.out, 'allowed-once');
+  assert.equal(await alongside.out, 'allowed-once', 'its other call that waited goes ahead with it');
+  assert.deepEqual(asks().map((a) => a.ticketId), [two.id], 'the same bot in another task still asks');
+  assert.ok((await view(one.id)).allowTools.at > 0);
+  // Any later call of it, whatever it is; no rule is kept with the bot.
+  assert.equal(await askShell(h, one.agent, { command: 'rm -rf dist' }).out, 'allowed-once');
+  assert.equal(await approve(h, one.agent, { callId: 'w3' }).out, 'allowed-once');
+  assert.equal(api.store.get(forge.id).approvalRules, undefined);
+  const stop = new AbortController();
+  stop.abort();
+  assert.equal(await approve(h, one.agent, { callId: 'w4', signal: stop.signal }).out, 'cancelled');
+
+  // Taken back on its page.
+  assert.equal((await api.request('POST', `/__dsh_bots/tickets/${one.id}/ask-again`, {})).allowTools, undefined);
+  approve(h, one.agent, { callId: 'w5' });
+  const again = asks().find((a) => a.ticketId === one.id);
+  await decideRoute(api, again.id, { outcome: 'allowed-once', task: true });
+  // It ends: work taken up again asks anew.
+  await api.request('POST', `/__dsh_bots/tickets/${one.id}/stop`, {});
+  assert.equal(api.tickets.get(one.id).allowTools, undefined);
+  approve(h, one.agent, { callId: 'w6' });
+  assert.equal(asks().find((a) => a.ticketId === one.id).approval.canTask, undefined, 'not offered once it is over');
+  await decideRoute(api, asks().find((a) => a.ticketId === one.id).id, { outcome: 'rejected' });
+  await api.request('POST', `/__dsh_bots/tickets/${one.id}/retry`, {});
+  approve(h, h.agentsById.get(api.tickets.get(one.id).sessionId), { callId: 'w7' });
+  assert.equal(asks().find((a) => a.ticketId === one.id).approval.canTask, true);
+  await decideRoute(api, asks().find((a) => a.ticketId === two.id).id, { outcome: 'rejected' });
+  assert.equal(await other.out, 'rejected');
   env.dispose();
 });
 
@@ -2730,7 +2793,7 @@ test('a tool approval is decided in a private chat by a clear word; not by a num
   const worker = h.agentsById.get(s.ta.sessionId);
   let { out } = approve(h, worker, { displayReason: WRITE_SKILL });
   await settle();
-  assert.equal(s.tg.c.sent.at(-1).text, 'Forge (@forge) is waiting for your approval:\n\nWrite SKILL.md outside the workspace\n\nReply "allow" to let it do this once, or "reject" to stop it. You can also decide in DeepSeek Harness.');
+  assert.equal(s.tg.c.sent.at(-1).text, 'Forge (@forge) is waiting for your approval:\n\nWrite SKILL.md outside the workspace\n\nReply "allow" to let it do this once, "allow for this task" to not be asked again until the task ends, or "reject" to stop it. You can also decide in DeepSeek Harness.');
   const home = s.homeHeard();
   for (const words of ['1', 'yes', 'ok', 'allow it to delete everything']) await s.say(words);
   assert.equal(s.homeHeard(), home + 4, 'anything but a clear word is a message');
@@ -2758,6 +2821,38 @@ test('a tool approval is decided in a private chat by a clear word; not by a num
   s.dispose();
 });
 
+test('"always allow" in a private chat: the whole task it is asked for, and never a message to the dispatcher', async () => {
+  const s = await askedInChat();
+  const { h, api } = s;
+  const worker = h.agentsById.get(s.ta.sessionId);
+  const [home, task] = [s.homeHeard(), s.taskHeard()];
+  // Nothing waits: it says so and allows nothing. A bot would have read it as a consent to something else.
+  assert.match(await s.say("Always allow, don't ask me again"), /^Nothing is waiting for your approval, so this allowed nothing\./);
+  assert.equal(api.tickets.get(s.ta.id).allowTools, undefined);
+  // Two calls of the task wait: one word answers both.
+  const one = approve(h, worker, { displayReason: WRITE_SKILL });
+  const two = approve(h, worker, { callId: 'call-2', displayReason: WRITE_SKILL });
+  await settle();
+  assert.match(s.tg.c.sent.at(-1).text, /"allow for this task" to not be asked again until the task ends/);
+  // Said to a bot that waits for nothing: that one is told, and nothing is allowed.
+  assert.match(await s.say('@atlas always allow'), /^Nothing of Atlas is waiting for your approval/);
+  assert.equal(api.state().asks.length, 2);
+  assert.match(await s.say('总是允许，不要再问我了'), /^Done: until this task ends, the tool calls of Forge go ahead without asking you/);
+  assert.deepEqual([await one.out, await two.out], ['allowed-once', 'allowed-once']);
+  assert.equal(await approve(h, worker, { callId: 'call-3' }).out, 'allowed-once');
+  // Another chat cannot take it back; this one can.
+  await s.say('ask again', {}, '43');
+  assert.ok(api.tickets.get(s.ta.id).allowTools);
+  assert.equal(s.homeHeard(), home + 1, 'there it is an ordinary message');
+  assert.equal(await s.say('恢复询问'), 'Done: you are asked again about the tool calls of Forge.');
+  assert.equal(api.tickets.get(s.ta.id).allowTools, undefined);
+  assert.deepEqual([s.homeHeard(), s.taskHeard()], [home + 1, task], 'nobody was handed any of it');
+  // Nothing to take back: an ordinary message.
+  await s.say('ask again');
+  assert.equal(s.homeHeard(), home + 2);
+  s.dispose();
+});
+
 test('a tool approval of a task from a group is decided in Harness, not by a word in the group (0.30)', async () => {
   const s = await askedInChat();
   const { h, api } = s;
@@ -2770,6 +2865,7 @@ test('a tool approval of a task from a group is decided in Harness, not by a wor
   assert.match(s.tg.c.sent.at(-1).text, /Allow or reject it in DeepSeek Harness \(the Bots panel has it too\)\. A reply in a group does not count; in a private chat it does\.$/);
   await s.say('allow', { ...group, threadId: 'a' });
   await s.say('allow', { ...group, threadId: 'a', repliedTo: `s${s.tg.c.sent.length}` });
+  await s.say('allow for this task', { ...group, threadId: 'a' });
   assert.equal(api.state().asks.length, 1, 'a group never lets a tool run');
   const status = await h.tools.get('bot_ticket').execute({ id: t.id, action: 'status' }, { agent: s.router });
   assert.match(status.text, /Tell the person to answer it there \(the Bots panel shows it on the task\)/);
