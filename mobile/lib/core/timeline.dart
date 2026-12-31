@@ -177,6 +177,7 @@ class Message {
     this.askKey,
     this.answered = false,
     this.stopped = false,
+    this.unread = false,
     this.local = false,
   });
 
@@ -230,6 +231,9 @@ class Message {
   /// The person stopped the bot here: a reply cut short, or a message whose turn said nothing yet.
   final bool stopped;
 
+  /// A reply in the main chat the person has not read yet, on any device.
+  final bool unread;
+
   /// Sent from this phone and not listed by the Host yet.
   final bool local;
 
@@ -267,6 +271,7 @@ class Message {
         askKey: askKey,
         answered: answered,
         stopped: stopped,
+        unread: unread,
         local: local ?? this.local,
       );
 
@@ -308,6 +313,7 @@ class Message {
       askKey: AskKey.parse(m['askKey']),
       answered: jTrue(m['answered']),
       stopped: jTrue(m['stopped']),
+      unread: jTrue(m['unread']),
     );
   }
 }

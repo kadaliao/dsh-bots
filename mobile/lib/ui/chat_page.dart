@@ -87,6 +87,35 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   late String _found = widget.at;
   final _foundKey = GlobalKey();
 
+  /// The latest message is on screen (a chat opens there, unless a search went further back).
+  late bool _atEnd = widget.at.isEmpty;
+
+  Timer? _seenSoon;
+
+  /// In front of the person for a moment, with its latest message on screen: its replies are read.
+  void _markSeen() => _seenSoon ??= Timer(const Duration(milliseconds: 400), () {
+        _seenSoon = null;
+        if (!mounted || !_atEnd || !ref.read(foregroundProvider) || ModalRoute.of(context)?.isCurrent == false) return;
+        unawaited(ref.read(chatProvider(botId).notifier).markSeen());
+      });
+
+  void _toLatest() {
+    if (_found.isEmpty) return;
+    _found = '';
+    _atEnd = true;
+  }
+
+  bool _onScroll(ScrollMetrics m, int depth) {
+    if (depth != 0 || m.axis != Axis.vertical) return false;
+    // The list grows upward: what is before its view is newer.
+    final atEnd = m.extentBefore < 60;
+    if (atEnd != _atEnd) {
+      _atEnd = atEnd;
+      if (atEnd) _markSeen();
+    }
+    return false;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -95,6 +124,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   @override
   void dispose() {
+    _seenSoon?.cancel();
     _text.dispose();
     super.dispose();
   }
@@ -121,7 +151,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   Future<bool> _send(String text, List<ChatImage> images, List<String> files, {String replyTo = ''}) async {
     final l = AppLocalizations.of(context);
-    setState(() => _found = '');
+    setState(_toLatest);
     final r = await ref.read(chatProvider(botId).notifier).send(text, replyTo: replyTo, images: images, files: files);
     if (!r.ok && mounted) _say(r.reason.isNotEmpty ? r.reason : l.sendFailed, error: true);
     return r.ok;
@@ -142,6 +172,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final bot = s?.bot(botId);
     final chat = ref.watch(chatProvider(botId));
     final items = chat.items;
+    // Built again when the app, or this page, comes back to the front.
+    final front = ref.watch(foregroundProvider) && (ModalRoute.of(context)?.isCurrent ?? true);
+    if (front && (chat.listed?.any((m) => m.unread) ?? false)) _markSeen();
     final index = threadIndex(items ?? const [], chat.threads);
     final rows = items == null ? const <ChatRow>[] : chatRows(items, fold: index, quoteOf: (m, prev) => chatQuote(m, prev, index));
     final running = bot?.running ?? false;
@@ -171,11 +204,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     } else {
       final extra = working ? 1 : 0;
       final at = _found.isEmpty ? -1 : rows.indexWhere((r) => r is MessageRow && r.m.id == _found);
-      body = SeekList(
+      final list = SeekList(
         count: rows.length + extra,
         target: at < 0 ? null : rows.length - 1 - at + extra,
         targetKey: _foundKey,
-        onLatest: () => setState(() => _found = ''),
+        onLatest: () => setState(_toLatest),
         builder: (context, i) {
           if (working && i == 0) {
             return WorkingRow(
@@ -205,6 +238,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             onOpenThread: (root) => openThread(context, botId, root),
           );
         },
+      );
+      body = NotificationListener<ScrollMetricsNotification>(
+        onNotification: (n) => _onScroll(n.metrics, n.depth),
+        child: NotificationListener<ScrollNotification>(onNotification: (n) => _onScroll(n.metrics, n.depth), child: list),
       );
     }
     // What the header says it does: working on a task or in a thread counts, as in the list.

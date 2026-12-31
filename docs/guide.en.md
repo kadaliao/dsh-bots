@@ -115,8 +115,8 @@ The software squad could have three, "Bug fix", "Feature" and "Release", each wi
 
 An SOP is text for the lead, not a gate: the lead follows it, and says in its report which step it could not do or
 skipped, and why. The card does not show which step it is at, but sub-task titles start with the step's name, so you can
-follow them under **Tasks**. The phone app cannot write SOPs or choose one for a new card yet, and exporting a bot leaves
-them out. Deleting a team of your own deletes its SOPs.
+follow them under **Tasks**. The phone app (from 1.2.0) can choose one for a new card or one in To do; writing and deleting
+them is done on the computer. Exporting a bot leaves them out. Deleting a team of your own deletes its SOPs.
 
 ## An example (one-person company)
 
@@ -509,7 +509,9 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
   or in a chat app, or what the bot that handed out the task answered for you, images and files included. One message
   that answered several questions stands under each. Of a very long answer the first 4000 characters are kept here; the
   bot got all of it. A question answered in an older version is only marked **Answered**, as what was said was not kept
-  with it. The phone app's task page does not have any of this yet. The newest report comes first
+  with it. From version 1.2.0 the phone app works the same way, with the questions near the
+  top of the task's page rather than above the box. It needs Bots 0.43.0 or later on the computer; an earlier one takes
+  whatever you send as the answer. The newest report comes first
   and is the one shown in full; **Show more** opens an older one. A task with sub-tasks has a **Sub-tasks** button
   in the header, which lists them the way **Tasks** does on a request's page. The button beside its parent or a sub-task
   opens that task's conversation. When the task counts toward a card, what you send it from its page is also
@@ -988,10 +990,14 @@ Public holidays are not known: they count as the day of the week they fall on.
 
 With the **DSH Bots** app (for iPhone on the [App Store](https://apps.apple.com/app/id6843223617), for Android the APK
 on the [releases page](https://github.com/kadaliao/dsh-bots/releases), under the newest `app-v*` release; the `v*` ones are
-the plugin and carry no APK), the phone does what the panel does: chat with
-each bot, send pictures, carry on in threads; answer questions and approve tools; the board (including **To review**,
-its bottom-bar count, and reviewed-status sync with the web panel), cards and tasks; teams,
-bot profiles, scheduled tasks, memory, usage and apps. Deliveries on a card's page and reports on a task's run newest
+the plugin and carry no APK), the phone does what you do most in the panel: chat with
+each bot, send pictures, carry on in threads, with unread replies counted as on the computer; answer questions, each
+on its own, and approve a command once you have read it; the board (including **To review**,
+its bottom-bar count, and reviewed-status sync with the web panel), cards and tasks, with a request's history and
+sub-tasks and the model a task runs on; teams,
+bot profiles, scheduled tasks, memory, usage and apps. Some things are still done on the computer: writing SOPs,
+**Always allow** and the models for tasks, undoing a memory consolidation, the office, and exporting or importing bots.
+Deliveries on a card's page and reports on a task's run newest
 first, only the latest open in full; once something was delivered, **What you said** is folded until you tap its
 heading. There is no account to sign up for, and the app follows your
 phone's light and dark appearance. Tap **Try the demo** on the

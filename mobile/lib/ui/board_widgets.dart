@@ -10,6 +10,7 @@ import '../state/board_state.dart';
 import '../state/providers.dart';
 import 'card_page.dart';
 import 'chat_widgets.dart';
+import 'sop_field.dart';
 
 /// A card's status in the panel's words.
 String needStatusLabel(AppLocalizations l, String status) => switch (status) {
@@ -121,8 +122,7 @@ class BoardCardView extends ConsumerWidget {
                   if (row.ref.isNotEmpty) ...[CardRefChip(row.ref), const SizedBox(width: 8)],
                   if (chip) ...[NeedChip(row), const SizedBox(width: 6)],
                   for (final link in row.links) ...[Text(link.ref, style: TextStyle(fontSize: 11.5, color: cs.primary)), const SizedBox(width: 6)],
-                  const Spacer(),
-                  Text(when, style: faint, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Expanded(child: Text(when, textAlign: TextAlign.end, style: faint, maxLines: 1, overflow: TextOverflow.ellipsis)),
                 ]),
                 const SizedBox(height: 6),
               ],
@@ -138,13 +138,16 @@ class BoardCardView extends ConsumerWidget {
                   child: Row(children: [
                     // A delivered card says "done" by its column.
                     if (row.status != 'done') ...[ReportChip(latest.status), const SizedBox(width: 6)],
-                    Expanded(child: Text(plainPreview(latest.preview), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant))),
+                    Expanded(child: Text(plainPreview(latest.textIn(langOf(context))), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant))),
                   ]),
                 ),
               if (row.failed > 0 && row.status != 'failed')
                 Padding(padding: const EdgeInsets.only(top: 4), child: Text(l.needSomeFailed(row.failed), style: TextStyle(fontSize: 12.5, color: cs.error))),
               if (row.stalled > 0 && row.status == 'working')
                 Padding(padding: const EdgeInsets.only(top: 4), child: Text(l.needSomeStalled(row.stalled), style: TextStyle(fontSize: 12.5, color: warnColor(context)))),
+              // Its own tasks may be done: what it still waits for.
+              if (row.runningSubtasks > 0)
+                Padding(padding: const EdgeInsets.only(top: 4), child: Text(l.needSubtasksRunning(row.runningSubtasks), style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant))),
               // A card in To do that waits for others: which, and whether it will start by itself.
               if (row.status == 'todo' && row.after.isNotEmpty)
                 Padding(
@@ -245,6 +248,7 @@ Future<void> showCardActions(BuildContext context, WidgetRef ref, NeedRow row) a
   );
   if (picked == null || !context.mounted) return;
   if (picked == 'open') return openCard(context, row.id);
+  if (picked == 'start' && sopProblem(l, row).isNotEmpty) return sayRefusal(context, sopProblem(l, row), '');
   if (picked == 'done' && row.open && !await confirmCardDone(context, row)) return;
   if (!context.mounted) return;
   final r = await ref.read(boardProvider.notifier).act(row, picked);

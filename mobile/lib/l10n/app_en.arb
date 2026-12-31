@@ -196,6 +196,14 @@
       }
     }
   },
+  "chatUnread": "{n} unread",
+  "@chatUnread": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "noBots": "No bots yet.",
   "avatarDrawing": "Drawing a new avatar…",
   "botsVersion": "Bots {version} on {computer}",
@@ -645,6 +653,14 @@
       }
     }
   },
+  "approvalFolder": "in {folder}",
+  "@approvalFolder": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
   "askApprovalHint": "Allowing it lets this one call go ahead. You can also decide in the conversation.",
   "approvalAllowOnce": "Allow once",
   "approvalReject": "Reject",
@@ -701,6 +717,29 @@
   "taskStop": "Stop",
   "taskDidStop": "Task stopped.",
   "taskDidRetry": "Task started again.",
+  "taskModel": "Model",
+  "taskModelOwn": "The bot’s own model",
+  "taskModelRetry": "Model for the retry",
+  "taskModelChosen": "{model}, chosen for this task",
+  "@taskModelChosen": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "taskFallback": "Went on with the fallback {model} after {from} failed",
+  "@taskFallback": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      },
+      "from": {
+        "type": "String"
+      }
+    }
+  },
+  "fallbackOwn": "the bot’s own model",
   "taskDidClose": "Task marked done.",
   "taskStopTitle": "Stop “{title}”?",
   "@taskStopTitle": {
@@ -757,6 +796,28 @@
   "taskMessagePlaceholder": "Add to this task…",
   "taskAnswerPlaceholder": "Answer {name}…",
   "@taskAnswerPlaceholder": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskAnswer": "Answer",
+  "taskAnswering": "Answering:",
+  "taskAnswerCancel": "Not an answer: add to the task instead",
+  "taskAnswerChoose": "{n} questions wait for your answer. Tap Answer on one to reply to it; what you send without that only adds to the task.",
+  "@taskAnswerChoose": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "taskWaiting": "Waiting for your answer",
+  "questionAnswered": "Answered",
+  "answerYours": "Your answer",
+  "answerOf": "{name}’s answer",
+  "@answerOf": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -885,6 +946,38 @@
   "needHookWords": "What the script added",
   "needAutoHint": "Titled with your own words: the dispatcher did not restate it.",
   "needResults": "What was delivered",
+  "needHistory": "History",
+  "needHistoryEmpty": "Nothing said about it yet.",
+  "needHistoryFailed": "Could not load its history.",
+  "needHistoryTask": "{name} took on “{title}”",
+  "@needHistoryTask": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "needMessagePlaceholder": "Add to this request…",
+  "needMessageTodo": "This card is in To do: start it, then add to it here.",
+  "needMessageToTask": "Sent to {name}’s task.",
+  "@needMessageToTask": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "needMessageToBot": "Sent to {name}.",
+  "@needMessageToBot": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "needNoResults": "Nothing delivered yet.",
   "cardNoTasks": "No tasks yet.",
   "needTasks": "The tasks behind it ({n})",
@@ -900,6 +993,22 @@
     "placeholders": {
       "name": {
         "type": "String"
+      }
+    }
+  },
+  "needApproval": "{name} waits for your approval:",
+  "@needApproval": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "needSubtasksRunning": "Sub-tasks still in progress: {n}",
+  "@needSubtasksRunning": {
+    "placeholders": {
+      "n": {
+        "type": "int"
       }
     }
   },
@@ -1160,6 +1269,49 @@
   "taskFactFrom": "From",
   "taskFactUpdated": "Last update",
   "taskRelated": "Related tasks",
+  "needSop": "SOP: {name}",
+  "@needSop": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "taskSopHint": "The steps as they were when this task was opened.",
+  "cardSop": "SOP",
+  "cardSopNone": "No SOP chosen",
+  "cardSopHint": "{name}, the team’s lead, takes the card and hands out the steps.",
+  "@cardSopHint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cardSopNoLead": "{name} (no lead)",
+  "@cardSopNoLead": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "needSopGone": "The SOP “{name}” was deleted. Choose another one, or none, to start this card.",
+  "@needSopGone": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "needSopNoLead": "The team of the SOP “{name}” has no lead. Give it one, or choose no SOP, to start this card.",
+  "@needSopNoLead": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "taskParent": "Part of",
   "taskChildren": "Sub-tasks ({n})",
   "@taskChildren": {

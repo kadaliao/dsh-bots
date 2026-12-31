@@ -8,15 +8,21 @@ import '../core/models.dart';
 import '../core/timeline.dart';
 import '../l10n/app_localizations.dart';
 import '../state/board_state.dart';
+import '../state/chat_state.dart';
 import '../state/providers.dart' hide openLink;
 import 'board_widgets.dart';
+import 'card_history.dart';
 import 'chat_page.dart';
 import 'chat_widgets.dart';
+import 'composer.dart';
+import 'manage_widgets.dart';
+import 'sop_field.dart';
 import 'waiting_tab.dart';
 
 /// One card (the panel's `NeedDetail`): its title, status and project; what the person said; its description and what
-/// it was filed with; what waits for them; what it waits for; what was delivered; the tasks behind it. Start it, rename
-/// it, mark it done, drop it, merge it into another, move it to a project, archive or restore it.
+/// it was filed with; what waits for them; what it waits for; what was delivered; the tasks behind it, sub-tasks too.
+/// Start it (by an SOP, when one is chosen), rename it, mark it done, drop it, merge it into another, move it to a
+/// project, archive or restore it; add to it once it has started, and read all that was said about it.
 class CardPage extends ConsumerStatefulWidget {
   const CardPage({super.key, required this.needRef});
 
@@ -30,11 +36,30 @@ class CardPage extends ConsumerStatefulWidget {
 class _CardPageState extends ConsumerState<CardPage> {
   bool _busy = false;
   bool _viewScheduled = false;
+  final _text = TextEditingController();
 
   /// "In your words" shown or folded away by the person; until then it is folded once something was delivered.
   bool? _wordsOpen;
 
   NeedNotifier get _need => ref.read(needProvider(widget.needRef).notifier);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  /// Words about it: to its one task at work, else to the dispatcher, as the Host decides; says who has them.
+  Future<bool> _send(NeedView v, String text, List<ChatImage> images, List<String> files) async {
+    final l = AppLocalizations.of(context);
+    final r = await _need.message(text, images: images, files: files);
+    if (!mounted) return r.refused == null;
+    final s = ref.read(botsProvider).state;
+    final task = [...v.tickets, ...v.subtasks].where((t) => t.id == r.ticket).firstOrNull;
+    final to = s?.bot(task?.botId ?? (r.bot.isNotEmpty ? r.bot : s.primaryId))?.displayName ?? l.dispatcher;
+    sayRefusal(context, r.refused, task != null ? l.needMessageToTask(to) : l.needMessageToBot(to));
+    return r.refused == null;
+  }
 
   void _scheduleViewCheck(ModalRoute<dynamic>? route) {
     if (_viewScheduled) return;
@@ -104,6 +129,8 @@ class _CardPageState extends ConsumerState<CardPage> {
 
   Future<void> _start(NeedView v, List<Bot> mates, Bot? front) async {
     final l = AppLocalizations.of(context);
+    // Its SOP says who takes it: the lead of that team.
+    if (v.row.sop != null) return _run(() => _need.post('start', const {'assignee': ''}), l.cardStarted);
     final who = await _pickAssignee(mates, front);
     if (who == null || !mounted) return;
     await _run(() => _need.post('start', {'assignee': who}), l.cardStarted);
@@ -251,6 +278,10 @@ class _CardPageState extends ConsumerState<CardPage> {
     final asking = v.asking;
     final waits = row.after;
     final wordsOpen = v.results.isEmpty || (_wordsOpen ?? false);
+    final tree = v.taskTree;
+    final talk = ref.watch(cardTalkProvider);
+    final sop = row.sop;
+    final problem = sopProblem(l, row);
 
     // A heading in grey over a white rounded block, as iOS groups a page.
     // With [onToggle], a tap on the heading shows or folds away the block.
@@ -303,7 +334,7 @@ class _CardPageState extends ConsumerState<CardPage> {
     final canClose = (row.open || row.status == 'todo') && !row.archived;
     final start = FilledButton.icon(
       style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-      onPressed: _busy || front == null ? null : () => unawaited(_start(v, mates, front)),
+      onPressed: _busy || front == null || problem.isNotEmpty ? null : () => unawaited(_start(v, mates, front)),
       icon: const Icon(Icons.play_arrow_rounded, size: 22),
       label: Text(l.cardStart),
     );
@@ -329,6 +360,10 @@ class _CardPageState extends ConsumerState<CardPage> {
       label: Text(l.needDrop),
     );
     final actions = <Widget>[
+      if (canStart) SopField(value: sop?.id ?? '', chosen: sop, onChanged: _busy ? null : (id) => unawaited(_run(() => _need.save({'sop': id}), l.cardSaved))),
+      if (canStart && problem.isNotEmpty)
+        Padding(padding: const EdgeInsets.only(top: 6), child: Text(problem, style: TextStyle(fontSize: 13, height: 1.4, color: warnColor(context)))),
+      if (canStart && (sop != null || (ref.watch(sopsProvider).value ?? const <Sop>[]).isNotEmpty)) const SizedBox(height: 12),
       if (canStart) start,
       if (canStart && canClose) const SizedBox(height: 8),
       if (canClose) Row(children: [Expanded(child: done), const SizedBox(width: 8), Expanded(child: drop)]),
@@ -340,6 +375,7 @@ class _CardPageState extends ConsumerState<CardPage> {
       appBar: AppBar(
         title: Text(row.ref.isNotEmpty ? row.ref : l.needs),
         actions: [
+          if (talk) IconButton(tooltip: l.needHistory, icon: const Icon(Icons.history), onPressed: () => unawaited(push<void>(context, CardHistoryPage(id: v.id, label: row.label)))),
           PopupMenuButton<String>(
             tooltip: l.more,
             onSelected: (a) {
@@ -391,6 +427,8 @@ class _CardPageState extends ConsumerState<CardPage> {
                   Text(row.filed ? l.cardFiledWhen(fmtAgo(context, row.createdAt)) : l.needAsked(fmtAgo(context, row.createdAt)), style: faint),
                   if (row.via == 'hook') Text(l.viaChannel(channelName(l, row.via), row.who), style: faint),
                   if (row.status == 'done' && row.endedAt > 0) Text(l.needDelivered(fmtAgo(context, row.endedAt)), style: faint),
+                  if (sop != null && !row.startable) Text(l.needSop(sop.name), style: faint),
+                  if (row.runningSubtasks > 0) Text(l.needSubtasksRunning(row.runningSubtasks), style: faint),
                   for (final link in row.links)
                     InkWell(onTap: link.url.isEmpty ? null : () => unawaited(openLink(link.url)), child: Text(link.ref, style: TextStyle(fontSize: 12.5, color: cs.primary))),
                 ]),
@@ -409,10 +447,15 @@ class _CardPageState extends ConsumerState<CardPage> {
                       Row(children: [
                         PartyAvatar(party: partyOf(l, s, asking.botId), size: 18),
                         const SizedBox(width: 6),
-                        Text(l.needQuestion(partyOf(l, s, asking.botId).name), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                        Expanded(
+                          child: Text(
+                            asking.approval ? l.needApproval(partyOf(l, s, asking.botId).name) : l.needQuestion(partyOf(l, s, asking.botId).name),
+                            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                          ),
+                        ),
                       ]),
                       const SizedBox(height: 6),
-                      Folded(text: asking.preview, lines: 6, child: MarkdownText(asking.preview, style: const TextStyle(fontSize: 13.5))),
+                      Folded(text: asking.textIn(langOf(context)), lines: 6, child: MarkdownText(asking.textIn(langOf(context)), style: const TextStyle(fontSize: 13.5))),
                       const SizedBox(height: 6),
                       FilledButton(onPressed: () => openTask(context, asking.ticket), child: Text(l.needAnswer)),
                     ]),
@@ -435,7 +478,7 @@ class _CardPageState extends ConsumerState<CardPage> {
                         ),
                       ActionChip(avatar: const Icon(Icons.add, size: 16), label: Text(l.afterAdd), onPressed: _busy ? null : () => unawaited(_addWait(v))),
                     ]),
-                    if (waits.isNotEmpty && mates.isNotEmpty)
+                    if (waits.isNotEmpty && mates.isNotEmpty && sop == null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: DropdownButton<String>(
@@ -528,21 +571,33 @@ class _CardPageState extends ConsumerState<CardPage> {
                             ),
                         ]),
                         const SizedBox(height: 6),
-                        Folded(text: r.text, lines: 10, open: i == 0, child: MarkdownText(r.text, style: const TextStyle(fontSize: 15))),
+                        if (r.text.trim().isNotEmpty) Folded(text: r.text, lines: 10, open: i == 0, child: MarkdownText(r.text, style: const TextStyle(fontSize: 15))),
+                        DeliveredCards(files: r.files),
                       ]),
                   ]),
                 ]),
-                section(l.needTasks(v.tickets.length), flush: true, [
-                  if (v.tickets.isEmpty) Padding(padding: const EdgeInsets.all(10), child: Text(l.cardNoTasks, style: faint)),
-                  for (var i = 0; i < v.tickets.length; i++) ...[
-                    if (i > 0) const Divider(indent: 64, height: 1),
-                    TaskRowView(row: v.tickets[i]),
+                // What a task handed on is set in under it: it may be what the card still waits for.
+                section(l.needTasks(tree.length), flush: true, [
+                  if (tree.isEmpty) Padding(padding: const EdgeInsets.all(10), child: Text(l.cardNoTasks, style: faint)),
+                  for (final (i, (task, depth)) in tree.indexed) ...[
+                    if (i > 0) Divider(indent: 64 + 22.0 * depth.clamp(0, 3), height: 1),
+                    Padding(padding: EdgeInsets.only(left: 22.0 * depth.clamp(0, 3)), child: TaskRowView(row: task)),
                   ],
                 ]),
               ],
             ),
           ),
         ),
+        if (talk && row.status == 'todo')
+          SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 14), child: Text(l.needMessageTodo, style: faint)))
+        else if (talk)
+          Composer(
+            controller: _text,
+            placeholder: l.needMessagePlaceholder,
+            filesScope: 'card=1${row.projectId.isEmpty ? '' : '&project=${Uri.encodeQueryComponent(row.projectId)}'}',
+            keepRefused: true,
+            onSend: (text, images, files) => _send(v, text, images, files),
+          ),
       ]),
     );
   }

@@ -132,6 +132,8 @@ class _AskCardState extends ConsumerState<AskCard> {
               Text(approval ? ask.approvalText(lang, q) : q.question, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
               if (approval && (ask.approvalTool ?? '').isNotEmpty)
                 Padding(padding: const EdgeInsets.only(top: 2), child: Text(l.askApprovalTool(ask.approvalTool!), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant))),
+              // What is about to run, and where: its words above may leave that out.
+              if (approval && ask.approvalCall.isNotEmpty) _CallText(text: ask.approvalCall, folder: ask.approvalFolder),
               if (q.detail.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -169,40 +171,13 @@ class _AskCardState extends ConsumerState<AskCard> {
     );
   }
 
-  Widget _option(BuildContext context, AskQuestion q, AskOption o) {
-    final cs = Theme.of(context).colorScheme;
-    final on = !ask.quick && _pickOf(q).selected.contains(o.label);
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Material(
-        color: on ? cs.primary.withValues(alpha: 0.08) : cs.surfaceContainerLow,
-        shape: RoundedRectangleBorder(side: BorderSide(color: on ? cs.primary : cs.outlineVariant), borderRadius: BorderRadius.circular(10)),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: _busy ? null : () => _choose(q, o.label),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (!ask.quick) ...[
-                Icon(
-                  q.multiSelect ? (on ? Icons.check_box : Icons.check_box_outline_blank) : (on ? Icons.radio_button_checked : Icons.radio_button_unchecked),
-                  size: 18,
-                  color: on ? cs.primary : cs.outline,
-                ),
-                const SizedBox(width: 8),
-              ],
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(o.label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                  if (o.description.isNotEmpty) Text(o.description, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
-                ]),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _option(BuildContext context, AskQuestion q, AskOption o) => ChoiceTile(
+        option: o,
+        quick: ask.quick,
+        multiSelect: q.multiSelect,
+        on: !ask.quick && _pickOf(q).selected.contains(o.label),
+        onTap: _busy ? null : () => _choose(q, o.label),
+      );
 
   Widget _ownAnswer(BuildContext context, AskQuestion q) {
     final l = AppLocalizations.of(context);
@@ -226,6 +201,100 @@ class _AskCardState extends ConsumerState<AskCard> {
           const SizedBox(width: 6),
           IconButton.filled(tooltip: l.send, onPressed: _busy || c.text.trim().isEmpty ? null : () => _sendOwn(q), icon: const Icon(Icons.arrow_upward)),
         ],
+      ]),
+    );
+  }
+}
+
+/// One answer a question offers: tapped to answer at once ([quick]), or ticked.
+class ChoiceTile extends StatelessWidget {
+  const ChoiceTile({super.key, required this.option, required this.quick, required this.multiSelect, required this.on, required this.onTap});
+
+  final AskOption option;
+  final bool quick;
+  final bool multiSelect;
+  final bool on;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Material(
+        color: on ? cs.primary.withValues(alpha: 0.08) : cs.surfaceContainerLow,
+        shape: RoundedRectangleBorder(side: BorderSide(color: on ? cs.primary : cs.outlineVariant), borderRadius: BorderRadius.circular(10)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (!quick) ...[
+                Icon(
+                  multiSelect ? (on ? Icons.check_box : Icons.check_box_outline_blank) : (on ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+                  size: 18,
+                  color: on ? cs.primary : cs.outline,
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(option.label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+                  if (option.description.isNotEmpty) Text(option.description, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The command an approval is about, as it would run: read whole (it scrolls when long), with its folder under it.
+class _CallText extends StatefulWidget {
+  const _CallText({required this.text, required this.folder});
+
+  final String text;
+  final String folder;
+
+  @override
+  State<_CallText> createState() => _CallTextState();
+}
+
+class _CallTextState extends State<_CallText> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          constraints: const BoxConstraints(maxHeight: 160),
+          decoration: BoxDecoration(color: cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+          // The bar shows that a long one goes on.
+          child: Scrollbar(
+            controller: _scroll,
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+              child: Text(widget.text, style: TextStyle(fontFamily: theme.platform == TargetPlatform.iOS ? 'Menlo' : 'monospace', fontSize: 12.5, height: 1.5, color: cs.onSurface)),
+            ),
+          ),
+        ),
+        if (widget.folder.isNotEmpty)
+          Padding(padding: const EdgeInsets.only(top: 3), child: Text(AppLocalizations.of(context).approvalFolder(widget.folder), style: TextStyle(fontSize: 12, color: cs.outline))),
       ]),
     );
   }

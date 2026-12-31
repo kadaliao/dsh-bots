@@ -76,6 +76,13 @@ class Attachments extends ChangeNotifier {
     _changed();
   }
 
+  /// What a refused message carried, back in front of anything attached since.
+  void putBack(List<Attached> oldImages, List<String> oldFiles) {
+    images.insertAll(0, oldImages);
+    files.insertAll(0, oldFiles.where((f) => !files.contains(f)));
+    _changed();
+  }
+
   @override
   void dispose() {
     _disposed = true;
@@ -231,6 +238,11 @@ class Composer extends ConsumerStatefulWidget {
     required this.onSend,
     this.quote,
     this.onCancelQuote,
+    this.quoteLabel = '',
+    this.cancelLabel = '',
+    this.hint = '',
+    this.keepRefused = false,
+    this.focusNode,
   });
 
   final TextEditingController controller;
@@ -240,7 +252,20 @@ class Composer extends ConsumerStatefulWidget {
   final String filesScope;
   final ComposerSend onSend;
   final Message? quote;
+
+  /// Null: what is sent answers the quote, whatever the person would rather.
   final VoidCallback? onCancelQuote;
+
+  /// What the quote's line says instead of "Replying to …", and its × instead of "Cancel the reply".
+  final String quoteLabel;
+  final String cancelLabel;
+
+  /// A line above the box, when there is something to say about what is sent from it.
+  final String hint;
+
+  /// What was refused comes back into the box. A chat keeps it among its messages instead, to send again there.
+  final bool keepRefused;
+  final FocusNode? focusNode;
 
   @override
   ConsumerState<Composer> createState() => _ComposerState();
@@ -284,15 +309,25 @@ class _ComposerState extends ConsumerState<Composer> {
     final text = widget.controller.text.trim();
     final images = _att.ready;
     final files = [..._att.files];
+    final kept = [..._att.images];
     setState(() {
       _sending = true;
       widget.controller.clear();
     });
     _att.clear();
+    var sent = false;
     try {
-      await widget.onSend(text, images, files);
+      sent = await widget.onSend(text, images, files);
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) {
+        if (!sent && widget.keepRefused) {
+          // Before anything typed or attached since.
+          final since = widget.controller.text;
+          widget.controller.text = since.isEmpty ? text : '$text\n$since';
+          _att.putBack(kept, files);
+        }
+        setState(() => _sending = false);
+      }
     }
   }
 
@@ -313,16 +348,18 @@ class _ComposerState extends ConsumerState<Composer> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (widget.hint.isNotEmpty)
+                Padding(padding: const EdgeInsets.fromLTRB(8, 0, 0, 8), child: Text(widget.hint, style: TextStyle(fontSize: 12.5, height: 1.4, color: cs.onSurfaceVariant))),
               if (quote != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 0, 0, 6),
                   child: Row(children: [
                     Icon(Icons.reply, size: 16, color: cs.primary),
                     const SizedBox(width: 6),
-                    Text(l.replyingTo(partyOf(l, s, quote.from).name), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
+                    Text(widget.quoteLabel.isNotEmpty ? widget.quoteLabel : l.replyingTo(partyOf(l, s, quote.from).name), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
                     const SizedBox(width: 6),
                     Expanded(child: Text(excerpt(quote.text, 80), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant))),
-                    IconButton(visualDensity: VisualDensity.compact, iconSize: 18, tooltip: l.cancelReply, icon: const Icon(Icons.close), onPressed: widget.onCancelQuote),
+                    if (widget.onCancelQuote != null) IconButton(visualDensity: VisualDensity.compact, iconSize: 18, tooltip: widget.cancelLabel.isNotEmpty ? widget.cancelLabel : l.cancelReply, icon: const Icon(Icons.close), onPressed: widget.onCancelQuote),
                   ]),
                 ),
               AttachmentStrip(att: _att),
@@ -334,6 +371,7 @@ class _ComposerState extends ConsumerState<Composer> {
                     child: TextField(
                       key: const ValueKey('composer-field'),
                       controller: widget.controller,
+                      focusNode: widget.focusNode,
                       minLines: 1,
                       maxLines: 6,
                       textCapitalization: TextCapitalization.sentences,

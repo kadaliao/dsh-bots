@@ -25,7 +25,7 @@ import 'usage_page.dart';
 import 'waiting_tab.dart';
 
 /// The app's version, as pubspec.yaml has it (a test checks they agree).
-const String kAppVersion = '1.1.0';
+const String kAppVersion = '1.2.0';
 
 /// Four tabs as the plan has them: Chat (the bots, then a chat), Waiting (questions and tasks that need the person),
 /// the board (cards by project, and the tasks behind them) and More.
@@ -93,6 +93,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     if (active == null) return const WelcomePage();
     final waiting = ref.watch(botsProvider.select((v) => v.state?.waiting ?? 0));
     final review = ref.watch(botsProvider.select((v) => v.state?.needsReview ?? 0));
+    final unread = ref.watch(botsProvider.select((v) => v.state?.unread ?? 0));
     // The app icon shows what Waiting does; notifications set it while the app is closed.
     ref.listen(botsProvider.select((v) => v.state?.waiting), (_, n) {
       if (n != null) unawaited(ref.read(nativePushProvider)?.setBadge(n).catchError((_) {}));
@@ -126,15 +127,19 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             _seen.add(i);
           }),
           destinations: [
-            NavigationDestination(icon: const Icon(Icons.chat_bubble_outline_rounded), selectedIcon: const Icon(Icons.chat_bubble_rounded), label: l.tabChat),
+            NavigationDestination(
+              icon: _CountBadge(count: unread, child: const Icon(Icons.chat_bubble_outline_rounded)),
+              selectedIcon: _CountBadge(count: unread, child: const Icon(Icons.chat_bubble_rounded)),
+              label: l.tabChat,
+            ),
             NavigationDestination(
               icon: Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.inbox_outlined)),
               selectedIcon: Badge(isLabelVisible: waiting > 0, label: Text('$waiting'), child: const Icon(Icons.inbox)),
               label: l.tabWaiting,
             ),
             NavigationDestination(
-              icon: _ReviewBadge(count: review, child: const Icon(Icons.view_kanban_outlined)),
-              selectedIcon: _ReviewBadge(count: review, child: const Icon(Icons.view_kanban_rounded)),
+              icon: _CountBadge(count: review, child: const Icon(Icons.view_kanban_outlined)),
+              selectedIcon: _CountBadge(count: review, child: const Icon(Icons.view_kanban_rounded)),
               label: l.tabBoard,
             ),
             NavigationDestination(icon: const Icon(Icons.more_horiz_rounded), label: l.tabMore),
@@ -145,10 +150,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 }
 
-/// The review count pill on the Board nav icon: uses the brand accent (distinct from Waiting's red) with a cutout
+/// The count on a nav icon of what is there to read (unread replies, cards to review): uses the brand accent (distinct from Waiting's red) with a cutout
 /// ring matching the navigation bar so it stays crisp over the selected primary-coloured icon.
-class _ReviewBadge extends StatelessWidget {
-  const _ReviewBadge({required this.count, required this.child});
+class _CountBadge extends StatelessWidget {
+  const _CountBadge({required this.count, required this.child});
 
   final int count;
   final Widget child;

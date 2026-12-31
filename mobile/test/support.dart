@@ -1,6 +1,7 @@
 // The fakes and helpers the widget tests share: a Bots that answers from fixtures, its link, the app on a phone's
 // screen.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dsh_bots/core/api.dart';
 import 'package:dsh_bots/core/computer.dart';
@@ -168,10 +169,15 @@ class FakePush implements NativePush {
   Stream<Map<String, String>> taps() => tapped.stream;
 }
 
-Future<FakeApi> openApp(WidgetTester tester, {NativePush? push, String botsVersion = '0.24.0'}) async {
+/// [streaming]: with the event stream, so what changes is told ([tell]) instead of polled for.
+Future<FakeApi> openApp(WidgetTester tester, {NativePush? push, String botsVersion = '0.24.0', bool streaming = false}) async {
   const c = Computer(id: 'c1', name: 'Mac mini', kind: ComputerKind.tailscale, host: '100.1.2.3', port: 7878);
   final m = await storeWith([c]);
   final api = FakeApi(sampleState())..botsVersion = botsVersion;
+  if (streaming) {
+    api.events = StreamController<List<int>>();
+    tell(api, 'hello', {'at': 1, 'botsVersion': botsVersion});
+  }
   // A phone's screen.
   tester.view.physicalSize = const Size(1179, 2556);
   tester.view.devicePixelRatio = 3;
@@ -190,11 +196,20 @@ Future<FakeApi> openApp(WidgetTester tester, {NativePush? push, String botsVersi
   return api;
 }
 
+/// An event on [api]'s stream.
+void tell(FakeApi api, String event, Map<String, Object?> data) => api.events!.add(utf8.encode('event: $event\ndata: ${jsonEncode(data)}\n\n'));
+
 /// Lets pages load without waiting for animations that never end (a spinner, the working clock).
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }
+}
+
+/// Until the word on how the last thing went no longer covers the bottom of the page.
+Future<void> toastGone(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 5));
+  await settle(tester);
 }
 
 Future<MemoryStore> storeWith(List<Computer> list) async {

@@ -73,6 +73,14 @@ void main() {
     expect(find.text('Which day should Brewlog 2.0 launch?'), findsNothing);
     expect(api.world.tickets[DemoWorld.t4]!['stage'], 'done');
 
+    // The approval beside it: allowed with a tap, and gone.
+    await tester.tap(find.text(l.approvalAllowOnce));
+    await settle(tester);
+    expect(tester.takeException(), isNull, reason: 'approve');
+    expect(find.text(l.approvalAllowOnce), findsNothing);
+    expect(api.world.tickets[DemoWorld.t3]!['stage'], 'done');
+    expect(api.world.asks, isEmpty);
+
     // The board: To review holds November revenue and spend (plus BL-3 after answering Compass's question).
     await tester.tap(find.text(l.tabBoard));
     await settle(tester);
@@ -111,6 +119,17 @@ void main() {
 
     expect(api.unknown, isEmpty, reason: 'every read has a demo answer');
     expect(api.world.asks.where((a) => a['botId'] == DemoWorld.compass), isEmpty);
+  });
+
+  test('the demo: an approval can be turned down, and a task lists the one it handed on', () async {
+    final w = DemoWorld(zh: false, catalog: const {'models': []}, templates: const []);
+    final api = DemoApi(w);
+    addTearDown(api.close);
+    final ask = w.asks.firstWhere((a) => a['approval'] is Map);
+    expect(await api.post('asks/${ask['id']}/answer', {'outcome': 'rejected'}), containsPair('ok', true));
+    expect(w.asks, isNot(contains(ask)));
+    expect(((await api.get('tickets/${DemoWorld.t2}'))! as Map).toString(), contains(DemoWorld.t8));
+    expect(w.tickets[DemoWorld.t2]!['children'], [DemoWorld.t8]);
   });
 
   test('the demo in Chinese, and its usage over each range', () {

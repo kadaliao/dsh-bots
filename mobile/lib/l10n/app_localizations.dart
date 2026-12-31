@@ -620,6 +620,12 @@ abstract class AppLocalizations {
   /// **'{n} waiting for your answer'**
   String askingBadge(int n);
 
+  /// No description provided for @chatUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} unread'**
+  String chatUnread(int n);
+
   /// No description provided for @noBots.
   ///
   /// In en, this message translates to:
@@ -1436,6 +1442,12 @@ abstract class AppLocalizations {
   /// **'Tool: {tool}'**
   String askApprovalTool(String tool);
 
+  /// No description provided for @approvalFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'in {folder}'**
+  String approvalFolder(String folder);
+
   /// No description provided for @askApprovalHint.
   ///
   /// In en, this message translates to:
@@ -1646,6 +1658,42 @@ abstract class AppLocalizations {
   /// **'Task started again.'**
   String get taskDidRetry;
 
+  /// No description provided for @taskModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get taskModel;
+
+  /// No description provided for @taskModelOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'The bot’s own model'**
+  String get taskModelOwn;
+
+  /// No description provided for @taskModelRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Model for the retry'**
+  String get taskModelRetry;
+
+  /// No description provided for @taskModelChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'{model}, chosen for this task'**
+  String taskModelChosen(String model);
+
+  /// No description provided for @taskFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Went on with the fallback {model} after {from} failed'**
+  String taskFallback(String model, String from);
+
+  /// No description provided for @fallbackOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'the bot’s own model'**
+  String get fallbackOwn;
+
   /// No description provided for @taskDidClose.
   ///
   /// In en, this message translates to:
@@ -1723,6 +1771,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Answer {name}…'**
   String taskAnswerPlaceholder(String name);
+
+  /// No description provided for @taskAnswer.
+  ///
+  /// In en, this message translates to:
+  /// **'Answer'**
+  String get taskAnswer;
+
+  /// No description provided for @taskAnswering.
+  ///
+  /// In en, this message translates to:
+  /// **'Answering:'**
+  String get taskAnswering;
+
+  /// No description provided for @taskAnswerCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Not an answer: add to the task instead'**
+  String get taskAnswerCancel;
+
+  /// No description provided for @taskAnswerChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} questions wait for your answer. Tap Answer on one to reply to it; what you send without that only adds to the task.'**
+  String taskAnswerChoose(int n);
+
+  /// No description provided for @taskWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for your answer'**
+  String get taskWaiting;
+
+  /// No description provided for @questionAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'Answered'**
+  String get questionAnswered;
+
+  /// No description provided for @answerYours.
+  ///
+  /// In en, this message translates to:
+  /// **'Your answer'**
+  String get answerYours;
+
+  /// No description provided for @answerOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}’s answer'**
+  String answerOf(String name);
 
   /// No description provided for @taskMessageSent.
   ///
@@ -2048,6 +2144,54 @@ abstract class AppLocalizations {
   /// **'What was delivered'**
   String get needResults;
 
+  /// No description provided for @needHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get needHistory;
+
+  /// No description provided for @needHistoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing said about it yet.'**
+  String get needHistoryEmpty;
+
+  /// No description provided for @needHistoryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load its history.'**
+  String get needHistoryFailed;
+
+  /// No description provided for @needHistoryTask.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} took on “{title}”'**
+  String needHistoryTask(String name, String title);
+
+  /// No description provided for @needMessagePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to this request…'**
+  String get needMessagePlaceholder;
+
+  /// No description provided for @needMessageTodo.
+  ///
+  /// In en, this message translates to:
+  /// **'This card is in To do: start it, then add to it here.'**
+  String get needMessageTodo;
+
+  /// No description provided for @needMessageToTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to {name}’s task.'**
+  String needMessageToTask(String name);
+
+  /// No description provided for @needMessageToBot.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to {name}.'**
+  String needMessageToBot(String name);
+
   /// No description provided for @needNoResults.
   ///
   /// In en, this message translates to:
@@ -2071,6 +2215,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} asks:'**
   String needQuestion(String name);
+
+  /// No description provided for @needApproval.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} waits for your approval:'**
+  String needApproval(String name);
+
+  /// No description provided for @needSubtasksRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Sub-tasks still in progress: {n}'**
+  String needSubtasksRunning(int n);
 
   /// No description provided for @needAnswer.
   ///
@@ -2773,6 +2929,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Related tasks'**
   String get taskRelated;
+
+  /// No description provided for @needSop.
+  ///
+  /// In en, this message translates to:
+  /// **'SOP: {name}'**
+  String needSop(String name);
+
+  /// No description provided for @taskSopHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The steps as they were when this task was opened.'**
+  String get taskSopHint;
+
+  /// No description provided for @cardSop.
+  ///
+  /// In en, this message translates to:
+  /// **'SOP'**
+  String get cardSop;
+
+  /// No description provided for @cardSopNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No SOP chosen'**
+  String get cardSopNone;
+
+  /// No description provided for @cardSopHint.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, the team’s lead, takes the card and hands out the steps.'**
+  String cardSopHint(String name);
+
+  /// No description provided for @cardSopNoLead.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} (no lead)'**
+  String cardSopNoLead(String name);
+
+  /// No description provided for @needSopGone.
+  ///
+  /// In en, this message translates to:
+  /// **'The SOP “{name}” was deleted. Choose another one, or none, to start this card.'**
+  String needSopGone(String name);
+
+  /// No description provided for @needSopNoLead.
+  ///
+  /// In en, this message translates to:
+  /// **'The team of the SOP “{name}” has no lead. Give it one, or choose no SOP, to start this card.'**
+  String needSopNoLead(String name);
 
   /// No description provided for @taskParent.
   ///

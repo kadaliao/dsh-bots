@@ -301,6 +301,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String chatUnread(int n) {
+    return '$n 条未读消息';
+  }
+
+  @override
   String get noBots => '还没有 Bot。';
 
   @override
@@ -793,6 +798,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String approvalFolder(String folder) {
+    return '文件夹：$folder';
+  }
+
+  @override
   String get askApprovalHint => '允许只放行这一次调用。也可以在对话里决定。';
 
   @override
@@ -904,6 +914,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taskDidRetry => '任务已重新开始。';
 
   @override
+  String get taskModel => '模型';
+
+  @override
+  String get taskModelOwn => 'Bot 自己的模型';
+
+  @override
+  String get taskModelRetry => '重试用的模型';
+
+  @override
+  String taskModelChosen(String model) {
+    return '$model，为这个任务选的';
+  }
+
+  @override
+  String taskFallback(String model, String from) {
+    return '$from 出错，已换备用模型 $model 接着做';
+  }
+
+  @override
+  String get fallbackOwn => 'Bot 自己的模型';
+
+  @override
   String get taskDidClose => '任务已标为完成。';
 
   @override
@@ -954,6 +986,34 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String taskAnswerPlaceholder(String name) {
     return '回答 $name…';
+  }
+
+  @override
+  String get taskAnswer => '回答';
+
+  @override
+  String get taskAnswering => '正在回复：';
+
+  @override
+  String get taskAnswerCancel => '不是回答，改为补充任务';
+
+  @override
+  String taskAnswerChoose(int n) {
+    return '有 $n 个问题等你回答。点其中一个的「回答」再回复它，直接发送只是给任务补充说明。';
+  }
+
+  @override
+  String get taskWaiting => '等你回答的问题';
+
+  @override
+  String get questionAnswered => '已回答';
+
+  @override
+  String get answerYours => '你的回答';
+
+  @override
+  String answerOf(String name) {
+    return '$name 的回答';
   }
 
   @override
@@ -1136,6 +1196,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get needResults => '交付的结果';
 
   @override
+  String get needHistory => '往来记录';
+
+  @override
+  String get needHistoryEmpty => '还没有往来。';
+
+  @override
+  String get needHistoryFailed => '暂时无法加载往来记录。';
+
+  @override
+  String needHistoryTask(String name, String title) {
+    return '$name 接下了「$title」';
+  }
+
+  @override
+  String get needMessagePlaceholder => '补充点什么…';
+
+  @override
+  String get needMessageTodo => '这张卡还在待办里：先开始，再在这里补充。';
+
+  @override
+  String needMessageToTask(String name) {
+    return '已发给 $name 的任务。';
+  }
+
+  @override
+  String needMessageToBot(String name) {
+    return '已发给 $name。';
+  }
+
+  @override
   String get needNoResults => '还没有交付。';
 
   @override
@@ -1149,6 +1239,16 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String needQuestion(String name) {
     return '$name 在问：';
+  }
+
+  @override
+  String needApproval(String name) {
+    return '$name 等你批准：';
+  }
+
+  @override
+  String needSubtasksRunning(int n) {
+    return '还有 $n 个子任务在进行';
   }
 
   @override
@@ -1545,6 +1645,40 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get taskRelated => '相关任务';
+
+  @override
+  String needSop(String name) {
+    return 'SOP：$name';
+  }
+
+  @override
+  String get taskSopHint => '这个任务创建时的步骤。';
+
+  @override
+  String get cardSop => 'SOP';
+
+  @override
+  String get cardSopNone => '不指定 SOP';
+
+  @override
+  String cardSopHint(String name) {
+    return '这张卡交给团队负责人 $name，由它按步骤分派。';
+  }
+
+  @override
+  String cardSopNoLead(String name) {
+    return '$name（没有负责人）';
+  }
+
+  @override
+  String needSopGone(String name) {
+    return 'SOP「$name」已删除。改选别的 SOP 或不指定，才能开始这张卡。';
+  }
+
+  @override
+  String needSopNoLead(String name) {
+    return 'SOP「$name」所属的团队没有负责人。先指定负责人，或者不指定 SOP，才能开始这张卡。';
+  }
 
   @override
   String get taskParent => '所属任务';

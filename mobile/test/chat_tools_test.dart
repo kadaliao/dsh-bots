@@ -340,10 +340,10 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('Ship the release'));
       await settle(tester);
-      expect(find.byType(KeyCard), findsOneWidget, reason: 'the latest report\'s only');
+      expect(find.byType(KeyCard), findsOneWidget, reason: 'the latest question\'s only, as this Bots does not say which wait');
       await tester.tap(find.text('Tell it to go on'));
       await settle(tester);
-      expect(api.posts.where((p) => p.$1 == 'tickets/tfail0001/message').single.$2, {'text': 'Brave Search is set up now. Please go on.'});
+      expect(api.posts.where((p) => p.$1 == 'tickets/tfail0001/message').single.$2, {'text': 'Brave Search is set up now. Please go on.', 'answers': t0 + min});
       await tester.pumpWidget(const SizedBox());
     });
   });

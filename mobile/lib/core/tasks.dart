@@ -28,6 +28,7 @@ class TicketRow {
     this.askingApproval = false,
     this.triage = false,
     this.moot = false,
+    this.parentId = '',
   });
 
   final String id;
@@ -57,6 +58,9 @@ class TicketRow {
   /// It is blocked, failed or stuck, but what it was for is over: nobody needs to deal with it.
   final bool moot;
 
+  /// The task that handed it on, among a card's sub-tasks (`NeedView.subtasks`); empty in other lists.
+  final String parentId;
+
   bool get open => !kFinished.contains(stage);
 
   /// Retried from the panel: one that failed, got stuck or was stopped.
@@ -85,21 +89,152 @@ class TicketRow {
       askingApproval: jTrue(m['askingApproval']),
       triage: jTrue(m['triage']),
       moot: jTrue(m['moot']),
+      parentId: jStr(m['parentId']),
     );
   }
 }
 
 class TaskReport {
-  const TaskReport({required this.at, required this.status, required this.text, this.files = const [], this.askKey, this.answered = false});
+  const TaskReport({
+    required this.at,
+    required this.status,
+    required this.text,
+    this.files = const [],
+    this.askKey,
+    this.question = '',
+    this.waiting = false,
+    this.answered = false,
+    this.options = const [],
+    this.multiSelect = false,
+    this.answeredAt = 0,
+    this.answer,
+  });
 
   final int at;
   final String status;
   final String text;
   final List<Delivered> files;
 
-  /// The key it asks for, and whether the person has written to the task since.
+  /// The key it asks for.
   final AskKey? askKey;
+
+  /// What a question asks, in a line; '' unless its bot named it. [text] starts with it.
+  final String question;
+
+  /// How a question stands (Bots 0.43): it waits for the person, or was answered. Neither when its task ended first.
+  final bool waiting;
   final bool answered;
+
+  /// The answers a question offers.
+  final List<AskOption> options;
+  final bool multiSelect;
+
+  /// What answered it, and when (Bots 0.43); null for one answered before Bots kept that.
+  final int answeredAt;
+  final TaskAnswer? answer;
+
+  /// [text] without the line it asks: the background.
+  String get background {
+    final t = text.trim();
+    return question.isNotEmpty && t.startsWith(question) ? t.substring(question.length).trim() : t;
+  }
+
+  static TaskReport? parse(Object? v) {
+    if (v is! Map) return null;
+    final r = jMap(v);
+    return TaskReport(
+      at: jMs(r['at']),
+      status: jStr(r['status']),
+      text: jStr(r['text']),
+      files: Delivered.list(r['files']),
+      askKey: AskKey.parse(r['askKey']),
+      question: jStr(r['question']).trim(),
+      waiting: jTrue(r['waiting']),
+      answered: jTrue(r['answered']),
+      options: AskOption.list(r['options']),
+      multiSelect: jTrue(r['multiSelect']),
+      answeredAt: jMs(r['answeredAt']),
+      answer: TaskAnswer.parse(r['answer']),
+    );
+  }
+
+  TaskReport asWaiting() => TaskReport(at: at, status: status, text: text, files: files, askKey: askKey, question: question, waiting: true, options: options, multiSelect: multiSelect);
+}
+
+/// What answered a task's question: the person's words, or those of the bot that asked for the work.
+class TaskAnswer {
+  const TaskAnswer({this.botId = '', this.via = '', this.who = '', this.text = '', this.images = const [], this.files = const []});
+
+  /// The bot that answered; '' for the person.
+  final String botId;
+  final String via;
+  final String who;
+  final String text;
+  final List<ChatImage> images;
+  final List<FileRef> files;
+
+  static TaskAnswer? parse(Object? v) {
+    if (v is! Map) return null;
+    final m = jMap(v);
+    return TaskAnswer(
+      botId: m['by'] == 'bot' ? jStr(m['botId']) : '',
+      via: jStr(m['via']),
+      who: jStr(m['who']),
+      text: jStr(m['text']),
+      images: ChatImage.list(m['images']),
+      files: FileRef.list(m['files']),
+    );
+  }
+}
+
+/// A model a task runs on, or may run on ([when]: what it is for).
+class TaskModel {
+  const TaskModel({required this.provider, required this.model, this.when = ''});
+
+  final String provider;
+  final String model;
+  final String when;
+
+  /// `provider::model`, as `tickets/<id>/retry` takes it.
+  String get key => '$provider::$model';
+
+  static TaskModel? parse(Object? v) {
+    final m = jMap(v);
+    final model = jStr(m['model']);
+    return model.isEmpty ? null : TaskModel(provider: jStr(m['provider']), model: model, when: jStr(m['when']).trim());
+  }
+}
+
+/// A task that went on with the bot's fallback model after its own failed.
+class TaskFallback {
+  const TaskFallback({required this.to, this.from = '', this.error = ''});
+
+  final String to;
+
+  /// The model that failed; '' for the bot's own.
+  final String from;
+  final String error;
+
+  static TaskFallback? parse(Object? v) {
+    final m = jMap(v);
+    final to = jStr(jMap(m['to'])['model']);
+    return to.isEmpty ? null : TaskFallback(to: to, from: jStr(jMap(m['from'])['model']), error: jStr(m['error']));
+  }
+}
+
+/// The SOP a task goes by, as it was when the task was opened.
+class TaskSop {
+  const TaskSop({required this.id, required this.name, required this.steps});
+
+  final String id;
+  final String name;
+  final String steps;
+
+  static TaskSop? parse(Object? v) {
+    final m = jMap(v);
+    final steps = jStr(m['steps']);
+    return steps.trim().isEmpty ? null : TaskSop(id: jStr(m['id']), name: jStr(m['name']), steps: steps);
+  }
 }
 
 /// `TicketView`: one task, as its page shows it.
@@ -123,10 +258,36 @@ class TicketView {
     this.usage = const TaskUsage(),
     this.via = '',
     this.who = '',
+    this.runsOn,
+    this.model,
+    this.taskModels = const [],
+    this.fallback,
+    this.sop,
   });
 
   final TicketRow row;
   final String text;
+
+  /// The model it runs on, and the one chosen for it (null: its bot's own); from Bots 0.48.
+  final TaskModel? runsOn;
+  final TaskModel? model;
+
+  /// The models its bot's tasks may run on.
+  final List<TaskModel> taskModels;
+  final TaskFallback? fallback;
+  final TaskSop? sop;
+
+  /// What a retry may run on: the model it has now is kept in the list when the bot no longer offers it.
+  List<TaskModel> get retryModels {
+    final seen = <String>{};
+    return [
+      for (final m in [if (model != null && !taskModels.any((t) => t.key == model!.key)) model!, ...taskModels])
+        if (seen.add(m.key)) m,
+    ];
+  }
+
+  /// The questions that wait for the person, oldest first.
+  List<TaskReport> get waiting => [for (final r in reports) if (r.waiting) r];
 
   /// The task that opened it, when it is a sub-task.
   final String parentId;
@@ -165,16 +326,12 @@ class TicketView {
     final m = jMap(v);
     final reports = [
       for (final r in jList(m['reports']))
-        if (r is Map)
-          TaskReport(
-            at: jMs(r['at']),
-            status: jStr(r['status']),
-            text: jStr(r['text']),
-            files: Delivered.list(r['files']),
-            askKey: AskKey.parse(r['askKey']),
-            answered: jTrue(r['answered']),
-          ),
+        ?TaskReport.parse(r),
     ]..sort((a, b) => a.at.compareTo(b.at));
+    // Before Bots 0.43 a question did not say that it waits: the task did, while the question was its latest report.
+    if (row.stage == 'question' && reports.isNotEmpty && reports.last.status == 'question' && !reports.last.answered && !reports.any((r) => r.waiting)) {
+      reports.last = reports.last.asWaiting();
+    }
     return TicketView(
       row: row,
       text: jStr(m['text']),
@@ -197,6 +354,11 @@ class TicketView {
       usage: TaskUsage.parse(m['usage'], jList(m['runs'])),
       via: jStr(jMap(m['origin'])['via']).isNotEmpty ? jStr(jMap(m['origin'])['via']) : jStr(m['via']),
       who: jStr(jMap(m['origin'])['who']),
+      runsOn: TaskModel.parse(m['runsOn']),
+      model: TaskModel.parse(m['model']),
+      taskModels: [for (final x in jList(m['taskModels'])) ?TaskModel.parse(x)],
+      fallback: TaskFallback.parse(m['fallback']),
+      sop: TaskSop.parse(m['sop']),
     );
   }
 }
@@ -295,6 +457,11 @@ class AskOption {
 
   final String label;
   final String description;
+
+  static List<AskOption> list(Object? v) => [
+        for (final o in jList(v))
+          if (o is Map && jStr(o['label']).trim().isNotEmpty) AskOption(jStr(o['label']), jStr(o['description'])),
+      ];
 }
 
 class AskQuestion {
@@ -321,6 +488,8 @@ class Ask {
     this.continued = false,
     this.approvalTool,
     this.approvalDisplay = const {},
+    this.approvalCall = '',
+    this.approvalFolder = '',
   });
 
   final String id;
@@ -342,6 +511,10 @@ class Ask {
   /// The approval's words by language (`displayReason`).
   final Map<String, String> approvalDisplay;
 
+  /// The command it wants to run, secrets taken out, and the folder it runs in; '' for another tool.
+  final String approvalCall;
+  final String approvalFolder;
+
   bool get isApproval => approvalTool != null;
 
   /// Can be answered with options and words here: not a native question.
@@ -351,12 +524,7 @@ class Ask {
   bool get quick => !native && questions.length == 1 && !questions.first.multiSelect;
 
   /// The approval in [lang], else English, else the question.
-  String approvalText(String lang, AskQuestion q) {
-    final t = approvalDisplay[lang] ?? '';
-    if (t.isNotEmpty) return t;
-    final en = approvalDisplay['en'] ?? '';
-    return en.isNotEmpty ? en : q.question;
-  }
+  String approvalText(String lang, AskQuestion q) => wordsIn(approvalDisplay, lang, q.question);
 
   static Ask? parse(Object? v) {
     final m = jMap(v);
@@ -371,10 +539,7 @@ class Ask {
             header: jStr(q['header']),
             detail: jStr(q['detail']),
             multiSelect: jTrue(q['multiSelect']),
-            options: [
-              for (final o in jList(q['options']))
-                if (o is Map && o['label'] is String) AskOption(o['label'] as String, jStr(o['description'])),
-            ],
+            options: AskOption.list(q['options']),
           ),
     ];
     final approval = m['approval'] is Map ? jMap(m['approval']) : null;
@@ -388,7 +553,9 @@ class Ask {
       continued: jTrue(m['continued']),
       questions: questions,
       approvalTool: approval == null ? null : jStr(approval['tool']),
-      approvalDisplay: {for (final e in jMap(approval?['display']).entries) if (e.value is String) e.key: e.value as String},
+      approvalDisplay: jWords(approval?['display']),
+      approvalCall: jStr(jMap(approval?['call'])['text']).trim(),
+      approvalFolder: jStr(jMap(approval?['call'])['folder']),
     );
   }
 }

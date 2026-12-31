@@ -92,6 +92,25 @@ final stopAndSearchProvider = Provider<bool>((ref) {
   return link != null && compareVersions(link.hello.botsVersion, kStopAndSearchSince) >= 0;
 });
 
+/// The Bots whose cards take a message and tell their history (`needs/<ref>/message`, `needs/<ref>/history`).
+const String kCardTalkSince = '0.26.0';
+
+/// The Bots that is told which question of a task a message answers, or that it answers none. An earlier one takes every
+/// message as the answer.
+const String kAnswersSince = '0.43.0';
+
+/// Whether what is sent to a task can be something else than the answer to what it asks.
+final answersApartProvider = Provider<bool>((ref) {
+  final link = ref.watch(currentLinkProvider);
+  return link != null && compareVersions(link.hello.botsVersion, kAnswersSince) >= 0;
+});
+
+/// Whether the computer in use has them.
+final cardTalkProvider = Provider<bool>((ref) {
+  final link = ref.watch(currentLinkProvider);
+  return link != null && compareVersions(link.hello.botsVersion, kCardTalkSince) >= 0;
+});
+
 /// The messages of the chats that hold every word asked for, newest first.
 final chatSearchProvider = FutureProvider.autoDispose.family<ChatHits, String>((ref, q) async {
   final link = ref.watch(currentLinkProvider);
@@ -119,6 +138,7 @@ String _signature(List<Message> items, Map<String, ThreadSummary> threads) {
       ..write(m.movedTo.isNotEmpty ? '>${m.movedTo}' : '')
       ..write(m.request != null ? '@${m.request!.id}' : '')
       ..write(m.stopped ? '!' : '')
+      ..write(m.unread ? '*' : '')
       ..write(m.askKey != null ? '?${m.answered}' : '')
       ..write(':${m.text.length}:${m.delivered.where((d) => d.missing).length}:${m.error.isNotEmpty},');
   }
@@ -166,8 +186,12 @@ class ChatNotifier extends Notifier<ChatData> with Reading<ChatData> {
   /// The message a search went to: the chat is listed back to it.
   String _at = '';
 
+  /// The reply the Host was last told is read.
+  String _seen = '';
+
   @override
   ChatData build() {
+    _seen = '';
     startReading(ref.watch(currentLinkProvider));
     return const ChatData();
   }
@@ -285,6 +309,24 @@ class ChatNotifier extends Notifier<ChatData> with Reading<ChatData> {
   SendResult _sendFailed(String id, String topic, String reason) {
     if (ref.mounted) state = state.copyWith(local: [for (final m in state.local) m.id == id ? m.copyWith(pending: false, failed: true) : m]);
     return SendResult(ok: false, topic: topic, reason: reason);
+  }
+
+  /// The end of the chat is on screen: its replies are read, on every device (`messages/seen`, once per reply).
+  Future<void> markSeen() async {
+    final link = this.link;
+    final id = state.listed?.where((m) => m.unread).lastOrNull?.id ?? '';
+    if (link == null || id.isEmpty || id == _seen) return;
+    _seen = id;
+    try {
+      final r = await link.api.post('messages/seen', {'bot': botId, 'id': id});
+      if (!ref.mounted || !identical(link, this.link) || r['ok'] != true) return;
+      unawaited(reload());
+      unawaited(ref.read(botsProvider.notifier).refreshState());
+    } on ApiException catch (e) {
+      // Told again at the next read.
+      if (_seen == id) _seen = '';
+      if (ref.mounted) reportCallFailure(ref, link, e);
+    }
   }
 
   /// Sends a message that failed again, as it was.
@@ -427,12 +469,10 @@ class TicketNotifier extends Notifier<TicketData> with Reading<TicketData> {
     }
   }
 
-  /// `tickets/<id>/<action>` (`retry`, `stop`, `close`). Null when done, else why not.
-  Future<String?> act(String action) => _post(action, const {});
-
-  /// The person's message into the task's conversation.
-  Future<String?> message(String text, {List<ChatImage> images = const [], List<String> files = const []}) =>
-      _post('message', {'text': text, if (images.isNotEmpty) 'images': [for (final i in images) i.id], if (files.isNotEmpty) 'files': files});
+  /// The person's message into the task's conversation. [answers]: the question it answers (its `at`); null only adds
+  /// to the task, and what it asked goes on waiting. Bots before 0.43 takes any message as the answer.
+  Future<String?> message(String text, {int? answers, List<ChatImage> images = const [], List<String> files = const []}) =>
+      _post('message', {'text': text, 'answers': answers, if (images.isNotEmpty) 'images': [for (final i in images) i.id], if (files.isNotEmpty) 'files': files});
 
   Future<String?> _post(String action, Map<String, Object?> body) async {
     final link = this.link;

@@ -47,10 +47,21 @@ class DemoWorld {
   final Map<String, Map<String, Object?>> tickets = {};
   final List<Map<String, Object?>> needs = [];
   final List<Map<String, Object?>> asks = [];
+
+  /// `GET sops`: how the team does what comes back.
+  late final List<Map<String, Object?>> sops = [
+    {'id': 'sop-demo-launch', 'team': 'opc', 'name': t('Release week', '发布周'), 'when': t('A new version goes out', '发新版本时'), 'steps': launchSteps},
+    {'id': 'sop-demo-feedback', 'team': 'opc', 'name': t('A round of customer feedback', '整理一轮客户反馈'), 'when': t('Many customers write about the same thing', '很多客户提到同一件事时')},
+  ];
   final Map<String, List<Map<String, Object?>>> schedules = {};
   final Map<String, List<Map<String, Object?>>> notes = {};
   final Map<String, List<Map<String, Object?>>> journal = {};
   late final Map<String, Object?> settings;
+
+  String get launchSteps => t(
+        '1. Forge fixes what blocks the release and runs the UI tests.\n2. Echo writes the post; the founder reads it before it goes out.\n3. The build spends a day in TestFlight.\n4. The founder picks the day. Never a Friday.',
+        '1. Forge 修掉挡住发布的问题，跑一遍 UI 测试。\n2. Echo 写公告，发出前给创始人过目。\n3. 正式版先在 TestFlight 上放一天。\n4. 发布日由创始人定，不安排在周五。',
+      );
 
   int _seq = 0;
   String newId(String prefix) => '$prefix-demo-${++_seq}';
@@ -234,6 +245,9 @@ class DemoWorld {
   static const t1 = 'tk-demo-login', t2 = 'tk-demo-post', t3 = 'tk-demo-inbox', t4 = 'tk-demo-plan';
   static const t5 = 'tk-demo-books', t6 = 'tk-demo-yearly', t7 = 'tk-demo-pricing';
 
+  /// Handed on by Echo while it writes the post ([t2]).
+  static const t8 = 'tk-demo-figures';
+
   void _tickets() {
     void add(
       String id, {
@@ -252,7 +266,10 @@ class DemoWorld {
       int calls = 0,
       double cost = 0,
       int? endedAt,
+      String parent = '',
+      Map<String, Object?>? sop,
     }) {
+      final models = jList(catalog['models']).map(jMap);
       final updated = reports.isEmpty ? createdAt : jMs(reports.last['at']);
       final running = stage == 'working' && !asking;
       tickets[id] = {
@@ -269,11 +286,15 @@ class DemoWorld {
         'updatedAt': endedAt ?? updated,
         if (reports.isNotEmpty) 'lastReport': {'status': reports.last['status'], 'preview': _preview(jStr(reports.last['text']))},
         'text': text,
+        if (parent.isNotEmpty) 'parentId': parent,
+        'sop': ?sop,
+        if (models.isNotEmpty) 'runsOn': {'provider': models.first['provider'], 'model': models.first['model']},
         'children': <String>[],
         'origin': {if (via.isNotEmpty) 'via': via},
         'startedAt': createdAt + 20000,
         if (endedAt != null) 'ended': {'at': endedAt, 'outcome': stage == 'done' ? 'done' : 'stopped', 'by': 'bot'},
-        'reports': reports,
+        // A list of its own: answering what the task asks adds to it.
+        'reports': [...reports],
         'threads': <Object?>[],
         'runs': [
           {
@@ -292,6 +313,7 @@ class DemoWorld {
         'sessionId': 'session-demo-$id',
         'running': running,
       };
+      if (parent.isNotEmpty) (tickets[parent]!['children'] as List).add(id);
     }
 
     Map<String, Object?> report(int at, String status, String text) => {'at': at, 'status': status, 'text': text};
@@ -328,6 +350,26 @@ class DemoWorld {
       stage: 'working',
       createdAt: clock(1, 21, 41),
       text: t('BL-2: write the 2.0 launch post. Lead with offline logging and the yearly plan.', 'BL-2：写 2.0 的发布公告，重点讲离线记录和年付。'),
+      reports: [
+        {
+          ...report(
+            clock(1, 21, 55),
+            'question',
+            t(
+              'What should the title lead with?\n\nOffline logging is what people asked for most; the yearly plan is what brings the money in.',
+              '标题先讲哪个？\n\n离线记录是大家要得最多的；年付是带来收入的。',
+            ),
+          ),
+          'question': t('What should the title lead with?', '标题先讲哪个？'),
+          'options': [
+            {'label': t('Offline logging', '离线记录')},
+            {'label': t('The yearly plan', '年付')},
+          ],
+          'answered': true,
+          'answeredAt': clock(1, 22, 5),
+          'answer': {'by': 'user', 'text': t('Offline logging', '离线记录')},
+        },
+      ],
       activity: {'kind': 'writing', 'startedAt': ago(minutes: 6), 'stepAt': ago(minutes: 1), 'steps': 9},
       tokens: 88000,
       calls: 12,
@@ -352,13 +394,14 @@ class DemoWorld {
       t4,
       title: t('BL-3 Plan the launch week', 'BL-3 排下周的发布计划'),
       botId: compass,
-      stage: 'question',
+      stage: 'working',
+      sop: {'id': 'sop-demo-launch', 'name': t('Release week', '发布周'), 'steps': launchSteps},
       createdAt: clock(1, 21, 41),
       text: t('BL-3: plan next week\'s launch. The launch day is the founder\'s call.', 'BL-3：排下周的发布计划，发布日需要创始人拍板。'),
       reports: [
         report(
           clock(0, 9, 5),
-          'question',
+          'progress',
           t(
             'The plan is ready apart from the day. Tuesday leaves Monday for regression tests; Thursday gives the post and screenshots more room. Which day?',
             '计划排好了，就差发布日。周二的话，周一可以留给回归测试；周四的话，公告和截图更从容。定哪天？',
@@ -428,6 +471,23 @@ class DemoWorld {
       cost: 0.034,
       endedAt: clock(3, 17, 20),
     );
+    add(
+      t8,
+      title: t('How many use offline logging and the yearly plan', '离线记录和年付各有多少人用'),
+      botId: ledger,
+      stage: 'done',
+      requester: echo,
+      parent: t2,
+      createdAt: clock(1, 22, 10),
+      text: t('For the launch post: how many beta users log offline, and how many chose the yearly plan?', '写发布公告要用：测试用户里有多少人离线记录、多少人选了年付？'),
+      reports: [
+        report(clock(1, 22, 25), 'done', t('Of 412 beta users, 268 logged offline at least once (65%); 97 chose the yearly plan (24%).', '412 位测试用户里，268 人离线记录过（65%）；97 人选了年付（24%）。')),
+      ],
+      tokens: 14000,
+      calls: 3,
+      cost: 0.003,
+      endedAt: clock(1, 22, 25),
+    );
     for (final id in [t1, t2, t3, t4]) {
       final b = bots[jStr(tickets[id]!['botId'])]!;
       final counts = jMap(b['tickets']);
@@ -460,6 +520,8 @@ class DemoWorld {
       String ref = '',
       int number = 0,
       List<String> ticketIds = const [],
+      List<String> subtaskIds = const [],
+      Map<String, Object?>? sop,
       String description = '',
       required int createdAt,
       List<Map<String, Object?>> after = const [],
@@ -476,6 +538,8 @@ class DemoWorld {
         'status': status,
         'description': description,
         'tickets': ticketIds,
+        if (subtaskIds.isNotEmpty) 'subtasks': subtaskIds,
+        'sop': ?sop,
         'createdAt': createdAt,
         if (completion > 0) 'completion': completion,
         if (viewed > 0) 'viewed': viewed,
@@ -486,8 +550,8 @@ class DemoWorld {
 
     add('nd-demo-1', ref: 'BL-1', number: 1, title: t('Blank screen after signing in on iOS', 'iOS 登录后白屏'), status: 'working', ticketIds: [t1], createdAt: clock(1, 21, 41), said: launchAsk,
         description: t('iPhone 15, iOS 17.5: sign in with Apple, the screen stays white. Pulling down shows the home screen.', 'iPhone 15、iOS 17.5：用 Apple 登录后屏幕一直是白的，下拉一下才出现首页。'));
-    add('nd-demo-2', ref: 'BL-2', number: 2, title: t('The 2.0 launch post', '2.0 发布公告'), status: 'working', ticketIds: [t2], createdAt: clock(1, 21, 41), said: launchAsk);
-    add('nd-demo-3', ref: 'BL-3', number: 3, title: t('Plan the launch week', '排下周的发布计划'), status: 'waiting', ticketIds: [t4], createdAt: clock(1, 21, 41), said: launchAsk);
+    add('nd-demo-2', ref: 'BL-2', number: 2, title: t('The 2.0 launch post', '2.0 发布公告'), status: 'working', ticketIds: [t2], subtaskIds: [t8], createdAt: clock(1, 21, 41), said: launchAsk);
+    add('nd-demo-3', ref: 'BL-3', number: 3, title: t('Plan the launch week', '排下周的发布计划'), status: 'waiting', ticketIds: [t4], sop: {'id': 'sop-demo-launch', 'name': t('Release week', '发布周')}, createdAt: clock(1, 21, 41), said: launchAsk);
     add('nd-demo-4', ref: 'BL-4', number: 4, title: t('A yearly option on the plans page', '订阅页加年付选项'), status: 'done', ticketIds: [t6], createdAt: clock(2, 10, 15), completion: 1, viewed: 1);
     add('nd-demo-5', ref: 'BL-5', number: 5, title: t('App Store screenshots for 2.0', '2.0 的 App Store 截图'), status: 'todo', createdAt: clock(1, 21, 41), said: launchAsk,
         description: t('Six screenshots, light mode, with the new logging screen first.', '六张截图，浅色模式，新的记录页放第一张。'),
@@ -531,11 +595,12 @@ class DemoWorld {
       'at': clock(0, 9, 20),
       'native': true,
       'approval': {
-        'tool': 'agently_mail_send',
+        'tool': 'bash',
         'display': {'en': 'Send the replies to 3 customers', 'zh': '给 3 位客户发送回复邮件'},
+        'call': {'text': 'mail send replies/anna.md replies/chen.md replies/tomas.md', 'folder': '/Users/you/brewlog/customers'},
       },
       'questions': [
-        {'id': 'call-demo-1', 'question': 'agently_mail_send: 3 replies'},
+        {'id': 'call-demo-1', 'question': 'bash: mail send, 3 replies'},
       ],
     });
     bots[compass]!['asking'] = 1;
@@ -556,6 +621,7 @@ class DemoWorld {
     String status = '',
     String topic = '',
     String via = '',
+    bool unread = false,
   }) {
     final m = <String, Object?>{
       'id': id.isEmpty ? newId('msg') : id,
@@ -569,6 +635,7 @@ class DemoWorld {
       if (status.isNotEmpty) 'status': status,
       if (topic.isNotEmpty) 'topic': topic,
       if (via.isNotEmpty) 'via': via,
+      if (unread) 'unread': true,
     };
     messages.add(m);
     return m;
@@ -585,7 +652,7 @@ class DemoWorld {
     _msg(atlas, from: atlas, to: echo, kind: 'dm', at: ask + 85000, ticket: t2, text: jStr(tickets[t2]!['text']));
     _msg(atlas, from: atlas, to: compass, kind: 'dm', at: ask + 90000, ticket: t4, text: jStr(tickets[t4]!['text']));
     _msg(atlas, from: ledger, to: 'user', kind: 'reply', at: clock(1, 20, 40), ticket: t5, status: 'done', text: _booksReport());
-    _msg(atlas, from: atlas, to: 'user', kind: 'dm', at: clock(0, 9, 0), text: zh
+    _msg(atlas, from: atlas, to: 'user', kind: 'dm', at: clock(0, 9, 0), unread: true, text: zh
         ? '早上好。昨天以来：\n\n- ✅ 年付选项上线了（Forge）\n- ✅ 11 月的账整理好了（Ledger）\n- 🔧 登录白屏：Forge 找到原因了，正在修\n- ✍️ 发布公告：Echo 在写初稿\n\n**要你决定的**：发布日定哪天（Compass 在「待处理」里问你），还有 Harbor 起草的 3 封客户回复能不能发。'
         : 'Morning. Since yesterday:\n\n- ✅ The yearly plan is live (Forge)\n- ✅ November\'s books are done (Ledger)\n- 🔧 Login blank screen: Forge found the cause and is fixing it\n- ✍️ Launch post: Echo is on the first draft\n\n**For you to decide**: the launch day (Compass asks you in Waiting), and whether Harbor may send the 3 customer replies it drafted.');
     final root = _msg(atlas, from: 'user', to: atlas, kind: 'user', at: clock(1, 18, 20), id: 'msg-demo-price', text: t('Is ¥98 a year the right price?', '年付定 ¥98 合适吗？'));
@@ -596,6 +663,8 @@ class DemoWorld {
     _msg(atlas, from: 'user', to: atlas, kind: 'user', at: clock(0, 9, 12), topic: jStr(root['id']), text: t('OK, keep it at ¥98.', '好，就定 ¥98。'));
     _msg(atlas, from: atlas, to: 'user', kind: 'dm', at: clock(0, 9, 13), topic: jStr(root['id']), text: t('Done: ¥98 a year it is. It is in the team\'s notes, so everyone quotes the same price.', '好，年付就定 ¥98。已经记进团队笔记，大家报价都会按这个来。'));
 
+    bots[atlas]!['unread'] = 1;
+
     // Each bot's own chat, a little.
     _msg(forge, from: 'user', to: forge, kind: 'user', at: clock(1, 16, 10), text: t('Is the yearly option done?', '年付选项做完了吗？'));
     _msg(forge, from: forge, to: 'user', kind: 'dm', at: clock(1, 16, 31), ticket: t6, text: jStr(jMap(jList(tickets[t6]!['reports']).last)['text']));
@@ -603,7 +672,7 @@ class DemoWorld {
     _msg(forge, from: forge, to: atlas, kind: 'dm', at: clock(0, 8, 50), ticket: t1, status: 'progress', text: jStr(jMap(jList(tickets[t1]!['reports']).last)['text']));
     _msg(echo, from: atlas, to: echo, kind: 'dm', at: ask + 85000, ticket: t2, text: jStr(tickets[t2]!['text']));
     _msg(compass, from: atlas, to: compass, kind: 'dm', at: ask + 90000, ticket: t4, text: jStr(tickets[t4]!['text']));
-    _msg(compass, from: compass, to: 'user', kind: 'reply', at: clock(0, 9, 5), ticket: t4, status: 'question', text: jStr(jMap(jList(tickets[t4]!['reports']).last)['text']));
+    _msg(compass, from: compass, to: 'user', kind: 'reply', at: clock(0, 9, 5), ticket: t4, status: 'progress', text: jStr(jMap(jList(tickets[t4]!['reports']).last)['text']));
     _msg(harbor, from: compass, to: harbor, kind: 'dm', at: clock(0, 8, 30), ticket: t3, text: jStr(tickets[t3]!['text']));
     _msg(ledger, from: 'user', to: ledger, kind: 'user', at: clock(1, 19, 30), ticket: t5, text: jStr(tickets[t5]!['text']));
     _msg(ledger, from: ledger, to: 'user', kind: 'reply', at: clock(1, 20, 40), ticket: t5, status: 'done', text: _booksReport());
@@ -789,7 +858,7 @@ class DemoWorld {
     }
 
     final taskRows = [
-      for (final id in [t1, t6, t7, t2, t5, t4, t3])
+      for (final id in [t1, t6, t7, t2, t5, t4, t3, t8])
         if (jMs(tickets[id]!['createdAt']) >= start || range == 'all')
           {
             'id': 'run-$id',

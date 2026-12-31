@@ -5,6 +5,16 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
+## Unreleased
+
+- **Phone app 1.2.0: see the command before you approve it, and answer questions one at a time.** Update the app to get it. It still works with an older Bots on the computer, without what that version does not have yet. See [Bots on your phone](docs/guide.en.md#bots-on-your-phone).
+  - **An approval shows the command and the folder it runs in.** There used to be only the bot's own description; to see the command you had to go to the computer.
+  - **Questions in a task are answered one by one.** With several open, one message from the phone counted as the answer to all of them. Each is now listed by itself, with its options to tap; tap **Answer** on one to write to it, and what you send without that only adds to the task. Under a question you answered stands what was said. The card that asks for a key no longer disappears behind a later update, and words that could not be sent come back into the box.
+  - **A request says what it still waits for.** Its sub-tasks are listed too, with how many are still going. **History** is at the top right, you can add to the request at the bottom of its page, and delivered files open with a tap.
+  - **See which bots have replied.** The chat list and **Chat** in the bottom bar count unread replies; read them on the phone or the computer and they are read on both.
+  - **A task's page says which model it runs on,** and when it went on with the fallback; a retry can use another.
+  - **New cards, and cards in To do, can choose an SOP.** This needs Bots 0.49.0 or later on the computer, where SOPs are still written and deleted.
+
 ## 0.49.0 — 2026-12-31
 
 - **Teams can have SOPs, fixed steps for a kind of work, and a new card can choose one.** To have a team work in fixed steps, you used to write them into every card, or into the lead's persona. Now the window where you edit a team takes up to 20 SOPs, such as "Bug fix", "Feature" and "Release", each saying when to use it, and who does each step and what it delivers. Choose one in **New card** and the card goes to that team's lead, who hands the steps to its teammates; choose none and the lead follows one that plainly fits. A card in To do can be given another until it starts; after that it goes by the steps as they were, whatever you change. The team needs a lead. SOPs are followed by the lead, not enforced step by step, and the phone app cannot write or choose them yet. **Without SOPs nothing changes.** See [A team's fixed steps (SOPs)](docs/guide.en.md#a-teams-fixed-steps-sops).

@@ -39,7 +39,7 @@
 ## 在手机上用
 
 装上 **DSH Bots** App：iPhone 版在 [App Store](https://apps.apple.com/app/id6843223617)，安卓版在[发布页](https://github.com/kadaliao/dsh-bots/releases)下载 APK。
-面板上常做的事，手机上都能做：和每个 bot 聊天、发图片、在讨论串里接着聊，叫停、搜聊天记录，回答提问、批准工具、填应用的 Key，看板、任务、记忆、用量和应用；界面跟随手机系统的浅色和深色模式。
+面板上常做的事，手机上都能做：和每个 bot 聊天、发图片、在讨论串里接着聊，叫停、搜聊天记录、看未读，逐个回答提问、看过命令再批准、填应用的 Key，看板（含需求的往来记录，建卡时可以选 SOP）、任务、记忆、用量和应用；界面跟随手机系统的浅色和深色模式。
 
 ![手机 App：bot 列表、聊天、待处理和看板](https://raw.githubusercontent.com/kadaliao/dsh-bots/main/docs/mobile.png)
 
