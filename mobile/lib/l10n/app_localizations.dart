@@ -1808,6 +1808,12 @@ abstract class AppLocalizations {
   /// **'Answered'**
   String get questionAnswered;
 
+  /// No description provided for @questionOver.
+  ///
+  /// In en, this message translates to:
+  /// **'That question no longer waits for an answer.'**
+  String get questionOver;
+
   /// No description provided for @answerYours.
   ///
   /// In en, this message translates to:

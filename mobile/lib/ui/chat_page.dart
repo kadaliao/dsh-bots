@@ -157,6 +157,14 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     return r.ok;
   }
 
+  Future<bool> _answer(Message m, String text) async {
+    // A key asked for in the main chat is answered there, not in a thread of its own.
+    if (m.askKey != null && m.ticket.isEmpty && threadOf(m).isEmpty) return _send(text, const [], const []);
+    final r = await ref.read(chatProvider(botId).notifier).answer(m, text);
+    if (mounted) sayAnswered(context, r, partyOf(AppLocalizations.of(context), ref.read(botsProvider).state, m.from).name);
+    return r.ok;
+  }
+
   /// Reply on a message: its thread opens, answering it (a message inside a thread: that thread, quoting it).
   void _reply(Message m) {
     final root = threadOf(m);
@@ -184,8 +192,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       onReply: _reply,
       onQuoteTap: (m) => openThread(context, botId, threadOf(m).isNotEmpty ? threadOf(m) : m.id),
       onRetry: (m) => unawaited(ref.read(chatProvider(botId).notifier).retry(m)),
-      // A key asked for in the main chat is answered there, not in a thread of its own.
-      onTell: (m, text) => _send(text, const [], const [], replyTo: m.ticket.isEmpty && threadOf(m).isEmpty ? '' : m.id),
+      onAnswer: _answer,
     );
     final api = ref.watch(currentLinkProvider)?.api;
     Widget body;
@@ -209,6 +216,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         target: at < 0 ? null : rows.length - 1 - at + extra,
         targetKey: _foundKey,
         onLatest: () => setState(_toLatest),
+        indexOf: (key) {
+          final i = rows.indexWhere((r) => chatRowKey(r) == key);
+          return i < 0 ? null : rows.length - 1 - i + extra;
+        },
         builder: (context, i) {
           if (working && i == 0) {
             return WorkingRow(
@@ -225,12 +236,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           final r = rows[rows.length - 1 - (i - extra)];
           final found = r is MessageRow && r.m.id == _found;
           return ChatRowView(
-            key: switch (r) {
-              _ when found => _foundKey,
-              MessageRow() => ValueKey('m${r.m.id}'),
-              ThreadBarRow() => ValueKey('t${r.m.id}'),
-              _ => null,
-            },
+            key: found ? _foundKey : chatRowKey(r),
             row: r,
             botId: botId,
             actions: actions,

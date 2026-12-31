@@ -1009,6 +1009,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get questionAnswered => '已回答';
 
   @override
+  String get questionOver => '这个问题已经不等你回答了。';
+
+  @override
   String get answerYours => '你的回答';
 
   @override

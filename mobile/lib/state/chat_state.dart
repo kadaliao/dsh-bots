@@ -139,7 +139,7 @@ String _signature(List<Message> items, Map<String, ThreadSummary> threads) {
       ..write(m.request != null ? '@${m.request!.id}' : '')
       ..write(m.stopped ? '!' : '')
       ..write(m.unread ? '*' : '')
-      ..write(m.askKey != null ? '?${m.answered}' : '')
+      ..write(m.askKey != null || m.options.isNotEmpty ? '?${m.answered}' : '')
       ..write(':${m.text.length}:${m.delivered.where((d) => d.missing).length}:${m.error.isNotEmpty},');
   }
   for (final e in threads.entries) {
@@ -168,9 +168,15 @@ class ChatData {
 }
 
 class SendResult {
-  const SendResult({required this.ok, this.topic = '', this.reason = ''});
+  const SendResult({required this.ok, this.topic = '', this.reason = '', this.toTask = false, this.over = false});
 
   final bool ok;
+
+  /// It went to the task itself, so the chat may not show it.
+  final bool toTask;
+
+  /// Not sent: what it answers no longer waits.
+  final bool over;
 
   /// The thread it went into, '' for the chat.
   final String topic;
@@ -205,9 +211,12 @@ class ChatNotifier extends Notifier<ChatData> with Reading<ChatData> {
   bool get _threadsBusy => state.threads.values.any((t) => t.running || t.answering);
   bool get _pending => (state.listed?.any((m) => m.pending) ?? false) || state.local.any((m) => !m.failed);
 
+  /// A question answered elsewhere changes its task, and says nothing in the chat.
+  bool get _asks => state.listed?.any((m) => m.offers) ?? false;
+
   @override
   bool wants(BusEvent e) =>
-      (e is MessageEvent && e.bots.contains(botId)) || (e is AnsweringEvent && e.botId == botId) || (e is StateEvent && (_threadsBusy || _pending));
+      (e is MessageEvent && e.bots.contains(botId)) || (e is AnsweringEvent && e.botId == botId) || (e is StateEvent && (_threadsBusy || _pending || _asks));
 
   @override
   Future<void> fetch(Link link) async {
@@ -306,6 +315,38 @@ class ChatNotifier extends Notifier<ChatData> with Reading<ChatData> {
     }
   }
 
+  /// Answers what [m] asks. An older Host (up to 0.50) takes a message of a chat as the answer to every question its
+  /// task has waiting: with others there, it goes to the task and names this one. With this one settled already it is
+  /// not sent.
+  Future<SendResult> answer(Message m, String text, {String root = ''}) async {
+    final link = this.link;
+    if (link != null && m.ticket.isNotEmpty && ref.read(answersApartProvider)) {
+      final task = 'tickets/${Uri.encodeComponent(m.ticket)}';
+      try {
+        final waiting = TicketView.parse(await link.api.get(task))?.waiting;
+        if (!ref.mounted) return const SendResult(ok: false);
+        final asked = waiting == null ? null : questionShown(m, waiting);
+        // A key filled in is told also after a bot answered for the person: only its question then is not there.
+        if (waiting != null && asked == null && (m.askKey == null || waiting.isNotEmpty)) {
+          unawaited(reload());
+          return const SendResult(ok: false, over: true);
+        }
+        if (asked != null && waiting!.length > 1) {
+          final r = await link.api.post('$task/message', {'text': text, 'answers': asked.at});
+          if (!ref.mounted) return const SendResult(ok: false);
+          unawaited(reload());
+          if (r['ok'] != true) return SendResult(ok: false, reason: r['reason'] is String ? r['reason'] as String : '');
+          unawaited(ref.read(botsProvider.notifier).refreshState());
+          return const SendResult(ok: true, toTask: true);
+        }
+      } on ApiException catch (e) {
+        reportCallFailure(ref, link, e);
+        return const SendResult(ok: false);
+      }
+    }
+    return send(text, replyTo: m.id, root: root);
+  }
+
   SendResult _sendFailed(String id, String topic, String reason) {
     if (ref.mounted) state = state.copyWith(local: [for (final m in state.local) m.id == id ? m.copyWith(pending: false, failed: true) : m]);
     return SendResult(ok: false, topic: topic, reason: reason);
@@ -391,7 +432,7 @@ class ThreadNotifier extends Notifier<ThreadData> with Reading<ThreadData> {
 
   @override
   bool wants(BusEvent e) =>
-      (e is MessageEvent && e.inThread(rootId)) || (e is AnsweringEvent && e.botId == botId && e.root == rootId) || (e is StateEvent && (_answering || _pending));
+      (e is MessageEvent && e.inThread(rootId)) || (e is AnsweringEvent && e.botId == botId && e.root == rootId) || (e is StateEvent && (_answering || _pending || (state.listed?.any((m) => m.offers) ?? false)));
 
   @override
   Future<void> fetch(Link link) async {

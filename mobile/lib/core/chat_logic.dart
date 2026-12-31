@@ -61,6 +61,15 @@ List<Message> mergeLocal(List<Message> items, List<Message> local) {
   return extra.isEmpty ? items : [...items, ...extra];
 }
 
+/// The question of [asked] (a task's reports) that [m] shows, or null. A message does not name its report: it is the
+/// latest one like it that is no newer than the message.
+TaskReport? questionShown(Message m, List<TaskReport> asked) {
+  bool alike(TaskReport r) =>
+      r.askKey?.app == m.askKey?.app && r.options.length == m.options.length && r.options.indexed.every((o) => o.$2.label == m.options[o.$1].label);
+  // The report is written down just before the message.
+  return asked.where((r) => r.at <= m.at + 1000 && alike(r)).lastOrNull;
+}
+
 /// One thread of a chat: its root (when listed), its replies known here, the Host's summary.
 class ThreadRoot {
   ThreadRoot(this.root, this.summary);

@@ -815,6 +815,7 @@
   },
   "taskWaiting": "Waiting for your answer",
   "questionAnswered": "Answered",
+  "questionOver": "That question no longer waits for an answer.",
   "answerYours": "Your answer",
   "answerOf": "{name}’s answer",
   "@answerOf": {

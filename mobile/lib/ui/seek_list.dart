@@ -6,7 +6,7 @@ import '../l10n/app_localizations.dart';
 /// where the list built from its end does not reach it, the list is laid out from the target on, both ways, with a
 /// button back to the latest ([onLatest], after which [target] is null).
 class SeekList extends StatefulWidget {
-  const SeekList({super.key, required this.count, required this.builder, required this.targetKey, this.target, this.onLatest});
+  const SeekList({super.key, required this.count, required this.builder, required this.targetKey, this.target, this.onLatest, this.indexOf});
 
   final int count;
   final Widget Function(BuildContext context, int i) builder;
@@ -14,6 +14,9 @@ class SeekList extends StatefulWidget {
   /// The key [builder] gives the target's row.
   final GlobalKey targetKey;
   final int? target;
+
+  /// Where the row with a key is now: a row keeps what is ticked or written in it as others come before it.
+  final int? Function(Key key)? indexOf;
   final VoidCallback? onLatest;
 
   @override
@@ -51,11 +54,20 @@ class _SeekListState extends State<SeekList> {
         }
       });
 
+  /// [SeekList.indexOf] in a part of the list whose rows start at [from] and go on by [step].
+  int? Function(Key key)? _find(int from, int step, int count) => widget.indexOf == null
+      ? null
+      : (key) {
+          final i = widget.indexOf!(key);
+          final at = i == null ? -1 : (i - from) * step;
+          return at < 0 || at >= count ? null : at;
+        };
+
   @override
   Widget build(BuildContext context) {
     final target = widget.target;
     if (!_around || target == null || target >= widget.count) {
-      return ListView.builder(reverse: true, padding: _padding, itemCount: widget.count, itemBuilder: widget.builder);
+      return ListView.builder(reverse: true, padding: _padding, itemCount: widget.count, findChildIndexCallback: _find(0, 1, widget.count), itemBuilder: widget.builder);
     }
     final side = EdgeInsets.only(left: _padding.left, right: _padding.right);
     return Stack(children: [
@@ -67,12 +79,12 @@ class _SeekListState extends State<SeekList> {
           // Under the target, growing down: the row right after it first.
           SliverPadding(
             padding: side.copyWith(bottom: _padding.bottom),
-            sliver: SliverList.builder(itemCount: target, itemBuilder: (context, i) => widget.builder(context, target - 1 - i)),
+            sliver: SliverList.builder(itemCount: target, findChildIndexCallback: _find(target - 1, -1, target), itemBuilder: (context, i) => widget.builder(context, target - 1 - i)),
           ),
           SliverPadding(
             key: _center,
             padding: side.copyWith(top: _padding.top),
-            sliver: SliverList.builder(itemCount: widget.count - target, itemBuilder: (context, i) => widget.builder(context, target + i)),
+            sliver: SliverList.builder(itemCount: widget.count - target, findChildIndexCallback: _find(target, 1, widget.count - target), itemBuilder: (context, i) => widget.builder(context, target + i)),
           ),
         ],
       ),

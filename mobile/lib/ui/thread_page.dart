@@ -52,6 +52,14 @@ class _ThreadPageState extends ConsumerState<ThreadPage> {
     return r.ok;
   }
 
+  Future<bool> _answer(Message m, String text) async {
+    final r = await ref.read(chatProvider(widget.botId).notifier).answer(m, text, root: widget.rootId);
+    if (!mounted) return r.ok;
+    sayAnswered(context, r, partyOf(AppLocalizations.of(context), ref.read(botsProvider).state, m.from).name);
+    unawaited(ref.read(threadProvider(_key).notifier).reload());
+    return r.ok;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -79,7 +87,7 @@ class _ThreadPageState extends ConsumerState<ThreadPage> {
     final actions = RowActions(
       onReply: (m) => setState(() => _quote = m.id == rootId ? null : m),
       onRetry: (m) => unawaited(ref.read(chatProvider(widget.botId).notifier).retry(m)),
-      onTell: (m, text) => _send(text, const [], const [], to: m.id),
+      onAnswer: _answer,
     );
     final rows = <Widget>[
       if (facts.tickets.isNotEmpty)
@@ -90,7 +98,7 @@ class _ThreadPageState extends ConsumerState<ThreadPage> {
           child: Column(children: [for (final r in facts.tickets) TaskRowView(row: r, compact: true)]),
         ),
       if (root != null)
-        for (final r in chatRows([root])) ChatRowView(row: r, botId: widget.botId, actions: actions),
+        for (final r in chatRows([root])) ChatRowView(key: chatRowKey(r), row: r, botId: widget.botId, actions: actions),
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: count == 0
@@ -110,7 +118,7 @@ class _ThreadPageState extends ConsumerState<ThreadPage> {
       ),
       for (final (i, r) in chatRows(replies, quoteOf: (m, _) => threadQuote(m, rootId, list), movedIn: (m) => m.movedTo == rootId && m.id != rootId).indexed)
         // The replies' first day goes without saying when it is the root's.
-        if (!(i == 0 && r is DayRow && root != null && sameDay(r.at, root.at))) ChatRowView(row: r, botId: widget.botId, actions: actions),
+        if (!(i == 0 && r is DayRow && root != null && sameDay(r.at, root.at))) ChatRowView(key: chatRowKey(r), row: r, botId: widget.botId, actions: actions),
       // Its answer is stopped here; a task it follows, on the task's page.
       if (facts.running || facts.answering)
         WorkingRow(

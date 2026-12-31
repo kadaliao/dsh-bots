@@ -157,7 +157,8 @@ when a reply is the final delivery for a request’s current unviewed completion
 **Reply** to acknowledge that request right from chat. When a `question` report includes structured choices (`options` /
 `multi_select`), clickable single-select, multi-select and custom-answer controls appear right below the message.
 When one task has several questions open, a click on an option, or a **Reply** to that message, answers only that question
-and the others go on waiting; what you add in its thread afterwards is only added to the task.
+and the others go on waiting; what you add in its thread afterwards is only added to the task. The phone app has these
+controls too, in chats and threads (from version 1.3.0 of the app).
 While you type an answer of your own there, new messages do not scroll the chat: what you are writing stays where it is,
 and **Latest messages** takes you to them when you are done. The field wraps and grows with what you write; Enter sends
 it, Shift+Enter starts a new line.

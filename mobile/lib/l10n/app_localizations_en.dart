@@ -1035,6 +1035,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get questionAnswered => 'Answered';
 
   @override
+  String get questionOver => 'That question no longer waits for an answer.';
+
+  @override
   String get answerYours => 'Your answer';
 
   @override

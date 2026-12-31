@@ -7,6 +7,7 @@ version is out ([Updates](docs/guide.en.md#updates)).
 
 ## Unreleased
 
+- **Phone app 1.3.0: answer a question in a chat by tapping one of its options.** Update the app to get it. When a bot asked you something with options in a chat or a thread, the phone showed only the question, and you had to type the answer. The options now stand under the message: tap one to answer, tick several and submit where more than one may be picked, or write your own. With several questions of one task open, only the one you tap is answered and the others go on waiting (this needs Bots 0.43.0 or later on the computer). Once a question is answered on the computer, its options go from the phone too. See [The chat](docs/guide.en.md#the-chat-reply-to-a-message-to-open-a-thread).
 - **Answering one question in a chat no longer marks the task's other questions as answered.** With several questions of one task open, clicking an option or replying to one of them in a chat or a thread put your words under every question, and the bot could go on with a wrong answer. Now only the question you reply to is answered, the others go on waiting, and the bot is told which one you meant. What you add in its thread afterwards is only added to the task. Words that point at no question (said in Feishu or Telegram, for example) still answer every question that waits. This holds for questions asked after the update; of those asked before it, the ones without options still work the old way.
 
 ## 0.50.1 — 2026-12-31
