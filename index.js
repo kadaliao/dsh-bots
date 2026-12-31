@@ -61,8 +61,8 @@ import { clampNeedTitle, createNeeds, MAX_AFTER, MAX_DESCRIPTION, NEED_ID_RE, ne
 import { handlesFor, packBots, readPack, renameMentions } from './lib/portable.mjs';
 import { CARD_REF_RE, createProjects, PROJECT_ID_RE } from './lib/projects.mjs';
 import { createSops, MAX_TEAM_SOPS } from './lib/sops.mjs';
-import { answerNoteText, assignmentText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
-import { checkTickets, FALLBACK_DELAY_MS, isEmptyResponse, isModelRefusal, isTransient, requesterReminders, retryDelay } from './lib/watchdog.mjs';
+import { answerNoteText, assignmentText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, restartText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
+import { checkTickets, FALLBACK_DELAY_MS, isEmptyResponse, isModelRefusal, isTransient, modelWaitSince, requesterReminders, retryDelay } from './lib/watchdog.mjs';
 import { addressedBot, isLiveSubscriber, isPanelThread, isTopicThread, panelThreadKey, panelTopicOf, parseThreadKey, threadLabel, toThreadKey } from './lib/threads.mjs';
 import { searchMessages } from './lib/chat-search.mjs';
 import { cleanDay, createMemory, dreamBotPrompt, dreamSquadPrompt, dreamTeamPrompt, isProjectScope, KINDS as MEMORY_KINDS, languageOf, looksSecret, parseJsonReply, reflectionPrompt, searchTickets, squadOf, squadScope } from './lib/memory.mjs';
@@ -4314,8 +4314,11 @@ export function apply(ctx, config, deps = {}) {
       const stage = stageOf(t);
       if (stage !== 'working' || askingIn(t.sessionId)) continue;
       const status = agentStatusOf(t.sessionId);
+      // A running agent is normally left alone; when its current step has waited for the model longer
+      // than hangMinutes, the watchdog cancels that step and lets the turn start again (restart).
+      const waitingSince = status === 'running' && t.sessionId ? modelWaitSince(await readHistory(t.sessionId).catch(() => null)) : undefined;
       // A sub-task still working (or waiting for a slot) is this ticket's background work too: it waits for its report.
-      items.push({ ticket: t, stage, agentStatus: status, backgroundJobs: status === 'idle' ? childrenAtWork(t) + (t.sessionId ? await backgroundOf(t.sessionId) : 0) : 0 });
+      items.push({ ticket: t, stage, agentStatus: status, waitingSince, backgroundJobs: status === 'idle' ? childrenAtWork(t) + (t.sessionId ? await backgroundOf(t.sessionId) : 0) : 0 });
     }
     for (const action of checkTickets(items, { stallMinutes }, now)) {
       const t = tickets.get(action.ticketId);
@@ -4324,6 +4327,14 @@ export function apply(ctx, config, deps = {}) {
         if (action.kind === 'nudge') {
           tickets.patch(t.id, { nudgedAt: now });
           await toTicket(t, { content: [{ type: 'text', text: nudgeText(t) }], source: sourceFrom(t.requester), key: `nudge:${t.id}:${now}` });
+        } else if (action.kind === 'restart') {
+          const agent = t.sessionId ? agents()?.get?.(t.sessionId) : null;
+          if (typeof agent?.cancel !== 'function') continue;
+          ctx.logger?.warn?.(`bots: watchdog on task ${t.id}: no step progress for ${action.quietMinutes} min, cancelling the stuck step`);
+          // Cancel the stuck step but keep the inbox (recovery notes, reports, messages): the note below is
+          // sent after the abort, so it starts the next turn and the waiting inbox goes with it.
+          agent.cancel({ kind: 'hook', reason: `bots: task ${t.id} step stuck, restarting the turn` }, { keepInbox: true });
+          await toTicket(t, { content: [{ type: 'text', text: restartText(t) }], source: sourceFrom(t.requester), key: `restart:${t.id}:${now}` });
         } else {
           beginTriage(t, 'stalled');
           const stalled = tickets.patch(t.id, { stalledAt: now });
