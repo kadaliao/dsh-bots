@@ -5,7 +5,7 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
-## Unreleased
+## 0.54.0 — 2027-01-01
 
 - **Tasks of a project can each have a Git branch, so working at the same time they do not write over each other.** Several tasks of one project used to change files in one folder, and the later one overwrote the earlier. Turn on **A branch for each task** in the project (**Projects** on the board), and each task opened from then on gets a branch and a folder of its own, from the last commit, while the project's folder is left alone. Nothing is merged for you: the report names the branch, and the task's page shows it. It is off by default, and needs Harness's own plugin **Change requests & worktrees**, turned on under **Plugins**, and a project folder that is a Git repository. Uncommitted changes and installed dependencies do not come along. When the branch cannot be made, the task does not start and says why. Bots run by Claude Code or Antigravity work the same way. See [the board](docs/guide.en.md#the-board-every-request-as-a-card-filed-under-projects).
 
