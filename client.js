@@ -1992,7 +1992,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         h('div', { style: { display: 'flex', gap: 6, padding: '8px 10px 3px', fontSize: TINY, fontWeight: 700, color: C.faint } }, t('chatHits'), hits.total ? h('span', { style: { fontWeight: 500 } }, hits.total) : null),
         hits.items.map((m) => {
           const bot = bots.find((b) => b.id === m.bot);
-          const said = m.from === 'user' ? str(m.who) || t('you') : m.from === m.bot ? '' : str(bots.find((b) => b.id === m.from)?.name);
+          const said = m.from === 'user' ? whoOf(m) || t('you') : m.from === m.bot ? '' : str(bots.find((b) => b.id === m.from)?.name);
           const name = bot ? bot.name || `@${bot.handle}` : '';
           return h(
             'button',
@@ -2285,10 +2285,15 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
     function threadName(t, key, names) {
       const [kind, , chat, root] = str(key).split(':');
       const unescape = (s) => str(s).replace(/%(25|3A)/gi, (_, c) => (c === '25' ? '%' : ':'));
+      // WeChat has one chat, the reader's own.
+      if (kind === 'weixin') return channelName(kind, t);
       const parts = [channelName(kind, t), names?.get(key) || unescape(chat)];
       if (root) parts.push(kind === 'telegram' ? t('threadTopic') : t('threadPart'));
       return parts.join(' · ');
     }
+
+    /** Who wrote a chat message, by name. WeChat tells none, and it is always the person who connected it: the reader. */
+    const whoOf = (m) => (m?.via === 'weixin' ? '' : str(m?.who));
 
     /** What the Feishu connector calls a person whose name it was not told. */
     const isStandIn = (name) => /^user [\w-]{6}$/.test(str(name).trim());
@@ -2716,7 +2721,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                 { style: { fontSize: TINY, color: C.faint, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' } },
                 moved ? h(Badge, { color: C.muted, 'data-dsh-bots-moved-in': m.id }, Icon.layers(10), t('movedIn')) : null,
                 card ? h('button', { type: 'button', className: 'dshb-link', 'data-dsh-bots-msg-card': card.id, title: str(card.title), onClick: () => navigate(null, 'needs', card.id), style: { fontSize: TINY, display: 'inline-flex', alignItems: 'center', gap: 4 } }, Icon.target(10), card.ref ? t('cardFromBoardRef', { ref: card.ref }) : t('cardFromBoard')) : null,
-                m.via ? h(Badge, { color: CHANNEL_COLORS[m.via] ?? C.muted, 'data-dsh-bots-via': m.via }, t('viaChannel', { app: channelName(m.via, t), who: str(m.who) || t('you') })) : null,
+                m.via ? h(Badge, { color: CHANNEL_COLORS[m.via] ?? C.muted, 'data-dsh-bots-via': m.via }, whoOf(m) || m.via !== 'weixin' ? t('viaChannel', { app: channelName(m.via, t), who: whoOf(m) || t('you') }) : channelName(m.via, t)) : null,
                 m.to !== botId && to.kind === 'bot' ? `${t('toName', { name: to.name })} · ${time}` : time,
                 // A message from a chat that went straight to the task it follows up on.
                 ticketId ? h('button', { type: 'button', className: 'dshb-link', 'data-dsh-bots-report-task': ticketId, title: m.via ? t('followUpHint') : undefined, onClick: () => openTicket(ticketId), style: { fontSize: TINY } }, t(m.via ? 'followUpTask' : 'openTask')) : null,
@@ -3524,7 +3529,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         }
       }
       target = target || index.byId.get(root);
-      return target ? { id: target.id, from: target.from, text: str(target.text), ...(str(target.who) ? { who: str(target.who) } : {}) } : null;
+      return target ? { id: target.id, from: target.from, text: str(target.text), ...(whoOf(target) ? { who: whoOf(target) } : {}) } : null;
     }
     /**
      * Whether a message of the chat shows its quote: a reply the person picked always does; any other
@@ -4444,7 +4449,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         const target = replyTo ? index.byId.get(replyTo) : null;
         // The thread it goes into (the Host says for sure): the pane's own, else the thread of the message it answers, else that message's.
         const topic = replyTo ? root || (target ? threadOfMsg(target) || target.id : replyTo) : '';
-        const quoted = target ? { id: target.id, from: target.from, text: str(target.text), ...(str(target.who) ? { who: str(target.who) } : {}) } : null;
+        const quoted = target ? { id: target.id, from: target.from, text: str(target.text), ...(whoOf(target) ? { who: whoOf(target) } : {}) } : null;
         const row = { id, local: true, pending: true, from: 'user', to: bot.id, chat: bot.id, kind: 'user', text: body, at: Date.now(), ...(topic ? { topic } : {}), ...(replyTo && replyTo !== topic ? { replyTo } : {}), ...(quoted ? { quote: quoted } : {}), ...(imgs.length ? { images: imgs } : {}), ...(files.length ? { files: files.map((name) => ({ name })) } : {}) };
         setLocal((list) => [...list.filter((m) => m.id !== id), row]);
         return postJson('send', { to: bot.id, text: body, ...(replyTo ? { replyTo } : {}), ...(imgs.length ? { images: imgs.map((i) => i.id) } : {}), ...(files.length ? { files } : {}) }).then((r) => {
@@ -4707,7 +4712,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                     if (!to || to === rootId || m.from !== 'user') return null;
                     if (m.quote?.id === to) return m.quote;
                     const target = list.find((x) => x?.id === to);
-                    return target ? { id: target.id, from: target.from, text: str(target.text), ...(str(target.who) ? { who: str(target.who) } : {}) } : null;
+                    return target ? { id: target.id, from: target.from, text: str(target.text), ...(whoOf(target) ? { who: whoOf(target) } : {}) } : null;
                   },
                   empty: null,
                 })
@@ -4786,7 +4791,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                         messageReport(m) ? h(ReportChip, { t, status: messageReport(m) }) : null,
                         messageNotice(m) ? h(StageChip, { t, stage: messageNotice(m) }) : null,
                         messageTicket(m) ? h('button', { type: 'button', className: 'dshb-link', 'data-dsh-bots-event-task': messageTicket(m), onClick: () => openTicket(messageTicket(m)), style: { fontSize: TINY } }, t('openTask')) : null,
-                        m.via ? h(Badge, { color: CHANNEL_COLORS[m.via] ?? C.muted, 'data-dsh-bots-via': m.via }, m.from === 'user' && m.who ? `${channelName(m.via, t)} · ${str(m.who)}` : isChatThread(m.thread) ? threadName(t, m.thread, names) : channelName(m.via, t)) : null,
+                        m.via ? h(Badge, { color: CHANNEL_COLORS[m.via] ?? C.muted, 'data-dsh-bots-via': m.via }, m.from === 'user' && whoOf(m) ? `${channelName(m.via, t)} · ${whoOf(m)}` : isChatThread(m.thread) ? threadName(t, m.thread, names) : channelName(m.via, t)) : null,
                         str(m.error) ? h(Badge, { color: C.error, 'data-dsh-bots-turn-failed': true, title: str(m.error) }, t('turnFailed')) : null,
                         m.notSent === true ? h(Badge, { color: C.warn, 'data-dsh-bots-not-sent': true, title: (Array.isArray(m.choices) ? m.choices.filter(isChatThread) : []).map((k) => threadName(t, k, names)).join(t('listSep')) }, t('notSent')) : null,
                         h('span', { style: { marginLeft: 'auto', color: C.faint, fontSize: TINY }, title: fmtDate(toMs(m.at)) }, fmtAgo(t, m.at)),
@@ -4869,7 +4874,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       if (!via || typeof via !== 'string') return null;
       if (via === 'schedule') return h(Badge, { color: C.warn, 'data-dsh-bots-task-via': via }, t('trigger_schedule'));
       const label = via === 'panel' ? t('viaPanel') : via === 'board' ? t('viaBoard') : channelName(via, t);
-      return h(Badge, { color: CHANNEL_COLORS[via] ?? C.muted, 'data-dsh-bots-task-via': via }, who ? `${label} · ${str(who)}` : label);
+      return h(Badge, { color: CHANNEL_COLORS[via] ?? C.muted, 'data-dsh-bots-task-via': via }, who && via !== 'weixin' ? `${label} · ${str(who)}` : label);
     }
     const BotFace = ({ id, size }) => {
       const b = botById(id);
@@ -7687,7 +7692,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       const a = r.answer;
       if (!a || typeof a !== 'object') return null;
       const bot = a.by === 'bot';
-      const who = bot ? botName(t, a.botId) : isStandIn(a.who) ? '' : str(a.who).trim();
+      const who = bot ? botName(t, a.botId) : a.via === 'weixin' || isStandIn(a.who) ? '' : str(a.who).trim();
       const images = imagesOf(a);
       const files = filesOf(a);
       return h(
@@ -7817,7 +7822,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       else for (const r of runs) for (const [c, x] of Object.entries(r.cost ?? {})) cost[c] = (cost[c] ?? 0) + (Number(x) || 0);
       const fact = (label, value, attr) => (value ? h('div', { key: label, 'data-dsh-bots-ticket-fact': attr, style: { display: 'flex', gap: 12, alignItems: 'baseline', minWidth: 0 } }, h('span', { style: { width: 96, flex: 'none', fontSize: TINY, color: C.muted } }, label), h('span', { style: { flex: 1, minWidth: 0, fontSize: SMALL } }, value)) : null);
       // The Host writes "the user" for you; the page says it in your language or not at all.
-      const who = /^the user$/i.test(str(origin.who).trim()) || isStandIn(origin.who) ? '' : str(origin.who).trim();
+      const who = /^the user$/i.test(str(origin.who).trim()) || originKind === 'weixin' || isStandIn(origin.who) ? '' : str(origin.who).trim();
       const fromValue = where
         ? h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } }, h('span', null, where), who && !where.includes(who) ? dotSep() : null, who && !where.includes(who) ? h('span', { style: { color: C.muted } }, who) : null)
         : via && via !== 'panel'
@@ -10895,17 +10900,96 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
     // --- chat channels (Telegram, Discord, Feishu, Slack): apps people message the team from --
 
     // `hook` is no chat app, but what a script sends is marked with its source the same way (Bots 0.34).
-    const CHANNEL_NAMES = { telegram: 'Telegram', discord: 'Discord', slack: 'Slack', feishu: 'Feishu', github: 'GitHub', hook: 'Hook' };
-    const CHANNEL_COLORS = { telegram: '#229ED9', discord: '#5865F2', slack: '#4a154b', feishu: '#3370ff', github: '#57606a' };
-    const channelName = (kind, t) => (kind === 'feishu' && langOf(t) === 'zh' ? '飞书' : CHANNEL_NAMES[kind] ?? str(kind));
+    const CHANNEL_NAMES = { telegram: 'Telegram', discord: 'Discord', slack: 'Slack', feishu: 'Feishu', weixin: 'WeChat', github: 'GitHub', hook: 'Hook' };
+    const CHANNEL_COLORS = { telegram: '#229ED9', discord: '#5865F2', slack: '#4a154b', feishu: '#3370ff', weixin: '#07C160', github: '#57606a' };
+    const CHANNEL_NAMES_ZH = { feishu: '飞书', weixin: '微信' };
+    const channelName = (kind, t) => (langOf(t) === 'zh' ? CHANNEL_NAMES_ZH[kind] : '') || CHANNEL_NAMES[kind] || str(kind);
+    /** A chat app connected by scanning a code (WeChat): its one chat is with the person who scanned it. */
+    const scansCode = (entry) => entry?.login === 'qr';
     const isChannelEntry = (entry) => entry?.kind === 'channel';
     /** Hint codes that read differently per chat app. */
     const KIND_HINTS = new Set(['slack_scopes', 'feishu_scopes']);
 
+    /**
+     * Connecting a chat app by scanning a code (WeChat). The Host asks for the code, follows the scan and keeps
+     * what the phone agrees to; this shows the code and the step. `connected`: whether a bot has the app.
+     */
+    function ScanDialog({ t, app, entry, connected, onClose }) {
+      const name = channelName(str(entry.channel), t);
+      const [v, setV] = useState({ step: 'starting' });
+      const [code, setCode] = useState('');
+      const [round, setRound] = useState(0);
+      useEffect(() => {
+        let over = false;
+        let timer = null;
+        let mine = '';
+        const stop = () => void postJson('channels/login', { appId: app.id, stop: true, try: mine }).catch(() => {});
+        const ask = () =>
+          getJson(`channels/login?app=${encodeURIComponent(app.id)}`)
+            .catch(() => null)
+            .then((r) => {
+              if (over) return;
+              if (r) setV(r);
+              if (r?.step === 'done') void refreshState();
+              else if (r?.step !== 'failed') timer = setTimeout(ask, 1000);
+            });
+        setV({ step: 'starting' });
+        void postJson('channels/login', { appId: app.id })
+          .catch(() => null)
+          .then((r) => {
+            mine = str(r?.try);
+            if (over) return void stop();
+            if (r?.ok) void ask();
+            else setV({ step: 'failed', detail: r?.reason || t('actionFailed') });
+          });
+        return () => {
+          over = true;
+          clearTimeout(timer);
+          if (mine) stop();
+        };
+      }, [app.id, round]);
+      const send = () => {
+        if (!code.trim()) return;
+        void postJson('channels/login', { appId: app.id, code: code.trim() });
+        setCode('');
+        setV({ step: 'starting' });
+      };
+      const step = str(v.step) || 'starting';
+      const line = (text, more = {}) => h('div', { style: { lineHeight: 1.6, textAlign: 'center', maxWidth: 360, ...more } }, text);
+      const wait = h('span', { className: 'dshb-spinner', style: { width: 18, height: 18 } });
+      const why = ['network', 'expired', 'code', 'server', 'bound'].includes(v.why) ? t(`scanFailed_${v.why}`, { app: name }) : str(v.detail);
+      const body = {
+        scan: () => [
+          h('div', { key: 'q', 'data-dsh-bots-scan-code': app.id, style: { width: 220, height: 220, background: '#fff', borderRadius: 10, overflow: 'hidden' }, dangerouslySetInnerHTML: { __html: str(v.svg) } }),
+          line(t('scanStep', { app: name }), { key: 's' }),
+        ],
+        scanned: () => [wait, line(t('scanScanned'))],
+        code: () => [
+          line(t(v.wrong ? 'scanCodeWrong' : 'scanCode')),
+          h(
+            'div',
+            { style: { display: 'flex', gap: 8 } },
+            h(Input, { value: code, mono: true, inputMode: 'numeric', autoFocus: true, 'data-dsh-bots-scan-number': true, onChange: (e) => setCode(e.target.value), onKeyDown: (e) => e.key === 'Enter' && !e.nativeEvent?.isComposing && send(), style: { width: 140 } }),
+            h(Btn, { kind: 'primary', disabled: !code.trim(), onClick: send }, t('scanSend')),
+          ),
+        ],
+        done: () => [h('span', { style: { color: C.ok, display: 'inline-flex' } }, Icon.check(28)), line(t(connected ? 'scanDone' : 'scanDoneNoBot', { app: name }), { fontWeight: 600 }), line(t('scanLimit', { app: name }), { color: C.muted, fontSize: SMALL })],
+        failed: () => [line(why || t('actionFailed'), { color: C.error }), v.why && v.why !== 'expired' && str(v.detail) ? line(str(v.detail), { color: C.faint, fontSize: TINY }) : null, h(Btn, { kind: 'primary', onClick: () => setRound((n) => n + 1), 'data-dsh-bots-scan-retry': true }, t('scanRetry'))],
+      }[step] ?? (() => [wait]);
+      return h(
+        Modal,
+        { title: t('scanTitle', { app: name }), closeLabel: t('close'), width: 440, onClose, footer: step === 'done' ? h(Btn, { kind: 'primary', onClick: onClose }, t('scanClose')) : null },
+        h('div', { 'data-dsh-bots-scan-step': step, style: { minHeight: 290, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14 } }, ...body()),
+        step === 'done' ? null : h('div', { style: { fontSize: TINY, color: C.faint, lineHeight: 1.5, textAlign: 'center' } }, t('scanPrivate', { app: name })),
+      );
+    }
+
     /** Under a chat channel's row: whether it is connected, the pairing code, and who is paired. */
     function ChannelPanel({ t, bot, app, entry, view, toast }) {
       const [working, setWorking] = useState('');
+      const [scanning, setScanning] = useState(false);
       const v = view && typeof view === 'object' ? view : { state: 'connecting', paired: [] };
+      const scans = scansCode(entry);
       const kind = str(v.kind || entry?.channel);
       const appName = channelName(kind, t);
       const handle = v.account?.username ? `@${v.account.username}` : appName;
@@ -10934,7 +11018,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
               ? [h('span', { key: 'i', style: { color: C.error, display: 'inline-flex' } }, Icon.alert(13)), h('span', { key: 's', style: { color: C.error, fontWeight: 600 } }, hintText || str(v.detail) || t('channelError'))]
               : state === 'off'
                 ? [dot(C.faint), h('span', { key: 's', style: { color: C.muted } }, t('channelOff'))]
-                : [dot('#d97706'), h('span', { key: 's', style: { color: C.muted } }, t('channelMissing', { app: appName }))];
+                : [dot('#d97706'), h('span', { key: 's', style: { color: C.muted } }, t(scans ? 'scanMissing' : 'channelMissing', { app: appName }))];
       const live = state !== 'off' && state !== 'missing';
       const step = kind === 'telegram' ? t('pairStepTelegram', { handle }) : kind === 'discord' ? t('pairStepDiscord', { handle }) : kind === 'slack' ? t('pairStepSlack', { handle }) : kind === 'feishu' ? t('pairStepFeishu', { handle }) : t('pairStep', { handle, app: appName });
       return h(
@@ -10948,7 +11032,10 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
           state === 'error' || state === 'connecting'
             ? h(Btn, { size: 'sm', kind: 'ghost', icon: Icon.refresh(12), disabled: Boolean(working), onClick: () => void call('channels/reconnect', {}), 'data-dsh-bots-channel-reconnect': app.id }, t('reconnect'))
             : null,
+          scans && state !== 'off' ? h(Btn, { size: 'sm', kind: state === 'missing' || v.hint === 'scan' ? 'primary' : 'ghost', onClick: () => setScanning(true), 'data-dsh-bots-scan': app.id }, t(state === 'missing' ? 'scanConnect' : 'scanAgain')) : null,
         ),
+        scanning ? h(ScanDialog, { t, app, entry, connected: true, onClose: () => setScanning(false) }) : null,
+        v.waiting ? h('div', { 'data-dsh-bots-channel-waiting': v.waiting, style: { color: ink('#b45309'), lineHeight: 1.5 } }, t('scanWaiting', { n: v.waiting, app: appName })) : null,
         state === 'error' && hintText && v.detail ? h('div', { style: { fontSize: TINY, color: C.faint, marginTop: -6 } }, str(v.detail)) : null,
         // GitHub (Bots 0.14): nobody is paired; it watches repositories for a label.
         live && v.vouched
@@ -10964,7 +11051,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
               h('div', { style: { color: C.muted, lineHeight: 1.5 } }, t('githubHow', { label: str(v.watching?.label) || 'bots' })),
             )
           : null,
-        live && !v.vouched
+        live && !v.vouched && !scans
           ? h(
               'div',
               { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
@@ -11001,7 +11088,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                 h(Btn, { size: 'sm', disabled: Boolean(working), onClick: () => void call('channels/code', {}), 'data-dsh-bots-new-code': app.id }, t('newCode')),
               ),
             )
-          : live && !v.vouched
+          : live && !v.vouched && !scans
             ? h(
                 'div',
                 { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
@@ -11014,16 +11101,16 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
           ? h(
               'div',
               { style: { display: 'flex', alignItems: 'center', gap: 8 } },
-              h(Switch, { on: v.scheduleReplies !== false, disabled: Boolean(working), title: t('channelSchedules', { name: str(paired[0].name), app: appName }), onChange: (on) => void call('channels/options', { scheduleReplies: on }), 'data-dsh-bots-channel-schedules': app.id }),
-              h('span', { style: { color: C.muted } }, t('channelSchedules', { name: str(paired[0].name), app: appName })),
+              h(Switch, { on: v.scheduleReplies !== false, disabled: Boolean(working), title: scans ? t('scanSchedules', { app: appName }) : t('channelSchedules', { name: str(paired[0].name), app: appName }), onChange: (on) => void call('channels/options', { scheduleReplies: on }), 'data-dsh-bots-channel-schedules': app.id }),
+              h('span', { style: { color: C.muted } }, scans ? t('scanSchedules', { app: appName }) : t('channelSchedules', { name: str(paired[0].name), app: appName })),
             )
           : null,
         live && v.ignored?.count ? h('div', { 'data-dsh-bots-ignored': v.ignored.count, style: { fontSize: TINY, color: C.faint } }, t(v.vouched ? 'githubIgnored' : 'channelIgnored', { n: v.ignored.count, name: str(v.ignored.lastName) })) : null,
-        h('div', { style: { fontSize: TINY, color: C.faint, lineHeight: 1.5 } }, t(v.vouched ? 'githubPrivate' : 'channelPrivate', { app: appName })),
+        h('div', { style: { fontSize: TINY, color: C.faint, lineHeight: 1.5 } }, t(v.vouched ? 'githubPrivate' : scans ? 'scanPrivate' : 'channelPrivate', { app: appName })),
       );
     }
 
-    const missingFields = (entry, values) => (entry?.fields ?? []).filter((f) => f.required && str(values?.[f.key]).trim() === '').map((f) => f.key);
+    const missingFields = (entry, values) => (entry?.fields ?? []).filter((f) => f.required && !f.hidden && str(values?.[f.key]).trim() === '').map((f) => f.key);
     const needsForm = (entry) => (entry?.fields ?? []).some((f) => f.required);
 
     /** An app's name as the list shows it: its catalog name, unless it was given one of its own ("GitHub · Forge"). */
@@ -11112,8 +11199,10 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
     function useAppDialogs({ t, toast, lang, entries, apps, bots }) {
       const [form, setForm] = useState(null); // {entry, app, values, serverName, name, bots}
       const [editing, setEditing] = useState(null); // a custom server: {draft, isNew, http, bots}
+      const [scanning, setScanning] = useState(null); // {app, entry}: a chat app connected by scanning a code
       const [busy, setBusy] = useState(false);
       const entryOf = (app) => entries.find((e) => e.id === app?.template) ?? null;
+      const scan = (app) => setScanning({ app, entry: entryOf(app) });
       const post = (app, botIds, okText) => {
         setBusy(true);
         return postJson('apps/save', { app, bots: botIds })
@@ -11124,7 +11213,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
             }
             toast(okText);
             void refreshState();
-            return true;
+            return r;
           })
           .finally(() => setBusy(false));
       };
@@ -11146,7 +11235,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
           void post({ template: entry.id, name: nameFor(entry), serverName, values: {} }, botIds, t('appAdded', { name: pick(entry.name, lang) }));
           return;
         }
-        setForm({ entry, app: null, values: valuesFor(entry, null), serverName, name: nameFor(entry), bots: botIds });
+        // A scanned chat app is for handing out work: the dispatcher, unless the form was opened from a bot.
+        const first = scansCode(entry) && !botIds.length ? bots.filter((b) => b.role === 'primary').map((b) => b.id).slice(0, 1) : botIds;
+        setForm({ entry, app: null, values: valuesFor(entry, null), serverName, name: nameFor(entry), bots: first });
       };
       const edit = (app) => {
         const entry = entryOf(app);
@@ -11166,7 +11257,12 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
           if (v !== '') clean[f.key] = v;
         }
         const body = { ...(app ? { id: app.id } : { template: entry.id }), name: str(name).trim() || pick(entry.name, 'en'), serverName: server, values: clean };
-        void post(body, form.bots, app ? t('appSaved') : t('appAdded', { name: pick(entry.name, lang) })).then((ok) => ok && setForm(null));
+        void post(body, form.bots, app ? t('appSaved') : t('appAdded', { name: pick(entry.name, lang) })).then((r) => {
+          if (!r) return;
+          setForm(null);
+          // Adding it is only half of it: the code comes right after.
+          if (!app && scansCode(entry) && r.app) setScanning({ app: r.app, entry });
+        });
       };
       const saveEdit = () => {
         const { draft, isNew, http } = editing;
@@ -11178,6 +11274,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         void post(body, editing.bots, isNew ? t('appAdded', { name: app.name }) : t('appSaved')).then((ok) => ok && setEditing(null));
       };
       const dialogs = [
+        scanning ? h(ScanDialog, { key: 'app-scan', t, app: scanning.app, entry: scanning.entry, connected: (scanning.app.usedBy ?? []).length > 0, onClose: () => setScanning(null) }) : null,
         form ? h(AppConfigModal, { key: 'app-form', t, lang, value: form, bots, onChange: setForm, onClose: () => setForm(null), onSave: saveForm, busy }) : null,
         editing
           ? h(
@@ -11187,7 +11284,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
             )
           : null,
       ];
-      return { add, edit, dialogs, busy };
+      return { add, edit, scan, dialogs, busy };
     }
 
     /** Harness's own Computer Use as the Host reads it (`computer-use`); `force` reads it again. */
@@ -11411,7 +11508,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
             issue: str(app.issue),
             extra: h('div', { style: { marginTop: 3 } }, h(UsedBy, { t, ids: app.usedBy, bots })),
             actions: [
-              h(Btn, { key: 'c', size: 'sm', kind: app.issue ? 'primary' : 'default', icon: Icon.edit(12), onClick: () => dialogs.edit(app), 'data-dsh-bots-configure': app.id }, t('configure')),
+              h(Btn, { key: 'c', size: 'sm', kind: app.issue && !scansCode(entryOf(app)) ? 'primary' : 'default', icon: Icon.edit(12), onClick: () => dialogs.edit(app), 'data-dsh-bots-configure': app.id }, t('configure')),
+              app.issue && scansCode(entryOf(app)) ? h(Btn, { key: 's', size: 'sm', kind: 'primary', onClick: () => dialogs.scan(app), 'data-dsh-bots-scan': app.id }, t('scanConnect')) : null,
               h(Btn, { key: 'r', size: 'sm', kind: 'ghost', icon: Icon.trash(12), title: t('remove'), className: 'dshb-btn dshb-btn-sm dshb-btn-icon dshb-btn-ghost dshb-btn-danger', onClick: () => setConfirm(app), 'data-dsh-bots-remove-app': app.id }),
             ],
           }),
@@ -11618,7 +11716,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                     entry,
                     issue: str(issues[app.id]),
                     actions: [
-                      h(Btn, { key: 'c', size: 'sm', kind: issues[app.id] ? 'primary' : 'default', icon: Icon.edit(12), onClick: () => dialogs.edit(teamApp(app)), 'data-dsh-bots-configure': app.id }, issues[app.id] ? t('fillKey') : t('configure')),
+                      h(Btn, { key: 'c', size: 'sm', kind: issues[app.id] && !scansCode(entry) ? 'primary' : 'default', icon: Icon.edit(12), onClick: () => dialogs.edit(teamApp(app)), 'data-dsh-bots-configure': app.id }, issues[app.id] && !scansCode(entry) ? t('fillKey') : t('configure')),
                       h(Btn, { key: 'd', size: 'sm', kind: 'ghost', disabled: busy, onClick: () => (channel ? setConfirm(app) : void disconnect(app)), 'data-dsh-bots-disconnect': app.id }, t('disconnectApp')),
                     ],
                   }),
@@ -12026,7 +12124,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       const { entry, app } = value;
       const shared = (value.usedBy ?? []).length;
       const [shown, setShown] = useState({});
-      const fields = Array.isArray(entry.fields) ? entry.fields : [];
+      const fields = (Array.isArray(entry.fields) ? entry.fields : []).filter((f) => !f.hidden);
+      const scans = scansCode(entry);
       const setV = (key, v) => onChange({ ...value, values: { ...value.values, [key]: v } });
       const missing = missingFields(entry, value.values);
       const channel = isChannelEntry(entry);
@@ -12039,9 +12138,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
           width: 560,
           onClose,
           footer: [
-            h('span', { key: 'n', style: { flex: 1, fontSize: TINY, color: C.faint, alignSelf: 'center' } }, channel ? t('channelSaveNote') : t('appsNote')),
+            h('span', { key: 'n', style: { flex: 1, fontSize: TINY, color: C.faint, alignSelf: 'center' } }, scans ? '' : channel ? t('channelSaveNote') : t('appsNote')),
             h(Btn, { key: 'c', onClick: onClose }, t('cancel')),
-            h(Btn, { key: 's', kind: 'primary', disabled: busy || missing.length > 0 || Boolean(sErr), onClick: onSave, 'data-dsh-bots-app-save': true }, busy ? t('saving') : app ? t('save') : t('add')),
+            h(Btn, { key: 's', kind: 'primary', disabled: busy || missing.length > 0 || Boolean(sErr), onClick: onSave, 'data-dsh-bots-app-save': true }, busy ? t('saving') : app ? t('save') : t(scans ? 'scanNext' : 'add')),
           ],
         },
         h(
@@ -12055,9 +12154,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
             h('div', { style: { display: 'flex', gap: 14, flexWrap: 'wrap' } }, h(ExtLink, { href: entry.homepage }, t('docs')), h(ExtLink, { href: entry.keyUrl }, channel ? t('createChatBot') : t('getKey'))),
           ),
         ),
-        channel ? h('div', { 'data-dsh-bots-channel-how': entry.id, style: { fontSize: SMALL, color: C.muted, lineHeight: 1.6, padding: '9px 11px', borderRadius: 9, background: tint(entry.color || C.label, 8) } }, t(entry.channel === 'github' ? 'channelHowGithub' : 'channelHow', { app: pick(entry.name, lang) })) : null,
+        channel ? h('div', { 'data-dsh-bots-channel-how': entry.id, style: { fontSize: SMALL, color: C.muted, lineHeight: 1.6, padding: '9px 11px', borderRadius: 9, background: tint(entry.color || C.label, 8) } }, t(entry.channel === 'github' ? 'channelHowGithub' : scans ? 'channelHowScan' : 'channelHow', { app: pick(entry.name, lang) })) : null,
         app && shared > 1 ? h('div', { 'data-dsh-bots-app-shared': shared, style: { fontSize: SMALL, color: C.muted, padding: '8px 11px', borderRadius: 9, background: tint(C.label, 8) } }, t('sharedAppNote', { n: shared })) : null,
-        fields.length === 0 ? h('div', { style: { fontSize: SMALL, color: C.faint } }, t('noSettings')) : null,
+        fields.length === 0 && !scans ? h('div', { style: { fontSize: SMALL, color: C.faint } }, t('noSettings')) : null,
         fields.map((f) => {
           const v = str(value.values[f.key]);
           const label = h('span', null, pick(f.label, lang), f.required ? h('span', { style: { color: C.error, marginLeft: 3 } }, '*') : null);
@@ -16403,7 +16502,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         appsNote: 'Changes apply the next time the conversation of a bot that uses it starts.',
         mcpMissing: 'This DSH has no MCP support, so apps cannot run yet.',
         appGallery: 'App gallery',
-        appGalleryHint: '{n} apps. Most are MCP servers: a bot connected to one can use its tools. Chat apps (Feishu / Lark, Telegram, Slack, Discord) let you message the team from your phone.',
+        appGalleryHint: '{n} apps. Most are MCP servers: a bot connected to one can use its tools. Chat apps (Feishu / Lark, WeChat, Telegram, Slack, Discord) let you message the team from your phone.',
         noTemplates: 'No templates.',
         featured: 'Featured',
         allApps: 'All',
@@ -16729,6 +16828,30 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         chatChannel: 'chat app',
         createChatBot: 'Create a bot',
         channelHow: 'Connect it to your dispatcher. Once it is online, pair yourself with the one-time code on the dispatcher’s Connections tab; then message the bot in {app} to hand out work, and the replies come back to the chat.',
+        channelHowScan: 'Connect it to your dispatcher, then scan a QR code with the {app} you use. A new chat appears there: message it to hand out work, and the replies come back to it.',
+        scanNext: 'Next: scan',
+        scanTitle: 'Connect {app}',
+        scanConnect: 'Scan to connect',
+        scanAgain: 'Scan again',
+        scanMissing: 'Not connected yet: scan a QR code with {app}.',
+        scanStep: 'Scan this with {app} on your phone, then confirm there.',
+        scanScanned: 'Scanned. Confirm on your phone.',
+        scanCode: 'Your phone shows a number. Type it here.',
+        scanCodeWrong: 'That number did not fit. Type the one your phone shows now.',
+        scanSend: 'Send',
+        scanDone: 'Connected. Write to the new chat in {app} to hand out work.',
+        scanDoneNoBot: 'Connected. Connect it to a bot too, so somebody answers there.',
+        scanLimit: '{app} takes about 10 messages for each one you write. If there is more, it comes as soon as you write again.',
+        scanClose: 'Done',
+        scanRetry: 'Try again',
+        scanPrivate: 'Only the {app} account that scanned the code can talk to it, in a private chat.',
+        scanSchedules: 'Send the results of scheduled tasks to {app} too',
+        scanWaiting: '{n} messages are waiting: write anything to the bot there and they arrive.',
+        scanFailed_network: 'Could not reach {app}. Check the network or the proxy of this computer.',
+        scanFailed_expired: 'The QR code ran out. Try again when your phone is at hand.',
+        scanFailed_code: 'The number was wrong too often. Start again.',
+        scanFailed_server: '{app} named an unknown server, so nothing was sent there.',
+        scanFailed_bound: '{app} says this bot is connected already.',
         channelSaveNote: 'It goes online as soon as you save.',
         channelConnected: 'Online as {handle}',
         channelConnecting: 'Going online on {app}…',
@@ -16736,6 +16859,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         channelOff: 'Off.',
         channelMissing: 'It goes online on {app} once its bot token is filled in.',
         channelHint_token: '{app} rejected the bot token. Copy it again and save.',
+        channelHint_scan: '{app} ended this connection. Scan a new QR code.',
         channelHint_intent: 'Turn on Message Content Intent: Developer Portal → your app → Bot → Privileged Gateway Intents. Then click Go online again.',
         channelHint_conflict: 'Another program is using this bot token. Stop it, or create a separate bot for the team.',
         channelHint_duplicate: 'This token already runs on another bot; one token can run in one place.',
@@ -18068,7 +18192,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         appsNote: '修改在用它的 Bot 的会话下次启动时生效。',
         mcpMissing: '当前 DSH 不支持 MCP，应用暂时无法运行。',
         appGallery: '应用库',
-        appGalleryHint: '共 {n} 个应用。大多是 MCP 服务器，连到哪个 Bot，哪个 Bot 就能用它的工具；聊天应用（飞书、Telegram、Slack、Discord）让你用手机给团队发消息。',
+        appGalleryHint: '共 {n} 个应用。大多是 MCP 服务器，连到哪个 Bot，哪个 Bot 就能用它的工具；聊天应用（飞书、微信、Telegram、Slack、Discord）让你用手机给团队发消息。',
         noTemplates: '没有模板。',
         featured: '推荐',
         allApps: '全部',
@@ -18393,6 +18517,30 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         chatChannel: '聊天应用',
         createChatBot: '创建 Bot',
         channelHow: '把它连给调度员。上线后，在调度员的「连接」里用一次性配对码把你自己配对上；之后在 {app} 里给 Bot 发消息就能派活，回复会回到聊天里。',
+        channelHowScan: '把它连给调度员，再用你自己的{app}扫码。{app}里会多出一个聊天，在里面发消息就能派活，回复也会回到那里。',
+        scanNext: '下一步：扫码',
+        scanTitle: '连接{app}',
+        scanConnect: '扫码连接',
+        scanAgain: '重新扫码',
+        scanMissing: '还没连上，用{app}扫码就行。',
+        scanStep: '用手机{app}扫码，再在手机上确认。',
+        scanScanned: '扫到了，请在手机上确认。',
+        scanCode: '手机上显示了一串数字，请输在这里。',
+        scanCodeWrong: '数字不对，请输手机上现在显示的那个。',
+        scanSend: '提交',
+        scanDone: '连上了。到{app}里给新出现的聊天发消息，就能派活。',
+        scanDoneNoBot: '连上了。还要把它连给一个 Bot，才有人回你。',
+        scanLimit: '你每发一句，{app}大约只让它回 10 条。还有没发完的，你再发一句就会收到。',
+        scanClose: '完成',
+        scanRetry: '再试一次',
+        scanPrivate: '只有扫码的这个{app}号能和它说话，而且只能私聊。',
+        scanSchedules: '定时任务的结果也发到{app}',
+        scanWaiting: '有 {n} 条消息还没发出去：在{app}里给它随便发一句，就会收到。',
+        scanFailed_network: '连不上{app}，请检查这台电脑的网络或代理。',
+        scanFailed_expired: '二维码过期了，手机在手边时再试一次。',
+        scanFailed_code: '数字输错太多次了，请重新开始。',
+        scanFailed_server: '{app}给了一个不认识的服务器地址，没有往那里发任何东西。',
+        scanFailed_bound: '{app}说这个 Bot 已经连着了。',
         channelSaveNote: '保存后立即上线。',
         channelConnected: '在线：{handle}',
         channelConnecting: '{app} 正在上线…',
@@ -18400,6 +18548,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         channelOff: '已关闭。',
         channelMissing: '填好 Bot Token 后就会在 {app} 上线。',
         channelHint_token: '{app} 拒绝了这个 Bot Token。请重新复制并保存。',
+        channelHint_scan: '{app}断开了这个连接，请重新扫码。',
         channelHint_intent: '请打开 Message Content Intent：开发者后台 → 你的应用 → Bot → Privileged Gateway Intents，然后点「重新上线」。',
         channelHint_conflict: '另一个程序正在使用这个 Bot Token。请停掉它，或给团队单独建一个 Bot。',
         channelHint_duplicate: '这个 Token 已经在另一个 Bot 上运行；一个 Token 只能在一处运行。',

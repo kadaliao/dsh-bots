@@ -105,9 +105,9 @@ export const GUIDE = [
   },
   {
     slug: 'chat-apps', group: 'anywhere',
-    zh: { sections: ['在飞书、Telegram、Slack 或 Discord 里给团队发消息'], nav: '飞书、Telegram、Slack、Discord', h1: '在飞书、Telegram、Slack 或 Discord 里派活', title: '在飞书、Telegram、Slack、Discord 里给 AI 团队派活',
+    zh: { sections: ['在飞书、微信、Telegram、Slack 或 Discord 里给团队发消息'], nav: '飞书、微信、Telegram、Slack、Discord', h1: '在飞书、微信、Telegram、Slack 或 Discord 里派活', title: '在飞书、Telegram、Slack、Discord 里给 AI 团队派活',
       description: '四个聊天应用的接入步骤：飞书要开哪些权限、Slack 的应用清单、Telegram 和 Discord 的令牌。电脑不需要公网地址，只有配对过的人能说话。' },
-    en: { sections: ['Message your team from Feishu, Telegram, Slack or Discord'], nav: 'Feishu, Telegram, Slack, Discord', h1: 'Message your team from Feishu, Telegram, Slack or Discord', title: 'Message your AI team from Slack, Telegram or Discord',
+    en: { sections: ['Message your team from Feishu, WeChat, Telegram, Slack or Discord'], nav: 'Feishu, WeChat, Telegram, Slack, Discord', h1: 'Message your team from Feishu, WeChat, Telegram, Slack or Discord', title: 'Message your AI team from Slack, Telegram or Discord',
       description: 'Set up Feishu / Lark, Telegram, Slack or Discord: scopes, the Slack manifest and bot tokens. No public address needed, and only people you pair.' },
   },
   {

@@ -77,6 +77,7 @@ String channelName(AppLocalizations l, String kind) => switch (kind) {
       'discord' => 'Discord',
       'slack' => 'Slack',
       'feishu' => l.feishu,
+      'weixin' => l.weixin,
       'github' => 'GitHub',
       'hook' => 'Hook',
       'schedule' => l.scheduler,
@@ -1318,7 +1319,7 @@ class UserMessage extends ConsumerWidget {
               padding: const EdgeInsets.only(bottom: 3),
               child: _Header(end: true, children: [
                 if (row.moved) Tag(l.movedIn, color: cs.outline, icon: Icons.layers_outlined),
-                if (m.via.isNotEmpty) Tag(l.viaChannel(channelName(l, m.via), m.who.isNotEmpty ? m.who : l.you), color: cs.tertiary),
+                if (m.via.isNotEmpty) Tag(l.viaChannel(channelName(l, m.via), m.who.isNotEmpty && m.via != 'weixin' ? m.who : l.you), color: cs.tertiary),
                 Text(m.to != botId && to.kind == PartyKind.bot ? '${l.toName(to.name)} · $time' : time, style: faint),
                 if (m.ticket.isNotEmpty) _Link(l.openTask, () => openTask(context, m.ticket)),
                 if (m.request != null) _Link(l.openNeed, () => openCard(context, m.request!.id)),

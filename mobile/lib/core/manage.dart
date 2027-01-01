@@ -81,6 +81,8 @@ class ChannelView {
     this.invite = '',
     this.scheduleReplies = true,
     this.ignored = 0,
+    this.scans = false,
+    this.waiting = 0,
   });
 
   final String kind;
@@ -97,6 +99,12 @@ class ChannelView {
   final String invite;
   final bool scheduleReplies;
   final int ignored;
+
+  /// Connected by scanning a code at the computer (WeChat): for that person alone, so nobody is paired.
+  final bool scans;
+
+  /// Messages the chat app takes only after the person writes there again (WeChat).
+  final int waiting;
 
   static ChannelView parse(Object? v) {
     final m = jMap(v);
@@ -118,6 +126,8 @@ class ChannelView {
       invite: jStr(m['invite']),
       scheduleReplies: m['scheduleReplies'] != false,
       ignored: jInt(jMap(m['ignored'])['count']),
+      scans: jStr(m['login']) == 'qr',
+      waiting: jInt(m['waiting']),
     );
   }
 }
@@ -232,7 +242,7 @@ class AppEntry {
   final bool custom;
   final List<AppField> fields;
 
-  /// For a chat app: `telegram`, `discord`, `feishu`, `slack` or `github`.
+  /// For a chat app: `telegram`, `discord`, `feishu`, `slack`, `weixin` or `github`.
   final String channel;
 
   bool get isChannel => channel.isNotEmpty;
@@ -256,7 +266,8 @@ class AppEntry {
       keyUrl: jStr(m['keyUrl']),
       featured: m['featured'] == true,
       custom: m['custom'] == true,
-      fields: [for (final f in jList(m['fields'])) ?AppField.parse(f)],
+      // A hidden field is filled by something else than a form (WeChat's by the scan).
+      fields: [for (final f in jList(m['fields'])) if (jMap(f)['hidden'] != true) ?AppField.parse(f)],
       channel: m['kind'] == 'channel' ? jStr(m['channel']) : '',
     );
   }

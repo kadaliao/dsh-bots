@@ -1256,6 +1256,24 @@ abstract class AppLocalizations {
   /// **'Feishu'**
   String get feishu;
 
+  /// No description provided for @weixin.
+  ///
+  /// In en, this message translates to:
+  /// **'WeChat'**
+  String get weixin;
+
+  /// No description provided for @scanAtComputer.
+  ///
+  /// In en, this message translates to:
+  /// **'{app} is connected by scanning a QR code: in the Bots panel on the computer, open the bot\'s Connections. Only the account that scanned can talk to it.'**
+  String scanAtComputer(String app);
+
+  /// No description provided for @scanWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'{n} messages are waiting: write anything to the bot in {app} and they arrive.'**
+  String scanWaiting(int n, String app);
+
   /// No description provided for @deliveredShare.
   ///
   /// In en, this message translates to:

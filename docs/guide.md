@@ -8,7 +8,7 @@
 - 团队：[一键雇用一支团队](#一键雇用一支团队) · [一段示例](#一段示例一人公司)
 - 日常使用：[聊天与讨论串](#聊天回复一条消息就开一个讨论串) · [看板](#看板每件事一张卡按项目归档) · [任务](#任务分派出去的工作各有各的会话) · [话题](#话题对话不会无限变长) · [记忆](#记忆) · [用量](#用量)
 - 配置：[能力、技能、应用、定时任务](#充分利用-harness-已有的能力) · [每个 bot 用自己的模型](#每个-bot-用自己的模型) · [Computer Use 与 Axline](#computer-use-与-axline) · [图片](#图片)
-- 在别处用：[手机 App](#在手机上用-bots) · [飞书、Telegram、Slack、Discord](#在飞书telegramslack-或-discord-里给团队发消息) · [GitHub issue](#从-github-issue-派活) · [脚本和其他工具](#从脚本和其他工具派活)
+- 在别处用：[手机 App](#在手机上用-bots) · [飞书、微信、Telegram、Slack、Discord](#在飞书微信telegramslack-或-discord-里给团队发消息) · [GitHub issue](#从-github-issue-派活) · [脚本和其他工具](#从脚本和其他工具派活)
 - 其他：[原理](#原理) · [存储与外发](#存储与外发) · [更新](#更新) · [限制](#限制)
 
 把 Grok bot 搬进 DeepSeek Harness：一支能互相协作的 bot 团队。每个 bot 有自己的**头像、人设、模型、技能、能力、定时任务和记忆**，
@@ -40,7 +40,7 @@ B 站合集[《DSH-Bots 插件实战教程》](https://space.bilibili.com/192293
 | [07 把你的工具接进 AI 团队：数据库、MCP、GitHub Issue 派活](https://www.bilibili.com/video/BV1dzU6zmE2F/) | [能力、技能、应用、定时任务](#充分利用-harness-已有的能力) · [GitHub issue](#从-github-issue-派活) |
 | [08 AI 记错了怎么办？记忆、话题和用量一次讲清](https://www.bilibili.com/video/BV1jzU6zUEYh/) | [记忆](#记忆) · [话题](#话题对话不会无限变长) · [用量](#用量) |
 | [09 把 AI 团队装进手机：派活、批准、收文件](https://www.bilibili.com/video/BV1jzU6zUEq1/) | [手机 App](#在手机上用-bots) |
-| [10 在飞书里给 AI 团队派活，问你问题也在飞书里回](https://www.bilibili.com/video/BV1ozU6zmEnF/) | [飞书、Telegram、Slack、Discord](#在飞书telegramslack-或-discord-里给团队发消息) |
+| [10 在飞书里给 AI 团队派活，问你问题也在飞书里回](https://www.bilibili.com/video/BV1ozU6zmEnF/) | [飞书、微信、Telegram、Slack、Discord](#在飞书微信telegramslack-或-discord-里给团队发消息) |
 | [11 AI 团队的数据发到哪儿了？会不会自己乱跑？](https://www.bilibili.com/video/BV1ozU6zmE8t/) | [存储与外发](#存储与外发) |
 
 ## 一键雇用一支团队
@@ -479,7 +479,7 @@ bot 的聊天页和任务详情页都有，同时这个 bot 或任务会被标�
 在 Harness 的会话里回答也行，先到的那个回答生效。计划审阅仍在会话里处理，卡片上有入口。
 Harness 重启后，还没回答的问题不会保留。
 
-如果这件事是从聊天应用里发起的（飞书、Telegram、Slack、Discord、GitHub issue），问题和编好号的选项会发到那个聊天里，
+如果这件事是从聊天应用里发起的（飞书、微信、Telegram、Slack、Discord、GitHub issue），问题和编好号的选项会发到那个聊天里，
 **直接在那里回答就行，不用回到电脑前**：
 
 - 回编号（`2`、`第二个`）、选项的文字，或者你自己的答案。可以多选的题，用 `1、3` 这样回。bot 会告诉你它收到的是哪个答案。
@@ -561,7 +561,7 @@ Bot 在普通的 Harness 会话里工作，所以 Harness 能做的它都能做�
 | 分类 | 应用（🔑 = 需要 Key） |
 | --- | --- |
 | 销售与收款 | Stripe 收款 🔑、HubSpot 客户管理 🔑 |
-| 团队与办公 | 飞书 🔑、Telegram 🔑、Slack 🔑、Discord 🔑（聊天应用，见下文）、GitHub Issues 🔑（[见下文](#从-github-issue-派活)）、飞书开放平台 🔑、Notion 🔑、Slack 工作区 🔑、长期记忆 |
+| 团队与办公 | 飞书 🔑、微信（扫码）、Telegram 🔑、Slack 🔑、Discord 🔑（聊天应用，见下文）、GitHub Issues 🔑（[见下文](#从-github-issue-派活)）、飞书开放平台 🔑、Notion 🔑、Slack 工作区 🔑、长期记忆 |
 | 研发与交付 | GitHub 🔑、Git 仓库、Supabase 🔑、Sentry 🔑、Context7 文档 |
 | 调研与内容 | Exa、Keenable、Tavily 🔑、Brave 🔑、Firecrawl 🔑 |
 | 电脑与浏览器 | Axline（操控 macOS 应用，原名 Open Computer Use）、Playwright 浏览器 |
@@ -758,9 +758,9 @@ App 里地址填 `frp.example.com`，SSH 端口填 `6022`。这样一来谁都�
 确认后在应用内下载并校验文件大小与 SHA-256，再打开系统安装界面（首次更新会引导开启「允许安装未知应用」权限）。
 1.0.2 及更早版本不含应用内检查更新，需先从[发布页](https://github.com/kadaliao/dsh-bots/releases)里 `app-v` 开头的最新版本手动安装一次包含此功能的 APK，之后的新版即可在应用内更新。iOS 版仍由 App Store 更新。
 
-## 在飞书、Telegram、Slack 或 Discord 里给团队发消息
+## 在飞书、微信、Telegram、Slack 或 Discord 里给团队发消息
 
-在「应用」里添加**飞书**、**Telegram**、**Slack** 或 **Discord**，连给一个 bot（一般是调度员），就能用手机派活：你发给聊天 Bot 的话，
+在「应用」里添加**飞书**、**微信**、**Telegram**、**Slack** 或 **Discord**，连给一个 bot（一般是调度员），就能用手机派活：你发给聊天 Bot 的话，
 会像在面板里输入一样交给团队；回复会回到聊天里，包括队友回复之后调度员的汇总汇报。
 
 > **你（在 Telegram 里）**：把下周的发布安排一下。
@@ -768,6 +768,23 @@ App 里地址填 `frp.example.com`，SSH 端口填 `6022`。这样一来谁都�
 > **Atlas**：收到：Forge 处理三个 P1 bug，Echo 起草发布文案。
 >
 > **Atlas**（稍后）：bug 已修好并合并；发布文案已备好，等你过目。
+
+### 微信
+
+不用申请应用，也不用填 Key：扫码以后，微信里会多出一个聊天，在里面发消息就能派活。走的是腾讯给 AI 助手开放的接口（ClawBot），不模拟登录你的微信，也看不到你的其他聊天。
+
+1. 在 Bots 侧栏打开**应用** → **微信**，连到调度员（已经选好），点**下一步：扫码**。
+2. 用手机微信扫码，在手机上确认。手机上显示一个数字时，把它填到面板里。
+3. 微信里打开新出现的聊天，直接发消息。不需要配对码：只有扫码的那个微信号能和它说话。
+
+要知道的几点：
+
+- **只有私聊**：不能拉进群，也不能给别人用。别人想用，要在自己的电脑上扫自己的码。
+- **你每发一句，微信最多让它回大约 10 条**。到第 10 条时它会提醒你；剩下的先留着，面板上显示有几条在等，你随便回一句，就会合成一条发给你。很久没和它说话时，微信也可能不收定时汇报，处理办法一样。图片和文件不会留着，要让它重发。
+- **语音**用微信自己转写的文字；微信没转写的，当作文件交给 bot。
+- **断开了**：面板显示需要重新扫码时，点**重新扫码**。
+- 开着代理连不上时，让 `weixin.qq.com` 直连，例如在 mihomo / Clash 里加一条规则 `DOMAIN-SUFFIX,weixin.qq.com,DIRECT`。
+  规则已经有了还是连不上，多半是代理只看到了 IP：在它的日志里找到连向微信的地址，给那个网段也加一条直连（`IP-CIDR,…,DIRECT,no-resolve`）。
 
 ### Telegram
 
@@ -883,7 +900,7 @@ Slack 走 Socket Mode：由 Harness 主动连到 Slack，电脑不需要公网�
 
 ### 图片和文件
 
-飞书、Telegram、Discord 和 Slack 都能收发图片和文件（飞书的细节见[上文](#飞书)）。
+飞书、微信、Telegram、Discord 和 Slack 都能收发图片和文件（飞书的细节见[上文](#飞书)）。
 
 - **发给 bot**：图片和文件（可以带文字，也可以单独发）会交给 bot，和你在面板里附的一样。图片它直接看到；文件存到共享工作区的 `chat-files/<日期>/` 下，bot 用自己的工具打开，派活时也跟着任务走。
   每条消息最多十张图、十个文件。Telegram 的视频、音频和语音，Discord 和 Slack 里的各种附件都当文件处理。Telegram 一次发的一组图合成一条消息，会多等一秒左右。
@@ -893,6 +910,7 @@ Slack 走 Socket Mode：由 Harness 主动连到 Slack，电脑不需要公网�
 | | 收图片 | 收文件 | 发文件 | 需要的权限 |
 |---|---|---|---|---|
 | 飞书 | 20 MB | 50 MB | 30 MB | `im:message:readonly`、`im:resource` |
+| 微信 | 20 MB | 50 MB | 50 MB | 不需要另开 |
 | Telegram | 20 MB | 20 MB | 50 MB（图片超过 10 MB 作为文件发送） | 不需要另开 |
 | Discord | 20 MB | 50 MB | 20 MB | 发文件要有频道的 **附加文件**（Attach Files）权限，新的邀请链接已带上 |
 | Slack | 20 MB | 50 MB | 100 MB（工作区可能限得更小） | `files:read`、`files:write` |
@@ -901,13 +919,13 @@ Slack 走 Socket Mode：由 Harness 主动连到 Slack，电脑不需要公网�
 
 ### 其他须知
 
-- **谁能和它说话**：只有你配对过的人。其他人一律忽略；在私聊里最多每天收到一句「这是私人 Bot」。
+- **谁能和它说话**：只有你配对过的人（微信是扫码的那个人，不用配对）。其他人一律忽略；在私聊里最多每天收到一句「这是私人 Bot」。
   配对只能在私聊里用当前配对码完成，猜错几次就会被锁定，直到生成新码。可以配对多个人（每人需要一个新码），
   也可以在面板里移除任何人；面板还会统计被忽略的消息数。
 - **配对等同于你自己的登录**：配对的人能让 bot 做你能做的任何事，包括它们的能力和应用在这台 Mac 上允许的操作。
   只配对你自己或你信任的人；如果配对了别人，请在连着这个聊天应用的 bot 上关掉有风险的能力。
 - **回复发到哪里**：发到请求来自的那个聊天；任务的结果发到这个任务来自的聊天（见[聊天与讨论串](#聊天与讨论串)）。
-  在面板里发的消息，回复留在面板。Telegram 收到纯文本（去掉 Markdown 标记）；Discord、Slack 和飞书会显示 Markdown 格式。在 Slack 频道里，回复发在你那条消息的讨论串里。
+  在面板里发的消息，回复留在面板。Telegram 和微信收到纯文本（去掉 Markdown 标记）；Discord、Slack 和飞书会显示 Markdown 格式。在 Slack 频道里，回复发在你那条消息的讨论串里。
 - **定时汇报**：连着聊天应用的 bot 的定时任务会把结果发给第一个配对的人（可在面板里关闭），
   于是「工作日早上九点 Atlas 给你做简报」会直接出现在你手机上。
 - **一个聊天应用只连一个 bot**：它的 Token 就是这个 bot 在聊天里的身份。改连到另一个 bot 时，配对的人要重新配对。
@@ -1007,7 +1025,7 @@ curl -X POST http://127.0.0.1:7878/__dsh_bots/hooks/<hook id> \
   回合进行中不会变。bot 的 Agent 空闲时回合结束；记忆总结读的是这个回合的过程（提示、回复、工具调用和简短的工具结果），
   任务则读它各个回合的过程。用量来自 bot 会话的 `assistant/message` 和 `compaction/summary` 事件，
   再加上插件自己的记忆调用。
-- 聊天应用不是 MCP 服务：Host 为每个聊天应用保持一个连接（Telegram 用长轮询，Discord 用 Gateway，Slack 用 Socket Mode，飞书用长连接），
+- 聊天应用不是 MCP 服务：Host 为每个聊天应用保持一个连接（Telegram 和微信用长轮询，Discord 用 Gateway，Slack 用 Socket Mode，飞书用长连接），
   随你添加、修改、连接、断开或删除应用而启动和停止，并把配对者的消息作为用户提示交给 bot，开头标着 `[Telegram · 名字] (thread <key>)`；
   讨论串里的跟进则交给那个讨论串的任务或它自己的会话（见[聊天与讨论串](#聊天与讨论串)）。`bot_reply` 用的就是这个 key。
   连接器和消息一起读到的聊天上下文（飞书会读）跟在消息后面，单独一段，开头是 `[Chat context, read from Feishu with this message]`。
@@ -1067,7 +1085,7 @@ bot 操作 macOS 应用（读取窗口、点击、输入、截图）有两种办
   每个对话对应的会话 id。
 - 除了 bot 自身会话（你配置的模型）、记忆整理（把回合或任务的过程和 bot 的笔记发给 bot 的模型或记忆模型）、LiteLLM 价格表（每周从 GitHub 下载一次）、你连接的应用、生成头像时的图片模型、导入技能时访问 GitHub、
   检查更新时向 npm 查询 Bots 这一个包、估算[使用人数](#使用人数)时从 jsDelivr 下载小文件（可以关）、给聊天里出现的链接取预览（访问那个网页；YouTube 链接问 YouTube，X 链接经第三方的 `api.fxtwitter.com`，它们会看到这个链接），
-  以及连接聊天应用后访问飞书 / Lark、Telegram、Slack、Discord 的 API（给配对者的回复、正在输入提示、给陌生人的那一句提示；飞书还会被问到配对者的消息所回复的那条、所在的话题，或转发给 bot 的聊天记录；其中可能有别人的话，包括没配对的人，它们会随请求发给 bot 的模型，并和任务一起保存；配对者发给 bot 的消息里有图片或文件时，也会去那个聊天应用取下来，包括它回复的那条（Slack 除外），以及飞书话题和转发记录里的；文件存在共享工作区的 `chat-files/` 下），
+  以及连接聊天应用后访问飞书 / Lark、微信、Telegram、Slack、Discord 的 API（给配对者的回复、正在输入提示、给陌生人的那一句提示；飞书还会被问到配对者的消息所回复的那条、所在的话题，或转发给 bot 的聊天记录；其中可能有别人的话，包括没配对的人，它们会随请求发给 bot 的模型，并和任务一起保存；配对者发给 bot 的消息里有图片或文件时，也会去那个聊天应用取下来，包括它回复的那条（Slack 除外），以及飞书话题和转发记录里的；文件存在共享工作区的 `chat-files/` 下），
   使用 GitHub Issues 时访问 GitHub API（读取所关注仓库里带标签的 issue 和评论，把 bot 的回复发成评论），
   以及打开手机通知后，经推送中转 `dshbots.cclsp.top` 把加密的通知交给苹果、Google 或（你在安卓 App 里选了个推时）个推（中转和它们都只看到密文），以及 Android 手机 App 检查更新时向 GitHub 查询公开版本列表并在确认后下载 APK（不发送账号、电脑信息或对话内容），不向外发送任何内容。
 - 给手机开的端口（默认 `127.0.0.1:7878`）只监听本机回环地址，手机要经 SSH 转发才连得上；打开「扫码直连」后，

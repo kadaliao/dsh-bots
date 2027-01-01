@@ -49,7 +49,7 @@ import { deskTasksOfLead, planLeadMigration, planTeamMigration } from './lib/tea
 import { maskedApp, scanExternalMcp } from './lib/mcp-import.mjs';
 import { createUnfurler } from './lib/unfurl.mjs';
 import { isLogoName, withLogo } from './lib/logos.mjs';
-import { SECRET_MASK, CHANNEL_LABELS, channelEntry, channelIssue, createChannels, credentialsOf, askKeyHow, threadNote, turnFailedText } from './lib/channels.mjs';
+import { SECRET_MASK, CHANNEL_LABELS, channelEntry, channelIssue, createChannels, credentialsOf, askKeyHow, loadConnector, threadNote, turnFailedText } from './lib/channels.mjs';
 import { clipLine, createActivity, scrub } from './lib/activity.mjs';
 import { describeTiming, dmBody, dmHeader, isNoReply, leadIn, NO_REPLY, noWaitReason, personaText, reportsGoDirect, ROUTER_DENY, taskModelsText, textOf, timingFrom, timingOfEntry, troubleGoesToRequester } from './lib/prompt.mjs';
 import { isScheduledTraffic, scheduledTasks } from './lib/scheduled.mjs';
@@ -4941,6 +4941,7 @@ export function apply(ctx, config, deps = {}) {
       }
       for (const id of ids) discussions.anchor(chatMessageRef(appKey, chatId, id), tag);
     },
+    version: VERSION,
     ...(deps.loadConnector ? { loadConnector: deps.loadConnector } : {}),
     ...(deps.typingEveryMs ? { typingEveryMs: deps.typingEveryMs } : {}),
     log: (line) => ctx.logger?.info?.(`bots: ${line}`),
@@ -4952,9 +4953,44 @@ export function apply(ctx, config, deps = {}) {
     return () => {
       off();
       offApps();
+      for (const id of [...chatLogins.keys()]) endChatLogin(id);
       void channels.stopAll();
     };
   }, 'bots: chat channels');
+
+  /**
+   * Chat apps connected by scanning a code (WeChat): the id of a team's app → the try going on for it. What the
+   * phone agreed to (the token) goes into the app here, on the Host; the page only sees the code and the step.
+   */
+  const chatLogins = new Map();
+  function endChatLogin(id) {
+    chatLogins.get(id)?.login.stop();
+    chatLogins.delete(id);
+  }
+  async function startChatLogin(id) {
+    const app = library.get(id);
+    if (!app) return { ok: false, reason: 'no such app' };
+    const entry = channelEntry(app, templates());
+    if (entry?.login !== 'qr') return { ok: false, reason: `${app.name} is not connected by scanning a code` };
+    const mod = await (deps.loadConnector ?? loadConnector)(entry.channel);
+    endChatLogin(id);
+    const login = mod.createLogin({
+      log: (line) => ctx.logger?.info?.(`bots: ${line}`),
+      onDone: (values) => {
+        const now = library.get(id);
+        if (!now) throw new Error('the app was removed meanwhile');
+        library.save({ id, values: { ...now.values, ...values } });
+      },
+    });
+    const at = { try: randomUUID(), login };
+    chatLogins.set(id, at);
+    return { ok: true, try: at.try, ...chatLoginView(id) };
+  }
+  /** `{step, svg?, wrong?, detail?}`, see `createLogin` in lib/channels/weixin.mjs; `step: 'none'` when no try goes on. */
+  function chatLoginView(id) {
+    const { qr, ...rest } = chatLogins.get(id)?.login.state() ?? { step: 'none' };
+    return { ...rest, ...(qr ? { svg: qrSvg(qr) } : {}) };
+  }
 
   // The timeline: what the user typed to a bot, what the bot answered, scheduled runs.
   const trigger = new Map();
@@ -9522,6 +9558,17 @@ export function apply(ctx, config, deps = {}) {
     },
     'channels/options': {
       post: (body) => ({ ok: true, ...channels.setOptions(String(body.botId ?? ''), String(body.appId ?? ''), { ...(typeof body.scheduleReplies === 'boolean' ? { scheduleReplies: body.scheduleReplies } : {}) }) }),
+    },
+    // Connecting a chat app by scanning a code (WeChat): start a try, type the number the phone shows, stop it; `get` is where it stands.
+    'channels/login': {
+      get: (url) => chatLoginView(url.searchParams.get('app') ?? ''),
+      post: async (body) => {
+        const id = String(body.appId ?? '');
+        // Only the try the page started: another window may have begun its own.
+        if (body.stop === true) return body.try === chatLogins.get(id)?.try && endChatLogin(id), { ok: true };
+        if (body.code !== undefined) return chatLogins.get(id)?.login.verify(body.code) ? { ok: true } : { ok: false, reason: 'no number is asked for now' };
+        return startChatLogin(id);
+      },
     },
     'channels/reconnect': { post: (body) => ({ ok: channels.reconnect(String(body.botId ?? ''), String(body.appId ?? '')) }) },
   };

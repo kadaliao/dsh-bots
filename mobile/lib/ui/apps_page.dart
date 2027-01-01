@@ -502,7 +502,8 @@ class _ChannelPageState extends ConsumerState<ChannelPage> {
           ),
           ValueRow(title: l.reconnect, trailing: _busy ? kSmallSpinner : null, onTap: _busy ? null : () => unawaited(_post('channels/reconnect', {}, l.reconnecting))),
         ]),
-        if (c.kind != 'github') ...[
+        if (c.scans) GroupFooter([if (c.waiting > 0) l.scanWaiting(c.waiting, appName), l.scanAtComputer(appName)].join('\n')),
+        if (c.kind != 'github' && !c.scans) ...[
           GroupHeader(l.pairedPeople(c.paired.length)),
           Group(children: [
             if (c.paired.isEmpty) Padding(padding: const EdgeInsets.all(16), child: Text(l.nobodyPaired(appName), style: TextStyle(color: cs.onSurfaceVariant))),
@@ -552,7 +553,7 @@ class _ChannelPageState extends ConsumerState<ChannelPage> {
         const SizedBox(height: 8),
         Group(children: [
           SwitchRow(
-            title: l.channelSchedules(appName, c.paired.firstOrNull?.name ?? l.you),
+            title: l.channelSchedules(appName, c.scans ? l.you : c.paired.firstOrNull?.name ?? l.you),
             value: c.scheduleReplies,
             onChanged: _busy ? null : (v) => unawaited(_post('channels/options', {'scheduleReplies': v}, l.saved)),
           ),

@@ -691,6 +691,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get feishu => '飞书';
 
   @override
+  String get weixin => '微信';
+
+  @override
+  String scanAtComputer(String app) {
+    return '$app要扫码连接：在电脑的 Bots 面板里打开这个 Bot 的「连接」。只有扫码的那个号能和它说话。';
+  }
+
+  @override
+  String scanWaiting(int n, String app) {
+    return '有 $n 条消息还没发出去：在$app里给它随便发一句，就会收到。';
+  }
+
+  @override
   String get deliveredShare => '分享或存储';
 
   @override

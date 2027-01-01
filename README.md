@@ -4,7 +4,7 @@
 
 把 Grok bot 搬进 DeepSeek Harness：在你自己的电脑上雇一支能互相协作的 AI 团队。每个 bot 有自己的头像、人设、模型、技能、定时任务和记忆。
 你把要做的事告诉**调度员**，它拆解需求、分派给对口的 bot、跟进，再向你汇报。电脑上用面板，出门用手机 App，
-在飞书、Telegram、Slack、Discord 里也能派活。
+在飞书、微信、Telegram、Slack、Discord 里也能派活。
 
 **第一次用？** 看 B 站的[《DSH-Bots 插件实战教程》](https://space.bilibili.com/19229338/lists/9869907?type=season)：从安装、派活到手机 App 和飞书，一集讲一件事，每集两三分钟。
 
@@ -100,9 +100,9 @@ Bots 导航栏左上角的 **←** 返回 Harness；在 **设置 → 常规** �
 
 ## 在聊天应用里派活
 
-在「应用」里添加**飞书**、**Telegram**、**Slack** 或 **Discord**，连给调度员，你发给聊天 Bot 的话就像在面板里输入一样交给团队，
+在「应用」里添加**飞书**、**微信**、**Telegram**、**Slack** 或 **Discord**，连给调度员，你发给聊天 Bot 的话就像在面板里输入一样交给团队，
 结果回到你提问的那个聊天；bot 要你拿主意时，问题也发到那里，回个编号就行，不用回电脑前；图片和文件两边都能发。几个应用都由 Harness 主动连出去，电脑不需要公网地址；只有你配对过的人能和它说话。
-各应用的接入步骤（飞书权限、Slack 清单）见[手册](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#在飞书telegramslack-或-discord-里给团队发消息)。
+各应用的接入步骤（飞书权限、Slack 清单）见[手册](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#在飞书微信telegramslack-或-discord-里给团队发消息)。
 
 ## 安装
 
@@ -124,7 +124,7 @@ https://raw.githubusercontent.com/kadaliao/dsh-plugins/main/marketplace.json
 - [团队、负责人和调度员](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#一键雇用一支团队)
 - [聊天与讨论串](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#聊天回复一条消息就开一个讨论串) · [看板](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#看板每件事一张卡按项目归档) · [任务](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#任务分派出去的工作各有各的会话)
 - [能力、技能、应用和定时任务](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#充分利用-harness-已有的能力) · [模型](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#每个-bot-用自己的模型) · [记忆](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#记忆) · [用量](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#用量)
-- [手机 App](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#在手机上用-bots) · [飞书、Telegram、Slack、Discord](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#在飞书telegramslack-或-discord-里给团队发消息) · [GitHub issue](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#从-github-issue-派活) · [脚本和其他工具](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#从脚本和其他工具派活)
+- [手机 App](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#在手机上用-bots) · [飞书、微信、Telegram、Slack、Discord](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#在飞书微信telegramslack-或-discord-里给团队发消息) · [GitHub issue](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#从-github-issue-派活) · [脚本和其他工具](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#从脚本和其他工具派活)
 - [原理](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#原理) · [存储与外发](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#存储与外发) · [限制](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.md#限制)
 - [bot 工具的参数（API.md）](https://github.com/kadaliao/dsh-bots/blob/main/API.md) · [更新日志](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.md)
 

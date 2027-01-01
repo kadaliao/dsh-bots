@@ -711,6 +711,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feishu => 'Feishu';
 
   @override
+  String get weixin => 'WeChat';
+
+  @override
+  String scanAtComputer(String app) {
+    return '$app is connected by scanning a QR code: in the Bots panel on the computer, open the bot\'s Connections. Only the account that scanned can talk to it.';
+  }
+
+  @override
+  String scanWaiting(int n, String app) {
+    return '$n messages are waiting: write anything to the bot in $app and they arrive.';
+  }
+
+  @override
   String get deliveredShare => 'Share or save';
 
   @override

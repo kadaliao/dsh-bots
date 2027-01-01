@@ -493,9 +493,11 @@ TeamApp = App (without `enabled`) & { issue: string /* why it cannot start, '' w
 AppEntry = { id, name: {en, zh}, description: {en, zh}, category, icon /* 1–3 letters or a CJK character */, color,
   transport: 'stdio' | 'streamable-http', serverName, command?, args?, url?, runtime?: 'node' | 'uv' | 'binary',
   homepage, keyUrl?, region?: 'cn', featured?: boolean, custom?: boolean, fields?: AppField[],
-  kind?: 'channel', channel?: 'telegram' | 'discord' | 'feishu' | 'slack' | 'github', logo?: string }
+  kind?: 'channel', channel?: 'telegram' | 'discord' | 'feishu' | 'slack' | 'weixin' | 'github', logo?: string,
+  login?: 'qr' /* connected by scanning a code, see channels/login */ }
 AppField = { key, label: {en, zh}, kind: 'secret' | 'text' | 'path', required?, placeholder?, default?, multi? /* one per line */, help?: {en, zh},
-  ensureParent? /* a file the app writes: its folder is made before the app starts */ }
+  ensureParent? /* a file the app writes: its folder is made before the app starts */,
+  hidden?: true /* never in a form: something else fills it (WeChat's by the scan) */ }
 ```
 Catalog apps keep their settings in `values` (keys from the entry's `fields`); custom apps (`mcp-stdio`, `mcp-http`)
 keep theirs in `config`. Categories, by business use: `business` 销售与收款, `work` 团队与办公, `dev` 研发与交付,
@@ -714,7 +716,7 @@ Message = {
   id, from, to,                     // a bot id, 'user', 'system' or 'schedule'
   text, at,
   kind: 'user' | 'reply' | 'dm' | 'system' | 'topic',
-  via?: 'telegram' | 'discord' | 'feishu' | 'slack' | 'github' | 'hook',   // typed in / sent to that chat app; 'hook': sent by a script
+  via?: 'telegram' | 'discord' | 'feishu' | 'slack' | 'weixin' | 'github' | 'hook',   // typed in / sent to that chat app; 'hook': sent by a script
   who?: string,                     // who wrote it there, or the hook's name
   thread?: string,                  // its Thread: main chat 'panel:<sessionId>' or a chat key; in a thread, the thread's key
   chat?: string,                    // the bot whose panel chat shows it (set: only that chat shows it)
@@ -887,7 +889,7 @@ Ticket = {
   requester: { kind: 'session' | 'user', sessionId?, botId?, ticketId? },  // ticketId: asked from that task (a sub-task)
   parentId?: string,
   origin: {
-    threadKey?, via?, who?,            // via: 'telegram' | 'discord' | 'feishu' | 'slack' | 'github' | 'schedule'
+    threadKey?, via?, who?,            // via: 'telegram' | 'discord' | 'feishu' | 'slack' | 'weixin' | 'github' | 'schedule'
     replyTo?,                          // the group message that asked; the answer there quotes it
     said?, context?, ids?,             // the chat message it was opened from (≤ 8000), the chat context read with it
                                        // (≤ 12 000) and { chat, message, root } ids; a sub-task inherits them
@@ -1930,17 +1932,18 @@ for it, and editing it never restarts the bot's MCP clients).
 //   discord        #5865F2  fields: token (secret)
 //   feishu-chat    #3370ff  channel 'feishu', fields: appId (text), appSecret (secret)   // Feishu or Lark, found by App ID
 //   slack-chat     #4a154b  channel 'slack', fields: token (bot, xoxb-), appToken (app-level, xapp-; both secret)
+//   weixin         #07C160  login 'qr', fields: token (secret), baseUrl, botId, userId, all hidden: the scan fills them
 //   github-issues           channel 'github', fields: token (secret), repos, label (default 'bots')
 App.values[secret field]   // in `state` and every route that returns a bot, a stored secret reads as '••••••••';
                            // POST apps/save with the mask keeps the stored value, any other value replaces it.
 
 ChannelView = {
-  kind: 'telegram' | 'discord' | 'feishu' | 'slack' | 'github',
+  kind: 'telegram' | 'discord' | 'feishu' | 'slack' | 'weixin' | 'github',
   state: 'connecting' | 'connected' | 'error' | 'off' /* until 0.22: app switched off */ | 'missing' /* a required field is empty */,
   detail?: string,              // connector's words (never the token); with error/connecting
   hint?: string,                // the panel words these itself: token, intent, conflict, duplicate;
                                 // Slack: app_token, app_scope, token_kind, scopes, socket_mode;
-                                // Feishu: secret, appId, disabled, bot, scopes, connlimit
+                                // Feishu: secret, appId, disabled, bot, scopes, connlimit; WeChat: scan (a new scan is needed)
   fatal?: true,                 // will not retry until the token changes or `channels/reconnect`
   account: { username, name } | null,     // the chat bot it is connected as
   paired: { id, name, at, direct: boolean }[],   // paired[0] gets scheduled reports
@@ -1949,13 +1952,16 @@ ChannelView = {
   invite: string | null,        // Discord: OAuth2 invite URL for the bot
   scheduleReplies: boolean,     // scheduled runs report to paired[0] (default true)
   ignored: { count, lastName?, lastAt? },   // messages from unpaired people since the Host started
+  login?: 'qr', waiting?: number,   // WeChat: nobody is paired but the person who scanned (`code` is null); texts held until they write
   vouched?: true, watching?: { repos, label },   // GitHub
 }
 ```
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
-| POST | `channels/code` | `{ botId, appId }` | `{ ok, code, expiresAt }`: a new pairing code (the old one stops working) |
+| POST | `channels/code` | `{ botId, appId }` | `{ ok, code, expiresAt }`: a new pairing code (the old one stops working); refused for `login: 'qr'` |
+| GET | `channels/login?app=<appId>` | | `{ step: 'starting' \| 'scan' \| 'scanned' \| 'code' \| 'done' \| 'failed' \| 'stopped', svg?, wrong?, why?, detail? }`: where connecting by QR code stands. `svg`: the code to scan; `code`: the phone shows a number to type (`wrong`: the last one was not it); `why`: `network`, `expired`, `code`, `server`, `bound` |
+| POST | `channels/login` | `{ appId }` \| `{ appId, code }` \| `{ appId, stop: true, try }` | start: `{ ok, try, step, … }`; the number: `{ ok }`; stop: `{ ok }`. The Host stores the token; no answer carries it |
 | POST | `channels/unpair` | `{ botId, appId, userId }` | `{ ok }` |
 | POST | `channels/options` | `{ botId, appId, scheduleReplies: boolean }` | `{ ok, scheduleReplies }` |
 | POST | `channels/reconnect` | `{ botId, appId }` | `{ ok }`: drop and reconnect (after fixing a setting in the chat app's console) |
@@ -1975,7 +1981,11 @@ ChannelView = {
 - A message id at or below the highest one handled in that chat is ignored (kept in `channels.json`), so a chat app
   handing a message out again after a restart never runs a task twice.
 - Telegram reads `BOTS_TELEGRAM_API` (default https://api.telegram.org), so a local stand-in of the Bot API can be used
-  for testing.
+  for testing; WeChat reads `BOTS_WEIXIN_API` (default https://ilinkai.weixin.qq.com, files under `/c2c` of the stand-in).
+- WeChat (`lib/channels/weixin.mjs`, Tencent's iLink bot API) takes about 10 messages for each one the person writes, and
+  can say it sent one and drop it (an answer without a `message_id`). Text it does not take is kept with the channel's
+  record and goes out, put together, when the person writes again; `waiting` counts it. Its token goes to https hosts of
+  weixin.qq.com only, also when the server names another one.
 
 ### Connector contract
 
@@ -1989,12 +1999,13 @@ export const THREADS = true;         // optional: every part of a reply goes to 
 export const VOUCHED = true;         // optional: the app vouches for its people; nobody is paired (GitHub)
 export function links({ account, code, values }) → { link?, invite? }   // optional
 export function createConnector({ token, values, onMessage, onStatus?, fetchImpl?, WebSocketImpl?, apiBase?, log? }) → {
-  start(): Promise<{ id, username, name }>,   // resolves once authenticated; rejects on a bad token
+  start(): Promise<{ id, username, name, owner?: { id, name } }>,   // `owner`: paired by itself, and alone (WeChat); resolves once authenticated; rejects on a bad token
   stop(): Promise<void>,                      // idempotent; nothing reconnects afterwards
   send(chatId, text, { threadId?, replyTo? }?): Promise<{ ids: string[] }>,   // splits at TEXT_LIMIT; the app's ids of what it made
   typing(chatId, { threadId? }?): Promise<void>,
   readImages?(msg): Promise<{ mediaType, data: Uint8Array, name? }[]>,  // a message's `images` (its own and its context's); never throws
   readFiles?(msg): Promise<{ name, data: Uint8Array }[]>,  // a message's `files` (Feishu, 0.25.5); never throws
+  waiting?(): number,   // texts held until the person writes (WeChat)
   sendFile?(chatId, { name, data: Uint8Array }, { threadId?, replyTo? }?): Promise<{ ids: string[] }>,  // a handed-over file (Feishu)
 }
 export const FILE_LIMIT = 30 * 1024 * 1024;   // optional, with sendFile: the biggest file it takes (default 20 MB)

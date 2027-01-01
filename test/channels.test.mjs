@@ -1137,3 +1137,46 @@ test('files that did not reach a chat: Slack and Discord say what to allow there
   assert.match(filesFailedText(f({ permission: 'files:write', app: 'slack' }), { zh: true }), /Slack 应用没有 files:write 权限.*重新安装到工作区/);
   assert.match(filesFailedText(f({ permission: 'Attach Files', app: 'discord' }), { zh: true }), /「附加文件」（Attach Files）权限/);
 });
+
+test('WeChat: whoever scanned the code is paired at once, alone; nobody is offered a code, and waiting texts are counted', async () => {
+  const s = setup();
+  const conns = [];
+  let owner = 'kada@im.wechat';
+  s.roster[0].apps = [{ id: 'wx', template: 'weixin', serverName: 'weixin', enabled: true, values: { token: 'weixin-token-1', userId: owner, botId: 'b@im.bot', baseUrl: 'https://ilinkai.weixin.qq.com' } }];
+  const hub = createChannels({
+    ...s.deps,
+    version: '1.2.3',
+    loadConnector: async () => ({
+      TEXT_LIMIT: 3800,
+      createConnector: (opts) => {
+        const c = { opts, sent: [], start: async () => ({ id: opts.token, username: '', name: 'WeChat', owner: { id: owner, name: 'Owner' } }), stop: async () => {}, send: async (chatId, text) => (c.sent.push({ chatId, text }), { ids: ['1'] }), waiting: () => 2 };
+        conns.push(c);
+        return c;
+      },
+    }),
+  });
+  hub.sync();
+  await flush();
+  assert.equal(conns[0].opts.version, '1.2.3');
+  assert.equal(conns[0].opts.values.userId, owner);
+  let view = hub.view(s.roster[0]).wx;
+  assert.equal(view.state, 'connected');
+  assert.equal(view.login, 'qr');
+  assert.equal(view.waiting, 2);
+  assert.equal(view.code, null);
+  assert.deepEqual(view.paired.map((p) => [p.id, p.name, p.direct]), [[owner, 'Owner', true]]);
+  assert.throws(() => hub.newCode('atlas', 'wx'), /only|nobody else can be paired/);
+  conns[0].opts.onMessage({ chatId: owner, messageId: '7300000000000000002', order: 'weixin-7300000000000000002', userId: owner, userName: 'Owner', text: 'fix the login', isDirect: true, mentioned: true });
+  // Ids are not said to rise: a smaller one is no repeat.
+  conns[0].opts.onMessage({ chatId: owner, messageId: '7300000000000000001', order: 'weixin-7300000000000000001', userId: owner, userName: 'Owner', text: 'and the docs', isDirect: true, mentioned: true });
+  await flush();
+  assert.deepEqual(s.delivered.map((d) => [d.header, d.body]), [['[WeChat · Owner]', 'fix the login'], ['[WeChat · Owner]', 'and the docs']]);
+  // Another person scans: the one before is out.
+  owner = 'echo@im.wechat';
+  s.roster[0].apps[0].values = { ...s.roster[0].apps[0].values, token: 'weixin-token-2', userId: owner };
+  hub.sync();
+  await flush();
+  view = hub.view(s.roster[0]).wx;
+  assert.deepEqual(view.paired.map((p) => p.id), [owner]);
+  await hub.stopAll();
+});

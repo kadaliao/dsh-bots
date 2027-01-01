@@ -572,6 +572,26 @@
   "topicReasonIdle": "after a quiet spell",
   "topicReasonContext": "the conversation grew large",
   "feishu": "Feishu",
+  "weixin": "WeChat",
+  "scanAtComputer": "{app} is connected by scanning a QR code: in the Bots panel on the computer, open the bot's Connections. Only the account that scanned can talk to it.",
+  "@scanAtComputer": {
+    "placeholders": {
+      "app": {
+        "type": "String"
+      }
+    }
+  },
+  "scanWaiting": "{n} messages are waiting: write anything to the bot in {app} and they arrive.",
+  "@scanWaiting": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "app": {
+        "type": "String"
+      }
+    }
+  },
   "deliveredShare": "Share or save",
   "deliveredOpenHint": "Tap to preview",
   "referencedNeedsBots": "To open this file on the phone, update Bots on the computer to {version} or later",

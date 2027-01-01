@@ -2794,6 +2794,132 @@ test('channels: the gallery offers Telegram as a chat app; its form has the toke
   });
 });
 
+const WX_ENTRY = {
+  ...TG_ENTRY, id: 'weixin', channel: 'weixin', login: 'qr', name: { en: 'WeChat', zh: '微信' }, icon: 'WX', color: '#07C160', serverName: 'weixin', keyUrl: undefined,
+  fields: [{ key: 'token', kind: 'secret', required: true, hidden: true, label: { en: 'a scan of its QR code', zh: '扫码连接' } }, { key: 'userId', kind: 'text', hidden: true, label: { en: 'Person', zh: '用户' } }],
+};
+/** Answer `channels/login` from `steps`: one for each time the page asks where the scan stands, the last one again and again. */
+function mockScan(v, steps) {
+  const was = globalThis.fetch;
+  let n = 0;
+  globalThis.fetch = async (url, init) => {
+    const path = String(url);
+    if (!path.includes('/channels/login')) return was(url, init);
+    if (init?.method === 'POST') {
+      const body = JSON.parse(init.body);
+      v.posts.push({ path, body });
+      if (!body.stop && body.code === undefined) n += 1;
+      return { ok: true, json: async () => ({ ok: true, try: `try-${n}` }) };
+    }
+    return { ok: true, json: async () => (steps.length > 1 ? steps.shift() : steps[0]) };
+  };
+  return () => (globalThis.fetch = was);
+}
+const scanPosts = (v) => v.posts.filter((p) => p.path.endsWith('/channels/login')).map((p) => p.body);
+
+test('WeChat: nothing to type in its form; the code to scan comes right after adding it', async () => {
+  await withFixtures(() => CATALOG.templates.push(WX_ENTRY), async () => {
+    const v = await openApps();
+    const back = mockScan(v, [{ step: 'scan', svg: '<svg id="code"></svg>' }]);
+    try {
+      findAll(v.tree, (n) => n.props['data-dsh-bots-add-app'] === 'weixin')[0].props.onClick();
+      await v.rerender(1);
+      assert.equal(findAll(v.tree, (n) => n.props['data-dsh-bots-app-field']).length, 0);
+      const text = collect(v.tree).join(' ');
+      assert.match(text, /scan a QR code with the WeChat you use/);
+      assert.match(text, /Next: scan/);
+      assert.doesNotMatch(text, /one-time code on the dispatcher|No settings/);
+      findAll(v.tree, (n) => n.props['data-dsh-bots-app-save'])[0].props.onClick();
+      await flush();
+      await v.rerender(3);
+      const { body } = v.posts.find((p) => p.path.endsWith('/apps/save'));
+      assert.deepEqual(body.app.values, {});
+      assert.deepEqual(body.bots, ['bot-a'], 'the dispatcher, unless another bot is ticked');
+      assert.deepEqual(scanPosts(v)[0], { appId: 'app-new' });
+      const [step] = findAll(v.tree, (n) => n.props['data-dsh-bots-scan-step']);
+      assert.equal(step.props['data-dsh-bots-scan-step'], 'scan');
+      assert.equal(findAll(step, (n) => n.props['data-dsh-bots-scan-code'])[0].props.dangerouslySetInnerHTML.__html, '<svg id="code"></svg>');
+      assert.match(collect(step).join(' '), /Scan this with WeChat on your phone/);
+      v.hooks.runCleanups();
+      await flush();
+      assert.deepEqual(scanPosts(v).at(-1), { appId: 'app-new', stop: true, try: 'try-1' }, 'closing ends the try');
+    } finally {
+      back();
+    }
+  });
+});
+
+test('WeChat: the number the phone shows, a try that failed, and being connected', async () => {
+  const app = { id: 'wx1', template: 'weixin', name: 'WeChat', serverName: 'weixin', enabled: true, values: {}, config: {} };
+  await withFixtures(() => {
+    CATALOG.templates.push(WX_ENTRY);
+    BOTS[0].apps = [app];
+    BOTS[0].channels = { wx1: { kind: 'weixin', state: 'missing', login: 'qr', waiting: 0, account: null, paired: [], code: null, scheduleReplies: true, ignored: { count: 0 } } };
+  }, async () => {
+    for (const [answer, text, button] of [
+      [{ step: 'code', wrong: true }, /That number did not fit/, null],
+      [{ step: 'failed', why: 'network', detail: 'could not get a QR code from WeChat (ENOTFOUND)' }, /Could not reach WeChat.*ENOTFOUND/, 'data-dsh-bots-scan-retry'],
+      [{ step: 'done' }, /Connected\. Write to the new chat in WeChat.*about 10 messages/, null],
+    ]) {
+      const v = await openTab('connections', 'bot-a');
+      const back = mockScan(v, [answer]);
+      try {
+        const [panel] = findAll(v.tree, (n) => n.props['data-dsh-bots-channel'] === 'wx1');
+        assert.match(collect(panel).join(' '), /Not connected yet: scan a QR code with WeChat/);
+        findAll(panel, (n) => n.props['data-dsh-bots-scan'] === 'wx1')[0].props.onClick();
+        await v.rerender(3);
+        const [step] = findAll(v.tree, (n) => n.props['data-dsh-bots-scan-step']);
+        assert.equal(step.props['data-dsh-bots-scan-step'], answer.step);
+        assert.match(collect(step).join(' '), text);
+        if (answer.step === 'code') {
+          findAll(step, (n) => n.props['data-dsh-bots-scan-number'])[0].props.onChange({ target: { value: ' 42 ' } });
+          await v.rerender(1);
+          findAll(v.tree, (n) => n.props['data-dsh-bots-scan-number'])[0].props.onKeyDown({ key: 'Enter' });
+          await flush();
+          assert.deepEqual(scanPosts(v).at(-1), { appId: 'wx1', code: '42' });
+        }
+        if (button) {
+          findAll(step, (n) => n.props[button])[0].props.onClick();
+          await v.rerender(2);
+          assert.equal(scanPosts(v).filter((b) => !b.stop).length, 2, 'it starts again');
+        }
+      } finally {
+        v.hooks.runCleanups();
+        await flush();
+        back();
+      }
+    }
+  });
+});
+
+test('WeChat: a connected one shows no codes and no people; waiting messages and an ended session say what to do', async () => {
+  const at = { kind: 'weixin', state: 'connected', login: 'qr', waiting: 3, account: null, paired: [{ id: 'u@im.wechat', name: 'Owner', at: Date.now(), direct: true }], code: null, scheduleReplies: true, ignored: { count: 0 } };
+  const row = async () => {
+    const v = await openTab('connections', 'bot-a');
+    const [panel] = findAll(v.tree, (n) => n.props['data-dsh-bots-channel'] === 'wx1');
+    const text = collect(panel).join(' ');
+    v.hooks.runCleanups();
+    return { panel, text };
+  };
+  await withFixtures(() => {
+    CATALOG.templates.push(WX_ENTRY);
+    BOTS[0].apps = [{ id: 'wx1', template: 'weixin', name: 'WeChat', serverName: 'weixin', enabled: true, values: { token: '••••••••' }, config: {} }];
+    BOTS[0].channels = { wx1: at };
+  }, async () => {
+    let { panel, text } = await row();
+    assert.match(text, /Online as WeChat/);
+    assert.match(text, /3 messages are waiting: write anything to the bot there/);
+    assert.match(text, /Only the WeChat account that scanned the code can talk to it/);
+    assert.match(text, /results of scheduled tasks to WeChat/);
+    assert.doesNotMatch(text, /Paired people|Owner|Pair /);
+    assert.equal(findAll(panel, (n) => n.props['data-dsh-bots-new-code'] || n.props['data-dsh-bots-unpair']).length, 0);
+    BOTS[0].channels = { wx1: { ...at, waiting: 0, state: 'error', hint: 'scan', detail: 'WeChat ended this connection (-14).' } };
+    ({ panel, text } = await row());
+    assert.match(text, /WeChat ended this connection\. Scan a new QR code\./);
+    assert.match(findAll(panel, (n) => n.type === 'button' && n.props['data-dsh-bots-scan'])[0].props.className, /primary/);
+  });
+});
+
 test('channels: a connected chat app shows it online, the pairing code and paired people; disconnecting asks first', async () => {
   const view = {
     kind: 'telegram', state: 'connected', account: { username: 'acme_team_bot', name: 'Acme' },

@@ -5,7 +5,7 @@
 Grok-style bots inside DeepSeek Harness: a team of AI bots that work together, on your own computer. Each bot has its
 own avatar, persona, model, skills, scheduled tasks and memory. You tell the **dispatcher** what you want; it splits
 the work, hands it to the right bots, follows up and reports back. Use the panel at your desk, the phone app when you
-are out, or hand out work from Feishu, Telegram, Slack or Discord.
+are out, or hand out work from Feishu, WeChat, Telegram, Slack or Discord.
 
 **New here?** Watch the [video tutorials on YouTube](https://www.youtube.com/playlist?list=PLDNKAYcztqGA) (in Chinese, also on [Bilibili](https://space.bilibili.com/19229338/lists/9869907?type=season)): from installing Bots and
 handing out work to the phone app and Feishu, one topic per episode, two to three minutes each.
@@ -137,12 +137,12 @@ The mobile app's board also has a **To review** tab and bottom-bar count, and op
 
 ## Hand out work from a chat app
 
-Add **Feishu / Lark**, **Telegram**, **Slack** or **Discord** under **Apps** and connect it to the dispatcher: what
+Add **Feishu / Lark**, **WeChat**, **Telegram**, **Slack** or **Discord** under **Apps** and connect it to the dispatcher: what
 you send the chat bot goes to the team as if you typed it in the panel, and the result comes back to the chat you
 asked in; when a bot needs you to choose, it asks there too, and you reply with a number, away from the computer. Pictures and files go both ways.
 Harness connects out to each of them, so the computer needs no public address, and only the people you
 paired can talk to it. The setup steps for each app (Feishu scopes, the Slack manifest) are in the
-[guide](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#message-your-team-from-feishu-telegram-slack-or-discord).
+[guide](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#message-your-team-from-feishu-wechat-telegram-slack-or-discord).
 
 ## Install
 
@@ -167,7 +167,7 @@ The [guide](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md) cov
 - [Teams, leads and the dispatcher](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#hire-a-whole-team-in-one-click)
 - [The chat and threads](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#the-chat-reply-to-a-message-to-open-a-thread) · [The board](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#the-board-every-request-as-a-card-filed-under-projects) · [Tasks](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#tasks-delegated-work-in-conversations-of-their-own)
 - [Abilities, skills, apps and scheduled tasks](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#built-on-what-harness-already-does) · [Models](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#each-bot-on-its-own-model) · [Memory](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#memory) · [Usage](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#usage)
-- [The phone app](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#bots-on-your-phone) · [Feishu, Telegram, Slack, Discord](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#message-your-team-from-feishu-telegram-slack-or-discord) · [GitHub issues](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#hand-work-out-from-github-issues) · [Scripts and other tools](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#hand-work-out-from-scripts-and-other-tools)
+- [The phone app](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#bots-on-your-phone) · [Feishu, WeChat, Telegram, Slack, Discord](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#message-your-team-from-feishu-wechat-telegram-slack-or-discord) · [GitHub issues](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#hand-work-out-from-github-issues) · [Scripts and other tools](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#hand-work-out-from-scripts-and-other-tools)
 - [How it works](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#how-it-works) · [What it stores and sends](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#what-it-stores-and-sends) · [Limits](https://github.com/kadaliao/dsh-bots/blob/main/docs/guide.en.md#limits)
 - [The bots' tools (API.md)](https://github.com/kadaliao/dsh-bots/blob/main/API.md) · [Changelog](https://github.com/kadaliao/dsh-bots/blob/main/CHANGELOG.en.md)
 

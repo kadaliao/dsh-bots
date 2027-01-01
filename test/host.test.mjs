@@ -1062,6 +1062,64 @@ function seeInbox(hh, bot) {
 const says = (hh, bot, text, calls = []) =>
   hh.emit('session/event', { id: bot.sessionId }, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text }, ...calls] } } });
 
+test('WeChat: the scan goes on at the host, the token goes into the app and never to the page', async () => {
+  const fake = fakeChannelModule();
+  const tries = [];
+  const load = async (kind) => ({
+    ...(await fake.load(kind)),
+    createLogin: ({ onDone }) => {
+      const x = { st: { step: 'scan', qr: 'https://liteapp.weixin.qq.com/q/1' }, typed: [], stopped: false, onDone };
+      tries.push(x);
+      return { state: () => x.st, verify: (n) => (x.typed.push(n), x.st.step === 'code'), stop: () => (x.stopped = true) };
+    },
+  });
+  const { api: capi } = channelHarness(load);
+  const atlas = capi.store.find('atlas');
+  const login = capi.routes['channels/login'];
+  const look = (id) => login.get(new URL(`http://x/?app=${id}`));
+  const saved = capi.routes['apps/save'].post({ app: { template: 'weixin', name: 'WeChat', serverName: 'weixin', values: {} }, bots: [atlas.id] });
+  const appId = saved.app.id;
+  assert.deepEqual(saved.app.usedBy, [atlas.id]);
+  assert.match(capi.state().bots.find((b) => b.id === atlas.id).appIssues[appId], /WeChat needs: a scan/);
+  assert.deepEqual(look(appId), { step: 'none' });
+  assert.equal((await login.post({ appId: 'nope' })).ok, false);
+  const tg = capi.routes['apps/save'].post({ app: { template: 'telegram', name: 'Telegram', serverName: 'telegram', values: {} } }).app.id;
+  assert.match((await login.post({ appId: tg })).reason, /not connected by scanning/);
+
+  const first = await login.post({ appId });
+  assert.equal(first.ok, true);
+  assert.match(first.svg, /^<svg/);
+  assert.equal(first.qr, undefined);
+  assert.equal((await login.post({ appId, code: '12' })).ok, false, 'no number is asked for');
+  // Starting again ends the try before; its late stop does not end the new one.
+  const second = await login.post({ appId });
+  assert.equal(tries[0].stopped, true);
+  await login.post({ appId, stop: true, try: first.try });
+  assert.equal(tries[1].stopped, false);
+  tries[1].st = { step: 'code' };
+  assert.equal((await login.post({ appId, code: '42' })).ok, true);
+  assert.deepEqual(tries[1].typed, ['42']);
+
+  tries[1].onDone({ token: 'weixin-secret-token', baseUrl: 'https://ilinkai.weixin.qq.com', botId: 'b@im.bot', userId: 'u@im.wechat' });
+  tries[1].st = { step: 'done' };
+  await settle();
+  assert.deepEqual(look(appId), { step: 'done' });
+  assert.equal(fake.live().length, 1);
+  assert.equal(fake.made[0].opts.token, 'weixin-secret-token');
+  assert.equal(fake.made[0].opts.values.userId, 'u@im.wechat');
+  const state = capi.state();
+  assert.doesNotMatch(JSON.stringify(state), /weixin-secret-token/);
+  assert.equal(state.bots.find((b) => b.id === atlas.id).appIssues[appId], undefined);
+  await login.post({ appId, stop: true, try: second.try });
+  assert.equal(tries[1].stopped, true);
+  assert.deepEqual(look(appId), { step: 'none' });
+  // Its form saved back, as the page holds it, keeps the connection.
+  capi.routes['apps/save'].post({ app: state.apps.find((a) => a.id === appId), bots: [atlas.id] });
+  await settle();
+  assert.equal(capi.library.get(appId).values.token, 'weixin-secret-token');
+  assert.equal(fake.made.length, 1);
+});
+
 test('chat channels: a Telegram app connects, pairs, routes messages and sends replies back', async () => {
   const fake = fakeChannelModule();
   const { hh, api: capi } = channelHarness(fake.load);

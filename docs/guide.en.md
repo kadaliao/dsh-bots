@@ -8,7 +8,7 @@ There is also a [video series on YouTube](https://www.youtube.com/playlist?list=
 - Teams: [Hire a whole team in one click](#hire-a-whole-team-in-one-click) · [An example](#an-example-one-person-company)
 - Day to day: [The chat and threads](#the-chat-reply-to-a-message-to-open-a-thread) · [The board](#the-board-every-request-as-a-card-filed-under-projects) · [Tasks](#tasks-delegated-work-in-conversations-of-their-own) · [Topics](#topics-conversations-that-dont-grow-forever) · [Memory](#memory) · [Usage](#usage)
 - Setting up bots: [Abilities, skills, apps, scheduled tasks](#built-on-what-harness-already-does) · [Each bot on its own model](#each-bot-on-its-own-model) · [Computer Use and Axline](#computer-use-and-axline) · [Images](#images)
-- Elsewhere: [The phone app](#bots-on-your-phone) · [Feishu, Telegram, Slack, Discord](#message-your-team-from-feishu-telegram-slack-or-discord) · [GitHub issues](#hand-work-out-from-github-issues) · [Scripts and other tools](#hand-work-out-from-scripts-and-other-tools)
+- Elsewhere: [The phone app](#bots-on-your-phone) · [Feishu, WeChat, Telegram, Slack, Discord](#message-your-team-from-feishu-wechat-telegram-slack-or-discord) · [GitHub issues](#hand-work-out-from-github-issues) · [Scripts and other tools](#hand-work-out-from-scripts-and-other-tools)
 - The rest: [How it works](#how-it-works) · [What it stores and sends](#what-it-stores-and-sends) · [Install](#install) · [Updates](#updates) · [Limits](#limits)
 
 Grok-style bots inside DeepSeek Harness: a team of bots that work together. Each bot has its own **avatar,
@@ -695,7 +695,7 @@ option or type your own answer (Enter submits it, Shift+Enter starts a new line)
 conversation works too, and whichever answer comes first counts. Plan reviews are answered in the conversation; the
 card links to it. A waiting question does not survive a restart of Harness.
 
-If the work came from a chat app (Feishu, Telegram, Slack, Discord, a GitHub issue), the question is posted in that
+If the work came from a chat app (Feishu, WeChat, Telegram, Slack, Discord, a GitHub issue), the question is posted in that
 chat with its options numbered, and **you answer it right there, without going back to the computer**:
 
 - Reply with a number (`2`), an option's words, or your own answer. Where several may be picked, reply `1, 3`. The bot
@@ -821,7 +821,7 @@ A bot works in ordinary Harness conversations, so everything Harness can do, a b
 | Category | Apps (🔑 = needs a key) |
 | --- | --- |
 | Sales & payments | Stripe 🔑, HubSpot CRM 🔑 |
-| Team & office | Feishu / Lark 🔑, Telegram 🔑, Slack 🔑 and Discord 🔑 (chat apps, below), GitHub Issues 🔑 ([below](#hand-work-out-from-github-issues)), Feishu / Lark Open Platform 🔑, Notion 🔑, Slack workspace 🔑, Memory |
+| Team & office | Feishu / Lark 🔑, WeChat (a QR code), Telegram 🔑, Slack 🔑 and Discord 🔑 (chat apps, below), GitHub Issues 🔑 ([below](#hand-work-out-from-github-issues)), Feishu / Lark Open Platform 🔑, Notion 🔑, Slack workspace 🔑, Memory |
 | Build & ship | GitHub 🔑, Git, Supabase 🔑, Sentry 🔑, Context7 Docs |
 | Research & content | Exa, Keenable, Tavily 🔑, Brave 🔑, Firecrawl 🔑 |
 | Computer & browser | Axline (operate macOS apps; formerly Open Computer Use), Playwright |
@@ -1109,9 +1109,9 @@ manual APK install from the newest `app-v*` release on the
 [releases page](https://github.com/kadaliao/dsh-bots/releases); later releases can update
 from inside the app. iOS continues to update through the App Store.
 
-## Message your team from Feishu, Telegram, Slack or Discord
+## Message your team from Feishu, WeChat, Telegram, Slack or Discord
 
-Add **Feishu / Lark**, **Telegram**, **Slack** or **Discord** under **Apps** and connect it to a bot (normally the dispatcher), and you can hand out
+Add **Feishu / Lark**, **WeChat**, **Telegram**, **Slack** or **Discord** under **Apps** and connect it to a bot (normally the dispatcher), and you can hand out
 work from your phone: what you send the chat bot goes to the team as if you typed it in the panel, and
 the replies come back to the chat, including the dispatcher's report once its teammates have answered.
 
@@ -1120,6 +1120,27 @@ the replies come back to the chat, including the dispatcher's report once its te
 > **Atlas**: On it: Forge takes the three P1 bugs, Echo drafts the launch post.
 >
 > **Atlas** (later): Bugs fixed and merged; the launch draft is ready for your review.
+
+### WeChat
+
+No app to register and no key to paste: scan a code, and WeChat gets one more chat, where you hand out work. It uses the
+interface Tencent opened for AI assistants (ClawBot); it does not log in as you and cannot see your other chats.
+
+1. In the Bots sidebar open **Apps** → **WeChat**, connect it to the dispatcher (already picked) and press **Next: scan**.
+2. Scan the code with WeChat on your phone and confirm there. If the phone shows a number, type it in the panel.
+3. Open the new chat in WeChat and write. There is no pairing code: only the WeChat account that scanned can talk to it.
+
+Good to know:
+
+- **Private chat only**: it cannot join groups or serve other people. Someone else scans their own code on their own computer.
+- **WeChat takes about 10 replies for each message you write.** The tenth says so; the rest waits, the panel shows how
+  many, and they arrive as one message as soon as you write anything. WeChat may also refuse a scheduled report when you
+  have not written for long; the same helps. Pictures and files do not wait: ask the bot to send them again.
+- **Voice messages** arrive as WeChat's own transcript; one it did not transcribe reaches the bot as a file.
+- **Disconnected**: when the panel asks for a new scan, press **Scan again**.
+- If it cannot connect with a proxy on, let `weixin.qq.com` go direct, for example with the mihomo / Clash rule
+  `DOMAIN-SUFFIX,weixin.qq.com,DIRECT`. If that rule is there and it still fails, the proxy probably sees only the IP:
+  find WeChat's address in its log and send that range direct too (`IP-CIDR,…,DIRECT,no-resolve`).
 
 ### Telegram
 
@@ -1279,7 +1300,7 @@ as before, only without pictures and files.
 
 ### Pictures and files
 
-Feishu, Telegram, Discord and Slack all take pictures and files both ways (for Feishu's details see [above](#feishu--lark)).
+Feishu, WeChat, Telegram, Discord and Slack all take pictures and files both ways (for Feishu's details see [above](#feishu--lark)).
 
 - **To a bot**: pictures and files, with words or on their own, reach the bot as if you attached them in the panel. It sees
   pictures directly; files are saved in the shared workspace under `chat-files/<date>/`, where the bot opens them with its
@@ -1295,6 +1316,7 @@ Feishu, Telegram, Discord and Slack all take pictures and files both ways (for F
 | | Pictures in | Files in | Files out | Permissions |
 |---|---|---|---|---|
 | Feishu / Lark | 20 MB | 50 MB | 30 MB | `im:message:readonly`, `im:resource` |
+| WeChat | 20 MB | 50 MB | 50 MB | none to add |
 | Telegram | 20 MB | 20 MB | 50 MB (a picture over 10 MB goes as a file) | none to add |
 | Discord | 20 MB | 50 MB | 20 MB | **Attach Files** in the channel to send files; new invite links include it |
 | Slack | 20 MB | 50 MB | 100 MB (your workspace may allow less) | `files:read`, `files:write` |
@@ -1304,7 +1326,7 @@ way. As with words, files are only fetched from messages a paired person sent to
 
 ### What else to know
 
-- **Who can talk to it**: only people you paired. Anyone else is ignored; in a private chat they get at
+- **Who can talk to it**: only people you paired (in WeChat the person who scanned, without pairing). Anyone else is ignored; in a private chat they get at
   most one "this bot is private" line a day. Pairing happens only in a private chat, with the current
   code, and a few wrong guesses lock a person out until the next code. You can pair more people (each
   needs a new code) and remove anyone from the panel; the panel also counts ignored messages.
@@ -1313,7 +1335,7 @@ way. As with words, files are only fetched from messages a paired person sent to
   and turn off risky abilities on the bot the chat app is connected to if others are paired.
 - **Where replies go**: to the chat the request came from, and a task's result to the chat that task was
   asked from (see [Chats and threads](#chats-and-threads)). Write in the panel and the answer stays in the
-  panel. Telegram gets plain text (Markdown markers removed); Discord, Slack and Feishu show the Markdown.
+  panel. Telegram and WeChat get plain text (Markdown markers removed); Discord, Slack and Feishu show the Markdown.
   In a Slack channel the answer goes into the thread of your message.
 - **Scheduled reports**: a scheduled task of the bot a chat app is connected to reports to the first paired
   person (switch it off in the panel), so "every weekday at nine Atlas briefs you" lands on your phone.
@@ -1459,7 +1481,7 @@ takes no more; send a new one.
   tool results), or for a task the transcript of its runs, is what the memory pass reads. Usage comes
   from the `assistant/message` and `compaction/summary` events of the bots' conversations, plus the
   plugin's own memory calls.
-- A chat app is not an MCP server: the Host keeps one connection per chat app (long polling for Telegram,
+- A chat app is not an MCP server: the Host keeps one connection per chat app (long polling for Telegram and WeChat,
   the gateway for Discord, Socket Mode for Slack, the long connection for Feishu), starts and stops it as you add, change, connect, disconnect or remove the
   app, and hands paired people's messages to the bot as user prompts headed
   `[Telegram · Name] (thread <key>)`, or to the tasks or the own conversation of that thread (see
@@ -1550,7 +1572,7 @@ Connections tab turns it back on.
   LiteLLM price list (downloaded from GitHub weekly), the apps you connect, the image model when you generate an avatar, GitHub when you import skills, npm when
   Bots checks for its own new version, jsDelivr for the small files that estimate the [number of users](#number-of-users) (you can switch it off), the pages behind links that appear in a chat, for their previews (YouTube links ask YouTube, X links go through the third-party
   `api.fxtwitter.com`; each sees the link), and the
-  Feishu / Lark, Telegram, Slack or Discord API when you connect a chat app (the bots' replies to paired
+  Feishu / Lark, WeChat, Telegram, Slack or Discord API when you connect a chat app (the bots' replies to paired
   people, typing indicators, and the one-line note to strangers; Feishu is also asked for the messages a paired
   person's message replies to, the topic it is in, or the chat history they forwarded to the bot; those may be other
   people's words, unpaired ones too, and they go to the bots' model with the request and are kept with its task,
