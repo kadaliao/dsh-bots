@@ -5,7 +5,7 @@
 What changed in each version of Bots, newest first, and what to do after upgrading. Bots tells you when a new
 version is out ([Updates](docs/guide.en.md#updates)).
 
-## Unreleased
+## 0.53.0 — 2027-01-01
 
 - **A task can wait and then go on.** When a task had to wait for CI to finish, a deploy to go live or someone to answer a mail, its bot had no way to come back later: after 20 quiet minutes it was asked for a report, and 20 minutes later it was marked stuck. Now it can say what it waits for and when it looks again (5 minutes to 7 days later), stop there, and go on by itself at that time, or wait once more. Meanwhile it takes no place, so other tasks can go first, and a restart of Harness does not make it forget. The task and its card on the board show "Waiting, looks again around 15:30"; to have it look now, just write to the task. Harness has to be open for it to wake up, at most 5 minutes late; a time missed while it was closed is made up for once it opens. After waiting 20 times in a row with nobody writing to it, it asks you whether to go on waiting. See [Tasks: delegated work in conversations of their own](docs/guide.en.md#tasks-delegated-work-in-conversations-of-their-own).
 
