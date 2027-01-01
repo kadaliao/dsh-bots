@@ -911,6 +911,7 @@ Ticket = {
   nudgedAt?, stalledAt?, remindedAt?,  // watchdog
   waiting?: { count, until? },         // it looks again at `until` (gone once a turn begins); how often in a row, with nobody writing
   retries: number,                     // "continue"s sent after temporary errors in a row
+  checkout?: { path, branch, baseCommit, repositoryRoot },  // the Git branch of its own it works on (a project with `branches`), made before its first turn
   hang?: { count, step? },             // turns cancelled in a row because the model did not answer; the seq of the step cancelled last, until its turn ends
   triage?: { at, kind: 'blocked' | 'failed' | 'stalled', rounds, open, session?, key?, readAt?, escalatedAt?, told? },  // Trouble
   parked?: { key, content, source, at, human? }[],  // messages waiting for a worker slot, oldest first
@@ -958,6 +959,15 @@ workspace of that folder; `cwd` when Harness has no registry); a project whose f
 start: the folder of project OPC, …, is gone; set another one on the board`). For a task without a project, the target
 bot's handle picks an existing folder from the plugin config `bots.config.workdirs`; new homes use the same setting. Both fall
 back to the shared `workdir` when the handle has no usable folder, as does a project with no folder.
+
+In a project with `branches`, the new Session is moved to a Git branch and checkout of its own before its assignment goes
+in: `ctx.worktrees.create(agent, { name, from? })` of Harness's `dsh-experimental-worktree`, which puts it under
+`.agents/worktrees/` of the repository. The name is `<card or project key>-<task id>`, with `-2`… when it is taken. `from`
+is the branch of the parent task when that has one in the same project, else HEAD. The task keeps it as `checkout`. Without
+the service, or when it refuses, the start fails (`did not start: no branch of its own could be made for it in …`). A task
+that started without a branch goes on without one. When its Session has to be made anew, the folder is restored if it is
+gone, and entered. Files named on the task's page, and the folder a CLI agent runs in, follow the Session's
+`workingDirectory`. Turning `branches` on without the service, or in a folder without `.git`, is refused.
 
 ### Task models
 
@@ -1042,6 +1052,7 @@ TicketRow = { id, title, botId, stage, requester: { kind: 'bot', botId } | { kin
   need?: { id, title, ref? } /* the request/card this task serves, if any */ }
 TicketView = TicketRow & {
   text, parentId?, children: string[], requesterSessionId: string | null, origin,
+  checkout?: { branch, path, repositoryRoot } /* the Git branch of its own it works on */,
   startedAt?, ended?, allowTools? /* { at }: its tools run without asking until it ends */, error?, archivedAt?, nudgedAt?, stalledAt?, retries? /* when not 0 */, fallback? /* { at, from?, to, error }: on the bot's fallback model now */,
   runsOn?: { provider, model, reasoningEffort? } /* the model it works on now, or is to start on; absent when only Harness knows */,
   model? /* the one chosen for it */, taskModels? /* its bot's, for a retry to choose from; absent when there are none */,
@@ -1399,7 +1410,7 @@ Project = {
   last: number,                  // the last card number given; numbers only go up
   createdAt, updatedAt,
 }
-ProjectView = { id, key, name, brief, dir, repo?, next /* last + 1 */,
+ProjectView = { id, key, name, brief, dir, repo?, branches?: true /* each task on a Git branch of its own */, next /* last + 1 */,
                 counts: { todo, working, waiting /* + failed */, done, stopped }, createdAt, updatedAt }
 ```
 A key left out on create is suggested from the name: initials of its words (`One-person company` → `OPC`), pinyin
@@ -1407,9 +1418,9 @@ initials of a Chinese name (`内容工作室` → `NRGZS`), the first three lett
 
 | Method | Path | Body | Answer |
 |---|---|---|---|
-| GET | `projects` | – | `{ items: ProjectView[] }`, by key |
+| GET | `projects` | – | `{ items: ProjectView[], canBranch: boolean }`, by key. `canBranch`: Harness's worktree service is there, so `branches` can be turned on |
 | GET | `projects/folder?name=` | – | `{ ok, dir, exists }`: the folder a new project of this name gets with `autoDir` (`~/…` under the home folder), and whether it is there already; nothing is made |
-| POST | `projects/save` | `{ project: { id?, name, key?, brief?, dir?, autoDir?, repo? } }` (no id = create; only the fields given change; a `dir` whose last part is not there yet is made; `autoDir: true` on a new project without `dir` makes, or takes, the folder `projects/folder` names) | `{ ok, project: ProjectView }`; errors: `a project needs a name`, `the key OPC is taken by another project`, `a project key is 2–6 capital letters…`, `there is no folder …`, `cannot make the folder …`, `… is a file, not a folder`, `the folder must be a full path …`, `acme/site belongs to project WEB already` |
+| POST | `projects/save` | `{ project: { id?, name, key?, brief?, dir?, autoDir?, repo?, branches? } }` (no id = create; only the fields given change; a `dir` whose last part is not there yet is made; `autoDir: true` on a new project without `dir` makes, or takes, the folder `projects/folder` names) | `{ ok, project: ProjectView }`; errors: `a project needs a name`, `the key OPC is taken by another project`, `a project key is 2–6 capital letters…`, `there is no folder …`, `cannot make the folder …`, `… is a file, not a folder`, `the folder must be a full path …`, `acme/site belongs to project WEB already` |
 | POST | `projects/delete` | `{ id }` | `{ ok, cards }`: its cards are filed under none (number dropped); its memory is dropped; tasks with a Session keep it, tasks not started yet lose `projectId` |
 
 A ticket the router opens is counted toward its need before it starts, so it gets the need's project then; a sub-task

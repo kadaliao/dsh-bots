@@ -6493,9 +6493,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       );
     }
     /** The projects cards are filed under (Bots 0.12): list, add, change and remove them. */
-    function ProjectsModal({ t, projects, env, toast, onClose, onChanged }) {
+    function ProjectsModal({ t, projects, canBranch, env, toast, onClose, onChanged }) {
       const [editing, setEditing] = useState(null);
-      const [form, setForm] = useState({ name: '', key: '', dir: '', repo: '', brief: '' });
+      const [form, setForm] = useState({ name: '', key: '', dir: '', repo: '', brief: '', branches: false });
       const [error, setError] = useState('');
       const [busy, setBusy] = useState(false);
       const [removing, setRemoving] = useState(null);
@@ -6503,7 +6503,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       const folder = useNewFolder(editing && form.dir === null ? form.name : '');
       const edit = (p) => {
         setEditing(p ?? {});
-        setForm({ name: p?.name ?? '', key: p?.key ?? '', dir: p ? p.dir ?? '' : null, repo: p?.repo ?? '', brief: p?.brief ?? '' });
+        setForm({ name: p?.name ?? '', key: p?.key ?? '', dir: p ? p.dir ?? '' : null, repo: p?.repo ?? '', brief: p?.brief ?? '', branches: p?.branches === true });
         setError('');
       };
       const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -6523,8 +6523,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       const save = () => {
         if (busy || !form.name.trim()) return;
         setBusy(true);
-        const { dir, ...rest } = form;
-        void postJson('projects/save', { project: { ...(editing?.id ? { id: editing.id } : {}), ...rest, ...(dir === null ? { autoDir: true } : { dir }) } })
+        const { dir, branches, ...rest } = form;
+        void postJson('projects/save', { project: { ...(editing?.id ? { id: editing.id } : {}), ...rest, ...(branches !== (editing?.branches === true) ? { branches } : {}), ...(dir === null ? { autoDir: true } : { dir }) } })
           .then((r) => {
             if (r && r.ok !== false) {
               toast(t('projectSaved'));
@@ -6560,6 +6560,19 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                 { style: { display: 'flex', gap: 8 } },
                 h(Input, { value: form.dir ?? folder?.dir ?? '', mono: true, placeholder: '~/code/app', 'data-dsh-bots-project-dir': true, onChange: set('dir') }),
                 canPick ? h(Btn, { icon: Icon.folder(13), onClick: pickDir, 'data-dsh-bots-project-pick': true }, t('chooseFolder')) : null,
+              ),
+            ),
+            // A branch and a folder of its own for each task, made by Harness's own worktrees, which are off by default.
+            h(
+              'div',
+              { style: { display: 'flex', gap: 10, alignItems: 'flex-start' } },
+              h(Switch, { on: form.branches, disabled: !canBranch && !form.branches, onChange: (v) => setForm({ ...form, branches: v }), title: t('projectBranches'), 'data-dsh-bots-project-branches': true, style: { marginTop: 2 } }),
+              h(
+                'div',
+                { style: { display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 } },
+                h('span', { style: { fontSize: SMALL, fontWeight: 600 } }, t('projectBranches')),
+                h('span', { style: { fontSize: TINY, color: C.muted, lineHeight: 1.5 } }, t('projectBranchesHint')),
+                canBranch ? null : h('span', { 'data-dsh-bots-project-branches-off': true, style: { fontSize: TINY, color: C.warn, lineHeight: 1.5 } }, t('projectBranchesOff')),
               ),
             ),
             h(Field, { label: t('projectRepo'), hint: t('projectRepoHint') }, h(Input, { value: form.repo, mono: true, placeholder: t('projectRepoPlaceholder'), 'data-dsh-bots-project-repo': true, onChange: set('repo') })),
@@ -6839,7 +6852,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         ),
         h('div', { className: 'dshb-scroll', style: { flex: 1, padding: '16px 24px 28px' } }, body),
         creating ? h(CardForm, { t, bots, primaryId, projects, project: filter, env, cards: all, toast, onClose: () => setCreating(false), onCreated: () => (void reload(), void refreshState()), onProject: () => void reloadProjects() }) : null,
-        managing ? h(ProjectsModal, { t, projects, env, toast, onClose: () => setManaging(false), onChanged: () => (void reloadProjects(), void reload()) }) : null,
+        managing ? h(ProjectsModal, { t, projects, canBranch: pdata?.canBranch === true, env, toast, onClose: () => setManaging(false), onChanged: () => (void reloadProjects(), void reload()) }) : null,
         confirm
           ? h(Confirm, {
               t,
@@ -7891,6 +7904,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                     v.fallback?.to ? fact(t('taskFactModel'), h('span', { title: str(v.fallback.error) }, t('taskFallback', { model: str(v.fallback.to.model), from: str(v.fallback.from?.model) || t('fallbackOwn') })), 'model')
                       : v.runsOn?.model ? fact(t('taskFactModel'), h('span', { title: `${str(v.runsOn.provider)} · ${str(v.runsOn.model)}` }, modelKey(v.model) === modelKey(v.runsOn) ? t('taskModelChosen', { model: str(v.runsOn.model) }) : str(v.runsOn.model)), 'model') : null,
                     v.allowTools && !v.ended ? fact(t('taskFactTools'), h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } }, h('span', { title: t('taskToolsAllowedHint') }, t('taskToolsAllowed')), h('button', { type: 'button', className: 'dshb-link', disabled: Boolean(busy), onClick: () => void act('ask-again'), 'data-dsh-bots-ticket-ask-again': id, style: { textDecoration: 'underline', textUnderlineOffset: 3 } }, t('approvalForget'))), 'tools') : null,
+                    v.checkout?.branch ? fact(t('taskFactBranch'), h('span', { className: 'dshb-mono', title: t('taskBranchHint', { path: str(v.checkout.path), root: str(v.checkout.repositoryRoot) }), style: { userSelect: 'text' } }, str(v.checkout.branch)), 'branch') : null,
                     fact(t('taskFactUpdated'), h('span', { title: fmtDate(toMs(v.updatedAt)) }, fmtAgo(t, v.updatedAt)), 'updated'),
                   ),
                   str(v.text).trim() ? h(Section, { title: t('taskAsked') }, h('div', { className: 'dshb-card', 'data-dsh-bots-ticket-text': true, style: { display: 'flex', flexDirection: 'column', gap: 8 } }, h(Clamp, { t, text: v.text, lines: 8, style: { fontSize: SMALL } }), h(MessageImages, { t, images: imagesOf(v), max: 120 }), h(MessageFiles, { files: filesOf(v) }))) : null,
@@ -16990,6 +17004,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         projectKeyAuto: 'From the name',
         projectKeyHint: 'Cards are numbered with it: OPC-1, OPC-2… 2–6 capital letters or digits.',
         projectDir: 'Folder',
+        projectBranches: 'A branch for each task',
+        projectBranchesHint: 'Tasks at work at the same time do not write over each other: each gets a Git branch and a folder of its own, from the last commit, without uncommitted changes or installed dependencies. Nothing is merged for you; the report names the branch.',
+        projectBranchesOff: 'Needs the Harness plugin "Change requests & worktrees": turn it on under Plugins first.',
         projectDirHint: 'Its tasks work in this folder (Harness adds it as a workspace); one that is not there yet is made. Leave it empty for the Bots workspace.',
         projectDirAuto: 'A folder named after the project is made by itself. You can pick or type another.',
         projectDirNew: 'This folder is made when you save, and its tasks work there. You can pick or type another.',
@@ -17056,6 +17073,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         taskFactAsked: 'Asked by',
         taskFactFrom: 'From',
         fromPanel: 'The Bots panel',
+        taskFactBranch: 'Branch',
+        taskBranchHint: 'A branch of {root}, checked out in {path}. That folder goes when the task is archived, if nothing in it is uncommitted; the branch stays.',
         taskFactUpdated: 'Last update',
         taskAsked: 'What was asked',
         taskReports: 'Reports',
@@ -18649,6 +18668,9 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         projectKeyAuto: '按名称生成',
         projectKeyHint: '卡片用它编号：OPC-1、OPC-2……2 到 6 位大写字母或数字。',
         projectDir: '目录',
+        projectBranches: '每个任务一个分支',
+        projectBranchesHint: '同时进行的任务互不覆盖：每个任务有自己的 Git 分支和文件夹，从最近一次提交开始，不带没提交的改动，也没有装好的依赖。做完不会自动合并，汇报里会写分支名。',
+        projectBranchesOff: '需要先在「插件」页启用 Harness 官方插件「变更请求与工作树」。',
         projectDirHint: '项目的任务在这个目录里工作（Harness 会把它加为工作区），还没有这个文件夹时会新建。留空则用 Bots 工作区。',
         projectDirAuto: '会按项目名称自动新建一个文件夹，也可以自己选或输入别的。',
         projectDirNew: '保存时会新建这个文件夹，项目的任务在里面工作。也可以自己选或输入别的。',
@@ -18715,6 +18737,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         taskFactAsked: '发起方',
         taskFactFrom: '来源',
         fromPanel: 'Bots 面板',
+        taskFactBranch: '分支',
+        taskBranchHint: '{root} 的分支，检出在 {path}。任务归档时，文件夹里没有未提交的改动就会删掉，分支保留。',
         taskFactUpdated: '最近更新',
         taskAsked: '交代的内容',
         taskReports: '汇报',

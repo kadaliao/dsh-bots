@@ -914,8 +914,10 @@ export function apply(ctx, config, deps = {}) {
     const folder = typeof configured === 'string' ? configured.trim() : '';
     return folder && isDirectory(folder) ? folder : workdir;
   }
-  /** The folder a task works in (as `ticketPlace` puts it): its project's, else its bot's. */
+  /** The folder a task works in (as `ticketPlace` puts it): the one with its own branch, its project's, else its bot's. */
   function ticketFolder(t) {
+    // Harness removes a clean one once the task's Session is archived.
+    if (t.checkout && isDirectory(t.checkout.path)) return t.checkout.path;
     const p = t.projectId ? projects.get(t.projectId) : undefined;
     return p?.dir ? p.dir : botFolder(t.projectId ? undefined : store.get(t.botId));
   }
@@ -2885,6 +2887,8 @@ export function apply(ctx, config, deps = {}) {
       ...(t.images?.length ? { images: imageViews(t.images) } : {}),
       ...(t.files?.length ? { files: t.files } : {}),
       ...(t.parentId ? { parentId: t.parentId } : {}),
+      // The Git branch of its own it works on, and the folder that has it (gone once it was archived).
+      ...(t.checkout ? { checkout: { branch: t.checkout.branch, path: t.checkout.path, repositoryRoot: t.checkout.repositoryRoot } } : {}),
       children: tickets.children(t.id).map((c) => c.id),
       requesterSessionId: t.requester?.sessionId ?? null,
       origin: t.origin ?? {},
@@ -3057,7 +3061,7 @@ export function apply(ctx, config, deps = {}) {
       const st = needStatusOf(n).status;
       counts[st === 'failed' ? 'waiting' : st] = (counts[st === 'failed' ? 'waiting' : st] ?? 0) + 1;
     }
-    return { id: p.id, key: p.key, name: p.name, brief: p.brief, dir: p.dir, ...(p.repo ? { repo: p.repo } : {}), next: p.last + 1, counts, createdAt: p.createdAt, updatedAt: p.updatedAt };
+    return { id: p.id, key: p.key, name: p.name, brief: p.brief, dir: p.dir, ...(p.repo ? { repo: p.repo } : {}), ...(p.branches ? { branches: true } : {}), next: p.last + 1, counts, createdAt: p.createdAt, updatedAt: p.updatedAt };
   }
   /** The line a task's first message names its card with (cards.mjs `cardOf`), or ''. */
   const cardLineOf = (t) => {
@@ -3466,22 +3470,63 @@ export function apply(ctx, config, deps = {}) {
    * The Session a ticket works in: resolved when it exists, else made and decorated as its bot.
    * `info.created` says it had to be made.
    */
+  /** Harness's worktrees ("Change requests & worktrees", an official plugin that is off by default), when they are on. */
+  const worktrees = () => {
+    const w = service(ctx, 'worktrees');
+    return typeof w?.create === 'function' ? w : undefined;
+  };
+  const NO_WORKTREES = 'a branch for each task needs the Harness plugin "Change requests & worktrees" (变更请求与工作树): turn it on under Plugins';
+  /**
+   * Put a task on a Git branch of its own, checked out in a folder of its own, before its first turn: from the last
+   * commit of the task that asked for it when that has one in the same repository, else of the project's folder.
+   * Throws when it cannot: a task that would share the folder after all could write over another's work.
+   */
+  async function ownBranch(t, agent, p) {
+    const asker = t.parentId ? tickets.get(t.parentId) : undefined;
+    const from = asker?.projectId === p.id && asker.checkout ? `refs/heads/${asker.checkout.branch}` : undefined;
+    const base = `${cardRefOf(needOfTicket(t)) || p.key}-${t.id}`;
+    for (let n = 1; ; n += 1) {
+      try {
+        const { path, branch, baseCommit, repositoryRoot } = await worktrees().create(agent, { name: n === 1 ? base : `${base}-${n}`, ...(from ? { from } : {}) });
+        tickets.patch(t.id, { checkout: { path, branch, baseCommit, repositoryRoot } });
+        return;
+      } catch (error) {
+        // Left by a try that was cut off: the next name is free.
+        if (error?.code === 'WORKTREE_ALREADY_EXISTS' && n < 5) continue;
+        // Git's words for a repository without a commit say nothing of that.
+        const why = !from && /Needed a single revision/.test(error?.message) ? 'its Git repository has no commit yet, so make one first' : error?.message ?? error;
+        throw new Error(`no branch of its own could be made for it in ${p.dir}: ${why}`, { cause: error });
+      }
+    }
+  }
+  /** Bring a new Session of a task that has a branch back to it; its folder is checked out again when it is gone. */
+  async function backToBranch({ path, branch, baseCommit, repositoryRoot }, agent) {
+    if (!isDirectory(path)) await worktrees().restore(agent, { path, branch, baseCommit, repositoryRoot });
+    await worktrees().enter(agent, { name: branch });
+  }
+
   async function ticketAgent(t, info = {}) {
     const controller = service(ctx, 'sessionController');
     if (!controller) throw new Error('tasks need the Web profile (no session controller here)');
     const bot = store.get(t.botId);
     if (!bot) throw new Error('the bot of this task was removed');
     const wanted = t.sessionId ?? sessionIdOf(t.id);
+    // A task that started without a branch of its own goes on that way, whatever its project says since.
+    const p = !t.sessionId && !t.checkout && t.projectId ? projects.get(t.projectId) : undefined;
+    const due = p?.branches ? p : undefined;
     const archived = service(ctx, 'workspaceRegistry')?.archivedSessionIds ?? [];
     // Also when nothing is stored yet: a crash may have come between making the Session and recording it.
     if (!archived.includes(wanted)) {
       const found = await controller.resolveAgent(wanted).catch((error) => ({ error }));
       if (found && !('error' in found) && found.agent) {
+        if (due && !worktrees()) throw new Error(NO_WORKTREES);
+        if (due) await ownBranch(t, found.agent, due);
         reconcile(found.agent);
         ownModelAgain(t.id, bot, found.agent);
         return found.agent;
       }
     }
+    if ((due || t.checkout) && !worktrees()) throw new Error(NO_WORKTREES);
     const place = await ticketPlace(t, bot);
     // The Agent's creation already finds the ticket by the `ticket-<id>` name and installs the bot.
     const created = await controller.create({ sessionId: wanted, ...place });
@@ -3497,6 +3542,8 @@ export function apply(ctx, config, deps = {}) {
       if (!found || 'error' in found) throw found?.error ?? new Error('the task conversation did not start');
       agent = found.agent;
     }
+    if (due) await ownBranch(t, agent, due);
+    else if (t.checkout) await backToBranch(t.checkout, agent);
     reconcile(agent);
     const title = t.title;
     try {
@@ -7655,7 +7702,14 @@ export function apply(ctx, config, deps = {}) {
   // Harness provider route while it is turned on here, so a bot picks it like any other model.
   const sessionFolder = (sessionId) => {
     // Where Harness put the conversation; a session it no longer holds falls back to its bot's folder.
-    const cwd = agents()?.get?.(sessionId)?.session?.header?.cwd;
+    const session = agents()?.get?.(sessionId)?.session;
+    let cwd = session?.header?.cwd;
+    try {
+      // Where it works now: a task with a branch of its own moved to the folder that has it.
+      cwd = (session && service(ctx, 'workingDirectory')?.get?.(session)) || cwd;
+    } catch {
+      // Where it was made.
+    }
     if (typeof cwd === 'string' && cwd && isDirectory(cwd)) return cwd;
     const t = ticketOf(sessionId);
     return t ? ticketFolder(t) : botFolder(botOfSession(sessionId));
@@ -8895,7 +8949,8 @@ export function apply(ctx, config, deps = {}) {
       },
     },
     // Projects (Bots 0.12): what the cards on the board are filed under.
-    projects: { get: () => ({ items: projects.list().map(projectView) }) },
+    // `canBranch`: Harness can give each task a branch of its own now.
+    projects: { get: () => ({ items: projects.list().map(projectView), canBranch: Boolean(worktrees()) }) },
     // The folder a new project of this name gets by itself, for its form to show: nothing is made yet.
     'projects/folder': {
       get: (url) => {
@@ -8906,7 +8961,8 @@ export function apply(ctx, config, deps = {}) {
     'projects/save': {
       post: (body) => {
         const input = body?.project && typeof body.project === 'object' ? body.project : {};
-        const fields = Object.fromEntries(['name', 'key', 'brief', 'dir', 'autoDir', 'repo'].filter((k) => input[k] !== undefined).map((k) => [k, input[k]]));
+        const fields = Object.fromEntries(['name', 'key', 'brief', 'dir', 'autoDir', 'repo', 'branches'].filter((k) => input[k] !== undefined).map((k) => [k, input[k]]));
+        if (fields.branches === true && !projects.get(String(input.id ?? ''))?.branches && !worktrees()) throw new Error(NO_WORKTREES);
         // Prompts read the projects as they are assembled: the dispatcher and the project's tasks see the change at their next step.
         const p = input.id ? projects.update(input.id, fields) : projects.create(fields);
         return { ok: true, project: projectView(p) };

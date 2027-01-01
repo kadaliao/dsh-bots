@@ -3486,10 +3486,141 @@ function boardBoot(config) {
   env.api.store.save({ name: 'Forge', bio: 'Engineer' });
   env.api.store.save({ name: 'Scout', bio: 'Researcher' });
   const folder = mkdtempSync(join(tmpdir(), 'bots-project-'));
-  return { ...env, made, folder, atlas: env.api.store.find('atlas') };
+  return { ...env, made, archived, folder, atlas: env.api.store.find('atlas') };
 }
 const promptOf = (agent) => [...agent.sections.values()].map((s) => s.text?.()).join('\n');
 
+
+/** A project whose tasks have a branch each, with a stand-in for Harness's worktree service that makes real folders. */
+async function branchProject() {
+  const env = boardBoot();
+  const { api, h, folder } = env;
+  const made = [];
+  const back = [];
+  const dirs = new Map();
+  const inFolder = (agent, path) => (dirs.set(agent.session.id, path), path);
+  const service = {
+    fail: null,
+    async create(agent, { name, from }) {
+      if (service.fail) throw service.fail;
+      const path = join(folder, '.agents', 'worktrees', name);
+      if (existsSync(path)) throw Object.assign(new Error(`worktree branch already exists: ${name}`), { code: 'WORKTREE_ALREADY_EXISTS' });
+      mkdirSync(path, { recursive: true });
+      made.push({ session: agent.session.id, name, from, deliveries: agent.deliveries.length });
+      return { path: inFolder(agent, path), branch: name, baseCommit: 'c'.repeat(40), repositoryRoot: folder };
+    },
+    async restore(agent, req) {
+      back.push(['restore', agent.session.id, req]);
+      mkdirSync(req.path, { recursive: true });
+    },
+    async enter(agent, { name }) {
+      back.push(['enter', agent.session.id, name]);
+      inFolder(agent, join(folder, '.agents', 'worktrees', name));
+    },
+  };
+  h.services.worktrees = service;
+  h.services.workingDirectory = { get: (session) => dirs.get(session.id) ?? folder };
+  mkdirSync(join(folder, '.git'));
+  const { project } = await api.request('POST', '/projects/save', { project: { name: 'Website', key: 'WEB', dir: folder, branches: true } });
+  const card = (title, over = {}) => api.request('POST', '/needs/create', { title, projectId: project.id, assignee: '@forge', ...over });
+  return { ...env, service, branches: made, back, project, card };
+}
+
+test('a project can give each task a Git branch and a folder of its own, made before its first turn', async (t) => {
+  const { api, h, folder, branches, project, card, call, dispose } = await branchProject();
+  t.after(dispose);
+  assert.equal(project.branches, true);
+  assert.equal((await api.request('GET', '/projects')).canBranch, true);
+  const a = await card('Dark mode');
+  const b = await card('Faster build');
+  const [ta, tb] = [a, b].map((x) => api.tickets.get(x.tickets[0].id));
+  assert.deepEqual(branches.map((x) => [x.name, x.from, x.deliveries]), [[`WEB-1-${ta.id}`, undefined, 0], [`WEB-2-${tb.id}`, undefined, 0]]);
+  const path = join(folder, '.agents', 'worktrees', `WEB-1-${ta.id}`);
+  assert.deepEqual(ta.checkout, { path, branch: `WEB-1-${ta.id}`, baseCommit: 'c'.repeat(40), repositoryRoot: folder });
+  // Its worker knows where it is and that nothing is merged for it; the panel and other bots see the branch.
+  const worker = h.agentsById.get(ta.sessionId);
+  const prompt = promptOf(worker);
+  assert.match(prompt, /It has a Git branch of its own, `WEB-1-t\w+`, checked out in a folder of its own, /);
+  assert.ok(!prompt.includes("This conversation works in the project's folder"));
+  assert.deepEqual((await api.request('GET', `/tickets/${ta.id}`)).checkout, { branch: `WEB-1-${ta.id}`, path, repositoryRoot: folder });
+  // Files named on the task's page are looked up there, not in the project's folder.
+  writeFileSync(join(path, 'notes.md'), 'x');
+  await api.request('POST', `/tickets/${ta.id}/message`, { text: 'See this', files: ['notes.md'] });
+  assert.match(textOfMsg(worker.deliveries.at(-1).message), /See this/);
+  // A sub-task starts from the last commit of the task that asked for it.
+  const [sub] = await h.step(ta.sessionId, { calls: [{ name: 'bot_send_message', args: { to: '@scout', text: 'Review my change.' } }] });
+  assert.deepEqual([branches.at(-1).name, branches.at(-1).from], [`WEB-1-${sub.ticket.id}`, `refs/heads/WEB-1-${ta.id}`]);
+  await call('bot_send_message', { status: 'done', text: 'Looks good.' }, api.tickets.get(sub.ticket.id).sessionId);
+  assert.match(textOfMsg(worker.deliveries.at(-1).message), new RegExp(`\\[Its work is on the Git branch WEB-1-${sub.ticket.id} of `));
+  // Turned off again, what runs keeps its branch and new tasks share the folder.
+  await api.request('POST', '/projects/save', { project: { id: project.id, branches: false } });
+  const n = branches.length;
+  const c = await card('Fix a typo');
+  assert.equal(branches.length, n);
+  assert.equal(api.tickets.get(c.tickets[0].id).checkout, undefined);
+  assert.ok(api.tickets.get(ta.id).checkout);
+});
+
+test('a task that cannot get its branch does not start, says why, and gets one when tried again; one already started stays where it is', async (t) => {
+  const { api, h, service, branches, back, project, card, folder, archived, dispose } = await branchProject();
+  t.after(dispose);
+  service.fail = Object.assign(new Error('fatal: not a valid object name: HEAD'), { code: 'WORKTREE_COMMAND_FAILED' });
+  const a = await card('Dark mode');
+  const id = a.tickets[0].id;
+  const row = await api.request('GET', `/tickets/${id}`);
+  assert.equal(row.stage, 'failed');
+  assert.match(row.error, /did not start: no branch of its own could be made for it in .*: fatal: not a valid object name: HEAD/);
+  assert.equal(h.agentsById.get(`ticket-${id}`).deliveries.length, 0, 'nothing was handed over in the shared folder');
+  service.fail = new Error('worktree command failed (128): fatal: Needed a single revision');
+  await api.request('POST', `/tickets/${id}/retry`, {});
+  assert.match((await api.request('GET', `/tickets/${id}`)).error, /its Git repository has no commit yet, so make one first$/);
+  // Harness's plugin turned off meanwhile.
+  delete h.services.worktrees;
+  await api.request('POST', `/tickets/${id}/retry`, {});
+  assert.match((await api.request('GET', `/tickets/${id}`)).error, /needs the Harness plugin "Change requests & worktrees"/);
+  // On again, and a cut-off try left the name behind: the next one is taken.
+  service.fail = null;
+  h.services.worktrees = service;
+  mkdirSync(join(folder, '.agents', 'worktrees', `WEB-1-${id}`), { recursive: true });
+  await api.request('POST', `/tickets/${id}/retry`, {});
+  const ticket = api.tickets.get(id);
+  assert.equal(ticket.checkout.branch, `WEB-1-${id}-2`);
+  assert.equal(h.agentsById.get(ticket.sessionId).deliveries.length, 1);
+  // Its conversation was archived and its clean folder removed: a new one goes back to the same branch.
+  rmSync(ticket.checkout.path, { recursive: true });
+  const { create } = h.services.sessionController;
+  h.services.sessionController.create = (req) => create({ ...req, sessionId: `${req.sessionId}-again` });
+  archived.push(ticket.sessionId);
+  await api.request('POST', `/tickets/${id}/message`, { text: 'One more thing' });
+  assert.deepEqual(back.map((x) => [x[0], x[1]]), [['restore', `ticket-${id}-again`], ['enter', `ticket-${id}-again`]]);
+  assert.deepEqual([back[0][2].branch, back[1][2]], [`WEB-1-${id}-2`, `WEB-1-${id}-2`]);
+  assert.equal(branches.length, 1, 'no second branch');
+  h.services.sessionController.create = create;
+  // A task that started in the shared folder stays there when its project gets the switch later.
+  await api.request('POST', '/projects/save', { project: { id: project.id, branches: false } });
+  const b = api.tickets.get((await card('Old way')).tickets[0].id);
+  await api.request('POST', '/projects/save', { project: { id: project.id, branches: true } });
+  await api.request('POST', `/tickets/${b.id}/message`, { text: 'Go on' });
+  assert.equal(api.tickets.get(b.id).checkout, undefined);
+  assert.equal(branches.length, 1);
+});
+
+test('the switch for a branch each needs Harness\'s worktrees and a Git repository', async (t) => {
+  const { api, h, folder, dispose } = boardBoot();
+  t.after(dispose);
+  const save = (project) => api.request('POST', '/projects/save', { project });
+  assert.equal((await api.request('GET', '/projects')).canBranch, false);
+  await assert.rejects(save({ name: 'Website', dir: folder, branches: true }), /turn it on under Plugins/);
+  h.services.worktrees = { create() {} };
+  await assert.rejects(save({ name: 'Website', dir: folder, branches: true }), /there is no \.git in /);
+  assert.equal((await api.request('GET', '/projects')).items.length, 0);
+  mkdirSync(join(folder, '.git'));
+  const { project } = await save({ name: 'Website', dir: folder, branches: true });
+  // Saved as it is while the plugin is off, and turned off without it.
+  delete h.services.worktrees;
+  assert.equal((await save({ id: project.id, brief: 'x', branches: true })).project.branches, true);
+  assert.equal((await save({ id: project.id, branches: false })).project.branches, undefined);
+});
 
 test('0.27.2: a card put in To do for a bot goes to that bot when it starts, dragged or by hand; naming the dispatcher on its page still sends it there', async (t) => {
   const { api, dispose } = boardBoot();

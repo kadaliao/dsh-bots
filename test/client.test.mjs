@@ -323,6 +323,7 @@ const TICKETS = [
 const TICKET_DETAIL = {
   tquestion: {
     text: 'Draw two logo options and ask Kada which one he prefers.',
+    checkout: { branch: 'OPC-1-tquestion', path: '/Users/me/opc/.agents/worktrees/OPC-1-tquestion', repositoryRoot: '/Users/me/opc' },
     sessionId: 'ticket-tquestion',
     origin: { threadKey: 'telegram:tg:42', via: 'telegram', who: 'Kada', label: 'Telegram · Kada' },
     threads: [{ key: 'telegram:tg:42', kind: 'telegram', label: 'Telegram · Kada' }],
@@ -362,6 +363,8 @@ const NEEDS = [
   { id: 'ntodo0001', title: 'Pricing page', ref: 'OPC-2', projectId: 'pjopc00001', number: 2, status: 'todo', after: [{ id: 'nworking1', ref: 'OPC-1', title: 'Q3 competitor pricing table', status: 'working' }], done: 0, total: 0, bots: [], via: 'board', asked: 'Pricing page', createdAt: Date.now() - 9 * 24 * 60 * MIN, updatedAt: Date.now() - 9 * 24 * 60 * MIN },
 ];
 // The projects cards are filed under (Bots 0.12), as GET /projects lists them.
+/** Whether Harness's worktree plugin is on. */
+const CAN_BRANCH = { on: false };
 const PROJECTS = [{ id: 'pjopc00001', key: 'OPC', name: 'One-person company', brief: 'Ship weekly.', dir: '/Users/me/opc', next: 3, counts: { todo: 1, working: 1, waiting: 0, done: 0, stopped: 0 } }];
 // The teams' SOPs (#136), as GET /sops lists them; `withSops` fills them in.
 const SOPS = [];
@@ -441,7 +444,7 @@ function mockFetch(posts = []) {
       const name = new URL(path, 'http://x').searchParams.get('name');
       return { ok: true, json: async () => ({ ok: true, dir: `~/code/${name}`, exists: name === 'Docs' }) };
     }
-    if (path.startsWith('/__dsh_bots/projects')) return { ok: true, json: async () => ({ items: PROJECTS }) };
+    if (path.startsWith('/__dsh_bots/projects')) return { ok: true, json: async () => ({ items: PROJECTS, canBranch: CAN_BRANCH.on }) };
     if (path.startsWith('/__dsh_bots/tickets/')) {
       const view = ticketView(decodeURIComponent(path.slice('/__dsh_bots/tickets/'.length).split('?')[0]));
       return view ? { ok: true, json: async () => view } : { ok: false, status: 404, json: async () => null };
@@ -3508,6 +3511,7 @@ test('tasks: the detail shows who, where from, the reports and usage; each actio
   assert.match(text, /Needs your answer/);
   const fact = (name) => collect(findAll(tree, (n) => n.props['data-dsh-bots-ticket-fact'] === name)[0]).join(' ');
   assert.match(fact('bot'), /Bob/);
+  assert.equal(fact('branch'), 'Branch OPC-1-tquestion');
   assert.match(fact('requester'), /Ada/);
   assert.match(fact('from'), /Telegram · Kada/);
   assert.doesNotMatch(fact('from'), /Kada .*Kada/, 'who is not repeated when the label has it');
@@ -7022,6 +7026,36 @@ test('board: a new project\'s folder follows its name until another is given', a
   click(v.tree, 'data-dsh-bots-project-save');
   await v.rerender();
   assert.deepEqual(v.posts.filter((p) => p.path.endsWith('/projects/save')).at(-1).body, { project: { name: 'Ideas', key: '', dir: '', repo: '', brief: '' } });
+  v.hooks.runCleanups();
+});
+
+test('board: a project can give each task a branch; without Harness\'s plugin the switch is off and says what it needs', async (t) => {
+  const open = async () => {
+    const v = await openView('data-dsh-bots-needs-entry');
+    click(v.tree, 'data-dsh-bots-board-projects');
+    await v.rerender(1);
+    click(v.tree, 'data-dsh-bots-project-edit', 'pjopc00001');
+    await v.rerender(1);
+    return v;
+  };
+  const field = (v, attr) => findAll(v.tree, (n) => n.props[attr])[0];
+  const off = await open();
+  assert.equal(field(off, 'data-dsh-bots-project-branches').props.disabled, true);
+  assert.match(collect(field(off, 'data-dsh-bots-project-branches-off')).join(''), /turn it on under Plugins first/);
+  click(off.tree, 'data-dsh-bots-project-save');
+  await off.rerender();
+  assert.equal('branches' in off.posts.find((p) => p.path.endsWith('/projects/save')).body.project, false, 'left alone');
+  off.hooks.runCleanups();
+  CAN_BRANCH.on = true;
+  t.after(() => (CAN_BRANCH.on = false));
+  const v = await open();
+  assert.equal(field(v, 'data-dsh-bots-project-branches').props.disabled, false);
+  assert.equal(field(v, 'data-dsh-bots-project-branches-off'), undefined);
+  click(v.tree, 'data-dsh-bots-project-branches');
+  await v.rerender(1);
+  click(v.tree, 'data-dsh-bots-project-save');
+  await v.rerender();
+  assert.equal(v.posts.find((p) => p.path.endsWith('/projects/save')).body.project.branches, true);
   v.hooks.runCleanups();
 });
 

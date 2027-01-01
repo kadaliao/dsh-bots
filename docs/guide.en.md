@@ -401,6 +401,21 @@ up), and several messages (you ask, then add "include the UK in the Europe one",
   with **Projects** on the board; filter the board by project with the chips on top. Removing a project keeps its
   cards under no project. Its active tasks continue in their current folders. Queued tasks start in the same folder as
   other tasks without a project. Moving a card to another project affects tasks opened after the move.
+- **A branch for each task**: several tasks changing one project at the same time write over each other in one
+  folder. With **A branch for each task** on in the project, each task opened from then on gets a Git branch and a
+  folder of its own (in `.agents/worktrees/` of the project's folder, on a branch like `OPC-12-t4goo99ks`), and the
+  project's folder itself is left alone. Harness's own plugin **Change requests & worktrees** does this; it is off by
+  default, so turn it on under **Plugins** first. The project's folder has to be a Git repository.
+  - The new folder starts from the last commit: changes not committed in the project's folder are not in it, nor are
+    installed dependencies, which the bot installs when it needs them.
+  - Nothing is merged or pushed for you. The bot commits, then reports and names the branch, which the task's page shows
+    under **Branch** too. To merge it, ask a bot, or run `git merge` yourself.
+  - A sub-task starts from its parent task's last commit, on a branch of its own. Tasks already started are not affected
+    by the switch.
+  - When the branch cannot be made (a repository without a commit, say), the task does not start and says why; it never
+    goes back to the shared folder by itself.
+  - When the task is archived, Harness removes its folder if nothing in it is uncommitted, and keeps the branch; else
+    both stay. After that, file cards of its reports that point into the folder no longer open; the files are on the branch.
 - **Name a card in a message**: `OPC-12 add the UK too`, in the panel or a chat app. A message to the dispatcher
   that starts with a card's reference goes straight to that card's task when it has one (as a reply to the task's
   message does), and its answers come back where you wrote; the dispatcher gets a note without being woken. If the

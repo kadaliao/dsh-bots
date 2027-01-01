@@ -909,3 +909,17 @@ test('what the person allowed until a task ends is kept over a restart, and gone
   for (const id of [done, stopped, archived]) assert.equal(t.get(id).allowTools, undefined);
   assert.equal(t.resume(done).allowTools, undefined);
 });
+
+test('the branch a ticket works on is kept over its end and a restart; one with a part missing is dropped', () => {
+  const { dir, tickets: t } = fresh();
+  const checkout = { path: '/p/.agents/worktrees/WEB-1-x', branch: 'WEB-1-x', baseCommit: 'c'.repeat(40), repositoryRoot: '/p' };
+  const a = t.create({ text: 'A', botId: 'b1' });
+  const b = t.create({ text: 'B', botId: 'b1' });
+  t.patch(a.id, { checkout: { ...checkout, extra: 1 } });
+  t.patch(b.id, { checkout: { ...checkout, branch: '' } });
+  t.end(a.id, { by: 'user', outcome: 'done' });
+  t.flush();
+  const again = createTickets(dir);
+  assert.deepEqual(again.get(a.id).checkout, checkout);
+  assert.equal(again.get(b.id).checkout, undefined);
+});

@@ -139,3 +139,23 @@ test('a projects file that is not JSON is set aside, and the next write starts a
   projects.create({ name: 'Fresh' });
   assert.equal(createProjects(dir).list().length, 1);
 });
+
+test('a branch for each task: kept with the project, only in a folder that is a Git repository', () => {
+  const dir = dirOf();
+  const home = dirOf();
+  const projects = createProjects(dir, { home });
+  mkdirSync(join(home, 'app', '.git'), { recursive: true });
+  mkdirSync(join(home, 'plain'));
+  assert.throws(() => projects.create({ name: 'None', branches: true }), /only in a project with a folder/);
+  assert.throws(() => projects.create({ name: 'Plain', dir: '~/plain', branches: true }), /there is no \.git in /);
+  const p = projects.create({ name: 'App', dir: '~/app', branches: true });
+  assert.equal(p.branches, true);
+  assert.equal(createProjects(dir, { home }).get(p.id).branches, true);
+  // Moved to a folder without one it is refused; other fields save whatever became of the folder.
+  assert.throws(() => projects.update(p.id, { dir: '~/plain' }), /there is no \.git in /);
+  rmSync(join(home, 'app', '.git'), { recursive: true });
+  assert.equal(projects.update(p.id, { brief: 'Ship' }).branches, true);
+  const off = projects.update(p.id, { branches: false, dir: '~/plain' });
+  assert.equal(off.branches, undefined);
+  assert.equal('branches' in createProjects(dir, { home }).get(p.id), false);
+});
