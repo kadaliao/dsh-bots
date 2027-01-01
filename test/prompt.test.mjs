@@ -109,6 +109,7 @@ test('0.10.1: the router puts no question cards and handles teammates\' messages
 test('a ticket session frames the conversation as one task', () => {
   const text = personaText(coder, roster, { ticket, dispatcher: 'router', channels: ['Slack'] });
   assert.match(text, /## This conversation is one task/);
+  assert.match(text, /When nothing but time moves the task on .* with `check_back_minutes`, and end your turn/);
   assert.match(text, /It is task t1a2b3c4d: "Fix the login bug", asked by @atlas, for Kada on Slack\./);
   assert.match(text, /Report to whoever asked with `bot_send_message`: leave out `to` and give a `status`, which is required/);
   for (const s of ['progress', 'done', 'blocked', 'question']) assert.match(text, new RegExp(`\`${s}\``));

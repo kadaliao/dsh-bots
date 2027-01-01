@@ -3344,6 +3344,33 @@ const click = (tree, attr, value = true) => {
 };
 const confirmButton = (tree) => findAll(tree, (n) => n.type === 'button' && n.props.className === 'dshb-btn dshb-btn-primary dshb-btn-danger')[0];
 
+test('a task that waits for a time says when it looks again: in the list of tasks and on its card on the board', async (t) => {
+  const at = Date.now() + 30 * 60_000;
+  const i = NEEDS.findIndex((r) => r.id === 'nworking1');
+  const row = NEEDS[i];
+  const task = TICKETS.find((r) => r.id === 'tworking1');
+  t.after(() => {
+    NEEDS[i] = row;
+    delete task.waitsUntil;
+  });
+  NEEDS[i] = { ...row, waitsUntil: at };
+  task.waitsUntil = at;
+  const board = await openView('data-dsh-bots-needs-entry');
+  const marks = findAll(board.tree, (n) => n.props['data-dsh-bots-need-waits'] !== undefined);
+  assert.equal(marks.length, 1);
+  assert.match(collect(marks[0]).join(''), /^Waiting, looks again around \S/);
+  click(board.tree, 'data-dsh-bots-need', 'nworking1');
+  await board.rerender();
+  const page = findAll(board.tree, (n) => n.props['data-dsh-bots-need-detail'] === 'nworking1')[0];
+  assert.equal(findAll(page, (n) => n.props['data-dsh-bots-need-waits'] !== undefined).length, 1, 'and on the card’s page');
+  board.hooks.runCleanups();
+  const list = await openView('data-dsh-bots-tasks-entry');
+  const chip = findAll(list.tree, (n) => n.props['data-dsh-bots-task-waits'] === 'tworking1');
+  assert.equal(chip.length, 1);
+  assert.match(collect(chip[0]).join(''), /^Waiting, looks again around \S/);
+  list.hooks.runCleanups();
+});
+
 test('tasks: one whose trouble the bot that asked deals with is in progress, and says so (#68)', async () => {
   const rows = [ticketRow('ttriage01', 'bot-b', 'failed', 'Deploy the site', { triage: true })];
   await withTaskState({ state: { attention: rows } }, async () => {

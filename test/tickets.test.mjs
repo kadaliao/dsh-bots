@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { clampTitle, createSlots, createTickets, goesOn, isLive, MAX_ANSWER, MAX_QUESTION, newTicketId, normalizeReportOptions, questionState, sessionIdOf, stageOf, ticketIdOf, titleFrom, TICKET_ID_RE, waitingQuestions } from '../lib/tickets.mjs';
+import { clampTitle, createSlots, createTickets, goesOn, isLive, MAX_ANSWER, MAX_QUESTION, newTicketId, normalizeReportOptions, questionState, sessionIdOf, stageOf, ticketIdOf, titleFrom, TICKET_ID_RE, waitsUntil, waitingQuestions } from '../lib/tickets.mjs';
 
 const tmp = () => mkdtempSync(join(tmpdir(), 'bots-tickets-'));
 /** A clock the test moves by hand, 1 s per read unless told otherwise. */
@@ -845,6 +845,50 @@ test('questions answered before answers were kept are answered, with nothing mad
   ] }));
   const t = createTickets(dir, { now: clock(100_000) }).get('taaaa0001');
   assert.deepEqual(t.reports.map((r) => [questionState(t, r), r.answer]), [['answered', undefined], ['answered', undefined], ['waiting', undefined], ['', undefined]]);
+});
+
+test('a ticket waits until the time its worker set; its next turn, another report, a message or its end is over that', () => {
+  const { dir, tickets: t } = fresh();
+  const make = () => {
+    const x = t.create({ title: 'Ship', text: 'Ship it', botId: 'b1', requester: { kind: 'user' } });
+    t.start(x.id, { sessionId: `ticket-${x.id}` });
+    t.addReport(x.id, { status: 'progress', text: 'Waits for CI', checkBackAt: 9_000_000 });
+    return x.id;
+  };
+  const a = make();
+  assert.equal(stageOf(t.get(a)), 'working');
+  assert.equal(waitsUntil(t.get(a)), 9_000_000);
+  assert.deepEqual(createTickets(dir).get(a).waiting, { count: 1, until: 9_000_000 }, 'kept over a restart');
+  // Its turn begins: the time is gone, how often it waited in a row stays.
+  t.stopWaiting(a);
+  assert.deepEqual(t.get(a).waiting, { count: 1 });
+  assert.equal(waitsUntil(t.get(a)), 0);
+  t.addReport(a, { status: 'progress', text: 'Still red', checkBackAt: 9_500_000 });
+  assert.deepEqual(t.get(a).waiting, { count: 2, until: 9_500_000 });
+  // A report without a time is work going on.
+  t.addReport(a, { status: 'progress', text: 'Green' });
+  assert.deepEqual(t.get(a).waiting, { count: 2 });
+  // A question holds it, not the time; other reports take no time.
+  const b = make();
+  t.addReport(b, { status: 'question', text: 'Ship anyway?', checkBackAt: 9_000_000 });
+  assert.deepEqual([stageOf(t.get(b)), waitsUntil(t.get(b))], ['question', 0]);
+  // Someone wrote: counted anew.
+  for (const who of [{ human: true }, { requester: true }]) {
+    const c = make();
+    t.touch(c);
+    assert.equal(waitsUntil(t.get(c)), 9_000_000, 'an event of its own changes nothing');
+    t.touch(c, who);
+    assert.equal(t.get(c).waiting, undefined);
+  }
+  const [done, stopped, archived] = [make(), make(), make()];
+  t.addReport(done, { status: 'done', text: 'done' });
+  t.end(stopped, { by: 'user', outcome: 'stopped' });
+  t.archive(archived);
+  for (const id of [done, stopped, archived]) assert.equal(t.get(id).waiting, undefined);
+  // Odd ones in the file are dropped.
+  t.patch(a, { waiting: { until: 5 } });
+  t.flush();
+  assert.equal(createTickets(dir).get(a).waiting, undefined);
 });
 
 test('what the person allowed until a task ends is kept over a restart, and gone with whatever ends it', () => {

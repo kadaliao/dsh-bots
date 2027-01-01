@@ -10,6 +10,7 @@ import {
   clip,
   failedNoticeText,
   followUpNoticeText,
+  checkBackText,
   nudgeText,
   openTasksText,
   readResource,
@@ -258,6 +259,10 @@ test('recovery, nudge, stall, failure, retry and reminder texts', () => {
   assert.match(hung, /^\[Recovery\] The model stopped answering while you were working on task t0000par1: .* That step was cancelled\.\n/);
   assert.doesNotMatch(hung, /restarted/);
   assert.equal(hung.split('\n').slice(1).join('\n'), rec.split('\n').slice(1).join('\n'));
+  const look = checkBackText({ ...t, reports: [{ status: 'progress', text: 'Waits for CI' }, { status: 'done', text: 'x' }] });
+  assert.match(look, /^\[Check back\] The time you set to look again at task t0000par1 .* has come\.\nYou reported then: Waits for CI\n/);
+  assert.match(look, /`check_back_minutes` again/);
+  assert.match(checkBackText({ ...t, reports: [] }), /has come\.\nLook now\./);
   const nudge = nudgeText(t);
   assert.match(nudge, /\[Status check\] Task t0000par1/);
   assert.match(nudge, /bot_send_message/);

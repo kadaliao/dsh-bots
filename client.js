@@ -2521,7 +2521,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
             : added
               ? h(Badge, { color: C.muted, title: t('addedToTaskHint'), 'data-dsh-bots-added': ticketId }, t('addedToTask'))
               : delegation
-                ? view?.asking || view?.triage
+                ? view?.asking || view?.triage || (view?.waitsUntil && !live)
                   ? h(TaskChip, { t, row: view })
                   : live && (!stage || stage === 'working')
                     ? h(LiveChip, { t, a: live })
@@ -2546,7 +2546,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
             { className: 'dshb-tline', style: { cursor: 'default' } },
             who,
             h('span', { style: { flex: 1 } }),
-            delegation ? (view?.asking || view?.triage ? h(TaskChip, { t, row: view }) : live ? h(LiveChip, { t, a: live }) : null) : chip,
+            delegation ? (view?.asking || view?.triage || (view?.waitsUntil && !live) ? h(TaskChip, { t, row: view }) : live ? h(LiveChip, { t, a: live }) : null) : chip,
             ticketId && !delegation ? h('button', { type: 'button', className: 'dshb-link', [taskAttr]: ticketId, onClick: () => openTicket(ticketId), style: { fontSize: TINY, flex: 'none' } }, t('openTask')) : null,
             h(OpenNeed, { t, need: request }),
             open && level !== 'full' ? h('button', { type: 'button', className: 'dshb-link', onClick: () => setOpen(false), style: { fontSize: TINY, flex: 'none' } }, t('showLess')) : null,
@@ -4850,8 +4850,10 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
       if (!STAGE_COLOR[stage]) return null;
       return h(Badge, { color: STAGE_COLOR[stage], 'data-dsh-bots-stage': stage }, stage === 'working' ? h(StatusDot, { status: 'running', size: 6 }) : null, t(`stage_${stage}`));
     }
-    /** A task's stage, that it waits for your answer to its question, or that the bot that asked deals with its trouble (#68). */
-    const TaskChip = ({ t, row }) => (row?.asking ? h(Badge, { color: C.warn, 'data-dsh-bots-task-asking': row.id }, Icon.question(11), t(row.askingApproval ? 'approvalChip' : 'askingChip')) : row?.triage ? h(Badge, { color: C.label, title: `${t(`stage_${row.stage}`)} · ${t('triageHint')}`, 'data-dsh-bots-task-triage': row.id }, h(StatusDot, { status: 'running', size: 6 }), t('triageChip')) : h(StageChip, { t, stage: row?.stage }));
+    /** A task that said when it looks again: nothing runs until then. */
+    const WaitsChip = ({ t, at, id }) => h(Badge, { color: C.muted, title: t('waitsHint'), 'data-dsh-bots-task-waits': id }, Icon.clock(11), t('waitsChip', { time: fmtClock(toMs(at)) }));
+    /** A task's stage, that it waits for your answer to its question or for a time, or that the bot that asked deals with its trouble (#68). */
+    const TaskChip = ({ t, row }) => (row?.asking ? h(Badge, { color: C.warn, 'data-dsh-bots-task-asking': row.id }, Icon.question(11), t(row.askingApproval ? 'approvalChip' : 'askingChip')) : row?.triage ? h(Badge, { color: C.label, title: `${t(`stage_${row.stage}`)} · ${t('triageHint')}`, 'data-dsh-bots-task-triage': row.id }, h(StatusDot, { status: 'running', size: 6 }), t('triageChip')) : row?.waitsUntil ? h(WaitsChip, { t, at: row.waitsUntil, id: row.id }) : h(StageChip, { t, stage: row?.stage }));
     const ReportChip = ({ t, status }) => (REPORT_COLOR[status] ? h(Badge, { color: REPORT_COLOR[status], 'data-dsh-bots-report': status }, t(`report_${status}`)) : null);
     /** Who asked for a task: you (also a card you handed to a bot on the board), or a bot (the dispatcher, or the bot of a parent task). */
     const requesterBot = (row) => {
@@ -5377,7 +5379,7 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
             h(TaskNeedTag, { need: cardNeed }),
           ),
         ),
-        v?.triage ? h(TaskChip, { t, row: v }) : h(StageChip, { t, stage: v?.stage ?? stage }),
+        v?.triage || v?.waitsUntil ? h(TaskChip, { t, row: v }) : h(StageChip, { t, stage: v?.stage ?? stage }),
         h('span', { style: { color: C.faint, display: 'inline-flex' } }, Icon.arrow(11)),
       ));
     }
@@ -6224,6 +6226,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
           : null,
         Number(row.failed) > 0 && row.status !== 'failed' ? h('span', { 'data-dsh-bots-need-failed': row.failed, style: { fontSize: TINY, color: C.error } }, t('needSomeFailed', { n: Number(row.failed) })) : null,
         Number(row.stalled) > 0 && row.status === 'working' ? h('span', { 'data-dsh-bots-need-stalled': row.stalled, style: { fontSize: TINY, color: C.warn } }, t('needSomeStalled', { n: Number(row.stalled) })) : null,
+        // Nothing of it runs now: when its task looks again by itself.
+        Number(row.waitsUntil) > 0 ? h('span', { 'data-dsh-bots-need-waits': row.waitsUntil, title: t('waitsHint'), style: { display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: TINY, color: C.muted } }, Icon.clock(11), t('waitsChip', { time: fmtClock(toMs(row.waitsUntil)) })) : null,
         // Its own tasks have ended, work they handed on goes on (#114): why it is not done yet.
         Number(row.runningSubtasks) > 0 ? h('span', { 'data-dsh-bots-need-subtasks-running': row.runningSubtasks, style: { fontSize: TINY, color: C.muted } }, t('needSubtasksRunning', { n: Number(row.runningSubtasks) })) : null,
         // A card in To do that waits for others (Bots 0.13): which, and whether it will start by itself.
@@ -7248,6 +7252,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
                 sop && !startable ? h('span', { 'data-dsh-bots-need-sop-used': sop.id }, t('needSop', { name: str(sop.name) })) : null,
                 v.status === 'done' && v.endedAt ? dotSep() : null,
                 v.status === 'done' && v.endedAt ? h('span', { title: fmtDate(toMs(v.endedAt)) }, t('needDelivered', { when: fmtAgo(t, v.endedAt) })) : null,
+                Number(v.waitsUntil) > 0 ? dotSep() : null,
+                Number(v.waitsUntil) > 0 ? h('span', { 'data-dsh-bots-need-waits': v.waitsUntil, title: t('waitsHint') }, t('waitsChip', { time: fmtClock(toMs(v.waitsUntil)) })) : null,
                 Number(v.runningSubtasks) > 0 ? dotSep() : null,
                 Number(v.runningSubtasks) > 0 ? h('span', { 'data-dsh-bots-need-subtasks-running': v.runningSubtasks }, t('needSubtasksRunning', { n: Number(v.runningSubtasks) })) : null,
               ),
@@ -16807,6 +16813,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         groupBusy: '{n} at work',
         askingChip: 'Asks you',
         triageChip: 'Bot on it',
+        waitsChip: 'Waiting, looks again around {time}',
+        waitsHint: 'Nothing runs until then. Write to the task to have it look now.',
         triageHint: 'The bot that handed it out is dealing with it. You hear of it if that does not help.',
         approvalChip: 'Needs your approval',
         tasksInProgress: '{n} in progress',
@@ -18464,6 +18472,8 @@ body[data-ds-dark-theme] .dshb-office-sky{--office-art:url(${officeSheet('night'
         groupBusy: '{n} 个在忙',
         askingChip: '在问你',
         triageChip: '派发 bot 处理中',
+        waitsChip: '等待中，约 {time} 再看',
+        waitsHint: '到时间前不会运行。想让它现在就看，直接给任务发消息。',
         triageHint: '派出它的 bot 正在处理，处理不了会找你。',
         approvalChip: '等你批准',
         tasksInProgress: '{n} 个进行中',

@@ -215,6 +215,20 @@ test('a running ticket whose model does not answer is started again; one that ca
   assert.deepEqual(checkTickets([{ ...running(wait), stage: 'question' }, { ...running(wait), stage: 'stalled' }], rules, NOW), []);
 });
 
+test('a ticket that said when it looks again is left alone until then, and woken at that time', () => {
+  const rules = { stallMinutes: 20 };
+  const waits = (min, over = {}) => working('t1', 300, { waiting: { count: 1, until: NOW + min * 60_000 }, ...over });
+  assert.deepEqual(checkTickets([waits(1)], rules, NOW), [], 'quiet for hours, and not its time yet');
+  assert.deepEqual(checkTickets([waits(1, { nudgedAt: ago(200) })], rules, NOW), [], 'nor marked stalled');
+  assert.deepEqual(checkTickets([waits(0)], rules, NOW).map((a) => `${a.kind}:${a.ticketId}`), ['wake:t1']);
+  assert.deepEqual(checkTickets([{ ...waits(-30), backgroundJobs: 2 }], rules, NOW).map((a) => a.kind), ['wake'], 'whatever it left running');
+  assert.deepEqual(checkTickets([{ ...waits(-30), agentStatus: 'offline' }], rules, NOW).map((a) => a.kind), ['wake'], 'also after a restart');
+  assert.deepEqual(checkTickets([{ ...waits(-30), agentStatus: 'running' }], rules, NOW), [], 'it looks already');
+  assert.deepEqual(checkTickets([{ ...waits(-30), stage: 'question' }], rules, NOW), []);
+  // The wait is over and only its count is left: judged like any other again.
+  assert.deepEqual(checkTickets([working('t1', 30, { waiting: { count: 3 } })], rules, NOW).map((a) => a.kind), ['nudge']);
+});
+
 test('several tickets get their own actions', () => {
   const actions = checkTickets(
     [working('a', 30), working('b', 1), working('c', 1, { nudgedAt: ago(25) }), { ...working('d', 50), stage: 'queued' }],

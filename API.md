@@ -909,6 +909,7 @@ Ticket = {
   lastEventAt?,                        // latest event in its Session
   lastHumanAt?, lastRequesterAt?,      // latest message from a person / from the requester
   nudgedAt?, stalledAt?, remindedAt?,  // watchdog
+  waiting?: { count, until? },         // it looks again at `until` (gone once a turn begins); how often in a row, with nobody writing
   retries: number,                     // "continue"s sent after temporary errors in a row
   hang?: { count, step? },             // turns cancelled in a row because the model did not answer; the seq of the step cancelled last, until its turn ends
   triage?: { at, kind: 'blocked' | 'failed' | 'stalled', rounds, open, session?, key?, readAt?, escalatedAt?, told? },  // Trouble
@@ -1101,6 +1102,10 @@ The 5-minute upkeep (`lib/watchdog.mjs`):
   report or message for `stallMinutes`: one status check (`nudgedAt`); still nothing `stallMinutes` after it:
   `stalledAt`, a `[Stalled]` note to the requester, and its slot is freed. A task waiting on a question or an approval
   is left alone;
+- a `working` task with `waiting.until` (a `progress` report with `check_back_minutes`): none of the above before that
+  time, and it holds no worker slot, also over a restart. At the first pass after it, a `[Check back]` message wakes it
+  (key `wake:<id>:<until>`). Its next `turn/start`, whatever began it, clears `until`; a message from a person or the
+  requester, a result, or the task's end clears `waiting` whole;
 - a `working` task whose Session runs a step that has waited for its model for 20 minutes (`HANG_MINUTES`, not
   `stallMinutes`): no `assistant/message`, tool event or `step/end` since its `step/start`, and nothing streamed
   (`agent/assistant-stream`). Messages to the task do not count. The turn is cancelled as Harness's `hook` cause with
@@ -1229,6 +1234,7 @@ NeedRow = {
   id, title, auto?, ref?: 'OPC-12', projectId?, number?, links?,
   status: 'todo' | 'waiting' | 'working' | 'failed' | 'done' | 'stopped',
   done, total, failed?, stalled?, waiting?: string[] /* task ids asking the person */,
+  waitsUntil?: number,        // `working`, and nothing of it runs or queues now: when the first of its tasks looks again
   runningSubtasks?: number,   // once its own tasks have ended: the sub-tasks, however deep, still queued, at work or waiting for an answer
   bots: string[], via?, who?, threadKey?, asked? /* the first message, ≤ 200 */,
   latest?: { status, at, botId, ticket, preview },   // a question waiting for the person first, else the latest report
@@ -1451,11 +1457,11 @@ handle, avatar, role }`).
 - `bot_delete { bot }` — deletes a bot and its scheduled tasks and archives its conversation; only when the person
   asked.
 
-### `bot_send_message { to?, text, ticket?, status?, title?, model?, thread?, report_to?, need?, project?, images?, question?, options?, multi_select? }`
+### `bot_send_message { to?, text, ticket?, status?, title?, model?, thread?, report_to?, need?, project?, images?, question?, options?, multi_select?, check_back_minutes? }`
 
 | Called from | Arguments | Does | Result |
 |---|---|---|---|
-| a task Session | no `to` (or the requesting bot, or `ticket` = its own id), `text`, `status` (required), `question?`, `options?`, `multi_select?` | a report: `progress` is only recorded; `done`, `blocked`, `question` reach the person or the requester at once ([Reports](#reports)); `done` ends the task; `question` (what is asked, one sentence, ≤ 300 characters; it leads the text unless the text holds it already), `options` (≤ 8 `{ label, description? }` choices) and `multi_select` apply to `question` reports only | `{ ok, text, ticket: TicketRow, to, from }` |
+| a task Session | no `to` (or the requesting bot, or `ticket` = its own id), `text`, `status` (required), `question?`, `options?`, `multi_select?`, `check_back_minutes?` | a report: `progress` is only recorded, and with `check_back_minutes` (5 to 10 080; 0 is none; refused with another status, on an ended task, and after 20 waits in a row) the task waits that long and is woken; `done`, `blocked`, `question` reach the person or the requester at once ([Reports](#reports)); `done` ends the task; `question` (what is asked, one sentence, ≤ 300 characters; it leads the text unless the text holds it already), `options` (≤ 8 `{ label, description? }` choices) and `multi_select` apply to `question` reports only | `{ ok, text, ticket: TicketRow, to, from }` |
 | a task Session | `to`, `text`, `title?`, `model?` | opens a sub-task (requester: this task) | `{ ok, text, ticket, stage, to, from }` |
 | a bot's home | `to`, `text`, `title?`, `model?`, `thread?`, `report_to?`, `images?`; the router home also `need?`, `project?` | opens a task; starts at once when a slot is free, else queued | `{ ok, text, ticket, stage, need?, to, from }` |
 | the requester's Session, the requesting bot's current home, or the router home | `ticket`, `text`, `to?` (must be the task's bot) | adds a message to the task; an ended task opens again, except one the user stopped; with every slot taken it waits in `parked` | `{ ok, text, ticket, to, from }` |
@@ -1545,6 +1551,7 @@ was. Both are left out for a task that has ended or is `queued`, and on the card
 | `retrying` | the last step failed with a temporary error; a "continue" follows within a minute |
 | `background` | the turn ended; a shell job or sub-agent it started still runs |
 | `waiting_subtasks` | a sub-task of it is `working` or `queued` |
+| `waiting_time` | it said when it looks again (`looks_again_at`), and is woken then |
 | `idle` | none of these: nothing runs until a message reaches it |
 
 The stages, the board, the worker slots and the watchdog do not depend on it.

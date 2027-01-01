@@ -768,6 +768,119 @@ test('the watchdog: a quiet worker gets one status check, then is stalled and it
   env.dispose();
 });
 
+/** A task of Forge's that the person asked for, with a clock the test moves. */
+async function waitingTask(deps = {}) {
+  const clock = { t: Date.now() };
+  const env = boot({ now: () => clock.t, ...deps });
+  const { h, api } = env;
+  api.store.save({ name: 'Forge' });
+  const sid = await api.userSend(api.store.find('atlas'), 'Ship the release');
+  const [r] = await h.step(sid, { calls: [{ name: 'bot_send_message', args: { to: '@forge', text: 'Ship the release.' } }] });
+  const { id, sessionId } = api.tickets.get(r.ticket.id);
+  const begin = () => h.emit('session/event', { id: sessionId }, { type: 'turn/start', seq: 1, data: { turn: 1 } });
+  const waits = (text, minutes, status = 'progress') => h.step(sessionId, { calls: [{ name: 'bot_send_message', args: { status, text, check_back_minutes: minutes } }], answer: 'NO_REPLY' });
+  return { ...env, clock, id, sessionId, begin, waits, t: () => api.tickets.get(id), view: () => api.request('GET', `/__dsh_bots/tickets/${id}`), worker: () => h.agentsById.get(sessionId) };
+}
+
+test('a task that waits for a time gives up its slot, is not checked on, and is woken at that time', async () => {
+  const x = await waitingTask();
+  const until = x.clock.t + 90 * 60_000;
+  const [said] = await x.waits('Waits for CI of PR 12', 90);
+  assert.match(said.text, /You are woken here to look again at about .*, or earlier when someone writes/);
+  assert.equal(x.t().waiting.until, until);
+  const view = await x.view();
+  assert.deepEqual([view.stage, view.waitsUntil], ['working', until]);
+  assert.equal(x.api.slots.holds(x.id), false, 'another task may work meanwhile');
+  // The card on the board says so as well, and a bot that looks reads it.
+  const need = (await x.api.request('GET', '/__dsh_bots/needs')).items.find((n) => n.status === 'working');
+  assert.equal(need.waitsUntil, until);
+  const card = await x.call('bot_recall', { ref: `ticket/${x.id}` }, x.sessionId);
+  assert.match(JSON.stringify(card), /waiting_time/);
+  // Far past the stall time: nobody asks it how it goes.
+  const count = x.worker().deliveries.length;
+  x.clock.t += 85 * 60_000;
+  await x.api.ticketUpkeep(x.clock.t);
+  assert.equal(x.worker().deliveries.length, count);
+  assert.equal(x.t().nudgedAt, undefined);
+  x.clock.t += 5 * 60_000;
+  await x.api.ticketUpkeep(x.clock.t);
+  const woken = x.worker().deliveries.slice(count);
+  assert.deepEqual(woken.map((d) => d.mode), ['steer']);
+  assert.match(textOfMsg(woken[0].message), new RegExp(`^\\[Check back\\] The time you set to look again at task ${x.id} .*\\nYou reported then: Waits for CI of PR 12`));
+  assert.equal(x.api.slots.holds(x.id), true);
+  assert.equal((await x.view()).waitsUntil, undefined);
+  assert.deepEqual(x.t().waiting, { count: 1 }, 'being woken is not somebody writing: waits in a row stay counted');
+  // Woken once; and quiet after that, it is checked on like any other.
+  await x.api.ticketUpkeep(x.clock.t);
+  assert.equal(x.worker().deliveries.length, count + 1);
+  x.clock.t += 21 * 60_000;
+  await x.api.ticketUpkeep(x.clock.t);
+  assert.match(textOfMsg(x.worker().deliveries.at(-1).message), /^\[Status check\]/);
+  x.dispose();
+});
+
+test('a task that waits for a time looks at once when someone writes or its turn begins for another reason', async () => {
+  const x = await waitingTask();
+  await x.waits('Waits for the deploy', 60);
+  await x.api.request('POST', `/__dsh_bots/tickets/${x.id}/message`, { text: 'It is out, go on' });
+  assert.equal(x.t().waiting, undefined);
+  assert.equal(x.api.slots.holds(x.id), true);
+  const count = x.worker().deliveries.length;
+  x.clock.t += 61 * 60_000;
+  await x.waits('Waits for the DNS', 60);
+  // A sub-task's report began a turn: it looks now, and holds its slot again.
+  assert.equal(x.api.slots.holds(x.id), false);
+  x.begin();
+  assert.deepEqual(x.t().waiting, { count: 1 });
+  assert.equal(x.api.slots.holds(x.id), true);
+  x.clock.t += 61 * 60_000;
+  await x.api.ticketUpkeep(x.clock.t);
+  assert.ok(!x.worker().deliveries.slice(count).some((d) => /^\[Check back\]/.test(textOfMsg(d.message))), 'nothing left to wake it for');
+  x.dispose();
+});
+
+test('a task that waits for a time when Harness restarts is left alone, and woken at its time', async () => {
+  const x = await waitingTask();
+  await x.waits('Waits for the review', 30);
+  x.api.tickets.flush();
+  const log = [{ seq: 0, type: 'turn/start' }, { seq: 1, type: 'user/message', data: { id: `bots:assign:${x.id}`, content: [] } }];
+  x.dispose();
+  const clock = { t: x.clock.t + 5 * 60_000 };
+  const y = boot({ home: x.home, now: () => clock.t, history: async (id) => (id === x.sessionId ? log : []), pre: (h) => h.addAgent(x.sessionId) });
+  assert.equal(y.api.slots.holds(x.id), false);
+  await y.api.startup();
+  await y.api.recoverTickets();
+  const worker = y.h.agentsById.get(x.sessionId);
+  assert.equal(worker.deliveries.length, 0, 'not told that Harness restarted');
+  clock.t += 26 * 60_000;
+  await y.api.ticketUpkeep(clock.t);
+  assert.deepEqual(worker.deliveries.map((d) => textOfMsg(d.message).split(']')[0]), ['[Check back']);
+  y.dispose();
+});
+
+test('when to look again: only with progress, from five minutes to a week, and not for ever with nobody writing', async () => {
+  const x = await waitingTask();
+  const report = (args) => x.call('bot_send_message', { text: 'CI runs', ...args }, x.sessionId);
+  await assert.rejects(report({ status: 'done', check_back_minutes: 10 }), /only with status "progress"/);
+  for (const m of [4, 10_081, -5, Number.NaN]) await assert.rejects(report({ status: 'progress', check_back_minutes: m }), /is 5 to 10080/, String(m));
+  assert.equal(x.t().reports.length, 0, 'nothing was reported');
+  // 0 is how a model that fills in every parameter leaves it out.
+  assert.match((await report({ status: 'progress', check_back_minutes: 0 })).text, /Go on with the work/);
+  assert.equal(x.t().waiting, undefined);
+  for (let i = 0; i < 20; i += 1) {
+    await report({ status: 'progress', check_back_minutes: 5 });
+    x.begin();
+  }
+  await assert.rejects(report({ status: 'progress', check_back_minutes: 5 }), /waited 20 times in a row and nobody wrote to it/);
+  await x.api.request('POST', `/__dsh_bots/tickets/${x.id}/message`, { text: 'Keep waiting' });
+  await x.h.step(x.sessionId);
+  await report({ status: 'progress', check_back_minutes: 5 });
+  assert.equal(x.t().waiting.count, 1);
+  await report({ status: 'done', text: 'Out' });
+  await assert.rejects(report({ status: 'progress', check_back_minutes: 5 }), /has ended/);
+  x.dispose();
+});
+
 test('a temporary error is retried after 15, 30 and 60 s, then the task fails; other errors fail at once (injected timers)', async () => {
   const timers = [];
   const env = boot({ setTimeout: (fn, ms) => (timers.push({ fn, ms }), timers.length), clearTimeout: () => {} });

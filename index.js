@@ -56,12 +56,12 @@ import { isScheduledTraffic, scheduledTasks } from './lib/scheduled.mjs';
 import { MAX_TEAMS, commandsProblem, createSettings, normalizeTeamMeta, priceWindowsProblem } from './lib/settings.mjs';
 import { createPriceCatalog, priceOf } from './lib/prices.mjs';
 import { createLedger, promptTokens, report, ticketUsage, todayByBot, usageRow } from './lib/usage.mjs';
-import { createSlots, createTickets, goesOn, normalizeReportOptions, MAX_QUESTION, MAX_TRIAGE, parkedOf, questionState, REPORT_STATUSES, sessionIdOf, stageOf, triaging, waitingQuestions } from './lib/tickets.mjs';
+import { createSlots, createTickets, goesOn, normalizeReportOptions, MAX_QUESTION, MAX_TRIAGE, MAX_WAITS, MAX_WAIT_MINUTES, MIN_WAIT_MINUTES, parkedOf, questionState, REPORT_STATUSES, sessionIdOf, stageOf, triaging, waitingQuestions, waitsUntil } from './lib/tickets.mjs';
 import { clampNeedTitle, createNeeds, MAX_AFTER, MAX_DESCRIPTION, NEED_ID_RE, needStatus } from './lib/needs.mjs';
 import { handlesFor, packBots, readPack, renameMentions } from './lib/portable.mjs';
 import { CARD_REF_RE, createProjects, PROJECT_ID_RE } from './lib/projects.mjs';
 import { createSops, MAX_TEAM_SOPS } from './lib/sops.mjs';
-import { answerNoteText, assignmentText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
+import { answerNoteText, assignmentText, checkBackText, clip, discussionNoteText, failedNoticeText, fallbackText, followUpNoticeText, NEWS_MESSAGES, nudgeText, openTasksText, panelHeaderText, PREVIEW_CHARS, readResource, recoveryNoteText, reminderText, reportRelayText, retryText, shownNoticeText, stalledNoticeText, threadNewsText, ticketScope, triageText, troubleText } from './lib/cards.mjs';
 import { checkTickets, FALLBACK_DELAY_MS, isEmptyResponse, isModelRefusal, isTransient, modelWait, requesterReminders, retryDelay } from './lib/watchdog.mjs';
 import { addressedBot, isLiveSubscriber, isPanelThread, isTopicThread, panelThreadKey, panelTopicOf, parseThreadKey, threadLabel, toThreadKey } from './lib/threads.mjs';
 import { searchMessages } from './lib/chat-search.mjs';
@@ -2818,6 +2818,8 @@ export function apply(ctx, config, deps = {}) {
   const cardCtx = () => ({ bots: store.list(), threads: tickets, tickets, stageOf, cardOf: (t) => cardLineOf(t) });
   const handleOf = (botId) => (store.get(botId) ? `@${store.get(botId).handle}` : 'a removed bot');
 
+  /** When a task that waits for a time looks again (ms), or 0; also 0 while its turn still goes on. */
+  const restsUntil = (t) => (agentStatusOf(t.sessionId) === 'running' ? 0 : waitsUntil(t));
   /** A ticket as the panel lists it (PLAN-0.8 §6.3 `TicketRow`). */
   function ticketRow(t) {
     const stage = stageOf(t);
@@ -2841,6 +2843,8 @@ export function apply(ctx, config, deps = {}) {
       ...(covered === 'over' ? { moot: true } : {}),
       // What its conversation does right now (lib/activity.mjs), while it runs.
       ...(!t.ended && activity.get(t.sessionId) ? { activity: activity.get(t.sessionId) } : {}),
+      // Nothing to do before then: it looks again by itself.
+      ...(restsUntil(t) ? { waitsUntil: restsUntil(t) } : {}),
       // Its own conversation, for a list to open it.
       ...(t.sessionId ? { sessionId: t.sessionId } : {}),
       createdAt: t.createdAt,
@@ -3220,6 +3224,13 @@ export function apply(ctx, config, deps = {}) {
     const pending = s.waiting.length ? pendingAskOf(list.filter((t) => s.waiting.includes(t.id))) : undefined;
     return (pending && (!asked || pending.at > asked.at) ? pending : asked) ?? reports.at(-1);
   }
+  /** `{waitsUntil}` when work on a need goes on by itself at a set time and nothing of it runs or queues now, else `{}`. */
+  function needRests(n) {
+    const open = needOpenTasks(n);
+    if (open.some((t) => stageOf(t) === 'queued' || agentStatusOf(t.sessionId) === 'running')) return {};
+    const times = open.map(waitsUntil).filter(Boolean);
+    return times.length ? { waitsUntil: Math.min(...times) } : {};
+  }
   /** One need as the panel's board lists it. */
   function needRow(n) {
     const s = needStatusOf(n);
@@ -3245,6 +3256,7 @@ export function apply(ctx, config, deps = {}) {
       ...(s.failed ? { failed: s.failed } : {}),
       ...(s.stalled ? { stalled: s.stalled } : {}),
       ...(s.runningSubtasks ? { runningSubtasks: s.runningSubtasks } : {}),
+      ...(s.status === 'working' ? needRests(n) : {}),
       ...(s.waiting.length ? { waiting: s.waiting } : {}),
       bots: [...new Set(list.map((t) => t.botId))],
       ...(n.origin?.via ? { via: n.origin.via } : {}),
@@ -4099,9 +4111,11 @@ export function apply(ctx, config, deps = {}) {
   /**
    * A worker reports on its ticket. `progress` is only recorded; the rest reach the requester. `question`: what a
    * `question` report asks, in one sentence. It leads the text, which a chat app and the bot that asked read alone.
+   * `checkBack`: with `progress`, in how many minutes the worker is woken to look again.
    */
-  async function reportTicket(t, status, text, { question, options, multiSelect = false, askKey } = {}) {
+  async function reportTicket(t, status, text, { question, options, multiSelect = false, askKey, checkBack } = {}) {
     if (!REPORT_STATUSES.includes(status)) throw new Error('a report to whoever asked needs a status: progress, done, blocked or question');
+    const waitFor = checkBackMinutes(t, status, checkBack);
     const asks = status === 'question' ? String(question ?? '').replace(/\s+/g, ' ').trim() : '';
     const said = String(text ?? '').trim();
     const body = asks && !said.includes(asks) ? [asks, said].filter(Boolean).join('\n\n') : said;
@@ -4117,7 +4131,7 @@ export function apply(ctx, config, deps = {}) {
     // The files its worker handed over since its last report go with this one (Bots 0.22); an update only keeps them waiting.
     const files = status === 'progress' ? [] : ticketFiles.get(t.id) ?? [];
     if (files.length) ticketFiles.delete(t.id);
-    const next = tickets.addReport(t.id, { status, text: body, question: asks, files, options, multiSelect, askKey }, { keepOpen: waits });
+    const next = tickets.addReport(t.id, { status, text: body, question: asks, files, options, multiSelect, askKey, ...(waitFor ? { checkBackAt: nowMs() + waitFor * 60_000 } : {}) }, { keepOpen: waits });
     const index = next.reports.length - 1;
     const report = next.reports[index];
     const doneNeed = prevNeed ? needOfTicket(next) : undefined;
@@ -4157,6 +4171,18 @@ export function apply(ctx, config, deps = {}) {
     }
     if (status === 'done' && wasOpen && !waits) ticketEnded(next);
     return { ticket: next, relayed, ...(shown ? { shown } : {}), ...(unread ? { unread, ...(parent ? { parent: parent.id } : {}) } : {}), ...(waits ? { waits: true } : {}) };
+  }
+
+  /** The `check_back_minutes` of a report as a number, 0 when it has none. Throws when it cannot wait so. */
+  function checkBackMinutes(t, status, value) {
+    const minutes = value === undefined || value === null || value === '' ? 0 : Number(value);
+    // Models that fill in every parameter pass 0.
+    if (minutes === 0) return 0;
+    if (status !== 'progress') throw new Error(`nothing was reported: \`check_back_minutes\` goes only with status "progress". To wait and look again, report "progress"; else leave it out of this "${status}" report`);
+    if (!(minutes >= MIN_WAIT_MINUTES && minutes <= MAX_WAIT_MINUTES)) throw new Error(`nothing was reported: \`check_back_minutes\` is ${MIN_WAIT_MINUTES} to ${MAX_WAIT_MINUTES} (a week)`);
+    if (t.ended) throw new Error(`nothing was reported: task ${t.id} has ended (${stageOf(t)}), so nothing wakes it; leave out \`check_back_minutes\``);
+    if ((t.waiting?.count ?? 0) >= MAX_WAITS) throw new Error(`nothing was reported: this task waited ${MAX_WAITS} times in a row and nobody wrote to it meanwhile. Ask the person with a "question" report whether to keep waiting, or report "blocked"`);
+    return minutes;
   }
 
   /** A person's message to a ticket that its worker has not read yet: parked for a slot, or pending in its conversation. */
@@ -4262,14 +4288,16 @@ export function apply(ctx, config, deps = {}) {
     return tickets.get(back.id) ?? back;
   }
 
-  /** A ticket Session went idle: a ticket that waits on others (question, blocked, stalled) gives its slot back. */
+  /** A ticket Session went idle: a ticket that waits on others (question, blocked, stalled) or for a time gives its slot back. */
   function ticketIdle(t) {
     if (!t || t.ended) return;
     const stage = stageOf(t);
-    if ((stage === 'question' || stage === 'failed' || stage === 'stalled') && slots.release(t.id)) void pump();
+    if ((stage === 'question' || stage === 'failed' || stage === 'stalled' || waitsUntil(t)) && slots.release(t.id)) void pump();
   }
 
   // --- the task watchdog (PLAN-0.8 §4.5): deterministic rules from lib/watchdog.mjs ---------------
+  /** A time as a bot reads it, in the user's zone. */
+  const clockOf = (ms) => `${new Date(ms).toLocaleString('en-GB', { timeZone: zone, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} (${zone})`;
   const agentStatusOf = (sessionId) => (sessionId && agents()?.get?.(sessionId)?.status === 'running' ? 'running' : 'idle');
 
   /**
@@ -4317,6 +4345,7 @@ export function apply(ctx, config, deps = {}) {
     if (retryTimers.has(t.id)) return { state: 'retrying', at };
     if ((await backgroundOf(t.sessionId)) > 0) return { state: 'background', at };
     if (childrenAtWork(t) > 0) return { state: 'waiting_subtasks', at };
+    if (waitsUntil(t)) return { state: 'waiting_time', at, until: waitsUntil(t) };
     return { state: asked.length ? 'waiting_person' : 'idle', at };
   }
 
@@ -4410,6 +4439,11 @@ export function apply(ctx, config, deps = {}) {
         if (action.kind === 'nudge') {
           tickets.patch(t.id, { nudgedAt: now });
           await toTicket(t, { content: [{ type: 'text', text: nudgeText(t) }], source: sourceFrom(t.requester), key: `nudge:${t.id}:${now}` });
+        } else if (action.kind === 'wake') {
+          // Not woken (its conversation did not open): the next pass tries again, with the same key.
+          const { until } = t.waiting;
+          await toTicket(t, { content: [{ type: 'text', text: checkBackText(t) }], source: sourceFrom(t.requester), key: `wake:${t.id}:${until}` });
+          if (tickets.get(t.id)?.waiting?.until === until) tickets.stopWaiting(t.id);
         } else if (action.kind === 'restart') {
           await restartHung(t, action, now);
         } else {
@@ -4675,7 +4709,8 @@ export function apply(ctx, config, deps = {}) {
 
   // Only tickets already working at startup need recovery (also one that went on while a question of it waits).
   // New work can arrive before the timer fires.
-  const workingAtStartup = tickets.open().filter(goesOn).map((t) => t.id);
+  // One that waits for a time holds no slot and is woken at that time, not now.
+  const workingAtStartup = tickets.open().filter((t) => goesOn(t) && !waitsUntil(t)).map((t) => t.id);
   for (const id of workingAtStartup) slots.acquire(id);
   // Trouble a bot was dealing with when Harness went down: that turn is gone, so the person hears of it (#68).
   const triagedAtStartup = tickets.list({ archived: false }).filter(triaging).map((t) => t.id);
@@ -5115,6 +5150,11 @@ export function apply(ctx, config, deps = {}) {
         tickets.touch(ticket.id);
         const wait = modelWait(modelWaits.get(session.id), event);
         if (wait !== undefined) modelWaits.set(session.id, wait);
+        // Whatever began this turn (its time came, a sub-task's report, a message), it looks now and takes its slot again.
+        if (event.type === 'turn/start' && waitsUntil(ticket)) {
+          tickets.stopWaiting(ticket.id);
+          slots.acquire(ticket.id);
+        }
         if (event.type === 'user/message') {
           kind = event.data?.source?.kind;
           trigger.set(session.id, kind);
@@ -6656,7 +6696,7 @@ export function apply(ctx, config, deps = {}) {
         '- When the dispatcher only routes, a message to it opens no task: it goes into its own conversation, and it passes on to the person what they should know. Work goes to the teammate who does it.',
         '- A task from a topic or chat answers the person there itself; pass `report_to: "me"` to get its reports back instead (to combine several results).',
         '- To add to an open task you asked for (an answer to its question, a change, a message of the person\'s that continues it): `ticket` (its id) and `text`.',
-        '- In a task conversation, to report to whoever asked: leave out `to`, give `text` and a `status` (progress, done, blocked, question). For a `question` report, put what you ask in `question` (one sentence, one question a report: each is answered on its own) and the background in `text`; with clear choices, you may also pass `options` (and `multi_select: true`) so the person can click to reply.',
+        '- In a task conversation, to report to whoever asked: leave out `to`, give `text` and a `status` (progress, done, blocked, question). When only time moves the task on (a build, a deploy, a mail), report `progress` with `check_back_minutes` and end your turn. For a `question` report, put what you ask in `question` (one sentence, one question a report: each is answered on its own) and the background in `text`; with clear choices, you may also pass `options` (and `multi_select: true`) so the person can click to reply.',
         '- The dispatcher names the person\'s request a task serves with `need`: a short restatement for a new request, or the id of a need already open; and, for a new request that belongs to one of the projects, that project with `project`.',
         '- Images: a new task or message carries the images that came with this turn (or with the task this conversation works on) by itself. To send other images you were sent, or only some, name their ids in `images`; `images: []` sends none.',
         '- Files: the files the person referenced in this turn (or that came with the task this conversation works on) go along with a new task or message by themselves, as full paths.',
@@ -6687,6 +6727,7 @@ export function apply(ctx, config, deps = {}) {
           description: 'Only for a "question" report: optional clickable choices (up to 8) for the person to answer with. Leave out for open-ended questions or other statuses.',
         },
         multi_select: { type: 'boolean', description: 'Only with `options` on a "question" report: true when the person may pick more than one option.' },
+        check_back_minutes: { type: 'number', description: `Only with a "progress" report whose text says what you wait for: you are woken here to look again after this many minutes (${MIN_WAIT_MINUTES} to ${MAX_WAIT_MINUTES}), or earlier when someone writes. Leave it out otherwise.` },
       },
       output: { schema: anyValue, render: (_a, v) => text(v.text), presentationMeta: (_a, v) => lossless({ to: v.to, from: v.from, ...(v.ticket ? { ticket: v.ticket } : {}), ...(v.statusIgnored ? { statusIgnored: true } : {}) }) },
       isConcurrencySafe: () => true,
@@ -6704,11 +6745,13 @@ export function apply(ctx, config, deps = {}) {
           const isReport = wantTicket ? wantTicket === mine.id : !named || (named.id === requesterBot && named.id !== sender.id);
           if (isReport) {
             if (!status) throw new Error(`a report on task ${mine.id} needs a status: progress (an update), done (with the result), blocked or question`);
-            const { ticket, relayed, unread, parent, shown, waits } = await reportTicket(mine, status, args.text, { question: args.question, options: args.options, multiSelect: args.multi_select === true });
+            const { ticket, relayed, unread, parent, shown, waits } = await reportTicket(mine, status, args.text, { question: args.question, options: args.options, multiSelect: args.multi_select === true, checkBack: args.check_back_minutes });
             const to = requesterBot ? store.get(requesterBot) : null;
             const said =
               waits
                 ? `${shown ? `Shown to the person as it is, in ${shown.where}` : `Reported "done" on task ${ticket.id} to ${to ? `@${to.handle}` : 'the user'}`}. The task stays open: the person wrote to it while you worked, and their message comes next. Answer it, then report again (done when it is done).`
+              : status === 'progress' && waitsUntil(ticket)
+                ? `Recorded on task ${ticket.id}. You are woken here to look again at about ${clockOf(waitsUntil(ticket))}, or earlier when someone writes or a sub-task reports. End your turn now with only ${NO_REPLY}: do not sleep or poll meanwhile.`
               : status === 'progress'
                 ? `Recorded on task ${ticket.id}; progress does not interrupt whoever asked. Go on with the work.`
                 : shown
@@ -6980,7 +7023,7 @@ export function apply(ctx, config, deps = {}) {
     defineTool({
       name: 'bot_recall',
       description:
-        'Read tasks (tickets) and chat threads by reference instead of guessing: `tickets` (a page of them, open ones first), `ticket/<id>` (its card), `ticket/<id>/text` (what was asked), `ticket/<id>/source` (the chat message it came from and its chat context), `ticket/<id>/reports`, `ticket/<id>/transcript` (its conversation), `thread/<key>` (a chat thread: its tasks and latest messages), `bot/<handle>` (that bot\'s tasks). Every id on a card can be read this way, and an SOP of your own team as `sop/<id>`; long text comes in pages (`offset`). An open task\'s `stage` says how far it got, its `run_state` what its conversation does right now: `running`, `background` (a command or sub-agent it started still runs), `waiting_subtasks`, `waiting_person`, `retrying`, or `idle`: nothing is running, whatever the stage says (`last_activity_at`: since when). From a task conversation you can read that task, its parent and sub-tasks, its threads, and the other tasks asked in the same chat (by a paired person, in a group).',
+        'Read tasks (tickets) and chat threads by reference instead of guessing: `tickets` (a page of them, open ones first), `ticket/<id>` (its card), `ticket/<id>/text` (what was asked), `ticket/<id>/source` (the chat message it came from and its chat context), `ticket/<id>/reports`, `ticket/<id>/transcript` (its conversation), `thread/<key>` (a chat thread: its tasks and latest messages), `bot/<handle>` (that bot\'s tasks). Every id on a card can be read this way, and an SOP of your own team as `sop/<id>`; long text comes in pages (`offset`). An open task\'s `stage` says how far it got, its `run_state` what its conversation does right now: `running`, `background` (a command or sub-agent it started still runs), `waiting_subtasks`, `waiting_time` (it looks again by itself at `looks_again_at`), `waiting_person`, `retrying`, or `idle`: nothing is running, whatever the stage says (`last_activity_at`: since when). From a task conversation you can read that task, its parent and sub-tasks, its threads, and the other tasks asked in the same chat (by a paired person, in a group).',
       parameters: {
         ref: { type: 'string', required: true, description: 'tickets, ticket/<id>, ticket/<id>/text, ticket/<id>/source, ticket/<id>/reports, ticket/<id>/transcript, thread/<key>, bot/<handle>, needs or need/<id> (or need/OPC-12, a card on the board), sop/<id>.' },
         offset: { type: 'number', description: 'Where the next page starts: the `next_offset` of the last one.' },

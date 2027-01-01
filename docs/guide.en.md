@@ -487,8 +487,14 @@ for you. You don't open tasks yourself: you ask the dispatcher (or any bot), and
 - **How many at once**: 4 tasks are worked on at the same time; more wait in line and start as others finish. A
   person's message to a task that has already started (a follow-up, an answer) may use one place more, so new work
   cannot hold it up; a bot's message to it, the dispatcher's too, waits for a free place, and the task shows as
-  **Queued** until then. A task that waits for an answer, is stuck or has failed gives its place back once its
-  conversation is idle.
+  **Queued** until then. A task that waits for an answer or for a time, is stuck or has failed gives its place back
+  once its conversation is idle.
+- **Waiting, then going on**: when only time moves a task on (CI has to finish, a deploy to go live, someone to answer
+  a mail), its bot can say what it waits for and when it looks again, 5 minutes to 7 days later, and stop there. It
+  takes no place meanwhile and does not count as stuck. At that time it wakes up and goes on, or waits once more. The
+  task and its card on the board show **Waiting, looks again around 15:30**. To have it look now, just write to the
+  task. Harness has to be open for it to wake up; a time missed while it was closed is made up for once it opens.
+  After waiting 20 times in a row with nobody writing to it, it has to ask you whether to go on waiting.
 - **Stages**: **Working**, **Queued**, **Needs your answer** (a question it asked is still open, even if it has
   reported progress since), **Stuck** (see the watchdog below), **Failed** (an error, or a blocked report nobody has answered yet), **Done** and **Stopped**.
 - **Tasks** in the sidebar groups them into **Needs you** (needs your answer, stuck or failed), **In progress**
@@ -645,6 +651,8 @@ Every 5 minutes Bots checks the tasks in progress by fixed rules; no model judge
 - A task whose conversation is idle, with nothing running in the background (commands, sub-agents, sub-tasks), and
   that has had no news for 20 minutes is asked once for a status report. With still no report 20 minutes later, it is
   **Stuck**, and the bot that asked deals with it first.
+- A task that said when it looks again is neither asked nor marked stuck before then; at that time it is woken, at most
+  5 minutes late.
 - After a step fails with a temporary error (HTTP 408, 429 or 5xx, a dropped or refused connection), the task is told
   to continue 15 seconds later, then 30, then 60. After a fourth such failure in a row it goes on with the bot's
   [fallback model](#each-bot-on-its-own-model), if there is one; without one, when that fails too, or after any other
